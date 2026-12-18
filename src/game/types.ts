@@ -17,7 +17,10 @@ export type SpriteAnimState =
   | 'talk'
   | 'cheer'
   | 'angry'
-  | 'cook';
+  | 'cook'
+  | 'stair_slip'
+  | 'stair_roll'
+  | 'stair_land';
 
 export type Direction = 'down' | 'up' | 'left' | 'right';
 
@@ -151,8 +154,15 @@ export interface ExplorationRenderState {
   stage: 'sleeping' | 'changing_clothes' | 'stair_fall' | 'free_roam';
   bunnyOutfit: 'pajama' | 'uniform';
   wardrobeShake?: boolean;
+  wardrobeOpenProgress?: number; // 0 = closed, 1 = open
+  bunnySpinAngle?: number; // 0..2*PI fast outfit spin
   outfitSparkleProgress?: number; // 0..1 during magical star/sparkle burst
-  stairFallPhase?: 'alert' | 'sliding' | 'dizzy' | null;
+  bedMadeAnim?: number; // 0..1 quick bed-making animation
+  bedMade?: boolean;
+  tvNewsOpen?: boolean;
+  momBlockingKitchen?: boolean;
+  leftKitchenAfterToast?: boolean;
+  stairFallPhase?: 'alert' | 'sliding' | 'landed' | 'dizzy' | null;
   stairFallProgress?: number;
   bunnyInBed: boolean;
   bunnyHasToast: boolean;
@@ -164,6 +174,9 @@ export interface ExplorationRenderState {
   stairTiles: GridPoint[];
   tableTiles: GridPoint[];
   exitTiles: GridPoint[];
+  bedTiles?: GridPoint[];
+  deskTiles?: GridPoint[];
+  tvTiles?: GridPoint[];
   nearbyPrompt: string | null;
 }
 

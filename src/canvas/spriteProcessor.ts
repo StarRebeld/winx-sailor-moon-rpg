@@ -17,6 +17,7 @@ export interface ProcessedCharacterAssets {
   frameHeight: number;
   anchorX: number;
   anchorY: number;
+  walkFps?: number;
 }
 
 export interface ProcessedEffectAssets {
@@ -36,6 +37,7 @@ export interface CharacterSheetBundleConfig {
     | 'stormy_3x3'
     | 'beryl_2row'
     | 'bunny_3x3'
+    | 'bunny_3x3_dir'
     | 'bunny_pajama_1x4'
     | 'luna_2x3'
     | 'ikuko_2x3';
@@ -785,6 +787,128 @@ async function processBunnyPajamaSheet(
   notifyAssetListeners();
 }
 
+/**
+ * Processa folhas 3x3 direcionais da Bunny (Pijama e Uniforme Escolar)
+ * e, opcionalmente, a folha horizontal 1x4 da queda na escada (sheet2Url).
+ * - cleanEnclosedPockets: false para preservar camisa branca, meias e detalhes dos olhos.
+ * - Linha 0 = Frente (Down), Linha 1 = Costas (Up), Linha 2 = Direita (espelhada p/ Esquerda).
+ * - Ciclo de caminhada: Col 1 -> Col 0 -> Col 2 -> Col 0.
+ */
+async function processBunny4DirSheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const [img1, img2] = await Promise.all([
+    loadRawImage(bundle.sheet1Url),
+    bundle.sheet2Url ? loadRawImage(bundle.sheet2Url) : Promise.resolve(null),
+  ]);
+
+  const clean1 = stripWhiteBackground(imageToCanvas(img1), {
+    cleanEnclosedPockets: false,
+    floodMinWhite: 232,
+    floodMaxChroma: 22,
+  });
+
+  const rows = extractGridClusters(clean1, [3, 3, 3]);
+  const downRow = rows[0] ?? [];
+  const upRow = rows[1] ?? [];
+  const rightRow = rows[2] ?? [];
+
+  const downIdleRaw = downRow[0];
+  const downWalk1Raw = downRow[1] ?? downIdleRaw;
+  const downWalk2Raw = downRow[2] ?? downIdleRaw;
+
+  const upIdleRaw = upRow[0] ?? downIdleRaw;
+  const upWalk1Raw = upRow[1] ?? upIdleRaw;
+  const upWalk2Raw = upRow[2] ?? upIdleRaw;
+
+  const rightIdleRaw = rightRow[0] ?? downIdleRaw;
+  const rightWalk1Raw = rightRow[1] ?? rightIdleRaw;
+  const rightWalk2Raw = rightRow[2] ?? rightIdleRaw;
+
+  // Escala única ancorada nos pés da pose frontal parada para evitar saltos de tamanho
+  const scale = 88 / Math.max(1, downIdleRaw.canvas.height);
+
+  const idleDown = normalizeCharacterFrame(downIdleRaw.canvas, scale);
+  const walkDown1 = normalizeCharacterFrame(downWalk1Raw.canvas, scale);
+  const walkDown2 = normalizeCharacterFrame(downWalk2Raw.canvas, scale);
+
+  const idleUp = normalizeCharacterFrame(upIdleRaw.canvas, scale);
+  const walkUp1 = normalizeCharacterFrame(upWalk1Raw.canvas, scale);
+  const walkUp2 = normalizeCharacterFrame(upWalk2Raw.canvas, scale);
+
+  const idleRight = normalizeCharacterFrame(rightIdleRaw.canvas, scale);
+  const walkRight1 = normalizeCharacterFrame(rightWalk1Raw.canvas, scale);
+  const walkRight2 = normalizeCharacterFrame(rightWalk2Raw.canvas, scale);
+  const idleLeft = mirrorCanvasHorizontal(idleRight);
+
+  let extraPoses: Partial<Record<SpriteAnimState, HTMLCanvasElement[]>> | undefined;
+  let damageFrames = [idleDown];
+  let defeatFrames = [idleDown];
+
+  if (img2) {
+    const clean2 = stripWhiteBackground(imageToCanvas(img2), {
+      cleanEnclosedPockets: false,
+      floodMinWhite: 232,
+      floodMaxChroma: 22,
+    });
+    const tumbleRows = extractGridClusters(clean2, [4]);
+    const tFrames = tumbleRows[0] ?? [];
+    if (tFrames.length > 0) {
+      const slipRaw = tFrames[0];
+      const rollRaw = tFrames[1] ?? slipRaw;
+      const landRaw = tFrames[2] ?? rollRaw;
+      const dizzyRaw = tFrames[3] ?? landRaw;
+
+      // Escala proporcional única para os 4 quadros da queda (evita achatamento/escala irregular)
+      const tumbleScale = 78 / Math.max(1, slipRaw.canvas.height);
+      const tumbleSlip = normalizeCharacterFrame(slipRaw.canvas, tumbleScale);
+      const tumbleRoll = normalizeCharacterFrame(rollRaw.canvas, tumbleScale, 4);
+      const tumbleLand = normalizeCharacterFrame(landRaw.canvas, tumbleScale);
+      const tumbleDizzy = normalizeCharacterFrame(dizzyRaw.canvas, tumbleScale);
+
+      extraPoses = {
+        stair_slip: [tumbleSlip],
+        stair_roll: [tumbleRoll],
+        stair_land: [tumbleLand],
+        fall: [tumbleSlip, tumbleRoll],
+        dizzy: [tumbleDizzy],
+        surprised: [tumbleSlip],
+      };
+      damageFrames = [tumbleLand];
+      defeatFrames = [tumbleDizzy];
+    }
+  }
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: idleDown,
+      up: idleUp,
+      right: idleRight,
+      left: idleLeft,
+    },
+    walk: {
+      down: [walkDown1, idleDown, walkDown2, idleDown],
+      up: [walkUp1, idleUp, walkUp2, idleUp],
+      right: [walkRight1, idleRight, walkRight2, idleRight],
+    },
+    melee: [idleDown],
+    cast: [idleDown],
+    damage: damageFrames,
+    guard: [idleDown],
+    defeat: defeatFrames,
+    extraPoses,
+    frameWidth: NORM_W,
+    frameHeight: NORM_H,
+    anchorX: NORM_ANCHOR_X,
+    anchorY: NORM_ANCHOR_Y,
+    walkFps: 6,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
 async function processLunaSheet(
   templateId: string,
   bundle: CharacterSheetBundleConfig
@@ -936,6 +1060,10 @@ async function processCharacterSheets(
       await processBunnyCivilSheet(templateId, bundle);
       return;
     }
+    if (bundle.layout === 'bunny_3x3_dir') {
+      await processBunny4DirSheet(templateId, bundle);
+      return;
+    }
     if (bundle.layout === 'bunny_pajama_1x4') {
       await processBunnyPajamaSheet(templateId, bundle);
       return;
@@ -1060,7 +1188,7 @@ export function resolveCharacterFrame(
   }
 
   if (animState === 'walk') {
-    const fps = 8;
+    const fps = assets.walkFps ?? 8;
     if (direction === 'left') {
       const frames = assets.walk.right;
       const idx = Math.floor(animTimer * fps) % frames.length;

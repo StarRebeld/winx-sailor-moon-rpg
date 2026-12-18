@@ -322,11 +322,10 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                     ? [
                         { state: 'idle' as const, label: 'Idle' },
                         { state: 'walk' as const, label: 'Andar' },
-                        { state: 'toast_run' as const, label: 'Torrada' },
-                        { state: 'fall' as const, label: 'Queda' },
+                        { state: 'stair_slip' as const, label: 'Escorregão' },
+                        { state: 'stair_roll' as const, label: 'Rolando' },
+                        { state: 'stair_land' as const, label: 'Queda' },
                         { state: 'dizzy' as const, label: 'Tonta' },
-                        { state: 'surprised' as const, label: 'Susto' },
-                        { state: 'cheer' as const, label: 'Broche' },
                       ]
                     : current.templateId === 'luna'
                     ? [

@@ -11,7 +11,7 @@ export const GALAXIA_SPAWN_TILE: GridPoint = { x: 8, y: 3 };
 export const MEGA_TRIX_ENTRY_TILE: GridPoint = { x: 9, y: 9 };
 export const MAGIC_ORB_TILE: GridPoint = { x: 9, y: 3 };
 export const BERYL_SPAWN_TILE: GridPoint = { x: 9, y: 3 };
-export const OPPORTUNITY_PORTAL_TILE: GridPoint = { x: 9, y: 8 };
+export const OPPORTUNITY_PORTAL_TILE: GridPoint = { x: 9, y: 7 };
 
 /**
  * Grade 19x11 alinhada pixel a pixel ao novo Salão Dourado da Galática (1344x756 -> 1280x720, tileSize 64).
@@ -44,23 +44,23 @@ function createGoldenHallTerrain(): TerrainType[][] {
     grid[2][x] = 'wall';
   }
 
-  // Trono no topo central (bloqueado) + pedestais laterais do altar (6,3 e 12,3)
+  // Trono no topo central (bloqueado) — área central tática expandida para 10x6 (x=5..14, y=3..8)
   for (let x = 8; x <= 10; x++) {
     grid[1][x] = 'throne';
     grid[2][x] = 'throne';
   }
-  for (const x of [1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17]) {
-    grid[3][x] = x === 6 || x === 12 ? 'pillar' : 'wall';
+  for (const x of [1, 2, 3, 4, 15, 16, 17]) {
+    grid[3][x] = x === 4 || x === 15 ? 'pillar' : 'wall';
   }
 
   // Esfera Galáxia no centro do altar superior à frente do trono
   grid[GALAXY_SPHERE_TILE.y][GALAXY_SPHERE_TILE.x] = 'galaxy_sphere';
 
-  // Balaustradas superiores (y=4) e pilares alados dourados com braseiros (y=5..6)
-  for (const x of [1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17]) {
+  // Balaustradas externas (y=4) e pilares alados dourados (y=5..6) mantendo 10x6 central livre
+  for (const x of [1, 2, 3, 4, 15, 16, 17]) {
     grid[4][x] = x >= 3 && x <= 15 ? 'pillar' : 'wall';
   }
-  for (const x of [3, 4, 5, 13, 14, 15]) {
+  for (const x of [3, 4, 15]) {
     grid[5][x] = 'pillar';
     grid[6][x] = 'pillar';
   }
@@ -75,11 +75,15 @@ function createGoldenHallTerrain(): TerrainType[][] {
   grid[6][9] = 'star_rune';
   grid[6][10] = 'star_rune';
 
-  // Abismos e arcos inferiores laterais (y=8..10 fora da escadaria central x=8..10)
+  // Abismos e arcos inferiores laterais (y=8 mantém x=5..14 livre; y>=9 mantém escadaria central x=8..10)
   for (let y = 8; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
-      if (x < 8 || x > 10) {
-        grid[y][x] = y >= 9 ? 'void_rift' : 'wall';
+      if (y === 8) {
+        if (x < 5 || x > 14) {
+          grid[y][x] = 'wall';
+        }
+      } else if (x < 8 || x > 10) {
+        grid[y][x] = 'void_rift';
       }
     }
   }
@@ -174,32 +178,53 @@ export const BERYL_CASTLE_MAP: MapConfig = {
   terrain: createBerylCastleTerrain(),
 };
 
-// === CAPÍTULO 1, PARTE 1: CASA DA BUNNY TSUKINO ===
-export const BUNNY_BED_TILE: GridPoint = { x: 4, y: 4 };
-export const BUNNY_WAKE_LAND_TILE: GridPoint = { x: 6, y: 5 };
+// === CAPÍTULO 1, PARTE 1: CASA DA BUNNY TSUKINO (NOVOS MAPAS PIXEL ART) ===
+export const BUNNY_BED_TILE: GridPoint = { x: 1, y: 4 };
+export const BUNNY_WAKE_LAND_TILE: GridPoint = { x: 4, y: 5 };
 export const LUNA_QUARTO_TILE: GridPoint = { x: 7, y: 7 };
+export const QUARTO_BED_TILES: GridPoint[] = [
+  { x: 2, y: 5 },
+  { x: 3, y: 5 },
+  { x: 2, y: 6 },
+  { x: 3, y: 6 },
+  { x: 2, y: 7 },
+  { x: 3, y: 7 },
+];
+export const QUARTO_DESK_TILES: GridPoint[] = [
+  { x: 7, y: 4 },
+  { x: 8, y: 4 },
+];
 export const QUARTO_WARDROBE_TILES: GridPoint[] = [
-  { x: 13, y: 4 },
   { x: 14, y: 4 },
+  { x: 15, y: 4 },
 ];
 export const QUARTO_STAIR_TILES: GridPoint[] = [
-  { x: 12, y: 9 },
-  { x: 13, y: 9 },
-  { x: 12, y: 10 },
-  { x: 13, y: 10 },
+  { x: 17, y: 8 },
+  { x: 18, y: 8 },
+  { x: 17, y: 9 },
+  { x: 18, y: 9 },
 ];
 
-export const TERREO_STAIR_TOP_TILE: GridPoint = { x: 7, y: 2 };
-export const TERREO_STAIR_LAND_TILE: GridPoint = { x: 7, y: 6 };
-export const IKUKO_STOVE_TILE: GridPoint = { x: 10, y: 3 };
+export const TERREO_STAIR_TOP_TILE: GridPoint = { x: 3, y: 2 };
+export const TERREO_STAIR_LAND_TILE: GridPoint = { x: 3, y: 6 };
+export const IKUKO_STOVE_TILE: GridPoint = { x: 11, y: 2 };
+export const IKUKO_BLOCK_TILE: GridPoint = { x: 9, y: 4 };
 export const LUNA_TERREO_TILE: GridPoint = { x: 8, y: 7 };
-export const TERREO_TABLE_TILES: GridPoint[] = [
+export const TERREO_KITCHEN_DOOR_TILES: GridPoint[] = [
   { x: 9, y: 4 },
-  { x: 10, y: 4 },
+  { x: 9, y: 5 },
+];
+export const TERREO_TABLE_TILES: GridPoint[] = [
+  { x: 13, y: 3 },
+  { x: 14, y: 3 },
+];
+export const TERREO_TV_TILES: GridPoint[] = [
+  { x: 15, y: 5 },
+  { x: 15, y: 6 },
 ];
 export const TERREO_EXIT_TILES: GridPoint[] = [
-  { x: 10, y: 9 },
-  { x: 11, y: 9 },
+  { x: 8, y: 9 },
+  { x: 9, y: 9 },
 ];
 
 function createQuartoBunnyTerrain(): TerrainType[][] {
@@ -209,31 +234,39 @@ function createQuartoBunnyTerrain(): TerrainType[][] {
     Array.from({ length: cols }, () => 'wall' as TerrainType)
   );
 
-  // Área caminhável principal do quarto (piso de madeira + tatame)
-  for (let y = 4; y <= 8; y++) {
-    for (let x = 6; x <= 14; x++) {
+  // Área caminhável principal do quarto (piso de madeira + tapete redondo rosa livres)
+  for (let y = 5; y <= 9; y++) {
+    for (let x = 4; x <= 15; x++) {
       grid[y][x] = 'floor';
     }
   }
-  for (let y = 7; y <= 8; y++) {
-    grid[y][4] = 'floor';
-    grid[y][5] = 'floor';
+  // Espaço livre à esquerda abaixo da cama (acima dos brinquedos no canto inferior esquerdo)
+  for (let x = 0; x <= 3; x++) {
+    grid[8][x] = 'floor';
   }
-  for (let x = 4; x <= 14; x++) {
-    grid[9][x] = 'floor';
+  // Cama rosa à esquerda (bloqueada para colisão, interagível após acordar)
+  for (let y = 4; y <= 7; y++) {
+    for (let x = 0; x <= 3; x++) {
+      grid[y][x] = 'pillar';
+    }
   }
-  for (let y = 5; y <= 7; y++) {
-    grid[y][15] = 'floor';
+  // Baú, coelhinho e cesto de roupa no canto inferior esquerdo
+  for (let x = 0; x <= 3; x++) {
+    grid[9][x] = 'pillar';
+  }
+  // Escrivaninha e guarda-roupa na parede superior
+  for (const t of QUARTO_DESK_TILES) {
+    grid[t.y][t.x] = 'pillar';
+  }
+  for (const t of QUARTO_WARDROBE_TILES) {
+    grid[t.y][t.x] = 'pillar';
   }
 
-  // Móveis bloqueados: cadeira da escrivaninha, cômoda e mesinha central
-  grid[4][7] = 'pillar';
-  grid[4][13] = 'pillar';
-  grid[4][14] = 'pillar';
-  grid[6][11] = 'pillar';
-  grid[6][12] = 'pillar';
+  // Passagem aberta entre o quarto e a escada à direita (x=16, y=8..9)
+  grid[8][16] = 'floor';
+  grid[9][16] = 'floor';
 
-  // Escada / saída do quarto na borda inferior direita
+  // Escada / saída do quarto à direita
   for (const t of QUARTO_STAIR_TILES) {
     grid[t.y][t.x] = 'stair_exit';
   }
@@ -257,42 +290,54 @@ function createTerreoTsukinoTerrain(): TerrainType[][] {
     Array.from({ length: cols }, () => 'wall' as TerrainType)
   );
 
-  // Pé da escada
-  grid[4][7] = 'floor';
-  grid[5][7] = 'floor';
-
-  // Corredor principal de madeira
-  for (let x = 7; x <= 14; x++) {
-    grid[6][x] = 'floor';
+  // Corredor principal de madeira (do pé da escada até a porta da cozinha e entrada do tatame)
+  for (let y = 5; y <= 7; y++) {
+    for (let x = 2; x <= 9; x++) {
+      grid[y][x] = 'floor';
+    }
   }
-  grid[7][7] = 'floor';
-  grid[7][8] = 'floor';
+  // Parte inferior esquerda do corredor livre acima das paredes da entrada
+  grid[8][6] = 'floor';
+  grid[8][7] = 'floor';
 
-  // Corredor lateral direito
-  for (let y = 3; y <= 5; y++) {
-    grid[y][13] = 'floor';
-    grid[y][14] = 'floor';
+  // Cozinha: abertura exata na passagem x=9 (y=4..5)
+  grid[4][9] = 'floor';
+  // Piso de azulejos claro caminhável na cozinha
+  for (let x = 10; x <= 14; x++) {
+    grid[4][x] = 'floor';
   }
-
-  // Cozinha (abertura na parede em y=5, x=9..11)
-  for (let x = 9; x <= 11; x++) {
-    grid[5][x] = 'floor';
+  for (let x = 9; x <= 12; x++) {
     grid[3][x] = 'floor';
   }
-  grid[4][8] = 'floor';
-  grid[4][11] = 'floor';
-  // Mesa da cozinha (Pão Torrado)
+  // Fogão/balcão acima (Ikuko fica em (11,2), alcançável por baixo em (11,3))
+  grid[IKUKO_STOVE_TILE.y][IKUKO_STOVE_TILE.x] = 'floor';
+
+  // Mesa de jantar da cozinha com Pão Torrado (bloqueada)
   for (const t of TERREO_TABLE_TILES) {
     grid[t.y][t.x] = 'pillar';
   }
 
-  // Genkan (hall de pedra da entrada) e porta de saída
-  for (let x = 9; x <= 11; x++) {
-    grid[7][x] = 'floor';
+  // Passagem aberta do corredor para a sala de tatame (x=10, y=7)
+  grid[7][10] = 'floor';
+
+  // Sala de tatame caminhável em volta da mesa baixa
+  for (let y = 6; y <= 9; y++) {
+    for (let x = 11; x <= 15; x++) {
+      grid[y][x] = 'floor';
+    }
   }
+  // Mesa baixa central no tatame (bloqueada)
+  grid[8][12] = 'pillar';
+  grid[8][13] = 'pillar';
+  // TV no canto superior direito da sala de tatame (bloqueada e interagível)
+  for (const t of TERREO_TV_TILES) {
+    grid[t.y][t.x] = 'pillar';
+  }
+
+  // Genkan (hall de pedra da entrada) e porta de saída
+  grid[8][8] = 'floor';
   grid[8][9] = 'floor';
-  grid[8][10] = 'floor';
-  grid[8][11] = 'floor';
+  grid[9][7] = 'floor';
   for (const t of TERREO_EXIT_TILES) {
     grid[t.y][t.x] = 'house_exit';
   }
@@ -1174,8 +1219,8 @@ export function createIkukoUnit(x = IKUKO_STOVE_TILE.x, y = IKUKO_STOVE_TILE.y):
     faction: 'ally',
     x,
     y,
-    renderX: x + 0.45,
-    renderY: y - 0.66,
+    renderX: x,
+    renderY: y,
     hp: 50,
     maxHp: 50,
     mp: 10,

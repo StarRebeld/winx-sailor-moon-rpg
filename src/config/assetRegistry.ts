@@ -124,7 +124,7 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
   castelo_beryl: {
     id: 'castelo_beryl',
     name: 'Castelo Sombrio da Rainha Beryl',
-    backgroundUrl: '/assets/aistudio/1797535111875_512a14d1.jpg',
+    backgroundUrl: '/assets/aistudio/1797611672320_e17361bc.jpg',
     gridCols: 19,
     gridRows: 11,
     gridOffsetX: 51,
@@ -134,7 +134,8 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
   quarto_bunny: {
     id: 'quarto_bunny',
     name: 'Quarto da Bunny',
-    backgroundUrl: '/assets/aistudio/1797534534050_bf45e85e.jpg',
+    backgroundUrl:
+      '/assets/aistudio/image_ecbf845a-8cf7-4e25-b51b-12be720ca522_f6e8ee64.jpg',
     gridCols: 19,
     gridRows: 11,
     gridOffsetX: 51,
@@ -144,7 +145,8 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
   terreo_tsukino: {
     id: 'terreo_tsukino',
     name: 'Térreo da Casa Tsukino',
-    backgroundUrl: '/assets/aistudio/1797534566648_b0a10de9.jpg',
+    backgroundUrl:
+      '/assets/aistudio/image_dc2f2740-1943-487d-a558-54f5b554f230_5dd3fc59.jpg',
     gridCols: 19,
     gridRows: 11,
     gridOffsetX: 51,
@@ -156,8 +158,14 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
 export const GALAXY_SPHERE_SHEET_URL =
   '/assets/aistudio/image_8de77452-ce0c-4f1e-a0b7-0f3bafb00cd7_de11bc16.jpg';
 
+export const BERYL_ORB_SHEET_URL =
+  '/assets/aistudio/1797611684334_0684f01b.jpg';
+
 export const BUNNY_SLEEPING_HEAD_URL =
   '/assets/aistudio/file_000000006dd0820e9f35e3afba79cfb5_1a9879e0.png';
+
+export const TV_NEWS_IMAGE_URL =
+  '/assets/aistudio/image_59657376-4fa1-4cbd-88fc-58a818580bdb_82cbf105.jpg';
 
 export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   galaxia: {
@@ -288,8 +296,11 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     portraitGridUrl: '/assets/aistudio/file_0000000052e4820e8766e81c014b8a63_2aeec7ff.png',
     spriteSheetUrl: null,
     spriteBundle: {
-      layout: 'bunny_3x3',
-      sheet1Url: '/assets/aistudio/file_000000002f10820eaf80f60941b84524_2f06a55d.png',
+      layout: 'bunny_3x3_dir',
+      sheet1Url:
+        '/assets/aistudio/image_38ddba03-d8b0-4147-b309-66afcf73a612_6460f3c9.jpg',
+      sheet2Url:
+        '/assets/aistudio/image_a6aeb039-ee00-45cd-9c55-3c0bca979e29_6a634746.jpg',
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
@@ -308,8 +319,9 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     portraitGridUrl: '/assets/aistudio/file_0000000052e4820e8766e81c014b8a63_2aeec7ff.png',
     spriteSheetUrl: null,
     spriteBundle: {
-      layout: 'bunny_pajama_1x4',
-      sheet1Url: '/assets/aistudio/file_000000007690820e8b7ecd9601340912_252d2e79.png',
+      layout: 'bunny_3x3_dir',
+      sheet1Url:
+        '/assets/aistudio/image_431632f6-20e1-4717-80f7-a70cb5405224_ac675e0e.jpg',
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {

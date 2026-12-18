@@ -19,6 +19,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { TacticalHud } from './components/TacticalHud';
 import { TitleScreen } from './components/TitleScreen';
 import {
+  BERYL_ORB_SHEET_URL,
   BUNNY_SLEEPING_HEAD_URL,
   CHARACTER_ASSETS,
   GALAXY_SPHERE_SHEET_URL,
@@ -37,17 +38,17 @@ import {
   BUNNY_WAKE_LAND_TILE,
   GALAXY_SPHERE_TILE,
   GOLDEN_HALL_MAP,
-  IKUKO_STOVE_TILE,
   OPPORTUNITY_PORTAL_TILE,
   PROLOGUE_SCRIPT,
+  QUARTO_BED_TILES,
   QUARTO_BUNNY_MAP,
+  QUARTO_DESK_TILES,
   QUARTO_STAIR_TILES,
   QUARTO_WARDROBE_TILES,
   TERREO_EXIT_TILES,
-  TERREO_STAIR_LAND_TILE,
-  TERREO_STAIR_TOP_TILE,
   TERREO_TABLE_TILES,
   TERREO_TSUKINO_MAP,
+  TERREO_TV_TILES,
   createBerylUnit,
   createBunnyCivilUnit,
   createGalaxiaUnit,
@@ -55,6 +56,27 @@ import {
   createMegaTrixBoss,
   createPrologueBattleEnemies,
 } from './game/scenarios';
+import {
+  EXPLORATION_WALK_SPEED_PX,
+  MOM_BLOCK_COOLDOWN_MS,
+  WALK_ARRIVAL_EPSILON_PX,
+  footPxToUnit,
+  getDirectionFromVector,
+  makeFootBox,
+  unitToFootPx,
+} from './game/explorationPhysics';
+import {
+  HOUSE_1A_COORDS,
+  HOUSE_1B_COORDS,
+  SCENE_1A_25D,
+  SCENE_1B_25D,
+  findPath25D,
+  getFootHitbox25D,
+  getScene25DConfig,
+  pointInRect,
+  resolveAxisSeparatedMove25D,
+  type Vec2,
+} from './game/house25d';
 import {
   calculateMeleeDamage,
   calculateSkillDamage,
@@ -64,7 +86,6 @@ import {
   computeAttackThreatTiles,
   computeRangeTiles,
   computeReachableTiles,
-  findExplorationPath,
   findPath,
   getUnitAt,
   isPassableTerrain,
@@ -117,7 +138,14 @@ const INACTIVE_EXPLORATION: ExplorationRenderState = {
   stage: 'sleeping',
   bunnyOutfit: 'pajama',
   wardrobeShake: false,
+  wardrobeOpenProgress: 0,
+  bunnySpinAngle: 0,
   outfitSparkleProgress: 0,
+  bedMadeAnim: 0,
+  bedMade: false,
+  tvNewsOpen: false,
+  momBlockingKitchen: false,
+  leftKitchenAfterToast: false,
   stairFallPhase: null,
   stairFallProgress: 0,
   bunnyInBed: false,
@@ -130,21 +158,61 @@ const INACTIVE_EXPLORATION: ExplorationRenderState = {
   stairTiles: [],
   tableTiles: [],
   exitTiles: [],
+  bedTiles: [],
+  deskTiles: [],
+  tvTiles: [],
   nearbyPrompt: null,
 };
 
-function isSamePoint(a: GridPoint, b: GridPoint) {
-  return a.x === b.x && a.y === b.y;
-}
-
-function isAdjacentOrOn(pos: GridPoint, targets: GridPoint[]) {
-  return targets.some(
-    (t) => Math.abs(pos.x - t.x) + Math.abs(pos.y - t.y) <= 1
-  );
-}
-
 function sleep(ms: number) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
+type ExplorationInteractKind =
+  | 'wardrobe'
+  | 'bed'
+  | 'desk'
+  | 'tv'
+  | 'table'
+  | 'ikuko'
+  | 'mom_block'
+  | 'stair'
+  | 'exit';
+
+interface ExplorationWalkGoal {
+  waypoints: Vec2[];
+  waypointIndex: number;
+  postWalkAction?: ExplorationInteractKind;
+  enteringKitchenAfterBlock?: boolean;
+  stuckTimer: number;
+}
+
+function animateDeltaTime(
+  durationMs: number,
+  onTick: (t: number) => void,
+  shouldAbort: () => boolean
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let last = performance.now();
+    let elapsed = 0;
+    const step = (now: number) => {
+      if (shouldAbort()) {
+        resolve(false);
+        return;
+      }
+      const dt = Math.min(50, Math.max(0, now - last));
+      last = now;
+      elapsed += dt;
+      const t = Math.min(1, elapsed / Math.max(1, durationMs));
+      onTick(t);
+      if (t >= 1) {
+        resolve(true);
+      } else {
+        requestAnimationFrame(step);
+      }
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 function tileToWorld(tile: GridPoint) {
@@ -263,6 +331,24 @@ export default function App() {
   explorationDialogueRef.current = explorationDialogue;
 
   const explorationMovingRef = useRef(false);
+  const heldDirsRef = useRef<Set<Direction>>(new Set());
+  const walkGoalRef = useRef<ExplorationWalkGoal | null>(null);
+  const bunnyPosRef = useRef<{
+    x: number;
+    y: number;
+    dir: Direction;
+    animState: 'idle' | 'walk';
+  }>({
+    x: BUNNY_WAKE_LAND_TILE.x,
+    y: BUNNY_WAKE_LAND_TILE.y,
+    dir: 'down',
+    animState: 'idle',
+  });
+  const momBlockCooldownUntilRef = useRef(0);
+  const stairWarningCooldownUntilRef = useRef(0);
+  const momNudgingRef = useRef(false);
+  const bunnyInKitchenRef = useRef(false);
+  const lastPromptRef = useRef<string | null>(null);
 
   const renderStateRef = useRef<CanvasRenderState>({
     map: GOLDEN_HALL_MAP,
@@ -291,6 +377,11 @@ export default function App() {
     getProcessedStandaloneIcon('bunny_sleeping_head', BUNNY_SLEEPING_HEAD_URL);
     getProcessedEffectAssets('galaxy_sphere_loop', {
       sheetUrl: GALAXY_SPHERE_SHEET_URL,
+      frames: 4,
+      cellAligned: true,
+    });
+    getProcessedEffectAssets('beryl_cosmic_orb_loop', {
+      sheetUrl: BERYL_ORB_SHEET_URL,
       frames: 4,
       cellAligned: true,
     });
@@ -553,7 +644,24 @@ export default function App() {
         : GOLDEN_HALL_MAP;
 
     renderStateRef.current.map = nextMap;
-    renderStateRef.current.units = units;
+    if (explorationState.active && explorationState.stage === 'free_roam') {
+      const bp = bunnyPosRef.current;
+      renderStateRef.current.units = units.map((u) =>
+        u.templateId === 'bunny_civil'
+          ? {
+              ...u,
+              x: Math.round(bp.x),
+              y: Math.round(bp.y),
+              renderX: bp.x,
+              renderY: bp.y,
+              direction: bp.dir,
+              animState: bp.animState,
+            }
+          : u
+      );
+    } else {
+      renderStateRef.current.units = units;
+    }
     renderStateRef.current.selectedUnitId = selectedUnitId;
     renderStateRef.current.hoveredTile = hoveredTile;
     renderStateRef.current.moveTiles = tileHighlights.moveTiles;
@@ -578,14 +686,12 @@ export default function App() {
     units,
   ]);
 
-  // Câmera inteligente: visão ampla (1.0x) em cutscenes/diálogos/exploração e zoom na arena em batalha tática
+  // Câmera inteligente: visão ampla no Prólogo, zoom acompanhando Bunny na casa (gerido pelo canvas) e foco tático em batalha
   useEffect(() => {
     if (screenState !== 'playing') return;
     if (
       battlePhase === 'prologue' ||
       battlePhase === 'prologue_end' ||
-      battlePhase === 'chapter1_1a' ||
-      battlePhase === 'chapter1_1b' ||
       battlePhase === 'chapter1_end'
     ) {
       renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
@@ -610,10 +716,13 @@ export default function App() {
     []
   );
 
-  // Anima movimentação passo a passo de uma unidade
+  // Anima movimentação suave passo a passo usando deltaTime (sem saltos/flick)
   const animateWalk = useCallback(async (unitId: string, path: GridPoint[]) => {
     if (path.length === 0) return;
+    const runId = activeRunIdRef.current;
+
     for (const step of path) {
+      if (activeRunIdRef.current !== runId) return;
       const current = unitsRef.current.find((u) => u.id === unitId);
       if (!current) break;
 
@@ -621,58 +730,139 @@ export default function App() {
       const startY = current.renderY;
       const dx = step.x - startX;
       const dy = step.y - startY;
-      const dir =
-        dx < 0
-          ? 'left'
-          : dx > 0
-          ? 'right'
+      const dir: Direction =
+        Math.abs(dx) >= Math.abs(dy)
+          ? dx < 0
+            ? 'left'
+            : dx > 0
+            ? 'right'
+            : current.direction
           : dy < 0
           ? 'up'
           : dy > 0
           ? 'down'
           : current.direction;
 
-      setUnits((prev) =>
-        prev.map((u) =>
-          u.id === unitId
-            ? { ...u, animState: 'walk', direction: dir }
-            : u
-        )
-      );
+      const live = renderStateRef.current.units;
+      for (let i = 0; i < live.length; i++) {
+        if (live[i].id === unitId) {
+          live[i] = { ...live[i], animState: 'walk', direction: dir };
+          break;
+        }
+      }
+      unitsRef.current = [...live];
       synthAudio.playSfx('move');
 
-      const steps = 6;
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
-        setUnits((prev) =>
-          prev.map((u) =>
-            u.id === unitId
-              ? {
-                  ...u,
-                  renderX: startX + (step.x - startX) * t,
-                  renderY: startY + (step.y - startY) * t,
-                }
-              : u
-          )
-        );
-        await sleep(22);
-      }
-
-      setUnits((prev) =>
-        prev.map((u) =>
-          u.id === unitId
-            ? { ...u, x: step.x, y: step.y, renderX: step.x, renderY: step.y }
-            : u
-        )
+      const distTiles = Math.hypot(dx, dy);
+      const durationMs = Math.max(120, Math.round(distTiles * 175));
+      const ok = await animateDeltaTime(
+        durationMs,
+        (t) => {
+          const rx = startX + dx * t;
+          const ry = startY + dy * t;
+          const uArr = renderStateRef.current.units;
+          for (let i = 0; i < uArr.length; i++) {
+            if (uArr[i].id === unitId) {
+              uArr[i] = { ...uArr[i], renderX: rx, renderY: ry, animState: 'walk', direction: dir };
+              break;
+            }
+          }
+        },
+        () => activeRunIdRef.current !== runId
       );
+      if (!ok) return;
+
+      const nextUnits = unitsRef.current.map((u) =>
+        u.id === unitId
+          ? { ...u, x: step.x, y: step.y, renderX: step.x, renderY: step.y, direction: dir }
+          : u
+      );
+      unitsRef.current = nextUnits;
+      setUnits(nextUnits);
     }
 
-    setUnits((prev) =>
-      prev.map((u) =>
-        u.id === unitId ? { ...u, animState: 'idle', animTimer: 0 } : u
-      )
+    const idleUnits = unitsRef.current.map((u) =>
+      u.id === unitId ? { ...u, animState: 'idle' as const, animTimer: 0 } : u
     );
+    unitsRef.current = idleUnits;
+    setUnits(idleUnits);
   }, []);
+
+  const animateUnitGlide = useCallback(
+    async (
+      unitId: string,
+      toX: number,
+      toY: number,
+      durationMs = 420,
+      endDir?: Direction
+    ) => {
+      const current = unitsRef.current.find((u) => u.id === unitId);
+      if (!current) return;
+      const runId = activeRunIdRef.current;
+      const startX = current.renderX;
+      const startY = current.renderY;
+      const dx = toX - startX;
+      const dy = toY - startY;
+      const moveDir: Direction =
+        Math.abs(dx) > Math.abs(dy)
+          ? dx < 0
+            ? 'left'
+            : 'right'
+          : dy < 0
+          ? 'up'
+          : 'down';
+
+      const live = renderStateRef.current.units;
+      for (let i = 0; i < live.length; i++) {
+        if (live[i].id === unitId) {
+          live[i] = { ...live[i], animState: 'walk', direction: moveDir };
+          break;
+        }
+      }
+      unitsRef.current = [...live];
+      synthAudio.playSfx('move');
+
+      const ok = await animateDeltaTime(
+        durationMs,
+        (t) => {
+          const ease = 1 - Math.pow(1 - t, 2);
+          const uArr = renderStateRef.current.units;
+          for (let i = 0; i < uArr.length; i++) {
+            if (uArr[i].id === unitId) {
+              uArr[i] = {
+                ...uArr[i],
+                renderX: startX + dx * ease,
+                renderY: startY + dy * ease,
+                animState: 'walk',
+                direction: moveDir,
+              };
+              break;
+            }
+          }
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!ok) return;
+
+      const finalUnits = unitsRef.current.map((u) =>
+        u.id === unitId
+          ? {
+              ...u,
+              x: Math.round(toX),
+              y: Math.round(toY),
+              renderX: toX,
+              renderY: toY,
+              animState: 'idle' as const,
+              animTimer: 0,
+              direction: endDir ?? u.direction,
+            }
+          : u
+      );
+      unitsRef.current = finalUnits;
+      setUnits(finalUnits);
+    },
+    []
+  );
 
   const triggerPrologueBeatEffects = useCallback(
     (beat: PrologueBeat, runId: number) => {
@@ -933,75 +1123,68 @@ export default function App() {
       } else if (effect === 't6_beryl_arrive') {
         renderStateRef.current.map = BERYL_CASTLE_MAP;
         updatePrologueVisuals({
-          portalTile: { x: 9, y: 8 },
+          portalTile: { x: 9, y: OPPORTUNITY_PORTAL_TILE.y },
           portalStyle: 'dark',
           sphereMode: 'normal',
           cracksVisible: false,
           orbVisionsActive: false,
         });
-        const beryl = createBerylUnit();
+        const beryl: Unit = {
+          ...createBerylUnit(),
+          x: 9,
+          y: 3,
+          renderX: 9,
+          renderY: 1.48,
+          direction: 'down',
+        };
         const enemies = createPrologueBattleEnemies();
         const darcy: Unit = {
           ...enemies.find((u) => u.templateId === 'darcy')!,
           x: 8,
-          y: 8,
-          renderX: 8,
-          renderY: 8,
-          direction: 'right',
+          y: 6,
+          renderX: 8.35,
+          renderY: 6.45,
+          direction: 'up',
         };
         const icy: Unit = {
           ...enemies.find((u) => u.templateId === 'icy')!,
           x: 9,
-          y: 8,
-          renderX: 9,
-          renderY: 8,
+          y: 6,
+          renderX: 9.0,
+          renderY: 6.25,
           direction: 'up',
         };
         const stormy: Unit = {
           ...enemies.find((u) => u.templateId === 'stormy')!,
           x: 10,
-          y: 8,
-          renderX: 10,
-          renderY: 8,
+          y: 6,
+          renderX: 9.65,
+          renderY: 6.45,
           direction: 'up',
         };
         const scene2Units = [beryl, darcy, icy, stormy];
         setUnits(scene2Units);
         unitsRef.current = scene2Units;
-        emitBurst(9, 8, '#C084FC', 26);
+        emitBurst(9, OPPORTUNITY_PORTAL_TILE.y, '#C084FC', 26);
 
         void (async () => {
           await Promise.all([
-            animateWalk(darcy.id, [
-              { x: 8, y: 7 },
-              { x: 8, y: 6 },
-            ]),
-            animateWalk(icy.id, [
-              { x: 9, y: 7 },
-              { x: 9, y: 6 },
-            ]),
-            animateWalk(stormy.id, [
-              { x: 10, y: 7 },
-              { x: 10, y: 6 },
-            ]),
+            animateUnitGlide(darcy.id, 7.95, 5.45, 520, 'up'),
+            animateUnitGlide(icy.id, 9.0, 4.72, 580, 'up'),
+            animateUnitGlide(stormy.id, 10.05, 5.45, 520, 'up'),
           ]);
           if (activeRunIdRef.current !== runId) return;
           updatePrologueVisuals({ portalTile: null });
           setUnits((prev) =>
             prev.map((u) => ({
               ...u,
-              direction:
-                u.id === beryl.id
-                  ? 'down'
-                  : u.templateId === 'darcy'
-                  ? 'right'
-                  : 'up',
+              direction: u.id === beryl.id ? 'down' : 'up',
             }))
           );
         })();
       } else if (effect === 't7_orb_vision') {
         updatePrologueVisuals({ orbVisionsActive: true });
-        emitBurst(9, 1, '#A855F7', 24);
+        emitBurst(9, 1.56, '#A855F7', 24);
         synthAudio.playSfx('cast');
         setUnits((prev) =>
           prev.map((u) =>
@@ -1011,7 +1194,7 @@ export default function App() {
           )
         );
         void (async () => {
-          await animateWalk('enemy_icy', [{ x: 9, y: 5 }]);
+          await animateUnitGlide('enemy_icy', 9.0, 4.46, 360, 'up');
           if (activeRunIdRef.current !== runId) return;
           setUnits((prev) =>
             prev.map((u) =>
@@ -1034,7 +1217,7 @@ export default function App() {
           )
         );
       } else if (effect === 't8_beryl_triumphant') {
-        emitBurst(9, 3, '#C084FC', 18);
+        emitBurst(9, 1.64, '#C084FC', 20);
         setUnits((prev) =>
           prev.map((u) =>
             u.templateId === 'beryl'
@@ -1045,28 +1228,34 @@ export default function App() {
       } else if (effect === 't9_final_flash') {
         void (async () => {
           await Promise.all([
-            animateWalk('npc_beryl', [
-              { x: 9, y: 4 },
-              { x: 9, y: 5 },
-              { x: 9, y: 6 },
-              { x: 9, y: 7 },
-              OPPORTUNITY_PORTAL_TILE,
-            ]),
-            animateWalk('enemy_icy', [
-              { x: 9, y: 6 },
-              { x: 9, y: 7 },
-              OPPORTUNITY_PORTAL_TILE,
-            ]),
-            animateWalk('enemy_darcy', [
-              { x: 8, y: 7 },
-              { x: 9, y: 7 },
-              OPPORTUNITY_PORTAL_TILE,
-            ]),
-            animateWalk('enemy_stormy', [
-              { x: 10, y: 7 },
-              { x: 9, y: 7 },
-              OPPORTUNITY_PORTAL_TILE,
-            ]),
+            animateUnitGlide(
+              'npc_beryl',
+              OPPORTUNITY_PORTAL_TILE.x,
+              OPPORTUNITY_PORTAL_TILE.y,
+              920,
+              'down'
+            ),
+            animateUnitGlide(
+              'enemy_icy',
+              OPPORTUNITY_PORTAL_TILE.x,
+              OPPORTUNITY_PORTAL_TILE.y,
+              640,
+              'down'
+            ),
+            animateUnitGlide(
+              'enemy_darcy',
+              OPPORTUNITY_PORTAL_TILE.x,
+              OPPORTUNITY_PORTAL_TILE.y,
+              580,
+              'down'
+            ),
+            animateUnitGlide(
+              'enemy_stormy',
+              OPPORTUNITY_PORTAL_TILE.x,
+              OPPORTUNITY_PORTAL_TILE.y,
+              600,
+              'down'
+            ),
           ]);
           if (activeRunIdRef.current !== runId) return;
           setUnits([]);
@@ -1082,7 +1271,7 @@ export default function App() {
         })();
       }
     },
-    [animateWalk, emitBurst, updatePrologueVisuals]
+    [animateUnitGlide, animateWalk, emitBurst, updatePrologueVisuals]
   );
 
   const updateExploration = useCallback(
@@ -1102,31 +1291,40 @@ export default function App() {
     []
   );
 
-  const computeNearbyPrompt = useCallback(
-    (
-      bunnyPos: GridPoint,
-      exp: ExplorationRenderState
-    ): string | null => {
+  const computeNearbyPromptPx = useCallback(
+    (fx: number, fy: number, exp: ExplorationRenderState): string | null => {
       if (!exp.active || exp.stage !== 'free_roam') return null;
       if (exp.scene === '1a_quarto') {
         if (
           exp.bunnyOutfit === 'pajama' &&
-          isAdjacentOrOn(bunnyPos, QUARTO_WARDROBE_TILES)
+          pointInRect(fx, fy, HOUSE_1A_COORDS.wardrobeZone)
         ) {
           return 'Trocar de Roupa';
         }
-        if (isAdjacentOrOn(bunnyPos, QUARTO_STAIR_TILES)) {
+        if (pointInRect(fx, fy, HOUSE_1A_COORDS.stairExitZone)) {
           return 'Descer Escada';
+        }
+        if (pointInRect(fx, fy, HOUSE_1A_COORDS.deskZone)) {
+          return 'Ver Mesa';
+        }
+        if (!exp.bunnyInBed && pointInRect(fx, fy, HOUSE_1A_COORDS.bedZone)) {
+          return 'Ver Cama';
         }
         return null;
       }
-      if (isAdjacentOrOn(bunnyPos, TERREO_EXIT_TILES)) {
+      if (pointInRect(fx, fy, HOUSE_1B_COORDS.genkanExitZone)) {
         return 'Sair de Casa';
       }
-      if (!exp.toastPickedUp && isAdjacentOrOn(bunnyPos, TERREO_TABLE_TILES)) {
+      if (!exp.toastPickedUp && pointInRect(fx, fy, HOUSE_1B_COORDS.tableZone)) {
         return 'Pegar Pão Torrado';
       }
-      if (isAdjacentOrOn(bunnyPos, [IKUKO_STOVE_TILE])) {
+      if (pointInRect(fx, fy, HOUSE_1B_COORDS.tvZone)) {
+        return 'Assistir TV';
+      }
+      const momFoot = exp.momBlockingKitchen
+        ? HOUSE_1B_COORDS.ikukoBlockFoot
+        : HOUSE_1B_COORDS.ikukoStoveFoot;
+      if (Math.hypot(fx - momFoot.x, fy - momFoot.y) < 58) {
         return 'Falar com a Mãe';
       }
       return null;
@@ -1141,6 +1339,19 @@ export default function App() {
     setPrologueBattleMode(false);
     setCutInData(null);
     explorationMovingRef.current = false;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    momBlockCooldownUntilRef.current = 0;
+    stairWarningCooldownUntilRef.current = 0;
+    momNudgingRef.current = false;
+    bunnyInKitchenRef.current = false;
+    lastPromptRef.current = null;
+    bunnyPosRef.current = {
+      x: BUNNY_BED_TILE.x,
+      y: BUNNY_BED_TILE.y,
+      dir: 'down',
+      animState: 'idle',
+    };
     setFinalWhiteFade(false);
     setWhiteFlashKey((k) => k + 1);
     setSelectedUnitId(null);
@@ -1154,7 +1365,11 @@ export default function App() {
     setUnits(initialUnits);
     unitsRef.current = initialUnits;
     renderStateRef.current.map = QUARTO_BUNNY_MAP;
-    renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
+    renderStateRef.current.cameraTarget = {
+      x: HOUSE_1A_COORDS.sleepCamera.x,
+      y: HOUSE_1A_COORDS.sleepCamera.y,
+      zoom: SCENE_1A_25D.cameraZoom,
+    };
 
     const nextExp: ExplorationRenderState = {
       active: true,
@@ -1162,7 +1377,14 @@ export default function App() {
       stage: 'sleeping',
       bunnyOutfit: 'pajama',
       wardrobeShake: false,
+      wardrobeOpenProgress: 0,
+      bunnySpinAngle: 0,
       outfitSparkleProgress: 0,
+      bedMadeAnim: 0,
+      bedMade: false,
+      tvNewsOpen: false,
+      momBlockingKitchen: false,
+      leftKitchenAfterToast: false,
       stairFallPhase: null,
       stairFallProgress: 0,
       bunnyInBed: true,
@@ -1175,6 +1397,9 @@ export default function App() {
       stairTiles: QUARTO_STAIR_TILES,
       tableTiles: [],
       exitTiles: [],
+      bedTiles: QUARTO_BED_TILES,
+      deskTiles: QUARTO_DESK_TILES,
+      tvTiles: [],
       nearbyPrompt: null,
     };
     updateExploration(nextExp);
@@ -1198,28 +1423,59 @@ export default function App() {
     activeRunIdRef.current = runId;
     clearEnemyPhaseTimer();
     explorationMovingRef.current = false;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    momBlockCooldownUntilRef.current = 0;
+    stairWarningCooldownUntilRef.current = 0;
+    momNudgingRef.current = false;
+    bunnyInKitchenRef.current = false;
+    lastPromptRef.current = null;
     setExplorationDialogue(null);
     setHoveredTile(null);
     synthAudio.playSfx('select');
 
-    const startX = TERREO_STAIR_TOP_TILE.x;
-    const startY = TERREO_STAIR_TOP_TILE.y + 0.05;
-    const endX = TERREO_STAIR_LAND_TILE.x;
-    const endY = TERREO_STAIR_LAND_TILE.y;
+    const startUnit = footPxToUnit(
+      HOUSE_1B_COORDS.stairStartFoot.x,
+      HOUSE_1B_COORDS.stairStartFoot.y
+    );
+    const endUnit = footPxToUnit(
+      HOUSE_1B_COORDS.stairLandingFoot.x,
+      HOUSE_1B_COORDS.stairLandingFoot.y
+    );
+    const ikukoUnitPos = footPxToUnit(
+      HOUSE_1B_COORDS.ikukoStoveFoot.x,
+      HOUSE_1B_COORDS.ikukoStoveFoot.y
+    );
+
+    bunnyPosRef.current = {
+      x: endUnit.x,
+      y: endUnit.y,
+      dir: 'down',
+      animState: 'idle',
+    };
 
     const bunny = {
-      ...createBunnyCivilUnit(TERREO_STAIR_TOP_TILE.x, TERREO_STAIR_TOP_TILE.y),
-      renderX: startX,
-      renderY: startY,
-      animState: 'surprised' as const,
+      ...createBunnyCivilUnit(Math.round(startUnit.x), Math.round(startUnit.y)),
+      renderX: startUnit.x,
+      renderY: startUnit.y,
+      animState: 'stair_slip' as const,
       direction: 'down' as const,
     };
-    const ikuko = createIkukoUnit(IKUKO_STOVE_TILE.x, IKUKO_STOVE_TILE.y);
+    const ikuko = {
+      ...createIkukoUnit(Math.round(ikukoUnitPos.x), Math.round(ikukoUnitPos.y)),
+      renderX: ikukoUnitPos.x,
+      renderY: ikukoUnitPos.y,
+      direction: 'left' as const,
+    };
     const sceneUnits = [bunny, ikuko];
     setUnits(sceneUnits);
     unitsRef.current = sceneUnits;
     renderStateRef.current.map = TERREO_TSUKINO_MAP;
-    renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
+    renderStateRef.current.cameraTarget = {
+      x: HOUSE_1B_COORDS.stairLandingFoot.x,
+      y: HOUSE_1B_COORDS.stairLandingFoot.y,
+      zoom: SCENE_1B_25D.cameraZoom,
+    };
 
     updateExploration((prev) => ({
       active: true,
@@ -1227,7 +1483,14 @@ export default function App() {
       stage: 'stair_fall',
       bunnyOutfit: 'uniform',
       wardrobeShake: false,
+      wardrobeOpenProgress: 0,
+      bunnySpinAngle: 0,
       outfitSparkleProgress: 0,
+      bedMadeAnim: 0,
+      bedMade: prev.bedMade,
+      tvNewsOpen: false,
+      momBlockingKitchen: false,
+      leftKitchenAfterToast: false,
       stairFallPhase: 'alert',
       stairFallProgress: 0,
       bunnyInBed: false,
@@ -1240,93 +1503,121 @@ export default function App() {
       stairTiles: [],
       tableTiles: TERREO_TABLE_TILES,
       exitTiles: TERREO_EXIT_TILES,
+      bedTiles: [],
+      deskTiles: [],
+      tvTiles: TERREO_TV_TILES,
       nearbyPrompt: null,
     }));
     updateBattlePhase('chapter1_1b');
 
-    // Sequência animada na escada: "!" (0.3s) -> deslize quicando com poeira (~0.9s) -> tremor 0.25s + estrelas/tonta (~1.0s)
+    // Sequência suave usando deltaTime:
+    // Frame 1 (Escorregão, "!") -> Frame 1→2 (Rolando escada abaixo até 33%,62%)
+    // -> Frame 3 (Queda de barriga) -> Frame 4 (Tonta + fala rápida) -> Idle 4D livre
     void (async () => {
-      await sleep(300);
+      await sleep(240);
       if (activeRunIdRef.current !== runId) return;
 
       synthAudio.playSfx('melee');
       updateExploration({ stairFallPhase: 'sliding', stairFallProgress: 0 });
 
-      const slideSteps = 28;
-      for (let i = 1; i <= slideSteps; i++) {
-        if (activeRunIdRef.current !== runId) return;
-        const t = i / slideSteps;
-        const curY = startY + (endY - startY) * t;
-        updateExploration({ stairFallProgress: t });
-        setUnits((prev) =>
-          prev.map((u) =>
-            u.id === bunny.id
-              ? {
-                  ...u,
-                  animState: 'fall',
-                  renderX: startX + (endX - startX) * t,
-                  renderY: curY,
-                }
-              : u
-          )
-        );
-        if (i % 3 === 1) {
-          emitBurst(startX, curY, '#FFFFFF', 7);
-        }
-        await sleep(32);
-      }
+      let lastBurstT = 0;
+      let lastShakeT = 0;
+      const slid = await animateDeltaTime(
+        900,
+        (t) => {
+          const rx = startUnit.x + (endUnit.x - startUnit.x) * t;
+          const ry = startUnit.y + (endUnit.y - startUnit.y) * t;
+          const tumblePose = t < 0.38 ? 'stair_slip' : 'stair_roll';
+          updateExploration({ stairFallProgress: t });
+          const live = renderStateRef.current.units;
+          for (let i = 0; i < live.length; i++) {
+            if (live[i].id === bunny.id) {
+              live[i] = {
+                ...live[i],
+                animState: tumblePose,
+                direction: 'down',
+                renderX: rx,
+                renderY: ry,
+              };
+              break;
+            }
+          }
+          if (t - lastShakeT >= 0.16 && t >= 0.32) {
+            lastShakeT = t;
+            renderStateRef.current.shakeTrauma = Math.max(
+              renderStateRef.current.shakeTrauma,
+              0.22
+            );
+          }
+          if (t - lastBurstT >= 0.18) {
+            lastBurstT = t;
+            emitBurst(rx, ry, '#FFFFFF', 5);
+          }
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!slid) return;
 
-      if (activeRunIdRef.current !== runId) return;
-
-      renderStateRef.current.shakeTrauma = 0.48;
+      // Impacto cômico no patamar inferior — Frame 3 (de bruços no chão)
+      renderStateRef.current.shakeTrauma = 0.5;
       synthAudio.playSfx('hit');
-      emitBurst(endX, endY, '#FEF08A', 20);
-      emitBurst(endX, endY, '#FFFFFF', 12);
-      addPopup(endX, endY, 'Ai!', 'damage');
-      updateExploration({ stairFallPhase: 'dizzy', stairFallProgress: 1 });
+      emitBurst(endUnit.x, endUnit.y, '#FEF08A', 18);
+      emitBurst(endUnit.x, endUnit.y, '#FFFFFF', 10);
+      addPopup(endUnit.x, endUnit.y, 'Ai!', 'damage');
+      updateExploration({ stairFallPhase: 'landed', stairFallProgress: 1 });
       setUnits((prev) =>
         prev.map((u) =>
           u.id === bunny.id
             ? {
                 ...u,
-                x: endX,
-                y: endY,
-                renderX: endX,
-                renderY: endY,
-                animState: 'dizzy',
+                x: Math.round(endUnit.x),
+                y: Math.round(endUnit.y),
+                renderX: endUnit.x,
+                renderY: endUnit.y,
+                animState: 'stair_land',
+                direction: 'down',
                 animTimer: 0,
               }
             : u
         )
       );
 
-      await sleep(1000);
+      await sleep(380);
       if (activeRunIdRef.current !== runId) return;
 
+      // Frame 4 (sentada tonta com estrelinhas) + fala rápida antes de liberar o movimento
+      updateExploration({ stairFallPhase: 'dizzy', stairFallProgress: 1 });
       setUnits((prev) =>
         prev.map((u) =>
-          u.id === bunny.id ? { ...u, animState: 'idle', animTimer: 0 } : u
+          u.id === bunny.id
+            ? {
+                ...u,
+                x: Math.round(endUnit.x),
+                y: Math.round(endUnit.y),
+                renderX: endUnit.x,
+                renderY: endUnit.y,
+                animState: 'dizzy',
+                direction: 'down',
+                animTimer: 0,
+              }
+            : u
         )
       );
-      updateExploration((prev) => ({
-        ...prev,
-        stage: 'free_roam',
-        stairFallPhase: null,
-        stairFallProgress: 0,
-        nearbyPrompt: computeNearbyPrompt(
-          { x: endX, y: endY },
-          {
-            ...prev,
-            stage: 'free_roam',
-          }
-        ),
-      }));
+      setExplorationDialogue({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Estudante Atrasada',
+        portraitMood: 'damage',
+        text: 'Ai... minha cabeça! Desci a escada rápido demais!',
+      });
     })();
-  }, [addPopup, clearEnemyPhaseTimer, computeNearbyPrompt, emitBurst, updateBattlePhase, updateExploration]);
+  }, [addPopup, clearEnemyPhaseTimer, emitBurst, updateBattlePhase, updateExploration]);
 
   const finishChapter1Part1 = useCallback(() => {
     activeRunIdRef.current += 1;
     explorationMovingRef.current = false;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
     setExplorationDialogue(null);
     synthAudio.playSfx('victory');
     setWhiteFlashKey((k) => k + 1);
@@ -1344,15 +1635,29 @@ export default function App() {
     setExplorationDialogue(null);
     synthAudio.playSfx('select');
 
+    const wakeUnit = footPxToUnit(
+      HOUSE_1A_COORDS.wakeStandFoot.x,
+      HOUSE_1A_COORDS.wakeStandFoot.y
+    );
+    bunnyPosRef.current = {
+      x: wakeUnit.x,
+      y: wakeUnit.y,
+      dir: 'down',
+      animState: 'idle',
+    };
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    lastPromptRef.current = null;
+
     setUnits((prev) =>
       prev.map((u) =>
         u.templateId === 'bunny_civil'
           ? {
               ...u,
-              x: BUNNY_WAKE_LAND_TILE.x,
-              y: BUNNY_WAKE_LAND_TILE.y,
-              renderX: BUNNY_WAKE_LAND_TILE.x,
-              renderY: BUNNY_WAKE_LAND_TILE.y,
+              x: Math.round(wakeUnit.x),
+              y: Math.round(wakeUnit.y),
+              renderX: wakeUnit.x,
+              renderY: wakeUnit.y,
               animState: 'idle',
               direction: 'down',
             }
@@ -1369,15 +1674,87 @@ export default function App() {
         wardrobeShake: false,
         outfitSparkleProgress: 0,
       };
-      next.nearbyPrompt = computeNearbyPrompt(BUNNY_WAKE_LAND_TILE, next);
+      next.nearbyPrompt = computeNearbyPromptPx(
+        HOUSE_1A_COORDS.wakeStandFoot.x,
+        HOUSE_1A_COORDS.wakeStandFoot.y,
+        next
+      );
+      lastPromptRef.current = next.nearbyPrompt;
       return next;
     });
-  }, [computeNearbyPrompt, updateExploration]);
+  }, [computeNearbyPromptPx, updateExploration]);
+
+  const moveIkukoToBlockKitchen = useCallback(
+    (runId: number) => {
+      const ikuko = unitsRef.current.find((u) => u.templateId === 'ikuko');
+      if (!ikuko) return;
+      if (explorationRef.current.momBlockingKitchen) return;
+
+      updateExploration({
+        leftKitchenAfterToast: true,
+        momBlockingKitchen: true,
+      });
+
+      const fromX = ikuko.renderX;
+      const fromY = ikuko.renderY;
+      const blockUnit = footPxToUnit(
+        HOUSE_1B_COORDS.ikukoBlockFoot.x,
+        HOUSE_1B_COORDS.ikukoBlockFoot.y
+      );
+
+      setUnits((prev) =>
+        prev.map((u) =>
+          u.id === ikuko.id
+            ? { ...u, animState: 'walk', direction: 'left' }
+            : u
+        )
+      );
+
+      void (async () => {
+        const ok = await animateDeltaTime(
+          520,
+          (t) => {
+            const rx = fromX + (blockUnit.x - fromX) * t;
+            const ry = fromY + (blockUnit.y - fromY) * t;
+            const live = renderStateRef.current.units;
+            for (let i = 0; i < live.length; i++) {
+              if (live[i].id === ikuko.id) {
+                live[i] = { ...live[i], renderX: rx, renderY: ry, animState: 'walk', direction: 'left' };
+                break;
+              }
+            }
+          },
+          () => activeRunIdRef.current !== runId
+        );
+        if (!ok) return;
+        setUnits((prev) =>
+          prev.map((u) =>
+            u.id === ikuko.id
+              ? {
+                  ...u,
+                  x: Math.round(blockUnit.x),
+                  y: Math.round(blockUnit.y),
+                  renderX: blockUnit.x,
+                  renderY: blockUnit.y,
+                  animState: 'angry',
+                  direction: 'down',
+                }
+              : u
+          )
+        );
+      })();
+    },
+    [updateExploration]
+  );
 
   const triggerExplorationInteractionAt = useCallback(
-    (kind: 'wardrobe' | 'table' | 'ikuko' | 'stair' | 'exit') => {
+    (kind: ExplorationInteractKind) => {
       const exp = explorationRef.current;
       if (!exp.active || exp.stage !== 'free_roam') return;
+
+      heldDirsRef.current.clear();
+      walkGoalRef.current = null;
+      bunnyPosRef.current.animState = 'idle';
 
       if (kind === 'stair') {
         if (exp.bunnyOutfit !== 'uniform') {
@@ -1395,65 +1772,162 @@ export default function App() {
         return;
       }
 
+      if (kind === 'bed') {
+        synthAudio.playSfx('select');
+        setExplorationDialogue({
+          speakerId: 'bunny_civil',
+          speakerName: 'Bunny',
+          speakerTitle: 'Quarto da Bunny',
+          portraitMood: 'damage',
+          text: 'Estou atrasada!',
+        });
+        return;
+      }
+
+      if (kind === 'desk') {
+        synthAudio.playSfx('select');
+        setExplorationDialogue({
+          speakerId: 'bunny_civil',
+          speakerName: 'Bunny',
+          speakerTitle: 'Mesa de Estudos',
+          portraitMood: 'damage',
+          text: 'Esqueci de fazer o dever de casa de novo!',
+        });
+        return;
+      }
+
+      if (kind === 'tv') {
+        synthAudio.playSfx('select');
+        updateExploration({ tvNewsOpen: true });
+        setExplorationDialogue({
+          speakerId: 'tv_news',
+          speakerName: 'JORNAL DE TÓQUIO',
+          speakerTitle: 'Transmissão Ao Vivo',
+          portraitMood: 'neutral',
+          text: 'Moradores relatam luzes estranhas e objetos luminosos aparecendo no céu esta manhã, mas especialistas afirmam que não passam de teorias da conspiração.',
+          offScreen: true,
+        });
+        return;
+      }
+
+      if (kind === 'mom_block') {
+        synthAudio.playSfx('select');
+        setUnits((prev) =>
+          prev.map((u) =>
+            u.templateId === 'ikuko'
+              ? { ...u, animState: 'angry', direction: 'down' }
+              : u
+          )
+        );
+        setExplorationDialogue({
+          speakerId: 'ikuko',
+          speakerName: 'Mãe da Bunny',
+          speakerTitle: 'Ikuko Tsukino',
+          portraitMood: 'battle',
+          text: 'Vai já para a escola!',
+        });
+        return;
+      }
+
       if (kind === 'wardrobe') {
         if (exp.bunnyOutfit === 'uniform') return;
         const runId = activeRunIdRef.current;
         const bunny = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
         if (!bunny) return;
 
+        const bp = bunnyPosRef.current;
+        const bx = bp.x;
+        const by = bp.y;
+        bp.dir = 'up';
+        bp.animState = 'idle';
+
         synthAudio.playSfx('select');
         setUnits((prev) =>
           prev.map((u) =>
             u.id === bunny.id
-              ? { ...u, animState: 'idle', direction: 'up' }
+              ? {
+                  ...u,
+                  x: Math.round(bx),
+                  y: Math.round(by),
+                  renderX: bx,
+                  renderY: by,
+                  animState: 'idle',
+                  direction: 'up',
+                }
               : u
           )
         );
         updateExploration({
           stage: 'changing_clothes',
-          wardrobeShake: true,
+          wardrobeOpenProgress: 0,
+          bunnySpinAngle: 0,
           outfitSparkleProgress: 0,
           nearbyPrompt: null,
         });
 
         void (async () => {
-          // Passo 3A: Guarda-roupa treme por 0.3s (portas abrindo/fechando)
-          await sleep(300);
-          if (activeRunIdRef.current !== runId) return;
+          // 1. Portas do guarda-roupa abrem suavemente
+          const opened = await animateDeltaTime(
+            260,
+            (t) => updateExploration({ wardrobeOpenProgress: t }),
+            () => activeRunIdRef.current !== runId
+          );
+          if (!opened) return;
 
+          // 2. Bunny dá 1 giro rápido no próprio eixo (~0.5s) e troca para o uniforme escolar
           synthAudio.playSfx('heal');
-          emitBurst(bunny.x, bunny.y, '#FACC15', 24);
-          emitBurst(bunny.x, bunny.y, '#F472B6', 24);
-          updateExploration({
-            wardrobeShake: false,
-            outfitSparkleProgress: 0.05,
-          });
-
-          // Passo 3B: Animação mágica/cômica de estrelinhas douradas e rosa por ~0.8s
-          const sparkleSteps = 20;
+          emitBurst(bunny.x, bunny.y, '#FACC15', 22);
+          emitBurst(bunny.x, bunny.y, '#F472B6', 22);
           let swapped = false;
-          for (let i = 1; i <= sparkleSteps; i++) {
-            if (activeRunIdRef.current !== runId) return;
-            const t = i / sparkleSteps;
-            if (!swapped && t >= 0.55) {
-              swapped = true;
-              synthAudio.playSfx('cutin');
-              updateExploration({
-                bunnyOutfit: 'uniform',
-                outfitSparkleProgress: t,
-              });
-            } else {
-              updateExploration({ outfitSparkleProgress: t });
-            }
-            await sleep(40);
-          }
+          const spun = await animateDeltaTime(
+            520,
+            (t) => {
+              if (!swapped && t >= 0.5) {
+                swapped = true;
+                synthAudio.playSfx('cutin');
+                updateExploration({
+                  bunnyOutfit: 'uniform',
+                  bunnySpinAngle: t * Math.PI * 2,
+                  outfitSparkleProgress: t,
+                });
+              } else {
+                updateExploration({
+                  bunnySpinAngle: t * Math.PI * 2,
+                  outfitSparkleProgress: t,
+                });
+              }
+            },
+            () => activeRunIdRef.current !== runId
+          );
+          if (!spun) return;
 
+          // 3. Fecha o guarda-roupa e libera a escada
+          await animateDeltaTime(
+            240,
+            (t) =>
+              updateExploration({
+                wardrobeOpenProgress: 1 - t,
+                bunnySpinAngle: 0,
+                outfitSparkleProgress: 0,
+              }),
+            () => activeRunIdRef.current !== runId
+          );
           if (activeRunIdRef.current !== runId) return;
 
+          bunnyPosRef.current.dir = 'down';
+          bunnyPosRef.current.animState = 'idle';
           setUnits((prev) =>
             prev.map((u) =>
               u.id === bunny.id
-                ? { ...u, animState: 'idle', direction: 'down' }
+                ? {
+                    ...u,
+                    x: Math.round(bx),
+                    y: Math.round(by),
+                    renderX: bx,
+                    renderY: by,
+                    animState: 'idle',
+                    direction: 'down',
+                  }
                 : u
             )
           );
@@ -1462,13 +1936,13 @@ export default function App() {
               ...prev,
               stage: 'free_roam',
               bunnyOutfit: 'uniform',
-              wardrobeShake: false,
+              wardrobeOpenProgress: 0,
+              bunnySpinAngle: 0,
               outfitSparkleProgress: 0,
             };
-            next.nearbyPrompt = computeNearbyPrompt(
-              { x: bunny.x, y: bunny.y },
-              next
-            );
+            const f = unitToFootPx(bx, by);
+            next.nearbyPrompt = computeNearbyPromptPx(f.x, f.y, next);
+            lastPromptRef.current = next.nearbyPrompt;
             return next;
           });
         })();
@@ -1483,9 +1957,13 @@ export default function App() {
         if (exp.toastPickedUp) return;
         const runId = activeRunIdRef.current;
         const toastMsg = 'Você obteve: Pão Torrado (Recupera +40 HP)!';
+        const plateUnit = footPxToUnit(
+          HOUSE_1B_COORDS.toastPlate.x,
+          HOUSE_1B_COORDS.toastPlate.y
+        );
         synthAudio.playSfx('heal');
-        emitBurst(10, 4, '#FACC15', 18);
-        addPopup(10, 4, '+Pão Torrado (+40 HP)', 'heal');
+        emitBurst(plateUnit.x, plateUnit.y, '#FACC15', 16);
+        addPopup(plateUnit.x, plateUnit.y, '+Pão Torrado (+40 HP)', 'heal');
         updateExploration((prev) => {
           const existingToast = prev.inventory.find(
             (item) => item.id === 'pao_torrado'
@@ -1515,10 +1993,8 @@ export default function App() {
           };
           const bunny = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
           if (bunny) {
-            next.nearbyPrompt = computeNearbyPrompt(
-              { x: bunny.x, y: bunny.y },
-              next
-            );
+            const f = unitToFootPx(bunny.renderX, bunny.renderY);
+            next.nearbyPrompt = computeNearbyPromptPx(f.x, f.y, next);
           }
           return next;
         });
@@ -1547,13 +2023,15 @@ export default function App() {
           speakerName: 'Mãe da Bunny',
           speakerTitle: 'Ikuko Tsukino',
           portraitMood: 'battle',
-          text: 'Vai para a Escola, Bunny!',
+          text: exp.momBlockingKitchen
+            ? 'Vai já para a escola!'
+            : 'Vai para a Escola, Bunny!',
         });
       }
     },
     [
       addPopup,
-      computeNearbyPrompt,
+      computeNearbyPromptPx,
       emitBurst,
       finishChapter1Part1,
       startChapter1Scene1B,
@@ -1561,386 +2039,689 @@ export default function App() {
     ]
   );
 
-  const stepBunnyDirection = useCallback(
-    async (dir: Direction) => {
-      const exp = explorationRef.current;
-      if (
-        !exp.active ||
-        exp.stage !== 'free_roam' ||
-        explorationDialogueRef.current ||
-        explorationMovingRef.current
-      ) {
-        return;
-      }
+  const clearExplorationInputs = useCallback(() => {
+    heldDirsRef.current.clear();
+  }, []);
 
-      const bunny = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
-      if (!bunny) return;
+  const handleDirectionDown = useCallback((dir: Direction) => {
+    if (
+      !explorationRef.current.active ||
+      explorationRef.current.stage !== 'free_roam' ||
+      explorationDialogueRef.current
+    ) {
+      return;
+    }
+    walkGoalRef.current = null;
+    heldDirsRef.current.add(dir);
+  }, []);
 
-      const delta =
-        dir === 'up'
-          ? { dx: 0, dy: -1 }
-          : dir === 'down'
-          ? { dx: 0, dy: 1 }
-          : dir === 'left'
-          ? { dx: -1, dy: 0 }
-          : { dx: 1, dy: 0 };
+  const handleDirectionUp = useCallback((dir: Direction) => {
+    heldDirsRef.current.delete(dir);
+  }, []);
 
-      const nx = bunny.x + delta.dx;
-      const ny = bunny.y + delta.dy;
-      const map =
-        exp.scene === '1a_quarto' ? QUARTO_BUNNY_MAP : TERREO_TSUKINO_MAP;
+  const dismissExplorationDialogue = useCallback(() => {
+    const dlg = explorationDialogueRef.current;
+    if (!dlg) return;
 
-      // Vira Bunny na direção desejada mesmo se houver bloqueio
+    const exp = explorationRef.current;
+    const isMomBlockWarning =
+      exp.scene === '1b_terreo' &&
+      exp.momBlockingKitchen &&
+      dlg.speakerName === 'Mãe da Bunny';
+    const isPajamaStairWarning =
+      exp.scene === '1a_quarto' &&
+      dlg.text === 'Não posso ir para a escola de pijama!';
+
+    const isStairDizzyLine =
+      exp.scene === '1b_terreo' &&
+      exp.stage === 'stair_fall' &&
+      exp.stairFallPhase === 'dizzy';
+
+    synthAudio.playSfx('select');
+    setExplorationDialogue(null);
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    updateExploration({ tvNewsOpen: false });
+
+    if (isStairDizzyLine) {
+      const endUnit = footPxToUnit(
+        HOUSE_1B_COORDS.stairLandingFoot.x,
+        HOUSE_1B_COORDS.stairLandingFoot.y
+      );
+      bunnyPosRef.current = {
+        x: endUnit.x,
+        y: endUnit.y,
+        dir: 'down',
+        animState: 'idle',
+      };
       setUnits((prev) =>
         prev.map((u) =>
-          u.id === bunny.id ? { ...u, direction: dir } : u
-        )
-      );
-
-      if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) return;
-      if (!isPassableTerrain(map.terrain[ny][nx])) return;
-      const blocker = unitsRef.current.find(
-        (u) => u.id !== bunny.id && u.x === nx && u.y === ny
-      );
-      if (blocker) return;
-
-      if (
-        exp.scene === '1a_quarto' &&
-        QUARTO_STAIR_TILES.some((t) => t.x === nx && t.y === ny) &&
-        exp.bunnyOutfit !== 'uniform'
-      ) {
-        triggerExplorationInteractionAt('stair');
-        return;
-      }
-
-      const runId = activeRunIdRef.current;
-      explorationMovingRef.current = true;
-      const startX = bunny.x;
-      const startY = bunny.y;
-      setUnits((prev) =>
-        prev.map((u) =>
-          u.id === bunny.id ? { ...u, animState: 'walk', direction: dir } : u
-        )
-      );
-
-      const subSteps = 6;
-      for (let i = 1; i <= subSteps; i++) {
-        if (activeRunIdRef.current !== runId) {
-          explorationMovingRef.current = false;
-          return;
-        }
-        const t = i / subSteps;
-        setUnits((prev) =>
-          prev.map((u) =>
-            u.id === bunny.id
-              ? {
-                  ...u,
-                  renderX: startX + (nx - startX) * t,
-                  renderY: startY + (ny - startY) * t,
-                }
-              : u
-          )
-        );
-        await sleep(22);
-      }
-
-      if (activeRunIdRef.current !== runId) {
-        explorationMovingRef.current = false;
-        return;
-      }
-
-      setUnits((prev) =>
-        prev.map((u) =>
-          u.id === bunny.id
+          u.templateId === 'bunny_civil'
             ? {
                 ...u,
-                x: nx,
-                y: ny,
-                renderX: nx,
-                renderY: ny,
+                x: Math.round(endUnit.x),
+                y: Math.round(endUnit.y),
+                renderX: endUnit.x,
+                renderY: endUnit.y,
                 animState: 'idle',
+                direction: 'down',
+                animTimer: 0,
               }
             : u
         )
       );
-      explorationMovingRef.current = false;
-
-      const latestExp = explorationRef.current;
-      const dest: GridPoint = { x: nx, y: ny };
-      if (
-        latestExp.scene === '1a_quarto' &&
-        QUARTO_STAIR_TILES.some((t) => isSamePoint(t, dest))
-      ) {
-        triggerExplorationInteractionAt('stair');
-        return;
-      }
-      if (
-        latestExp.scene === '1b_terreo' &&
-        TERREO_EXIT_TILES.some((t) => isSamePoint(t, dest))
-      ) {
-        finishChapter1Part1();
-        return;
-      }
-
       updateExploration((prev) => ({
         ...prev,
-        nearbyPrompt: computeNearbyPrompt(dest, prev),
+        stage: 'free_roam',
+        stairFallPhase: null,
+        stairFallProgress: 0,
+        nearbyPrompt: computeNearbyPromptPx(
+          HOUSE_1B_COORDS.stairLandingFoot.x,
+          HOUSE_1B_COORDS.stairLandingFoot.y,
+          { ...prev, stage: 'free_roam' }
+        ),
       }));
-    },
-    [
-      computeNearbyPrompt,
-      finishChapter1Part1,
-      triggerExplorationInteractionAt,
-      updateExploration,
-    ]
-  );
+      return;
+    }
+
+    // Mantém Ikuko no papel correto (bloqueando com expressão brava ou cozinhando)
+    const blockUnit = footPxToUnit(
+      HOUSE_1B_COORDS.ikukoBlockFoot.x,
+      HOUSE_1B_COORDS.ikukoBlockFoot.y
+    );
+    setUnits((prev) =>
+      prev.map((u) => {
+        if (u.templateId === 'ikuko') {
+          return exp.momBlockingKitchen
+            ? {
+                ...u,
+                x: Math.round(blockUnit.x),
+                y: Math.round(blockUnit.y),
+                renderX: blockUnit.x,
+                renderY: blockUnit.y,
+                animState: 'angry',
+                direction: 'down',
+              }
+            : { ...u, animState: 'cook', direction: 'left' };
+        }
+        return u;
+      })
+    );
+
+    if (isMomBlockWarning) {
+      momBlockCooldownUntilRef.current = performance.now() + MOM_BLOCK_COOLDOWN_MS;
+      const curFoot = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+      const targetFoot = { x: 468, y: 404 };
+      const targetUnit = footPxToUnit(targetFoot.x, targetFoot.y);
+      if (Math.hypot(targetFoot.x - curFoot.x, targetFoot.y - curFoot.y) > 8) {
+        const fromX = bunnyPosRef.current.x;
+        const fromY = bunnyPosRef.current.y;
+        const runId = activeRunIdRef.current;
+        momNudgingRef.current = true;
+        bunnyPosRef.current.dir = 'down';
+        bunnyPosRef.current.animState = 'walk';
+        void (async () => {
+          await animateDeltaTime(
+            220,
+            (t) => {
+              const nx = fromX + (targetUnit.x - fromX) * t;
+              const ny = fromY + (targetUnit.y - fromY) * t;
+              bunnyPosRef.current.x = nx;
+              bunnyPosRef.current.y = ny;
+              const live = renderStateRef.current.units;
+              for (let i = 0; i < live.length; i++) {
+                if (live[i].templateId === 'bunny_civil') {
+                  live[i] = {
+                    ...live[i],
+                    x: Math.round(nx),
+                    y: Math.round(ny),
+                    renderX: nx,
+                    renderY: ny,
+                    direction: 'down',
+                    animState: 'walk',
+                  };
+                  break;
+                }
+              }
+            },
+            () => activeRunIdRef.current !== runId
+          );
+          if (activeRunIdRef.current !== runId) {
+            momNudgingRef.current = false;
+            return;
+          }
+          bunnyPosRef.current.x = targetUnit.x;
+          bunnyPosRef.current.y = targetUnit.y;
+          bunnyPosRef.current.animState = 'idle';
+          momNudgingRef.current = false;
+          setUnits((prev) =>
+            prev.map((u) =>
+              u.templateId === 'bunny_civil'
+                ? {
+                    ...u,
+                    x: Math.round(targetUnit.x),
+                    y: Math.round(targetUnit.y),
+                    renderX: targetUnit.x,
+                    renderY: targetUnit.y,
+                    direction: 'down',
+                    animState: 'idle',
+                  }
+                : u
+            )
+          );
+        })();
+      }
+      return;
+    }
+
+    if (isPajamaStairWarning) {
+      stairWarningCooldownUntilRef.current = performance.now() + 1200;
+      const curFoot = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+      if (curFoot.y > 540 && curFoot.x > 920) {
+        const safeUnit = footPxToUnit(892, 540);
+        bunnyPosRef.current.x = safeUnit.x;
+        bunnyPosRef.current.y = safeUnit.y;
+        bunnyPosRef.current.dir = 'left';
+        bunnyPosRef.current.animState = 'idle';
+        setUnits((prev) =>
+          prev.map((u) =>
+            u.templateId === 'bunny_civil'
+              ? {
+                  ...u,
+                  x: Math.round(safeUnit.x),
+                  y: Math.round(safeUnit.y),
+                  renderX: safeUnit.x,
+                  renderY: safeUnit.y,
+                  direction: 'left',
+                  animState: 'idle',
+                }
+              : u
+          )
+        );
+      }
+    }
+  }, [computeNearbyPromptPx, updateExploration]);
 
   const handleExplorationInteract = useCallback(() => {
     const exp = explorationRef.current;
     if (!exp.active || exp.stage !== 'free_roam' || explorationDialogueRef.current) {
       return;
     }
-    const bunny = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
-    if (!bunny) return;
-    const pos = { x: bunny.x, y: bunny.y };
+    const f = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
 
     if (exp.scene === '1a_quarto') {
       if (
         exp.bunnyOutfit === 'pajama' &&
-        isAdjacentOrOn(pos, QUARTO_WARDROBE_TILES)
+        pointInRect(f.x, f.y, HOUSE_1A_COORDS.wardrobeZone)
       ) {
         triggerExplorationInteractionAt('wardrobe');
         return;
       }
-      if (isAdjacentOrOn(pos, QUARTO_STAIR_TILES)) {
+      if (pointInRect(f.x, f.y, HOUSE_1A_COORDS.stairExitZone)) {
         triggerExplorationInteractionAt('stair');
+        return;
+      }
+      if (pointInRect(f.x, f.y, HOUSE_1A_COORDS.deskZone)) {
+        triggerExplorationInteractionAt('desk');
+        return;
+      }
+      if (!exp.bunnyInBed && pointInRect(f.x, f.y, HOUSE_1A_COORDS.bedZone)) {
+        triggerExplorationInteractionAt('bed');
       }
       return;
     }
 
-    if (isAdjacentOrOn(pos, TERREO_EXIT_TILES)) {
+    if (pointInRect(f.x, f.y, HOUSE_1B_COORDS.genkanExitZone)) {
       triggerExplorationInteractionAt('exit');
       return;
     }
-    if (!exp.toastPickedUp && isAdjacentOrOn(pos, TERREO_TABLE_TILES)) {
+    if (!exp.toastPickedUp && pointInRect(f.x, f.y, HOUSE_1B_COORDS.tableZone)) {
       triggerExplorationInteractionAt('table');
       return;
     }
-    if (isAdjacentOrOn(pos, [IKUKO_STOVE_TILE])) {
-      triggerExplorationInteractionAt('ikuko');
+    if (pointInRect(f.x, f.y, HOUSE_1B_COORDS.tvZone)) {
+      triggerExplorationInteractionAt('tv');
+      return;
+    }
+    const momFoot = exp.momBlockingKitchen
+      ? HOUSE_1B_COORDS.ikukoBlockFoot
+      : HOUSE_1B_COORDS.ikukoStoveFoot;
+    if (Math.hypot(f.x - momFoot.x, f.y - momFoot.y) < 58) {
+      triggerExplorationInteractionAt(exp.momBlockingKitchen ? 'mom_block' : 'ikuko');
     }
   }, [triggerExplorationInteractionAt]);
 
-  const walkBunnyToAndInteract = useCallback(
-    async (
-      targetTile: GridPoint,
-      postWalkAction?: 'wardrobe' | 'table' | 'ikuko' | 'stair' | 'exit'
-    ) => {
+  const walkBunnyToWorldPoint = useCallback(
+    (goalPt: Vec2, postWalkAction?: ExplorationInteractKind) => {
       const exp = explorationRef.current;
       if (
         !exp.active ||
         exp.stage !== 'free_roam' ||
         explorationDialogueRef.current ||
-        explorationMovingRef.current
+        momNudgingRef.current
       ) {
         return;
       }
-      const bunny = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
-      if (!bunny) return;
+      const sceneCfg = getScene25DConfig(exp.scene);
+      const hitbox = getFootHitbox25D(exp.scene);
+      const startFoot = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
 
-      const map =
-        exp.scene === '1a_quarto' ? QUARTO_BUNNY_MAP : TERREO_TSUKINO_MAP;
-      const npcs = unitsRef.current.filter((u) => u.id !== bunny.id);
+      const solidNpcBoxes =
+        exp.scene === '1b_terreo'
+          ? renderStateRef.current.units
+              .filter((u) => u.templateId === 'ikuko')
+              .map((u) => {
+                const f = unitToFootPx(u.renderX, u.renderY);
+                return makeFootBox(f.x, f.y, { halfW: 10, height: 12 });
+              })
+          : [];
 
-      let path: GridPoint[] = [];
-      if (
-        postWalkAction === 'wardrobe' ||
-        postWalkAction === 'table' ||
-        postWalkAction === 'ikuko'
-      ) {
-        const adjTargets = (
-          postWalkAction === 'wardrobe'
-            ? QUARTO_WARDROBE_TILES
-            : postWalkAction === 'table'
-            ? TERREO_TABLE_TILES
-            : [targetTile]
-        ).flatMap((t) => [
-          { x: t.x + 1, y: t.y },
-          { x: t.x - 1, y: t.y },
-          { x: t.x, y: t.y + 1 },
-          { x: t.x, y: t.y - 1 },
-        ]);
-
-        let bestPath: GridPoint[] | null = null;
-        for (const candidate of adjTargets) {
-          if (candidate.x === bunny.x && candidate.y === bunny.y) {
-            triggerExplorationInteractionAt(postWalkAction);
-            return;
-          }
-          const candidatePath = findExplorationPath(
-            bunny.x,
-            bunny.y,
-            candidate.x,
-            candidate.y,
-            npcs,
-            map
-          );
-          if (
-            candidatePath.length > 0 &&
-            (!bestPath || candidatePath.length < bestPath.length)
-          ) {
-            bestPath = candidatePath;
-          }
-        }
-        if (!bestPath) return;
-        path = bestPath;
-      } else {
-        path = findExplorationPath(
-          bunny.x,
-          bunny.y,
-          targetTile.x,
-          targetTile.y,
-          npcs,
-          map
-        );
-        if (path.length === 0) {
-          if (
-            (postWalkAction === 'stair' &&
-              isAdjacentOrOn({ x: bunny.x, y: bunny.y }, QUARTO_STAIR_TILES)) ||
-            (postWalkAction === 'exit' &&
-              isAdjacentOrOn({ x: bunny.x, y: bunny.y }, TERREO_EXIT_TILES))
-          ) {
-            triggerExplorationInteractionAt(postWalkAction);
-          }
-          return;
-        }
-      }
-
-      const runId = activeRunIdRef.current;
-      explorationMovingRef.current = true;
-      for (const step of path) {
-        if (
-          activeRunIdRef.current !== runId ||
-          explorationRef.current.stage !== 'free_roam'
-        ) {
-          explorationMovingRef.current = false;
-          return;
-        }
-        const latestExpBeforeStep = explorationRef.current;
-        if (
-          latestExpBeforeStep.scene === '1a_quarto' &&
-          QUARTO_STAIR_TILES.some((st) => isSamePoint(st, step)) &&
-          latestExpBeforeStep.bunnyOutfit !== 'uniform'
-        ) {
-          setUnits((prev) =>
-            prev.map((u) =>
-              u.id === bunny.id ? { ...u, animState: 'idle' } : u
-            )
-          );
-          explorationMovingRef.current = false;
-          triggerExplorationInteractionAt('stair');
-          return;
-        }
-
-        const cur = unitsRef.current.find((u) => u.id === bunny.id);
-        if (!cur) break;
-        const sx = cur.x;
-        const sy = cur.y;
-        const dx = step.x - sx;
-        const dy = step.y - sy;
-        const dir: Direction =
-          dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
-
-        setUnits((prev) =>
-          prev.map((u) =>
-            u.id === bunny.id ? { ...u, animState: 'walk', direction: dir } : u
-          )
-        );
-        for (let i = 1; i <= 5; i++) {
-          if (activeRunIdRef.current !== runId) {
-            explorationMovingRef.current = false;
-            return;
-          }
-          const t = i / 5;
-          setUnits((prev) =>
-            prev.map((u) =>
-              u.id === bunny.id
-                ? {
-                    ...u,
-                    renderX: sx + dx * t,
-                    renderY: sy + dy * t,
-                  }
-                : u
-            )
-          );
-          await sleep(19);
-        }
-        setUnits((prev) =>
-          prev.map((u) =>
-            u.id === bunny.id
-              ? {
-                  ...u,
-                  x: step.x,
-                  y: step.y,
-                  renderX: step.x,
-                  renderY: step.y,
-                }
-              : u
-          )
-        );
-
-        const latestExp = explorationRef.current;
-        if (
-          latestExp.scene === '1a_quarto' &&
-          QUARTO_STAIR_TILES.some((st) => isSamePoint(st, step))
-        ) {
-          explorationMovingRef.current = false;
-          triggerExplorationInteractionAt('stair');
-          return;
-        }
-        if (
-          latestExp.scene === '1b_terreo' &&
-          TERREO_EXIT_TILES.some((ex) => isSamePoint(ex, step))
-        ) {
-          explorationMovingRef.current = false;
-          finishChapter1Part1();
-          return;
-        }
-      }
-
-      if (activeRunIdRef.current !== runId) {
-        explorationMovingRef.current = false;
-        return;
-      }
-      setUnits((prev) =>
-        prev.map((u) =>
-          u.id === bunny.id ? { ...u, animState: 'idle' } : u
-        )
+      const waypoints = findPath25D(
+        startFoot.x,
+        startFoot.y,
+        goalPt.x,
+        goalPt.y,
+        hitbox,
+        sceneCfg,
+        solidNpcBoxes
       );
-      explorationMovingRef.current = false;
 
-      const finalBunny = unitsRef.current.find((u) => u.id === bunny.id);
-      if (finalBunny) {
-        updateExploration((prev) => ({
-          ...prev,
-          nearbyPrompt: computeNearbyPrompt(
-            { x: finalBunny.x, y: finalBunny.y },
-            prev
-          ),
-        }));
+      if (waypoints.length === 0) {
+        if (postWalkAction) {
+          if (
+            postWalkAction === 'mom_block' &&
+            performance.now() < momBlockCooldownUntilRef.current
+          ) {
+            return;
+          }
+          const near = computeNearbyPromptPx(startFoot.x, startFoot.y, exp);
+          if (near) triggerExplorationInteractionAt(postWalkAction);
+        }
+        return;
       }
 
-      if (postWalkAction) {
-        triggerExplorationInteractionAt(postWalkAction);
-      }
+      heldDirsRef.current.clear();
+      walkGoalRef.current = {
+        waypoints,
+        waypointIndex: 0,
+        postWalkAction,
+        enteringKitchenAfterBlock: postWalkAction === 'mom_block',
+        stuckTimer: 0,
+      };
     },
-    [
-      computeNearbyPrompt,
-      finishChapter1Part1,
-      triggerExplorationInteractionAt,
-      updateExploration,
-    ]
+    [computeNearbyPromptPx, triggerExplorationInteractionAt]
   );
+
+  const handleWorldClick = useCallback(
+    (worldPt: Vec2) => {
+      const exp = explorationRef.current;
+      if (
+        !exp.active ||
+        exp.stage !== 'free_roam' ||
+        explorationDialogueRef.current
+      ) {
+        return;
+      }
+      const wx = worldPt.x;
+      const wy = worldPt.y;
+
+      if (exp.scene === '1a_quarto') {
+        if (
+          exp.bunnyOutfit === 'pajama' &&
+          wx >= 896 &&
+          wx <= 1068 &&
+          wy >= 136 &&
+          wy <= 368
+        ) {
+          walkBunnyToWorldPoint({ x: 982, y: 382 }, 'wardrobe');
+          return;
+        }
+        if (wx >= 534 && wx <= 696 && wy >= 176 && wy <= 386) {
+          walkBunnyToWorldPoint({ x: 612, y: 406 }, 'desk');
+          return;
+        }
+        if (!exp.bunnyInBed && wx >= 120 && wx <= 326 && wy >= 220 && wy <= 500) {
+          walkBunnyToWorldPoint({ x: 342, y: 422 }, 'bed');
+          return;
+        }
+        if (wx >= 948 && wx <= 1138 && wy >= 565 && wy <= 650) {
+          walkBunnyToWorldPoint({ x: 1034, y: 614 }, 'stair');
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+
+      if (pointInRect(wx, wy, HOUSE_1B_COORDS.genkanExitZone)) {
+        walkBunnyToWorldPoint({ x: 626, y: 556 }, 'exit');
+        return;
+      }
+      if (!exp.toastPickedUp && wx >= 686 && wx <= 864 && wy >= 224 && wy <= 350) {
+        walkBunnyToWorldPoint({ x: 716, y: 358 }, 'table');
+        return;
+      }
+      if (wx >= 954 && wx <= 1072 && wy >= 312 && wy <= 454) {
+        walkBunnyToWorldPoint({ x: 1018, y: 468 }, 'tv');
+        return;
+      }
+      if (
+        exp.momBlockingKitchen &&
+        ((wx >= 492 && wx <= 596 && wy >= 280 && wy <= 394) ||
+          (wx > 565 && wy < 350))
+      ) {
+        walkBunnyToWorldPoint({ x: 500, y: 392 }, 'mom_block');
+        return;
+      }
+      if (
+        Math.hypot(
+          wx - HOUSE_1B_COORDS.ikukoStoveFoot.x,
+          wy - (HOUSE_1B_COORDS.ikukoStoveFoot.y - 24)
+        ) < 42
+      ) {
+        walkBunnyToWorldPoint({ x: 562, y: 374 }, 'ikuko');
+        return;
+      }
+      walkBunnyToWorldPoint({ x: wx, y: wy });
+    },
+    [walkBunnyToWorldPoint]
+  );
+
+  // Loop contínuo a 60 FPS para exploração 2.5D fluida (polígonos exatos, hitbox nos pés, ~155 px/s)
+  useEffect(() => {
+    if (
+      screenState !== 'playing' ||
+      (battlePhase !== 'chapter1_1a' && battlePhase !== 'chapter1_1b')
+    ) {
+      return;
+    }
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const syncLiveBunnyUnit = (
+      x: number,
+      y: number,
+      dir: Direction,
+      animState: 'idle' | 'walk',
+      extraAnimTimer = 0
+    ) => {
+      const bp = bunnyPosRef.current;
+      bp.x = x;
+      bp.y = y;
+      bp.dir = dir;
+      bp.animState = animState;
+
+      const gx = Math.round(x);
+      const gy = Math.round(y);
+      const liveUnits = renderStateRef.current.units;
+      for (let i = 0; i < liveUnits.length; i++) {
+        if (liveUnits[i].templateId === 'bunny_civil') {
+          liveUnits[i] = {
+            ...liveUnits[i],
+            x: gx,
+            y: gy,
+            renderX: x,
+            renderY: y,
+            direction: dir,
+            animState,
+            animTimer: liveUnits[i].animTimer + extraAnimTimer,
+          };
+          break;
+        }
+      }
+      const refUnits = unitsRef.current;
+      for (let i = 0; i < refUnits.length; i++) {
+        if (refUnits[i].templateId === 'bunny_civil') {
+          refUnits[i] = {
+            ...refUnits[i],
+            x: gx,
+            y: gy,
+            renderX: x,
+            renderY: y,
+            direction: dir,
+            animState,
+          };
+          break;
+        }
+      }
+    };
+
+    const tick = (now: number) => {
+      const rawDt = (now - lastTime) / 1000;
+      lastTime = now;
+      const dt = Math.min(0.05, Math.max(0, rawDt));
+
+      const exp = explorationRef.current;
+      if (
+        !exp.active ||
+        exp.stage !== 'free_roam' ||
+        explorationDialogueRef.current ||
+        momNudgingRef.current
+      ) {
+        if (
+          exp.active &&
+          exp.stage === 'free_roam' &&
+          !momNudgingRef.current &&
+          bunnyPosRef.current.animState !== 'idle'
+        ) {
+          syncLiveBunnyUnit(
+            bunnyPosRef.current.x,
+            bunnyPosRef.current.y,
+            bunnyPosRef.current.dir,
+            'idle'
+          );
+        }
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      const sceneCfg = getScene25DConfig(exp.scene);
+      const hitbox = getFootHitbox25D(exp.scene);
+      const bp = bunnyPosRef.current;
+      const curFoot = unitToFootPx(bp.x, bp.y);
+
+      const solidNpcBoxes =
+        exp.scene === '1b_terreo'
+          ? renderStateRef.current.units
+              .filter((u) => u.templateId === 'ikuko')
+              .map((u) => {
+                const f = unitToFootPx(u.renderX, u.renderY);
+                return makeFootBox(f.x, f.y, { halfW: 10, height: 12 });
+              })
+          : [];
+
+      let vx = 0;
+      let vy = 0;
+      let maxStepLen = Infinity;
+      const held = heldDirsRef.current;
+      let activeGoal = walkGoalRef.current;
+
+      if (held.size > 0) {
+        walkGoalRef.current = null;
+        activeGoal = null;
+        let ix = 0;
+        let iy = 0;
+        if (held.has('left')) ix -= 1;
+        if (held.has('right')) ix += 1;
+        if (held.has('up')) iy -= 1;
+        if (held.has('down')) iy += 1;
+        const mag = Math.hypot(ix, iy);
+        if (mag > 0) {
+          vx = (ix / mag) * EXPLORATION_WALK_SPEED_PX;
+          vy = (iy / mag) * EXPLORATION_WALK_SPEED_PX;
+        }
+      } else if (activeGoal) {
+        while (activeGoal.waypointIndex < activeGoal.waypoints.length) {
+          const wpPx = activeGoal.waypoints[activeGoal.waypointIndex];
+          const diffX = wpPx.x - curFoot.x;
+          const diffY = wpPx.y - curFoot.y;
+          const dist = Math.hypot(diffX, diffY);
+          if (dist < WALK_ARRIVAL_EPSILON_PX) {
+            activeGoal.waypointIndex += 1;
+            continue;
+          }
+          vx = (diffX / dist) * EXPLORATION_WALK_SPEED_PX;
+          vy = (diffY / dist) * EXPLORATION_WALK_SPEED_PX;
+          maxStepLen = dist;
+          break;
+        }
+
+        if (activeGoal.waypointIndex >= activeGoal.waypoints.length) {
+          const finishedGoal = activeGoal;
+          walkGoalRef.current = null;
+          activeGoal = null;
+          syncLiveBunnyUnit(bp.x, bp.y, bp.dir, 'idle');
+          const nextPrompt = computeNearbyPromptPx(curFoot.x, curFoot.y, exp);
+          if (nextPrompt !== lastPromptRef.current) {
+            lastPromptRef.current = nextPrompt;
+            updateExploration({ nearbyPrompt: nextPrompt });
+          }
+          if (finishedGoal.postWalkAction) {
+            if (
+              finishedGoal.postWalkAction === 'mom_block' &&
+              now < momBlockCooldownUntilRef.current
+            ) {
+              // Ignora disparo imediato durante cooldown da mãe
+            } else {
+              triggerExplorationInteractionAt(finishedGoal.postWalkAction);
+            }
+          }
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+      }
+
+      if (vx !== 0 || vy !== 0) {
+        let dx = vx * dt;
+        let dy = vy * dt;
+        const stepLen = Math.hypot(dx, dy);
+        if (stepLen > maxStepLen) {
+          const scale = maxStepLen / stepLen;
+          dx *= scale;
+          dy *= scale;
+        }
+
+        const dir = getDirectionFromVector(dx, dy, bp.dir);
+        const resolved = resolveAxisSeparatedMove25D(
+          curFoot.x,
+          curFoot.y,
+          dx,
+          dy,
+          hitbox,
+          sceneCfg,
+          solidNpcBoxes
+        );
+
+        const moved = Math.hypot(resolved.x - curFoot.x, resolved.y - curFoot.y);
+        const nextUnit = footPxToUnit(resolved.x, resolved.y);
+
+        // Para suavemente se encostar num obstáculo ao usar toque para andar (sem tremedeira)
+        if (activeGoal) {
+          if (moved < 0.45 && stepLen > 0.45) {
+            activeGoal.stuckTimer += dt;
+            if (activeGoal.stuckTimer >= 0.12) {
+              walkGoalRef.current = null;
+              syncLiveBunnyUnit(nextUnit.x, nextUnit.y, dir, 'idle');
+              if (
+                exp.scene === '1b_terreo' &&
+                exp.momBlockingKitchen &&
+                activeGoal.enteringKitchenAfterBlock &&
+                now >= momBlockCooldownUntilRef.current
+              ) {
+                triggerExplorationInteractionAt('mom_block');
+              }
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+          } else {
+            activeGoal.stuckTimer = 0;
+          }
+        }
+
+        const isMovingAnim = moved > 0.15;
+        syncLiveBunnyUnit(
+          nextUnit.x,
+          nextUnit.y,
+          dir,
+          isMovingAnim ? 'walk' : 'idle',
+          isMovingAnim ? dt * 0.25 : 0
+        );
+
+        // Gatilho automático da escada na Cena 1A
+        if (
+          exp.scene === '1a_quarto' &&
+          pointInRect(resolved.x, resolved.y, HOUSE_1A_COORDS.stairExitZone)
+        ) {
+          if (exp.bunnyOutfit !== 'uniform') {
+            if (now >= stairWarningCooldownUntilRef.current) {
+              triggerExplorationInteractionAt('stair');
+            }
+          } else {
+            heldDirsRef.current.clear();
+            walkGoalRef.current = null;
+            startChapter1Scene1B();
+          }
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        if (exp.scene === '1b_terreo') {
+          if (HOUSE_1B_COORDS.kitchenInsideCheck(resolved.x, resolved.y)) {
+            bunnyInKitchenRef.current = true;
+          }
+
+          if (
+            exp.toastPickedUp &&
+            !exp.momBlockingKitchen &&
+            bunnyInKitchenRef.current &&
+            HOUSE_1B_COORDS.kitchenDoorExitCheck(resolved.x, resolved.y)
+          ) {
+            bunnyInKitchenRef.current = false;
+            moveIkukoToBlockKitchen(activeRunIdRef.current);
+          }
+
+          if (
+            exp.momBlockingKitchen &&
+            now >= momBlockCooldownUntilRef.current &&
+            pointInRect(resolved.x, resolved.y, HOUSE_1B_COORDS.kitchenBlockTriggerRect) &&
+            (vy < -1 || vx > 1 || Boolean(activeGoal?.enteringKitchenAfterBlock))
+          ) {
+            triggerExplorationInteractionAt('mom_block');
+            rafId = requestAnimationFrame(tick);
+            return;
+          }
+
+          if (pointInRect(resolved.x, resolved.y, HOUSE_1B_COORDS.genkanExitZone)) {
+            finishChapter1Part1();
+            rafId = requestAnimationFrame(tick);
+            return;
+          }
+        }
+
+        const nextPrompt = computeNearbyPromptPx(resolved.x, resolved.y, exp);
+        if (nextPrompt !== lastPromptRef.current) {
+          lastPromptRef.current = nextPrompt;
+          updateExploration({ nearbyPrompt: nextPrompt });
+        }
+      } else if (bp.animState !== 'idle') {
+        syncLiveBunnyUnit(bp.x, bp.y, bp.dir, 'idle');
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    battlePhase,
+    computeNearbyPromptPx,
+    finishChapter1Part1,
+    moveIkukoToBlockKitchen,
+    screenState,
+    startChapter1Scene1B,
+    triggerExplorationInteractionAt,
+    updateExploration,
+  ]);
 
   const startBattleDirect = useCallback(
     (
@@ -2091,14 +2872,7 @@ export default function App() {
           if (explorationDialogueRef.current) {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              setExplorationDialogue(null);
-              setUnits((prev) =>
-                prev.map((u) =>
-                  u.templateId === 'ikuko'
-                    ? { ...u, animState: 'cook', direction: 'right' }
-                    : u
-                )
-              );
+              dismissExplorationDialogue();
             }
             return;
           }
@@ -2106,16 +2880,16 @@ export default function App() {
             const k = e.key.toLowerCase();
             if (e.key === 'ArrowUp' || k === 'w') {
               e.preventDefault();
-              void stepBunnyDirection('up');
+              handleDirectionDown('up');
             } else if (e.key === 'ArrowDown' || k === 's') {
               e.preventDefault();
-              void stepBunnyDirection('down');
+              handleDirectionDown('down');
             } else if (e.key === 'ArrowLeft' || k === 'a') {
               e.preventDefault();
-              void stepBunnyDirection('left');
+              handleDirectionDown('left');
             } else if (e.key === 'ArrowRight' || k === 'd') {
               e.preventDefault();
-              void stepBunnyDirection('right');
+              handleDirectionDown('right');
             } else if (e.key === 'Enter' || e.key === ' ' || k === 'e') {
               e.preventDefault();
               handleExplorationInteract();
@@ -2129,16 +2903,35 @@ export default function App() {
         }
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (e.key === 'ArrowUp' || k === 'w') handleDirectionUp('up');
+      else if (e.key === 'ArrowDown' || k === 's') handleDirectionUp('down');
+      else if (e.key === 'ArrowLeft' || k === 'a') handleDirectionUp('left');
+      else if (e.key === 'ArrowRight' || k === 'd') handleDirectionUp('right');
+    };
+    const onWindowBlur = () => {
+      clearExplorationInputs();
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
   }, [
+    clearExplorationInputs,
+    dismissExplorationDialogue,
+    handleDirectionDown,
+    handleDirectionUp,
     handleExplorationInteract,
     handleWakeUpBunny,
     screenState,
     showGallery,
     showSettings,
     startPrologue,
-    stepBunnyDirection,
   ]);
 
   const advancePrologue = useCallback(() => {
@@ -2825,52 +3618,6 @@ export default function App() {
   const handleTileClick = useCallback(
     async (tile: GridPoint) => {
       if (battlePhase === 'chapter1_1a' || battlePhase === 'chapter1_1b') {
-        const exp = explorationRef.current;
-        if (
-          !exp.active ||
-          exp.stage !== 'free_roam' ||
-          explorationDialogueRef.current
-        ) {
-          return;
-        }
-        if (exp.scene === '1a_quarto') {
-          if (
-            exp.bunnyOutfit === 'pajama' &&
-            tile.x >= 13 &&
-            tile.x <= 15 &&
-            tile.y >= 2 &&
-            tile.y <= 4
-          ) {
-            void walkBunnyToAndInteract(QUARTO_WARDROBE_TILES[0], 'wardrobe');
-            return;
-          }
-          if (QUARTO_STAIR_TILES.some((t) => isSamePoint(t, tile))) {
-            void walkBunnyToAndInteract(tile, 'stair');
-            return;
-          }
-          void walkBunnyToAndInteract(tile);
-          return;
-        }
-
-        if (TERREO_EXIT_TILES.some((t) => isSamePoint(t, tile))) {
-          void walkBunnyToAndInteract(tile, 'exit');
-          return;
-        }
-        if (
-          !exp.toastPickedUp &&
-          TERREO_TABLE_TILES.some((t) => isSamePoint(t, tile))
-        ) {
-          void walkBunnyToAndInteract(tile, 'table');
-          return;
-        }
-        if (
-          (tile.x === IKUKO_STOVE_TILE.x && tile.y >= 1 && tile.y <= 3) ||
-          (tile.x === IKUKO_STOVE_TILE.x + 1 && (tile.y === 1 || tile.y === 2))
-        ) {
-          void walkBunnyToAndInteract(IKUKO_STOVE_TILE, 'ikuko');
-          return;
-        }
-        void walkBunnyToAndInteract(tile);
         return;
       }
 
@@ -3050,7 +3797,6 @@ export default function App() {
       selectedUnit,
       tileHighlights,
       updateBattlePhase,
-      walkBunnyToAndInteract,
     ]
   );
 
@@ -3077,20 +3823,19 @@ export default function App() {
   }, [hoveredTile]);
 
   return (
-    <main className="w-screen h-[100dvh] max-w-full max-h-full box-border bg-[#050611] flex items-center justify-center overflow-hidden">
+    <main className="w-screen h-[100dvh] max-w-full max-h-full box-border bg-[#050611] flex flex-col items-center justify-center gap-1.5 overflow-hidden">
+      {/* Aviso sutil fora da moldura 16:9 para nunca sobrepor a caixa de objetivos */}
+      {isPortraitMobile && (
+        <div className="shrink-0 z-50 px-3 py-1 rounded-lg bg-[#0B0F26]/95 border border-amber-300/50 text-[11px] text-amber-100 flex items-center gap-1.5 whitespace-nowrap pointer-events-none">
+          <RotateCw className="w-3.5 h-3.5 text-amber-300" />
+          <span>Gire o aparelho para modo paisagem (16:9)</span>
+        </div>
+      )}
       {/* Moldura travada em 16:9 horizontal responsiva para celular e desktop */}
       <div
         className="relative w-[min(100vw,calc(100dvh*16/9))] h-[min(100dvh,calc(100vw*9/16))] max-w-full max-h-full aspect-video box-border bg-[#070918] shadow-[0_0_60px_rgba(88,28,135,0.4)] overflow-hidden"
         style={{ containerType: 'size' }}
       >
-        {/* Aviso sutil não-bloqueante se celular estiver na vertical */}
-        {isPortraitMobile && (
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-50 px-3 py-1 rounded-lg bg-[#0B0F26]/95 border border-amber-300/50 text-[11px] text-amber-100 flex items-center gap-1.5 whitespace-nowrap pointer-events-none">
-            <RotateCw className="w-3.5 h-3.5 text-amber-300" />
-            <span>Gire o aparelho para modo paisagem (16:9)</span>
-          </div>
-        )}
-
         {screenState === 'title' ? (
           <TitleScreen
             hasSave={Boolean(savedGame)}
@@ -3116,6 +3861,7 @@ export default function App() {
               renderStateRef={renderStateRef}
               onTileClick={handleTileClick}
               onTileHover={setHoveredTile}
+              onWorldClick={handleWorldClick}
             />
 
             {/* HUD Tático (durante combate) */}
@@ -3160,21 +3906,11 @@ export default function App() {
                 bgmEnabled={settings.bgmEnabled}
                 dialogueSpeed={settings.dialogueSpeed}
                 onWakeUp={handleWakeUpBunny}
-                onStepDirection={(dir) => {
-                  void stepBunnyDirection(dir);
-                }}
+                onDirectionDown={handleDirectionDown}
+                onDirectionUp={handleDirectionUp}
+                onDirectionsClear={clearExplorationInputs}
                 onInteract={handleExplorationInteract}
-                onDismissDialogue={() => {
-                  synthAudio.playSfx('select');
-                  setExplorationDialogue(null);
-                  setUnits((prev) =>
-                    prev.map((u) =>
-                      u.templateId === 'ikuko'
-                        ? { ...u, animState: 'cook', direction: 'right' }
-                        : u
-                    )
-                  );
-                }}
+                onDismissDialogue={dismissExplorationDialogue}
                 onToggleAudio={handleToggleAudio}
                 onOpenPause={() => {
                   synthAudio.playSfx('select');

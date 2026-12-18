@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlarmClock,
   ArrowDown,
@@ -10,6 +10,7 @@ import {
   Circle,
   Hand,
   Pause,
+  Tv,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import type {
   GameSettings,
 } from '../game/types';
 import { PortraitAvatar } from './PortraitAvatar';
+import { TvNewsBroadcastModal } from './TvNewsBroadcastModal';
 
 interface ExplorationHudProps {
   exploration: ExplorationRenderState;
@@ -27,7 +29,9 @@ interface ExplorationHudProps {
   bgmEnabled: boolean;
   dialogueSpeed: GameSettings['dialogueSpeed'];
   onWakeUp: () => void;
-  onStepDirection: (dir: Direction) => void;
+  onDirectionDown: (dir: Direction) => void;
+  onDirectionUp: (dir: Direction) => void;
+  onDirectionsClear: () => void;
   onInteract: () => void;
   onDismissDialogue: () => void;
   onToggleAudio: () => void;
@@ -40,13 +44,14 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   bgmEnabled,
   dialogueSpeed,
   onWakeUp,
-  onStepDirection,
+  onDirectionDown,
+  onDirectionUp,
+  onDirectionsClear,
   onInteract,
   onDismissDialogue,
   onToggleAudio,
   onOpenPause,
 }) => {
-  const holdTimerRef = useRef<number | null>(null);
   const [visibleChars, setVisibleChars] = useState(0);
 
   const fullText = dialogue?.text ?? '';
@@ -65,21 +70,14 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
     return () => window.clearInterval(timer);
   }, [dialogue, dialogueSpeed, fullText.length, isFinished]);
 
-  const stopHold = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearInterval(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => stopHold, []);
+  useEffect(() => onDirectionsClear, [onDirectionsClear]);
 
   const startHold = (dir: Direction) => {
-    stopHold();
-    onStepDirection(dir);
-    holdTimerRef.current = window.setInterval(() => {
-      onStepDirection(dir);
-    }, 145);
+    onDirectionDown(dir);
+  };
+
+  const endHold = (dir: Direction) => {
+    onDirectionUp(dir);
   };
 
   const is1A = exploration.scene === '1a_quarto';
@@ -199,6 +197,11 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         </div>
       )}
 
+      {/* Tela de TV animada com a imagem real do Jornal de Tóquio */}
+      {!is1A && exploration.tvNewsOpen && (
+        <TvNewsBroadcastModal isTalking={Boolean(dialogue)} />
+      )}
+
       {/* Botão interativo rápido "Acordar!" na Cena 1A */}
       {is1A && exploration.stage === 'sleeping' && (
         <div
@@ -230,9 +233,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 e.preventDefault();
                 startHold('up');
               }}
-              onPointerUp={stopHold}
-              onPointerLeave={stopHold}
-              onPointerCancel={stopHold}
+              onPointerUp={() => endHold('up')}
+              onPointerLeave={() => endHold('up')}
+              onPointerCancel={onDirectionsClear}
               className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
             >
               <ArrowUp className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
@@ -246,9 +249,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 e.preventDefault();
                 startHold('left');
               }}
-              onPointerUp={stopHold}
-              onPointerLeave={stopHold}
-              onPointerCancel={stopHold}
+              onPointerUp={() => endHold('left')}
+              onPointerLeave={() => endHold('left')}
+              onPointerCancel={onDirectionsClear}
               className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
             >
               <ArrowLeft className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
@@ -263,9 +266,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 e.preventDefault();
                 startHold('right');
               }}
-              onPointerUp={stopHold}
-              onPointerLeave={stopHold}
-              onPointerCancel={stopHold}
+              onPointerUp={() => endHold('right')}
+              onPointerLeave={() => endHold('right')}
+              onPointerCancel={onDirectionsClear}
               className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
             >
               <ArrowRight className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
@@ -279,9 +282,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 e.preventDefault();
                 startHold('down');
               }}
-              onPointerUp={stopHold}
-              onPointerLeave={stopHold}
-              onPointerCancel={stopHold}
+              onPointerUp={() => endHold('down')}
+              onPointerLeave={() => endHold('down')}
+              onPointerCancel={onDirectionsClear}
               className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
             >
               <ArrowDown className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
@@ -311,17 +314,26 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         </div>
       )}
 
-      {/* Caixa de Diálogo Compacta da Exploração (<= 22-24% da parte inferior) */}
+      {/* Caixa de Diálogo Compacta da Exploração (<= 22% da parte inferior) */}
       {dialogue && (
-        <div className="absolute inset-x-0 bottom-0 z-30 max-h-[24cqh] px-[clamp(8px,1.4cqw,16px)] pb-[clamp(5px,1.2cqh,12px)] pointer-events-none flex flex-col justify-end">
+        <div className="absolute inset-x-0 bottom-0 z-30 max-h-[22cqh] px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,1cqh,10px)] pointer-events-none flex flex-col justify-end">
           <div className="w-full max-w-[min(94cqw,960px)] mx-auto flex items-end gap-[clamp(6px,1cqw,12px)] pointer-events-auto">
-            <div className="w-[clamp(46px,15cqh,88px)] h-[clamp(46px,15cqh,88px)] rounded-xl overflow-hidden border-2 border-amber-300/80 bg-[#0B0E22] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0">
-              <PortraitAvatar
-                templateId={dialogue.speakerId}
-                name={dialogue.speakerName}
-                mood={dialogue.portraitMood}
-              />
-            </div>
+            {dialogue.speakerId === 'tv_news' ? (
+              <div className="w-[clamp(46px,15cqh,88px)] h-[clamp(46px,15cqh,88px)] rounded-xl border-2 border-sky-400/80 bg-gradient-to-br from-[#0F172A] via-[#1E3A8A] to-[#0C4A6E] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 flex flex-col items-center justify-center gap-0.5 text-sky-200">
+                <Tv className="w-[clamp(20px,5.5cqh,34px)] h-[clamp(20px,5.5cqh,34px)]" />
+                <span className="font-mono text-[clamp(7px,1.25cqh,9px)] font-extrabold tracking-widest uppercase text-rose-300">
+                  TV
+                </span>
+              </div>
+            ) : (
+              <div className="w-[clamp(46px,15cqh,88px)] h-[clamp(46px,15cqh,88px)] rounded-xl overflow-hidden border-2 border-amber-300/80 bg-[#0B0E22] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0">
+                <PortraitAvatar
+                  templateId={dialogue.speakerId}
+                  name={dialogue.speakerName}
+                  mood={dialogue.portraitMood}
+                />
+              </div>
+            )}
 
             <button
               type="button"
@@ -331,11 +343,15 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               <div className="flex items-center justify-between gap-2 mb-[clamp(2px,0.4cqh,4px)]">
                 <div className="flex items-baseline gap-2 min-w-0">
                   <span className="font-display text-[clamp(10px,2.1cqh,15px)] font-bold uppercase tracking-wide text-amber-300 whitespace-nowrap leading-tight">
-                    {dialogue.speakerName}
+                    {dialogue.speakerId === 'tv_news'
+                      ? 'JORNAL DE TÓQUIO • Transmissão Ao Vivo'
+                      : dialogue.speakerName}
                   </span>
-                  <span className="text-[clamp(8.5px,1.6cqh,11px)] text-slate-300/85 truncate hidden sm:inline">
-                    {dialogue.speakerTitle}
-                  </span>
+                  {dialogue.speakerId !== 'tv_news' && (
+                    <span className="text-[clamp(8.5px,1.6cqh,11px)] text-slate-300/85 truncate hidden sm:inline">
+                      {dialogue.speakerTitle}
+                    </span>
+                  )}
                 </div>
                 {dialogue.offScreen && (
                   <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-[clamp(8px,1.5cqh,10px)] font-semibold text-rose-200 shrink-0 leading-none">

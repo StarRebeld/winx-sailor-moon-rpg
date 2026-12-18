@@ -43,79 +43,107 @@ const SALAO_BRAZIERS: BrazierSpec[] = [
 ];
 
 const BERYL_TORCHES: BrazierSpec[] = [
-  { x: 522, y: 112, kind: 'purple', scale: 1.02, phase: 0.6 },
-  { x: 759, y: 114, kind: 'purple', scale: 1.02, phase: 2.3 },
-  { x: 546, y: 612, kind: 'purple', scale: 0.92, phase: 4.1 },
-  { x: 733, y: 612, kind: 'purple', scale: 0.92, phase: 5.6 },
+  { x: 360, y: 184, kind: 'purple', scale: 1.04, phase: 0.5 },
+  { x: 919, y: 182, kind: 'purple', scale: 1.04, phase: 2.2 },
+  { x: 328, y: 543, kind: 'purple', scale: 1.12, phase: 3.9 },
+  { x: 951, y: 542, kind: 'purple', scale: 1.12, phase: 5.3 },
 ];
 
 const BERYL_CRYSTALS: CrystalClusterSpec[] = [
   {
-    x: 141,
-    y: 136,
-    rx: 46,
-    ry: 42,
-    color: 'rgba(168, 85, 247, 0.34)',
-    sparkleOffsets: [
-      { dx: -16, dy: -12, phase: 0.1, speed: 2.3 },
-      { dx: 12, dy: 8, phase: 2.4, speed: 2.7 },
-    ],
-  },
-  {
-    x: 141,
-    y: 238,
-    rx: 56,
-    ry: 52,
+    x: 559,
+    y: 90,
+    rx: 48,
+    ry: 54,
     color: 'rgba(192, 132, 252, 0.36)',
     sparkleOffsets: [
-      { dx: -18, dy: -16, phase: 1.2, speed: 2.1 },
-      { dx: 6, dy: -24, phase: 3.7, speed: 2.9 },
-      { dx: 20, dy: 6, phase: 5.1, speed: 2.4 },
+      { dx: -18, dy: -22, phase: 0.4, speed: 2.5 },
+      { dx: 12, dy: -8, phase: 2.9, speed: 2.8 },
+      { dx: -8, dy: 24, phase: 4.8, speed: 2.2 },
     ],
   },
   {
-    x: 1134,
-    y: 138,
-    rx: 46,
-    ry: 42,
-    color: 'rgba(217, 70, 239, 0.34)',
-    sparkleOffsets: [
-      { dx: -10, dy: -10, phase: 0.9, speed: 2.5 },
-      { dx: 14, dy: 10, phase: 3.4, speed: 2.2 },
-    ],
-  },
-  {
-    x: 1133,
-    y: 235,
-    rx: 56,
-    ry: 52,
+    x: 714,
+    y: 91,
+    rx: 48,
+    ry: 54,
     color: 'rgba(232, 121, 249, 0.36)',
     sparkleOffsets: [
-      { dx: -16, dy: -8, phase: 2.0, speed: 2.6 },
-      { dx: 4, dy: -26, phase: 4.5, speed: 2.2 },
-      { dx: 18, dy: 8, phase: 0.6, speed: 2.8 },
+      { dx: -12, dy: -16, phase: 1.7, speed: 2.4 },
+      { dx: 18, dy: -24, phase: 4.1, speed: 2.9 },
+      { dx: 6, dy: 20, phase: 5.5, speed: 2.3 },
     ],
   },
   {
-    x: 590,
-    y: 184,
-    rx: 42,
-    ry: 42,
-    color: 'rgba(192, 132, 252, 0.32)',
+    x: 161,
+    y: 249,
+    rx: 68,
+    ry: 60,
+    color: 'rgba(168, 85, 247, 0.36)',
     sparkleOffsets: [
-      { dx: -12, dy: -14, phase: 1.5, speed: 2.4 },
-      { dx: 10, dy: 6, phase: 4.2, speed: 2.8 },
+      { dx: -26, dy: -22, phase: 0.1, speed: 2.2 },
+      { dx: 8, dy: -32, phase: 2.4, speed: 2.7 },
+      { dx: 34, dy: -10, phase: 4.3, speed: 2.5 },
+      { dx: -10, dy: 22, phase: 1.3, speed: 2.1 },
     ],
   },
   {
-    x: 691,
-    y: 186,
-    rx: 42,
-    ry: 42,
-    color: 'rgba(232, 121, 249, 0.32)',
+    x: 1116,
+    y: 246,
+    rx: 68,
+    ry: 60,
+    color: 'rgba(217, 70, 239, 0.36)',
     sparkleOffsets: [
-      { dx: -10, dy: 4, phase: 2.8, speed: 2.5 },
-      { dx: 12, dy: -14, phase: 5.4, speed: 2.2 },
+      { dx: -34, dy: -12, phase: 0.9, speed: 2.6 },
+      { dx: -4, dy: -34, phase: 3.1, speed: 2.2 },
+      { dx: 24, dy: -18, phase: 5.2, speed: 2.8 },
+      { dx: 10, dy: 22, phase: 2.0, speed: 2.3 },
+    ],
+  },
+  {
+    x: 156,
+    y: 470,
+    rx: 60,
+    ry: 70,
+    color: 'rgba(192, 132, 252, 0.35)',
+    sparkleOffsets: [
+      { dx: -22, dy: -26, phase: 1.2, speed: 2.3 },
+      { dx: 10, dy: -38, phase: 3.6, speed: 2.9 },
+      { dx: 22, dy: 8, phase: 5.1, speed: 2.4 },
+      { dx: -14, dy: 28, phase: 0.7, speed: 2.1 },
+    ],
+  },
+  {
+    x: 205,
+    y: 541,
+    rx: 26,
+    ry: 24,
+    color: 'rgba(217, 70, 239, 0.3)',
+    sparkleOffsets: [
+      { dx: 0, dy: -6, phase: 2.6, speed: 2.7 },
+    ],
+  },
+  {
+    x: 1129,
+    y: 446,
+    rx: 60,
+    ry: 70,
+    color: 'rgba(232, 121, 249, 0.35)',
+    sparkleOffsets: [
+      { dx: -18, dy: -22, phase: 2.0, speed: 2.5 },
+      { dx: 8, dy: -36, phase: 4.5, speed: 2.2 },
+      { dx: 20, dy: 12, phase: 0.6, speed: 2.8 },
+      { dx: -10, dy: 26, phase: 3.3, speed: 2.4 },
+    ],
+  },
+  {
+    x: 1074,
+    y: 541,
+    rx: 26,
+    ry: 24,
+    color: 'rgba(192, 132, 252, 0.3)',
+    sparkleOffsets: [
+      { dx: 0, dy: -6, phase: 4.9, speed: 2.6 },
     ],
   },
 ];
@@ -160,29 +188,59 @@ const SALAO_DUST_MOTES: AmbientMoteSeed[] = Array.from({ length: 24 }, (_, i) =>
   };
 });
 
-const BERYL_SPARKS: AmbientMoteSeed[] = Array.from({ length: 22 }, (_, i) => {
+const BERYL_SPARKS: AmbientMoteSeed[] = Array.from({ length: 28 }, (_, i) => {
+  const bucket = i % 5;
   const anchorX =
-    i % 4 === 0
-      ? 145 + (i * 19) % 90
-      : i % 4 === 1
-      ? 1040 + (i * 23) % 95
-      : i % 4 === 2
-      ? 515 + (i * 31) % 250
-      : 470 + (i * 43) % 340;
-  const minY = i < 6 ? 120 : 210 + ((i * 37) % 180);
-  const spanY = 230;
+    bucket === 0
+      ? 135 + ((i * 23) % 105)
+      : bucket === 1
+      ? 1045 + ((i * 29) % 105)
+      : bucket === 2
+      ? 315 + ((i * 37) % 65)
+      : bucket === 3
+      ? 905 + ((i * 41) % 65)
+      : 510 + ((i * 47) % 260);
+  const minY = bucket === 4 ? 75 : 155 + ((i * 31) % 150);
+  const spanY = bucket === 4 ? 290 : 250;
   return {
     baseX: anchorX,
     minY,
     spanY,
-    speed: 16 + (i % 5) * 4.5,
+    speed: 14 + (i % 5) * 4.5,
     phase: i * 1.61,
     size: i % 3 === 0 ? 3 : 2,
-    isStar: i % 6 === 0,
+    isStar: i % 5 === 0,
     driftAmp: 7 + (i % 3) * 3,
     color: i % 3 === 0 ? '#F0ABFC' : i % 3 === 1 ? '#C084FC' : '#A855F7',
   };
 });
+
+// Poeira dourada lenta nos feixes de sol do novo Quarto 2.5D da Bunny (Cena 1A)
+const QUARTO_SUN_DUST: AmbientMoteSeed[] = Array.from({ length: 20 }, (_, i) => {
+  const leftWin = i < 9;
+  return {
+    baseX: leftWin ? 132 + ((i * 21) % 130) : 345 + ((i * 29) % 175),
+    minY: leftWin ? 175 + ((i * 17) % 85) : 95 + ((i * 19) % 80),
+    spanY: leftWin ? 210 : 275,
+    speed: 7 + (i % 4) * 2.5,
+    phase: i * 1.73,
+    size: i % 3 === 0 ? 3 : 2,
+    isStar: i % 6 === 0,
+    driftAmp: 8 + (i % 3) * 4,
+    color: i % 2 === 0 ? '#FEF08A' : '#FFFBEB',
+  };
+});
+
+// Vapor pixelado saindo das duas panelas no fogão isométrico da cozinha (Cena 1B)
+const KITCHEN_STEAM_SEEDS = Array.from({ length: 12 }, (_, i) => ({
+  baseX: i % 2 === 0 ? 496 : 526,
+  baseY: i % 2 === 0 ? 266 : 250,
+  phase: i * 0.62,
+  speed: 18 + (i % 3) * 5,
+  spanY: 46,
+  driftAmp: 3.5 + (i % 3) * 1.8,
+  size: i % 3 === 0 ? 5 : 4,
+}));
 
 function drawPixelStar4(
   ctx: CanvasRenderingContext2D,
@@ -349,20 +407,20 @@ export function renderAmbientSceneUnderlay(
   }
 
   if (mapId === 'castelo_beryl' && hasOfficialBg) {
-    // 1. Círculo mágico vermelho no centro do chão (640, 434) pulsando lentamente ("respirando")
-    const breath = 0.5 + 0.5 * Math.sin(tSec * 1.65);
-    const cx = 640;
-    const cy = 434;
+    // 1. Círculo mágico vermelho no centro do chão (639, 422) pulsando lentamente ("respirando")
+    const breath = 0.5 + 0.5 * Math.sin(tSec * 1.55);
+    const cx = 639;
+    const cy = 422;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(116 + breath * 10, 96 + breath * 8);
-    const sealGrad = ctx.createRadialGradient(0, 0, 0.1, 0, 0, 1);
-    sealGrad.addColorStop(0, `rgba(244, 63, 94, ${0.22 + breath * 0.2})`);
-    sealGrad.addColorStop(0.55, `rgba(220, 38, 38, ${0.18 + breath * 0.18})`);
-    sealGrad.addColorStop(0.85, `rgba(185, 28, 28, ${0.12 + breath * 0.12})`);
+    ctx.scale(128 + breath * 12, 108 + breath * 10);
+    const sealGrad = ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1);
+    sealGrad.addColorStop(0, `rgba(251, 113, 133, ${0.24 + breath * 0.24})`);
+    sealGrad.addColorStop(0.5, `rgba(220, 38, 38, ${0.2 + breath * 0.2})`);
+    sealGrad.addColorStop(0.84, `rgba(185, 28, 28, ${0.12 + breath * 0.14})`);
     sealGrad.addColorStop(1, 'rgba(153, 27, 27, 0)');
     ctx.fillStyle = sealGrad;
     ctx.beginPath();
@@ -370,16 +428,16 @@ export function renderAmbientSceneUnderlay(
     ctx.fill();
     ctx.restore();
 
-    ctx.strokeStyle = `rgba(248, 113, 113, ${0.26 + breath * 0.34})`;
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = `rgba(248, 113, 113, ${0.26 + breath * 0.36})`;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 102, 84, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 111, 92, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(251, 113, 133, ${0.2 + breath * 0.3})`;
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = `rgba(251, 113, 133, ${0.22 + breath * 0.32})`;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 56, 46, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 58, 48, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
@@ -389,11 +447,11 @@ export function renderAmbientSceneUnderlay(
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.translate(cluster.x, cluster.y);
-      ctx.scale(cluster.rx + pulse * 10, cluster.ry + pulse * 10);
+      ctx.scale(cluster.rx + pulse * 12, cluster.ry + pulse * 12);
       const cGrad = ctx.createRadialGradient(0, 0, 0.15, 0, 0, 1);
       cGrad.addColorStop(0, cluster.color);
       cGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
-      ctx.globalAlpha = 0.55 + pulse * 0.45;
+      ctx.globalAlpha = 0.6 + pulse * 0.4;
       ctx.fillStyle = cGrad;
       ctx.beginPath();
       ctx.arc(0, 0, 1, 0, Math.PI * 2);
@@ -402,15 +460,15 @@ export function renderAmbientSceneUnderlay(
 
       for (const s of cluster.sparkleOffsets) {
         const wave = Math.sin(tSec * s.speed + s.phase);
-        if (wave > 0.3) {
-          const strength = (wave - 0.3) / 0.7;
+        if (wave > 0.1) {
+          const strength = (wave - 0.1) / 0.9;
           drawPixelStar4(
             ctx,
             cluster.x + s.dx,
             cluster.y + s.dy,
-            2.2 + strength * 2.8,
+            2.5 + strength * 3.5,
             '#F5D0FE',
-            strength * 0.95
+            strength * 0.98
           );
         }
       }
@@ -420,11 +478,101 @@ export function renderAmbientSceneUnderlay(
     for (const torch of BERYL_TORCHES) {
       drawPixelFlame(ctx, torch, tSec);
     }
+    return;
+  }
+
+  if (mapId === 'quarto_bunny' && hasOfficialBg) {
+    // Feixes suaves de luz solar alinhados às duas janelas da nova arte 2.5D (esquerda inclinada + fundo)
+    const breath = 0.84 + 0.16 * Math.sin(tSec * 0.9);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Janela do fundo (x=342..514, y=80..226)
+    const backGrad = ctx.createLinearGradient(342, 82, 535, 420);
+    backGrad.addColorStop(0, `rgba(254, 249, 195, ${0.18 * breath})`);
+    backGrad.addColorStop(0.55, `rgba(253, 224, 71, ${0.09 * breath})`);
+    backGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = backGrad;
+    ctx.beginPath();
+    ctx.moveTo(342, 82);
+    ctx.lineTo(514, 82);
+    ctx.lineTo(568, 420);
+    ctx.lineTo(352, 420);
+    ctx.closePath();
+    ctx.fill();
+
+    // Janela lateral esquerda inclinada (caindo sobre a cama)
+    const sideGrad = ctx.createLinearGradient(96, 195, 315, 410);
+    sideGrad.addColorStop(0, `rgba(254, 249, 195, ${0.16 * breath})`);
+    sideGrad.addColorStop(0.6, `rgba(253, 224, 71, ${0.07 * breath})`);
+    sideGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = sideGrad;
+    ctx.beginPath();
+    ctx.moveTo(96, 178);
+    ctx.lineTo(156, 212);
+    ctx.lineTo(332, 396);
+    ctx.lineTo(164, 430);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+    return;
+  }
+
+  if (mapId === 'terreo_tsukino' && hasOfficialBg) {
+    // 1. Luz solar suave entrando pela janela da cozinha e pela porta de vidro do tatame
+    const sunBreath = 0.86 + 0.14 * Math.sin(tSec * 0.85);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const kitchenGrad = ctx.createLinearGradient(806, 198, 926, 360);
+    kitchenGrad.addColorStop(0, `rgba(254, 249, 195, ${0.18 * sunBreath})`);
+    kitchenGrad.addColorStop(0.55, `rgba(253, 230, 138, ${0.08 * sunBreath})`);
+    kitchenGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = kitchenGrad;
+    ctx.beginPath();
+    ctx.moveTo(806, 198);
+    ctx.lineTo(906, 256);
+    ctx.lineTo(834, 372);
+    ctx.lineTo(726, 310);
+    ctx.closePath();
+    ctx.fill();
+
+    const gardenGrad = ctx.createLinearGradient(1080, 428, 960, 560);
+    gardenGrad.addColorStop(0, `rgba(254, 249, 195, ${0.14 * sunBreath})`);
+    gardenGrad.addColorStop(0.55, `rgba(253, 230, 138, ${0.06 * sunBreath})`);
+    gardenGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = gardenGrad;
+    ctx.beginPath();
+    ctx.moveTo(1080, 428);
+    ctx.lineTo(1192, 486);
+    ctx.lineTo(1062, 608);
+    ctx.lineTo(940, 540);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Leve brilho azulado animado na tela da TV CRT da sala de tatame (1018, 366)
+    const tvFlicker = 0.5 + 0.5 * Math.sin(tSec * 7.5) * Math.cos(tSec * 3.1);
+    const tvGrad = ctx.createRadialGradient(1018, 366, 3, 1018, 372, 44 + tvFlicker * 8);
+    tvGrad.addColorStop(0, `rgba(125, 211, 252, ${0.32 + tvFlicker * 0.14})`);
+    tvGrad.addColorStop(0.5, `rgba(56, 189, 248, ${0.14 + tvFlicker * 0.08})`);
+    tvGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = tvGrad;
+    ctx.beginPath();
+    ctx.arc(1018, 368, 52, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Reflexo sutil na tela escura da TV (linhas de transmissão pixeladas)
+    ctx.globalAlpha = 0.22 + tvFlicker * 0.14;
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillRect(1002, 353, 30, 2);
+    const scanY = 355 + Math.floor((tSec * 18) % 20);
+    ctx.fillRect(1001, scanY, 32, 2);
+    ctx.restore();
   }
 }
 
 /**
- * Camada superior de partículas flutuantes no ar (poeira estelar dourada e faíscas roxas).
+ * Camada superior de partículas flutuantes no ar (poeira estelar dourada, faíscas roxas, poeira solar e vapor da cozinha).
  */
 export function renderAmbientFloatingParticles(
   ctx: CanvasRenderingContext2D,
@@ -441,5 +589,28 @@ export function renderAmbientFloatingParticles(
 
   if (mapId === 'castelo_beryl' && hasOfficialBg) {
     drawMotes(ctx, BERYL_SPARKS, tSec, true);
+    return;
+  }
+
+  if (mapId === 'quarto_bunny' && hasOfficialBg) {
+    drawMotes(ctx, QUARTO_SUN_DUST, tSec, true);
+    return;
+  }
+
+  if (mapId === 'terreo_tsukino' && hasOfficialBg) {
+    // Vapor / fumaça pixelada subindo das duas panelas do fogão isométrico
+    ctx.save();
+    for (const s of KITCHEN_STEAM_SEEDS) {
+      const progress = ((tSec * s.speed + s.phase * 18) % s.spanY) / s.spanY;
+      const y = s.baseY - progress * s.spanY;
+      const x = s.baseX + Math.sin(tSec * 2.2 + s.phase) * s.driftAmp;
+      const alpha = Math.sin(progress * Math.PI) * 0.54;
+      if (alpha < 0.05) continue;
+      const sz = Math.round(s.size + progress * 3.5);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = progress < 0.45 ? '#FFFFFF' : '#E2E8F0';
+      ctx.fillRect(Math.round(x - sz / 2), Math.round(y - sz / 2), sz, sz);
+    }
+    ctx.restore();
   }
 }

@@ -39,6 +39,32 @@ import {
   isPassableTerrain,
   startFactionTurn,
 } from './tacticalLogic';
+import {
+  EXPLORATION_WALK_SPEED_PX,
+  MOM_BLOCK_COOLDOWN_MS,
+  WALK_ARRIVAL_EPSILON_PX,
+  getBunnyFootHitbox,
+  isFootHitboxBlocked,
+  makeFootBox,
+  resolveAxisSeparatedMove,
+  tileCenterToFootPx,
+  unitToFootPx,
+} from './explorationPhysics';
+import {
+  computeCanvasBackingSize,
+  getLightingProfile,
+} from '../canvas/hd25dLighting';
+import {
+  HOUSE_1A_COORDS,
+  HOUSE_1B_COORDS,
+  SCENE_1A_25D,
+  SCENE_1B_25D,
+  findPath25D,
+  getFootHitbox25D,
+  isFootBlocked25D,
+  isPointWalkable25D,
+  resolveAxisSeparatedMove25D,
+} from './house25d';
 
 test('Golden Hall blocks throne, lateral winged pillars, and outer voids while keeping hall and entrances walkable', () => {
   assert.equal(isPassableTerrain(GOLDEN_HALL_MAP.terrain[1][9]), false);
@@ -75,7 +101,7 @@ test('computeReachableTiles respects throne/pillars and enemy blockers for Galá
 
   const tiles = computeReachableTiles(galaxia, units, GOLDEN_HALL_MAP);
   assert.equal(
-    tiles.some((t) => t.x === 5 && t.y === 5),
+    tiles.some((t) => t.x === 4 && t.y === 5),
     false
   );
   // Icy occupies (9,5) -> cannot stop on (9,5)
@@ -385,8 +411,8 @@ test('Chapter 1 Part 1: Quarto da Bunny and Terreo da Casa Tsukino allow walking
   const pathToIkuko = findExplorationPath(
     TERREO_STAIR_LAND_TILE.x,
     TERREO_STAIR_LAND_TILE.y,
-    IKUKO_STOVE_TILE.x + 1,
-    IKUKO_STOVE_TILE.y,
+    IKUKO_STOVE_TILE.x,
+    IKUKO_STOVE_TILE.y + 1,
     npcs,
     TERREO_TSUKINO_MAP
   );
@@ -403,6 +429,171 @@ test('Chapter 1 Part 1: Quarto da Bunny and Terreo da Casa Tsukino allow walking
   assert.ok(pathToExit.length > 0);
   assert.deepEqual(pathToExit[pathToExit.length - 1], TERREO_EXIT_TILES[0]);
 
+  // Verify tatami TV room is reachable from hallway
+  const pathToTvFront = findExplorationPath(
+    TERREO_STAIR_LAND_TILE.x,
+    TERREO_STAIR_LAND_TILE.y,
+    14,
+    6,
+    npcs,
+    TERREO_TSUKINO_MAP
+  );
+  assert.ok(pathToTvFront.length > 0);
+
   const bunnyCivil = createBunnyCivilUnit();
   assert.equal(bunnyCivil.templateId, 'bunny_civil');
 });
+
+test('Exploration physics: foot-only hitbox, 155 px/s speed, 1.5s Mom cooldown, and axis-separated wall sliding', () => {
+  assert.equal(EXPLORATION_WALK_SPEED_PX, 155);
+  assert.equal(MOM_BLOCK_COOLDOWN_MS, 1500);
+  assert.equal(WALK_ARRIVAL_EPSILON_PX, 6);
+
+  const hb1A = getBunnyFootHitbox('1a_quarto');
+  const hb1B = getBunnyFootHitbox('1b_terreo');
+  assert.ok(hb1A.halfW <= 14 && hb1A.height <= 18);
+  assert.ok(hb1B.halfW <= 12 && hb1B.height <= 14);
+
+  // Spawn center is cleanly passable in both rooms
+  const start1A = tileCenterToFootPx(BUNNY_WAKE_LAND_TILE);
+  assert.equal(isFootHitboxBlocked(start1A.x, start1A.y, hb1A, QUARTO_BUNNY_MAP), false);
+
+  const start1B = tileCenterToFootPx(TERREO_STAIR_LAND_TILE);
+  assert.equal(isFootHitboxBlocked(start1B.x, start1B.y, hb1B, TERREO_TSUKINO_MAP), false);
+
+  // Diagonal push up-right against the top wall above y=5 slides along X without bouncing back
+  const nearWall = tileCenterToFootPx({ x: 5, y: 5 });
+  const slid = resolveAxisSeparatedMove(
+    nearWall.x,
+    nearWall.y,
+    10,
+    -50,
+    hb1A,
+    QUARTO_BUNNY_MAP
+  );
+  assert.equal(slid.blockedY, true);
+  assert.equal(slid.blockedX, false);
+  assert.ok(slid.x > nearWall.x + 9.9);
+  assert.ok(slid.y <= nearWall.y); // never teleports backwards below start
+
+  // 1-tile kitchen doorway (x=9, y=4..5) allows smooth pass-through without snagging
+  const doorHall = tileCenterToFootPx({ x: 9, y: 5 });
+  const passed = resolveAxisSeparatedMove(
+    doorHall.x,
+    doorHall.y,
+    0,
+    -62,
+    hb1B,
+    TERREO_TSUKINO_MAP
+  );
+  assert.equal(passed.blockedY, false);
+  assert.ok(passed.y < doorHall.y - 60);
+
+  // When Ikuko blocks (9,4), Bunny stops cleanly in front of her feet without bouncing
+  const ikukoFoot = unitToFootPx(9, 4);
+  const ikukoBox = makeFootBox(ikukoFoot.x, ikukoFoot.y, { halfW: 11, height: 14 });
+  const blockedByMom = resolveAxisSeparatedMove(
+    doorHall.x,
+    doorHall.y,
+    0,
+    -80,
+    hb1B,
+    TERREO_TSUKINO_MAP,
+    [ikukoBox]
+  );
+  assert.equal(blockedByMom.blockedY, true);
+  assert.ok(blockedByMom.y <= doorHall.y);
+  assert.ok(blockedByMom.y >= ikukoBox.maxY + hb1B.height - 0.1);
+});
+
+test('HD 2.5D lighting: DPR-aware backing store caps safely for mobile and desktop and covers all 4 scenes', () => {
+  // Never drops below logical 1280x720
+  assert.deepEqual(
+    computeCanvasBackingSize(640, 360, 1280, 720, 1, false),
+    { width: 1280, height: 720 }
+  );
+  // Mobile coarse pointer caps DPR at 1.5x
+  assert.deepEqual(
+    computeCanvasBackingSize(1280, 720, 1280, 720, 3, true),
+    { width: 1920, height: 1080 }
+  );
+  // Desktop caps DPR at 2.0x and never exceeds 2560x1440
+  assert.deepEqual(
+    computeCanvasBackingSize(1280, 720, 1280, 720, 3, false),
+    { width: 2560, height: 1440 }
+  );
+  assert.deepEqual(
+    computeCanvasBackingSize(1920, 1080, 1280, 720, 2, false),
+    { width: 2560, height: 1440 }
+  );
+
+  for (const mapId of [
+    'salao_dourado',
+    'castelo_beryl',
+    'quarto_bunny',
+    'terreo_tsukino',
+  ]) {
+    const profile = getLightingProfile(mapId);
+    assert.ok(profile.vignetteStrength >= 0 && profile.vignetteStrength <= 1);
+    assert.ok(profile.aoAlpha > 0 && profile.aoAlpha <= 1);
+    assert.ok(profile.keyGlowPos.rx > 0 && profile.keyGlowPos.ry > 0);
+  }
+});
+
+test('Golden Hall tactical battle grid provides a walkable 10x6 central area (x=5..14, y=3..8)', () => {
+  let passableCount = 0;
+  for (let y = 3; y <= 8; y++) {
+    for (let x = 5; x <= 14; x++) {
+      if (isPassableTerrain(GOLDEN_HALL_MAP.terrain[y][x])) {
+        passableCount += 1;
+      }
+    }
+  }
+  assert.equal(passableCount, 60);
+});
+
+test('2.5D house maps: walkability, solid furniture, doorway pathfinding, and slanted wall sliding', () => {
+  const hb1A = getFootHitbox25D('1a_quarto');
+  const hb1B = getFootHitbox25D('1b_terreo');
+
+  // Scene 1A key anchors
+  assert.equal(
+    isFootBlocked25D(HOUSE_1A_COORDS.wakeStandFoot.x, HOUSE_1A_COORDS.wakeStandFoot.y, hb1A, SCENE_1A_25D),
+    false
+  );
+  // Inside bed frame is blocked
+  assert.equal(isPointWalkable25D(220, 380, SCENE_1A_25D), false);
+  // Inside wardrobe is blocked
+  assert.equal(isPointWalkable25D(980, 320, SCENE_1A_25D), false);
+  // Scene 1A path from wake stand to wardrobe front and staircase exit
+  assert.ok(findPath25D(356, 428, 982, 382, hb1A, SCENE_1A_25D).length > 0);
+  assert.ok(findPath25D(356, 428, 1034, 614, hb1A, SCENE_1A_25D).length > 0);
+
+  // Slanted bedroom left wall slides smoothly
+  const slid1A = resolveAxisSeparatedMove25D(188, 420, -40, 20, hb1A, SCENE_1A_25D);
+  assert.equal(slid1A.blockedX, true);
+  assert.ok(slid1A.y >= 420);
+
+  // Scene 1B key anchors (start at ~22%, 24%; landing at exact 33%, 62%)
+  assert.equal(HOUSE_1B_COORDS.stairStartFoot.x, 282);
+  assert.equal(HOUSE_1B_COORDS.stairStartFoot.y, 173);
+  assert.equal(HOUSE_1B_COORDS.stairLandingFoot.x, 422);
+  assert.equal(HOUSE_1B_COORDS.stairLandingFoot.y, 446);
+  assert.equal(
+    isFootBlocked25D(HOUSE_1B_COORDS.stairLandingFoot.x, HOUSE_1B_COORDS.stairLandingFoot.y, hb1B, SCENE_1B_25D),
+    false
+  );
+  // Dining table & chabudai are solid
+  assert.equal(isPointWalkable25D(760, 290, SCENE_1B_25D), false);
+  assert.equal(isPointWalkable25D(990, 540, SCENE_1B_25D), false);
+
+  // Connected doorways: hallway -> kitchen -> tatami room -> genkan exit
+  const pKitchen = findPath25D(422, 446, 716, 358, hb1B, SCENE_1B_25D);
+  assert.ok(pKitchen.length > 0, 'Hallway should connect to kitchen via open doorway');
+  const pTatami = findPath25D(716, 358, 1018, 468, hb1B, SCENE_1B_25D);
+  assert.ok(pTatami.length > 0, 'Kitchen should connect to tatami room via open shoji doors');
+  const pGenkan = findPath25D(1018, 468, 626, 556, hb1B, SCENE_1B_25D);
+  assert.ok(pGenkan.length > 0, 'Tatami room should connect back to genkan exit');
+});
+
+

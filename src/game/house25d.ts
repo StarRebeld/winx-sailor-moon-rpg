@@ -1,0 +1,661 @@
+import type { SolidFootBox, FootHitbox } from './explorationPhysics';
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface PolygonCollider {
+  id: string;
+  points: Vec2[];
+  /** Base Y used for 2.5D depth sorting (higher Y = closer to viewer) */
+  baseY?: number;
+}
+
+export interface InteractZoneRect {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+export interface Scene25DConfig {
+  id: '1a_quarto' | '1b_terreo';
+  walkablePolygons: PolygonCollider[];
+  solidPolygons: PolygonCollider[];
+  cameraBounds: { minX: number; maxX: number; minY: number; maxY: number };
+  cameraZoom: number;
+  /** Optional A* pathfinding step size in px */
+  navCellPx: number;
+}
+
+/**
+ * Ray-casting point-in-polygon check (handles any convex or concave simple polygon).
+ */
+export function pointInPolygon(x: number, y: number, pts: Vec2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x;
+    const yi = pts[i].y;
+    const xj = pts[j].x;
+    const yj = pts[j].y;
+
+    const intersect =
+      yi > y !== yj > y &&
+      x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function pointInRect(x: number, y: number, r: InteractZoneRect): boolean {
+  return x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY;
+}
+
+/**
+ * Pixel-space key coordinates for the two new 2.5D maps (1280x720 logical space).
+ */
+export const HOUSE_1A_COORDS = {
+  /** Sleeping head aligned cleanly onto the pink bed's white pillow */
+  sleepingHead: { x: 248, y: 292 },
+  /** Alarm clock face on the nightstand */
+  alarmClock: { x: 364, y: 260 },
+  /** Floor anchor where Bunny stands right after waking up */
+  wakeStandFoot: { x: 356, y: 428 },
+  /** Wardrobe door overlay rect for open/close animation */
+  wardrobeDoors: { x: 918, y: 140, w: 128, h: 146 },
+  /** Upper staircase banister rendered as a foreground occlusion layer above Bunny */
+  upperBanisterClip: { x: 910, y: 365, w: 250, h: 95, sortY: 454 },
+  /** Camera focus while sleeping */
+  sleepCamera: { x: 420, y: 350 },
+  /** Interactive zones at foot level */
+  wardrobeZone: { minX: 888, maxX: 1084, minY: 342, maxY: 420 } as InteractZoneRect,
+  deskZone: { minX: 520, maxX: 704, minY: 348, maxY: 432 } as InteractZoneRect,
+  bedZone: { minX: 280, maxX: 378, minY: 342, maxY: 540 } as InteractZoneRect,
+  stairExitZone: { minX: 952, maxX: 1126, minY: 576, maxY: 650 } as InteractZoneRect,
+};
+
+export const HOUSE_1B_COORDS = {
+  /** Top-left wooden staircase start (fall entrance at x ~ 22%, y ~ 24%) */
+  stairStartFoot: { x: 282, y: 173 },
+  /** Bottom landing after tumbling down stairs (x ~ 33%, y ~ 62%) */
+  stairLandingFoot: { x: 422, y: 446 },
+  /** Ikuko cooking beside the kitchen stove */
+  ikukoStoveFoot: { x: 546, y: 354 },
+  /** Ikuko stepping into the kitchen doorway to block return */
+  ikukoBlockFoot: { x: 528, y: 362 },
+  /** Toast plate center on the kitchen dining table */
+  toastPlate: { x: 740, y: 286 },
+  /** Stove pot steam anchors */
+  stovePots: [
+    { x: 496, y: 266 },
+    { x: 526, y: 250 },
+  ],
+  /** Retro CRT TV screen center in tatami room */
+  tvScreen: { x: 1018, y: 366 },
+  /** Interactive zones at foot level */
+  tableZone: { minX: 646, maxX: 896, minY: 236, maxY: 396 } as InteractZoneRect,
+  tvZone: { minX: 928, maxX: 1106, minY: 426, maxY: 500 } as InteractZoneRect,
+  genkanExitZone: { minX: 572, maxX: 696, minY: 504, maxY: 608 } as InteractZoneRect,
+  kitchenInsideCheck: (fx: number, fy: number) => fx > 556 && fy < 368,
+  kitchenDoorExitCheck: (fx: number, fy: number) => fx <= 552 && fy >= 352,
+  kitchenBlockTriggerRect: { minX: 472, maxX: 578, minY: 300, maxY: 392 } as InteractZoneRect,
+};
+
+/**
+ * Scene 1A — Bunny's Bedroom (1280x720 perspective 2.5D room)
+ */
+export const SCENE_1A_25D: Scene25DConfig = {
+  id: '1a_quarto',
+  cameraBounds: { minX: 30, maxX: 1250, minY: 20, maxY: 700 },
+  cameraZoom: 1.24,
+  navCellPx: 22,
+  walkablePolygons: [
+    {
+      id: 'bedroom_floor',
+      points: [
+        { x: 180, y: 318 },
+        { x: 1094, y: 318 },
+        { x: 1216, y: 650 },
+        { x: 64, y: 650 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      id: 'bed_frame',
+      baseY: 496,
+      points: [
+        { x: 176, y: 292 },
+        { x: 326, y: 292 },
+        { x: 294, y: 496 },
+        { x: 120, y: 496 },
+      ],
+    },
+    {
+      id: 'bed_trunk_plush',
+      baseY: 534,
+      points: [
+        { x: 112, y: 490 },
+        { x: 266, y: 490 },
+        { x: 266, y: 536 },
+        { x: 112, y: 536 },
+      ],
+    },
+    {
+      id: 'laundry_basket',
+      baseY: 648,
+      points: [
+        { x: 68, y: 570 },
+        { x: 152, y: 570 },
+        { x: 152, y: 648 },
+        { x: 68, y: 648 },
+      ],
+    },
+    {
+      id: 'nightstand',
+      baseY: 356,
+      points: [
+        { x: 334, y: 292 },
+        { x: 424, y: 292 },
+        { x: 424, y: 356 },
+        { x: 334, y: 356 },
+      ],
+    },
+    {
+      id: 'study_desk',
+      baseY: 356,
+      points: [
+        { x: 534, y: 292 },
+        { x: 692, y: 292 },
+        { x: 692, y: 356 },
+        { x: 534, y: 356 },
+      ],
+    },
+    {
+      id: 'study_chair',
+      baseY: 386,
+      points: [
+        { x: 572, y: 348 },
+        { x: 652, y: 348 },
+        { x: 652, y: 386 },
+        { x: 572, y: 386 },
+      ],
+    },
+    {
+      id: 'bookshelf',
+      baseY: 348,
+      points: [
+        { x: 702, y: 292 },
+        { x: 862, y: 292 },
+        { x: 862, y: 348 },
+        { x: 702, y: 348 },
+      ],
+    },
+    {
+      id: 'wardrobe',
+      baseY: 350,
+      points: [
+        { x: 896, y: 292 },
+        { x: 1068, y: 292 },
+        { x: 1068, y: 350 },
+        { x: 896, y: 350 },
+      ],
+    },
+    {
+      id: 'stair_upper_banister',
+      baseY: 468,
+      points: [
+        { x: 912, y: 440 },
+        { x: 1160, y: 440 },
+        { x: 1160, y: 468 },
+        { x: 912, y: 468 },
+      ],
+    },
+    {
+      id: 'stair_diag_railing',
+      baseY: 576,
+      points: [
+        { x: 912, y: 464 },
+        { x: 952, y: 464 },
+        { x: 1106, y: 558 },
+        { x: 1094, y: 584 },
+        { x: 938, y: 496 },
+        { x: 912, y: 496 },
+      ],
+    },
+    {
+      id: 'stairwell_right_edge',
+      baseY: 650,
+      points: [
+        { x: 1110, y: 464 },
+        { x: 1228, y: 464 },
+        { x: 1228, y: 650 },
+        { x: 1122, y: 650 },
+        { x: 1104, y: 562 },
+      ],
+    },
+  ],
+};
+
+/**
+ * Scene 1B — Tsukino House Ground Floor (1280x720 isometric 2.5D cutaway)
+ */
+export const SCENE_1B_25D: Scene25DConfig = {
+  id: '1b_terreo',
+  cameraBounds: { minX: 16, maxX: 1264, minY: 20, maxY: 700 },
+  cameraZoom: 1.24,
+  navCellPx: 20,
+  walkablePolygons: [
+    {
+      // Left hallway around bottom of stairs, phone table, dresser, and plant
+      id: 'hallway',
+      points: [
+        { x: 106, y: 420 },
+        { x: 244, y: 344 },
+        { x: 372, y: 416 },
+        { x: 484, y: 344 },
+        { x: 566, y: 372 },
+        { x: 526, y: 498 },
+        { x: 346, y: 608 },
+        { x: 106, y: 468 },
+      ],
+    },
+    {
+      // Open doorway connecting hallway ↔ kitchen right past the stove
+      id: 'door_hall_kitchen',
+      points: [
+        { x: 498, y: 326 },
+        { x: 582, y: 292 },
+        { x: 618, y: 356 },
+        { x: 526, y: 386 },
+      ],
+    },
+    {
+      // Kitchen floor surrounding counters, fridge, and dining table
+      id: 'kitchen',
+      points: [
+        { x: 536, y: 332 },
+        { x: 774, y: 196 },
+        { x: 966, y: 298 },
+        { x: 734, y: 432 },
+      ],
+    },
+    {
+      // Open shoji sliding doorway connecting kitchen corridor ↔ tatami room
+      id: 'door_kitchen_tatami',
+      points: [
+        { x: 822, y: 368 },
+        { x: 928, y: 318 },
+        { x: 966, y: 454 },
+        { x: 842, y: 508 },
+      ],
+    },
+    {
+      // Green tatami room floor
+      id: 'tatami_room',
+      points: [
+        { x: 722, y: 540 },
+        { x: 968, y: 416 },
+        { x: 1216, y: 540 },
+        { x: 804, y: 686 },
+      ],
+    },
+    {
+      // Wooden step down to genkan entry
+      id: 'hall_to_genkan',
+      points: [
+        { x: 342, y: 586 },
+        { x: 516, y: 492 },
+        { x: 622, y: 538 },
+        { x: 478, y: 648 },
+      ],
+    },
+    {
+      // Stone genkan floor in front of wooden double exit door
+      id: 'genkan_stone',
+      points: [
+        { x: 424, y: 618 },
+        { x: 562, y: 514 },
+        { x: 696, y: 548 },
+        { x: 526, y: 682 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      id: 'hall_dresser_plant',
+      baseY: 458,
+      points: [
+        { x: 92, y: 398 },
+        { x: 220, y: 332 },
+        { x: 316, y: 386 },
+        { x: 178, y: 460 },
+      ],
+    },
+    {
+      id: 'genkan_shoe_cabinet',
+      baseY: 530,
+      points: [
+        { x: 490, y: 472 },
+        { x: 588, y: 428 },
+        { x: 636, y: 478 },
+        { x: 524, y: 534 },
+      ],
+    },
+    {
+      id: 'kitchen_counters_stove_fridge',
+      baseY: 360,
+      points: [
+        { x: 466, y: 326 },
+        { x: 782, y: 162 },
+        { x: 822, y: 206 },
+        { x: 516, y: 364 },
+      ],
+    },
+    {
+      id: 'kitchen_dining_table',
+      baseY: 346,
+      points: [
+        { x: 698, y: 282 },
+        { x: 782, y: 230 },
+        { x: 862, y: 274 },
+        { x: 760, y: 346 },
+      ],
+    },
+    {
+      id: 'tatami_tv_cabinet',
+      baseY: 450,
+      points: [
+        { x: 956, y: 396 },
+        { x: 1068, y: 396 },
+        { x: 1068, y: 450 },
+        { x: 956, y: 450 },
+      ],
+    },
+    {
+      id: 'tatami_chabudai_cushions',
+      baseY: 598,
+      points: [
+        { x: 888, y: 534 },
+        { x: 984, y: 486 },
+        { x: 1090, y: 538 },
+        { x: 994, y: 598 },
+      ],
+    },
+    {
+      id: 'tatami_side_shelf',
+      baseY: 544,
+      points: [
+        { x: 702, y: 500 },
+        { x: 774, y: 464 },
+        { x: 804, y: 506 },
+        { x: 734, y: 546 },
+      ],
+    },
+  ],
+};
+
+export function getScene25DConfig(scene: '1a_quarto' | '1b_terreo'): Scene25DConfig {
+  return scene === '1a_quarto' ? SCENE_1A_25D : SCENE_1B_25D;
+}
+
+export function getFootHitbox25D(scene: '1a_quarto' | '1b_terreo'): FootHitbox {
+  return scene === '1a_quarto'
+    ? { halfW: 11, height: 14 }
+    : { halfW: 7, height: 10 };
+}
+
+function boxesOverlap(a: SolidFootBox, b: SolidFootBox): boolean {
+  return a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+}
+
+export function isPointWalkable25D(
+  x: number,
+  y: number,
+  scene: Scene25DConfig
+): boolean {
+  let inRoom = false;
+  for (const poly of scene.walkablePolygons) {
+    if (pointInPolygon(x, y, poly.points)) {
+      inRoom = true;
+      break;
+    }
+  }
+  if (!inRoom) return false;
+
+  for (const solid of scene.solidPolygons) {
+    if (pointInPolygon(x, y, solid.points)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isFootBlocked25D(
+  footX: number,
+  footY: number,
+  hitbox: FootHitbox,
+  scene: Scene25DConfig,
+  solidNpcBoxes: SolidFootBox[] = []
+): boolean {
+  const minX = footX - hitbox.halfW;
+  const maxX = footX + hitbox.halfW;
+  const minY = footY - hitbox.height;
+  const maxY = footY;
+
+  const eps = 0.01;
+  const probes: Vec2[] = [
+    { x: footX, y: footY - hitbox.height * 0.5 },
+    { x: minX + eps, y: minY + eps },
+    { x: maxX - eps, y: minY + eps },
+    { x: minX + eps, y: maxY - eps },
+    { x: maxX - eps, y: maxY - eps },
+  ];
+  for (const p of probes) {
+    if (!isPointWalkable25D(p.x, p.y, scene)) {
+      return true;
+    }
+  }
+
+  const box: SolidFootBox = { minX, maxX, minY, maxY };
+  for (const npc of solidNpcBoxes) {
+    if (boxesOverlap(box, npc)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveAxis25D(
+  from: number,
+  delta: number,
+  isBlocked: (val: number) => boolean
+): { value: number; blocked: boolean } {
+  if (delta === 0) return { value: from, blocked: false };
+  if (isBlocked(from)) {
+    return { value: from, blocked: true };
+  }
+  const maxStepPx = 4;
+  const subSteps = Math.max(1, Math.ceil(Math.abs(delta) / maxStepPx));
+  let safe = from;
+  for (let s = 1; s <= subSteps; s++) {
+    const candidate = from + (delta * s) / subSteps;
+    if (!isBlocked(candidate)) {
+      safe = candidate;
+      continue;
+    }
+    let lo = safe;
+    let hi = candidate;
+    for (let i = 0; i < 10; i++) {
+      const mid = (lo + hi) * 0.5;
+      if (isBlocked(mid)) hi = mid;
+      else lo = mid;
+    }
+    return { value: lo, blocked: true };
+  }
+  return { value: from + delta, blocked: false };
+}
+
+/**
+ * Axis-separated 2.5D polygon movement with <=4px sub-step sweep and binary-search flush stop.
+ * Never flicks or bounces backwards; slides smoothly along slanted & isometric walls.
+ */
+export function resolveAxisSeparatedMove25D(
+  footX: number,
+  footY: number,
+  dx: number,
+  dy: number,
+  hitbox: FootHitbox,
+  scene: Scene25DConfig,
+  solidNpcBoxes: SolidFootBox[] = []
+): { x: number; y: number; blockedX: boolean; blockedY: boolean } {
+  const stepX = resolveAxis25D(footX, dx, (testX) =>
+    isFootBlocked25D(testX, footY, hitbox, scene, solidNpcBoxes)
+  );
+  const stepY = resolveAxis25D(footY, dy, (testY) =>
+    isFootBlocked25D(stepX.value, testY, hitbox, scene, solidNpcBoxes)
+  );
+  return {
+    x: stepX.value,
+    y: stepY.value,
+    blockedX: stepX.blocked,
+    blockedY: stepY.blocked,
+  };
+}
+
+/**
+ * Lightweight A* pathfinder in 2.5D pixel space for smooth tap/click-to-walk across rooms & doorways.
+ */
+export function findPath25D(
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+  hitbox: FootHitbox,
+  scene: Scene25DConfig,
+  solidNpcBoxes: SolidFootBox[] = []
+): Vec2[] {
+  const step = scene.navCellPx;
+  const cols = Math.ceil(1280 / step);
+  const rows = Math.ceil(720 / step);
+
+  const toCell = (x: number, y: number) => ({
+    cx: Math.max(0, Math.min(cols - 1, Math.round(x / step))),
+    cy: Math.max(0, Math.min(rows - 1, Math.round(y / step))),
+  });
+  const toPx = (cx: number, cy: number): Vec2 => ({ x: cx * step, y: cy * step });
+
+  const startCell = toCell(startX, startY);
+  let targetCell = toCell(goalX, goalY);
+
+  // If the clicked pixel lands inside furniture, snap to the nearest walkable cell within 4 rings
+  if (isFootBlocked25D(targetCell.cx * step, targetCell.cy * step, hitbox, scene, solidNpcBoxes)) {
+    let foundCx = -1;
+    let foundCy = -1;
+    let foundDist = Infinity;
+    for (let r = 1; r <= 5; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const cx = targetCell.cx + dx;
+          const cy = targetCell.cy + dy;
+          if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) continue;
+          const px = cx * step;
+          const py = cy * step;
+          if (!isFootBlocked25D(px, py, hitbox, scene, solidNpcBoxes)) {
+            const d = Math.hypot(px - startX, py - startY) * 0.15 + Math.hypot(dx, dy);
+            if (d < foundDist) {
+              foundCx = cx;
+              foundCy = cy;
+              foundDist = d;
+            }
+          }
+        }
+      }
+      if (foundCx >= 0) break;
+    }
+    if (foundCx < 0) return [];
+    targetCell = { cx: foundCx, cy: foundCy };
+  }
+
+  const key = (cx: number, cy: number) => cy * cols + cx;
+  const startK = key(startCell.cx, startCell.cy);
+  const goalK = key(targetCell.cx, targetCell.cy);
+  if (startK === goalK) return [toPx(targetCell.cx, targetCell.cy)];
+
+  const open: number[] = [startK];
+  const openSet = new Set<number>([startK]);
+  const closed = new Set<number>();
+  const cameFrom = new Map<number, number>();
+  const gScore = new Map<number, number>([[startK, 0]]);
+  const fScore = new Map<number, number>([
+    [startK, Math.hypot(targetCell.cx - startCell.cx, targetCell.cy - startCell.cy)],
+  ]);
+
+  const dirs: Array<[number, number, number]> = [
+    [1, 0, 1],
+    [-1, 0, 1],
+    [0, 1, 1],
+    [0, -1, 1],
+    [1, 1, 1.414],
+    [-1, 1, 1.414],
+    [1, -1, 1.414],
+    [-1, -1, 1.414],
+  ];
+
+  let iterations = 0;
+  while (open.length > 0 && iterations++ < 2600) {
+    let bestIdx = 0;
+    let bestF = fScore.get(open[0]) ?? Infinity;
+    for (let i = 1; i < open.length; i++) {
+      const f = fScore.get(open[i]) ?? Infinity;
+      if (f < bestF) {
+        bestF = f;
+        bestIdx = i;
+      }
+    }
+    const curK = open.splice(bestIdx, 1)[0];
+    openSet.delete(curK);
+
+    if (curK === goalK) {
+      const path: Vec2[] = [];
+      let trace: number | undefined = curK;
+      while (trace !== undefined && trace !== startK) {
+        const cx = trace % cols;
+        const cy = Math.floor(trace / cols);
+        path.push(toPx(cx, cy));
+        trace = cameFrom.get(trace);
+      }
+      path.reverse();
+      return path;
+    }
+
+    closed.add(curK);
+    const curX = curK % cols;
+    const curY = Math.floor(curK / cols);
+    const curG = gScore.get(curK) ?? Infinity;
+
+    for (const [dx, dy, cost] of dirs) {
+      const nx = curX + dx;
+      const ny = curY + dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      const nk = key(nx, ny);
+      if (closed.has(nk)) continue;
+      if (nk !== startK && isFootBlocked25D(nx * step, ny * step, hitbox, scene, solidNpcBoxes)) {
+        continue;
+      }
+      const tentG = curG + cost;
+      if (tentG < (gScore.get(nk) ?? Infinity)) {
+        cameFrom.set(nk, curK);
+        gScore.set(nk, tentG);
+        fScore.set(nk, tentG + Math.hypot(targetCell.cx - nx, targetCell.cy - ny));
+        if (!openSet.has(nk)) {
+          open.push(nk);
+          openSet.add(nk);
+        }
+      }
+    }
+  }
+
+  return [];
+}
