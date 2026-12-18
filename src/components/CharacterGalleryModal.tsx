@@ -3,7 +3,10 @@ import { X } from 'lucide-react';
 import { CHARACTER_ASSETS } from '../config/assetRegistry';
 import {
   createBerylUnit,
+  createBunnyCivilUnit,
   createGalaxiaUnit,
+  createIkukoUnit,
+  createLunaUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
 } from '../game/scenarios';
@@ -133,6 +136,9 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createMegaTrixBoss(),
     ...createPrologueBattleEnemies(),
     createBerylUnit(),
+    createBunnyCivilUnit(),
+    createLunaUnit(),
+    createIkukoUnit(),
   ];
 
   const [selectedId, setSelectedId] = useState(allCharacters[0].id);
@@ -251,6 +257,30 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                             : m.mood === 'damage'
                             ? 'Séria'
                             : 'Triunfo'
+                          : current.templateId === 'bunny_civil'
+                          ? m.mood === 'neutral'
+                            ? 'Alegre'
+                            : m.mood === 'battle'
+                            ? 'Desespero'
+                            : m.mood === 'damage'
+                            ? 'Surpresa'
+                            : 'Decidida'
+                          : current.templateId === 'luna'
+                          ? m.mood === 'neutral'
+                            ? 'Curiosa'
+                            : m.mood === 'battle'
+                            ? 'Brava'
+                            : m.mood === 'damage'
+                            ? 'Assustada'
+                            : 'Chamando'
+                          : current.templateId === 'ikuko'
+                          ? m.mood === 'neutral'
+                            ? 'Neutra'
+                            : m.mood === 'battle'
+                            ? 'Brava'
+                            : m.mood === 'damage'
+                            ? 'Surpresa'
+                            : 'Acenando'
                           : m.label;
                       return (
                         <button
@@ -288,7 +318,34 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                 </div>
 
                 <div className="flex flex-wrap gap-1">
-                  {PREVIEW_POSES.map((p) => (
+                  {(current.templateId === 'bunny_civil'
+                    ? [
+                        { state: 'idle' as const, label: 'Idle' },
+                        { state: 'walk' as const, label: 'Andar' },
+                        { state: 'toast_run' as const, label: 'Torrada' },
+                        { state: 'fall' as const, label: 'Queda' },
+                        { state: 'dizzy' as const, label: 'Tonta' },
+                        { state: 'surprised' as const, label: 'Susto' },
+                        { state: 'cheer' as const, label: 'Broche' },
+                      ]
+                    : current.templateId === 'luna'
+                    ? [
+                        { state: 'idle' as const, label: 'Sentada' },
+                        { state: 'walk' as const, label: 'Andar' },
+                        { state: 'cheer' as const, label: 'Feliz' },
+                        { state: 'surprised' as const, label: 'Susto' },
+                        { state: 'talk' as const, label: 'Falando' },
+                      ]
+                    : current.templateId === 'ikuko'
+                    ? [
+                        { state: 'idle' as const, label: 'Frente' },
+                        { state: 'walk' as const, label: 'Perfil' },
+                        { state: 'angry' as const, label: 'Brava' },
+                        { state: 'cheer' as const, label: 'Acenando' },
+                        { state: 'cook' as const, label: 'Fogão' },
+                      ]
+                    : PREVIEW_POSES
+                  ).map((p) => (
                     <button
                       key={p.state}
                       type="button"

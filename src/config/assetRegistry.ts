@@ -26,7 +26,10 @@ export interface SpriteSheetConfig {
   margin: number;
   /** Espaçamento transparente em px entre quadros vizinhos (evita pixel bleeding) */
   spacing: number;
-  animations: Record<SpriteAnimState, SpriteAnimSpec>;
+  animations: Partial<Record<SpriteAnimState, SpriteAnimSpec>> & {
+    idle: SpriteAnimSpec;
+    walk: SpriteAnimSpec;
+  };
 }
 
 export interface CharacterPalette {
@@ -110,12 +113,13 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
   salao_dourado: {
     id: 'salao_dourado',
     name: 'Salão Dourado da Galática',
-    backgroundUrl: '/assets/aistudio/1797535106305_c5fc74fa.jpg',
+    backgroundUrl:
+      '/assets/aistudio/image_f0c50559-d4a1-48b3-8dd3-70b464102d0c_c48ae799.jpg',
     gridCols: 19,
     gridRows: 11,
-    gridOffsetX: 51,
-    gridOffsetY: 38,
-    tileSize: 62,
+    gridOffsetX: 31,
+    gridOffsetY: 40,
+    tileSize: 64,
   },
   castelo_beryl: {
     id: 'castelo_beryl',
@@ -127,7 +131,33 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     gridOffsetY: 38,
     tileSize: 62,
   },
+  quarto_bunny: {
+    id: 'quarto_bunny',
+    name: 'Quarto da Bunny',
+    backgroundUrl: '/assets/aistudio/1797534534050_bf45e85e.jpg',
+    gridCols: 19,
+    gridRows: 11,
+    gridOffsetX: 51,
+    gridOffsetY: 38,
+    tileSize: 62,
+  },
+  terreo_tsukino: {
+    id: 'terreo_tsukino',
+    name: 'Térreo da Casa Tsukino',
+    backgroundUrl: '/assets/aistudio/1797534566648_b0a10de9.jpg',
+    gridCols: 19,
+    gridRows: 11,
+    gridOffsetX: 51,
+    gridOffsetY: 38,
+    tileSize: 62,
+  },
 };
+
+export const GALAXY_SPHERE_SHEET_URL =
+  '/assets/aistudio/image_8de77452-ce0c-4f1e-a0b7-0f3bafb00cd7_de11bc16.jpg';
+
+export const BUNNY_SLEEPING_HEAD_URL =
+  '/assets/aistudio/file_000000006dd0820e9f35e3afba79cfb5_1a9879e0.png';
 
 export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   galaxia: {
@@ -251,6 +281,86 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       accent: '#34D399',
     },
     archetype: 'boss',
+  },
+  bunny_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_0000000052e4820e8766e81c014b8a63_2aeec7ff.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'bunny_3x3',
+      sheet1Url: '/assets/aistudio/file_000000002f10820eaf80f60941b84524_2f06a55d.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#2563EB',
+      secondary: '#1E3A8A',
+      hair: '#FACC15',
+      skin: '#FDE4D2',
+      aura: '#F472B6',
+      accent: '#FDE047',
+    },
+    archetype: 'guardian',
+  },
+  bunny_pajama: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_0000000052e4820e8766e81c014b8a63_2aeec7ff.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'bunny_pajama_1x4',
+      sheet1Url: '/assets/aistudio/file_000000007690820e8b7ecd9601340912_252d2e79.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#F472B6',
+      secondary: '#FBCFE8',
+      hair: '#FACC15',
+      skin: '#FDE4D2',
+      aura: '#F9A8D4',
+      accent: '#FDE047',
+    },
+    archetype: 'guardian',
+  },
+  luna: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_00000000a268820ea2fbf3939438c6f9_90c41d41.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'luna_2x3',
+      sheet1Url: '/assets/aistudio/file_00000000ea98820ebae268ec8f0f77aa_b9a802fc.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#312E81',
+      secondary: '#1E1B4B',
+      hair: '#1E1B4B',
+      skin: '#312E81',
+      aura: '#A855F7',
+      accent: '#FDE047',
+    },
+    archetype: 'sentinel',
+  },
+  ikuko: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/image_96be27b5.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'ikuko_2x3',
+      sheet1Url: '/assets/aistudio/file_00000000dcac820eb3303a22177297d7_8fb6f71c.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#F472B6',
+      secondary: '#1E3A8A',
+      hair: '#3730A3',
+      skin: '#FDE4D2',
+      aura: '#FEF08A',
+      accent: '#FB7185',
+    },
+    archetype: 'guardian',
   },
 };
 

@@ -9,7 +9,15 @@ export type SpriteAnimState =
   | 'cast'
   | 'damage'
   | 'guard'
-  | 'defeat';
+  | 'defeat'
+  | 'toast_run'
+  | 'fall'
+  | 'dizzy'
+  | 'surprised'
+  | 'talk'
+  | 'cheer'
+  | 'angry'
+  | 'cook';
 
 export type Direction = 'down' | 'up' | 'left' | 'right';
 
@@ -23,7 +31,9 @@ export type TerrainType =
   | 'throne'
   | 'wall'
   | 'galaxy_sphere'
-  | 'magic_orb';
+  | 'magic_orb'
+  | 'stair_exit'
+  | 'house_exit';
 
 export type SkillIconKey =
   | 'flame'
@@ -103,6 +113,9 @@ export type GameScreenState = 'title' | 'playing' | 'paused' | 'gameover';
 export type BattlePhase =
   | 'prologue'
   | 'prologue_end'
+  | 'chapter1_1a'
+  | 'chapter1_1b'
+  | 'chapter1_end'
   | 'player'
   | 'animating'
   | 'enemy'
@@ -114,6 +127,45 @@ export type ActionMode =
   | 'move'
   | 'melee'
   | 'skill';
+
+export interface ExplorationDialogue {
+  speakerId: string;
+  speakerName: string;
+  speakerTitle: string;
+  portraitMood: PortraitMood;
+  text: string;
+  offScreen?: boolean;
+}
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  quantity: number;
+  healHp: number;
+  description: string;
+}
+
+export interface ExplorationRenderState {
+  active: boolean;
+  scene: '1a_quarto' | '1b_terreo';
+  stage: 'sleeping' | 'changing_clothes' | 'stair_fall' | 'free_roam';
+  bunnyOutfit: 'pajama' | 'uniform';
+  wardrobeShake?: boolean;
+  outfitSparkleProgress?: number; // 0..1 during magical star/sparkle burst
+  stairFallPhase?: 'alert' | 'sliding' | 'dizzy' | null;
+  stairFallProgress?: number;
+  bunnyInBed: boolean;
+  bunnyHasToast: boolean;
+  toastPickedUp: boolean;
+  talkedToMom: boolean;
+  inventory: InventoryItem[];
+  toastNotification: string | null;
+  wardrobeTiles: GridPoint[];
+  stairTiles: GridPoint[];
+  tableTiles: GridPoint[];
+  exitTiles: GridPoint[];
+  nearbyPrompt: string | null;
+}
 
 export interface GridPoint {
   x: number;

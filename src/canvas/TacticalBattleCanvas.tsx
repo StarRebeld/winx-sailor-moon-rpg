@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  BUNNY_SLEEPING_HEAD_URL,
   CHARACTER_ASSETS,
+  GALAXY_SPHERE_SHEET_URL,
   MAP_ASSETS,
   PROJECTILE_ASSETS,
 } from '../config/assetRegistry';
@@ -11,6 +13,7 @@ import {
 import { isPassableTerrain } from '../game/tacticalLogic';
 import type {
   ActiveProjectile,
+  ExplorationRenderState,
   FloatingPopup,
   GridPoint,
   MapConfig,
@@ -25,8 +28,13 @@ import {
 import {
   getProcessedCharacterAssets,
   getProcessedEffectAssets,
+  getProcessedStandaloneIcon,
   resolveCharacterFrame,
 } from './spriteProcessor';
+import {
+  renderAmbientFloatingParticles,
+  renderAmbientSceneUnderlay,
+} from './ambientEffects';
 
 export interface CameraTarget {
   x: number;
@@ -64,6 +72,7 @@ export interface CanvasRenderState {
   shakeTrauma: number;
   isPrologue: boolean;
   prologueVisuals: PrologueVisualState;
+  exploration?: ExplorationRenderState | null;
   particleBurstSignal: { id: number; x: number; y: number; color: string; count: number } | null;
 }
 
@@ -346,61 +355,67 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       }
       ctx.drawImage(bgCacheCanvas, 0, 0);
 
-      // 2. Grade tática alinhada exclusivamente sobre as áreas caminháveis do cenário
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          const tx = ox + x * ts;
-          const ty = oy + y * ts;
-          const terrain = state.map.terrain[y][x];
-          const walkable = isPassableTerrain(terrain);
+      // 1B. Efeitos ambientais vivos nos mapas do Prólogo (chamas nos braseiros, cristais e selo mágico no piso)
+      renderAmbientSceneUnderlay(ctx, state.map.id, now, Boolean(bgImg));
 
-          if (!walkable) {
-            if (
-              !state.isPrologue &&
-              state.hoveredTile &&
-              state.hoveredTile.x === x &&
-              state.hoveredTile.y === y
-            ) {
-              ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
-              ctx.fillRect(tx + 2, ty + 2, ts - 4, ts - 4);
-              ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
-              ctx.lineWidth = 1.5;
-              ctx.strokeRect(tx + 2, ty + 2, ts - 4, ts - 4);
+      // 2. Grade tática alinhada exclusivamente sobre as áreas caminháveis do cenário (oculta em exploração livre)
+      const isExploration = Boolean(state.exploration?.active);
+      if (!isExploration) {
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const tx = ox + x * ts;
+            const ty = oy + y * ts;
+            const terrain = state.map.terrain[y][x];
+            const walkable = isPassableTerrain(terrain);
+
+            if (!walkable) {
+              if (
+                !state.isPrologue &&
+                state.hoveredTile &&
+                state.hoveredTile.x === x &&
+                state.hoveredTile.y === y
+              ) {
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+                ctx.fillRect(tx + 2, ty + 2, ts - 4, ts - 4);
+                ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(tx + 2, ty + 2, ts - 4, ts - 4);
+              }
+              continue;
             }
-            continue;
-          }
 
-          if (terrain === 'star_rune') {
-            const pulse = 0.14 + 0.06 * Math.sin(now * 0.003 + x);
-            if (state.map.id === 'castelo_beryl') {
-              ctx.fillStyle = `rgba(168, 85, 247, ${pulse * 0.7})`;
-              ctx.fillRect(tx + 4, ty + 4, ts - 8, ts - 8);
-              ctx.strokeStyle = 'rgba(216, 180, 254, 0.34)';
-              ctx.lineWidth = 1.1;
-              ctx.beginPath();
-              ctx.arc(tx + ts / 2, ty + ts / 2, ts * 0.28, 0, Math.PI * 2);
-              ctx.stroke();
-            } else {
-              ctx.fillStyle = `rgba(250, 204, 21, ${pulse})`;
-              ctx.fillRect(tx + 4, ty + 4, ts - 8, ts - 8);
-              ctx.strokeStyle = 'rgba(253, 224, 71, 0.52)';
-              ctx.lineWidth = 1.2;
-              ctx.beginPath();
-              ctx.arc(tx + ts / 2, ty + ts / 2, ts * 0.28, 0, Math.PI * 2);
-              ctx.stroke();
+            if (!state.isPrologue && terrain === 'star_rune') {
+              const pulse = 0.14 + 0.06 * Math.sin(now * 0.003 + x);
+              if (state.map.id === 'castelo_beryl') {
+                ctx.fillStyle = `rgba(168, 85, 247, ${pulse * 0.7})`;
+                ctx.fillRect(tx + 4, ty + 4, ts - 8, ts - 8);
+                ctx.strokeStyle = 'rgba(216, 180, 254, 0.34)';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.arc(tx + ts / 2, ty + ts / 2, ts * 0.28, 0, Math.PI * 2);
+                ctx.stroke();
+              } else {
+                ctx.fillStyle = `rgba(250, 204, 21, ${pulse})`;
+                ctx.fillRect(tx + 4, ty + 4, ts - 8, ts - 8);
+                ctx.strokeStyle = 'rgba(253, 224, 71, 0.52)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(tx + ts / 2, ty + ts / 2, ts * 0.28, 0, Math.PI * 2);
+                ctx.stroke();
+              }
             }
-          }
 
-          // Linhas da grade tática nas áreas caminháveis (mais sutis no Prólogo)
-          const gridAlpha = state.isPrologue
-            ? state.gridOpacity * 0.24
-            : state.gridOpacity * 0.48;
-          ctx.strokeStyle =
-            state.map.id === 'castelo_beryl'
-              ? `rgba(192, 132, 252, ${gridAlpha})`
-              : `rgba(254, 249, 195, ${gridAlpha})`;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(tx, ty, ts, ts);
+            // Linhas da grade tática nas áreas caminháveis (mais sutis no Prólogo)
+            const gridAlpha = state.isPrologue
+              ? state.gridOpacity * 0.24
+              : state.gridOpacity * 0.48;
+            ctx.strokeStyle =
+              state.map.id === 'castelo_beryl'
+                ? `rgba(192, 132, 252, ${gridAlpha})`
+                : `rgba(254, 249, 195, ${gridAlpha})`;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(tx, ty, ts, ts);
+          }
         }
       }
 
@@ -462,37 +477,59 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         ctx.restore();
       }
 
-      // 2B. Objeto central da Cena 1 (Esfera Galáxia) ou Cena 2 (Orbe Mágico)
+      // 2B. Objeto central da Cena 1 (Esfera Galáxia animada 1x4) ou Cena 2 (Orbe Mágico)
       if (state.map.id === 'salao_dourado') {
         const isChaos = state.prologueVisuals.sphereMode === 'elevated_chaos';
         const gx = ox + (GALAXY_SPHERE_TILE.x + 0.5) * ts;
-        const baseGy = oy + (GALAXY_SPHERE_TILE.y + 0.5) * ts;
+        const floatY = Math.sin(now * 0.0038) * 4;
+        const baseGy = oy + (GALAXY_SPHERE_TILE.y + 0.36) * ts + floatY;
         const gy = isChaos
-          ? baseGy - 28 + Math.sin(now * 0.016) * 4
+          ? baseGy - 22 + Math.sin(now * 0.016) * 4
           : baseGy;
         const pulse = 0.5 + 0.5 * Math.sin(now * (isChaos ? 0.018 : 0.0045));
 
+        const sphereAnim = getProcessedEffectAssets('galaxy_sphere_loop', {
+          sheetUrl: GALAXY_SPHERE_SHEET_URL,
+          frames: 4,
+          cellAligned: true,
+        });
+
+        // Sombra oval suave no altar abaixo da Esfera Galáxia flutuante
+        const sphereShadowY = oy + (GALAXY_SPHERE_TILE.y + 0.64) * ts;
+        const sphereShadowScale = isChaos ? 0.78 : 1 - (floatY + 4) * 0.015;
+        ctx.save();
+        ctx.translate(gx, sphereShadowY);
+        ctx.scale(20 * sphereShadowScale, 7 * sphereShadowScale);
+        const sShadow = ctx.createRadialGradient(0, 0, 0.15, 0, 0, 1);
+        sShadow.addColorStop(0, 'rgba(0, 0, 0, 0.3)');
+        sShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = sShadow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Halo sutil de energia cósmica
         const sphereGlow = ctx.createRadialGradient(
           gx,
           gy,
-          3,
+          4,
           gx,
           gy,
-          (isChaos ? 44 : 26) + pulse * 10
-        );
-        sphereGlow.addColorStop(0, 'rgba(255, 251, 235, 0.98)');
-        sphereGlow.addColorStop(
-          0.35,
-          isChaos ? 'rgba(232, 121, 249, 0.85)' : 'rgba(250, 204, 21, 0.72)'
+          (isChaos ? 48 : 34) + pulse * 10
         );
         sphereGlow.addColorStop(
-          0.75,
-          isChaos ? 'rgba(244, 63, 94, 0.42)' : 'rgba(245, 158, 11, 0.28)'
+          0,
+          isChaos ? 'rgba(255, 251, 235, 0.75)' : 'rgba(255, 251, 235, 0.34)'
+        );
+        sphereGlow.addColorStop(
+          0.45,
+          isChaos ? 'rgba(232, 121, 249, 0.58)' : 'rgba(250, 204, 21, 0.24)'
         );
         sphereGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
         ctx.fillStyle = sphereGlow;
         ctx.beginPath();
-        ctx.arc(gx, gy, (isChaos ? 46 : 28) + pulse * 10, 0, Math.PI * 2);
+        ctx.arc(gx, gy, (isChaos ? 50 : 36) + pulse * 10, 0, Math.PI * 2);
         ctx.fill();
 
         // Onda de choque caótica quando elevada no Trigger 4
@@ -505,32 +542,23 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.stroke();
         }
 
-        // Anel orbital giratório (muito mais rápido em modo caos)
-        ctx.save();
-        ctx.translate(gx, gy);
-        ctx.rotate(now * (isChaos ? 0.015 : 0.0014));
-        ctx.strokeStyle = isChaos ? '#F0ABFC' : 'rgba(254, 240, 138, 0.85)';
-        ctx.lineWidth = isChaos ? 2.4 : 1.6;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, isChaos ? 24 : 18, isChaos ? 10 : 8, 0.35, 0, Math.PI * 2);
-        ctx.stroke();
-        if (isChaos) {
-          ctx.rotate(1.1);
-          ctx.strokeStyle = 'rgba(254, 240, 138, 0.9)';
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 22, 8, -0.4, 0, Math.PI * 2);
-          ctx.stroke();
+        if (sphereAnim && sphereAnim.frames.length > 0) {
+          const fps = isChaos ? 10 : 6;
+          const frameIdx =
+            Math.floor((now / 1000) * fps) % sphereAnim.frames.length;
+          const frameCanvas = sphereAnim.frames[frameIdx];
+          const drawSize = isChaos ? ts * 1.48 : ts * 1.32;
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            frameCanvas,
+            gx - drawSize / 2,
+            gy - drawSize / 2,
+            drawSize,
+            drawSize
+          );
+          ctx.restore();
         }
-        ctx.restore();
-
-        // Núcleo dourado da Esfera Galáxia
-        ctx.fillStyle = isChaos ? '#FFFBEB' : '#FEF08A';
-        ctx.beginPath();
-        ctx.arc(gx, gy, (isChaos ? 12 : 9) + pulse * 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
 
         const hoveringSphere =
           state.hoveredTile?.x === GALAXY_SPHERE_TILE.x &&
@@ -540,9 +568,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.textAlign = 'center';
           ctx.lineWidth = 3;
           ctx.strokeStyle = '#070918';
-          ctx.strokeText('Esfera Galáxia', gx, gy - 22);
+          ctx.strokeText('Esfera Galáxia', gx, gy - 30);
           ctx.fillStyle = '#FEF08A';
-          ctx.fillText('Esfera Galáxia', gx, gy - 22);
+          ctx.fillText('Esfera Galáxia', gx, gy - 30);
         }
       } else if (state.map.id === 'castelo_beryl') {
         const hasOfficialBg = Boolean(bgImg);
@@ -664,6 +692,262 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         ctx.restore();
       }
 
+      // 2D. Elementos interativos da Exploração Livre (Capítulo 1, Parte 1)
+      if (state.exploration?.active) {
+        const exp = state.exploration;
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
+
+        if (exp.scene === '1a_quarto') {
+          // Tremida rápida de 0.3s nas portas do guarda-roupa de madeira à direita
+          if (exp.wardrobeShake) {
+            const rx = 890;
+            const ry = 186;
+            const rw = 114;
+            const rh = 132;
+            const shakeDx = Math.sin(now * 0.14) * 4.5;
+            const shakeDy = Math.cos(now * 0.11) * 1.5;
+
+            ctx.save();
+            ctx.drawImage(bgCacheCanvas, rx - 6, ry, 6, rh, rx - 2, ry, 10, rh);
+            ctx.drawImage(
+              bgCacheCanvas,
+              rx + rw,
+              ry,
+              6,
+              rh,
+              rx + rw - 8,
+              ry,
+              10,
+              rh
+            );
+            ctx.drawImage(
+              bgCacheCanvas,
+              rx,
+              ry,
+              rw,
+              rh,
+              rx + shakeDx,
+              ry + shakeDy,
+              rw,
+              rh
+            );
+
+            ctx.strokeStyle = 'rgba(254, 240, 138, 0.9)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(rx - 6, ry + rh * 0.45, 9, Math.PI * 0.72, Math.PI * 1.28);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(rx + rw + 6, ry + rh * 0.45, 9, -Math.PI * 0.28, Math.PI * 0.28);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Marcador do guarda-roupa antes de vestir o uniforme
+          if (exp.stage === 'free_roam' && exp.bunnyOutfit === 'pajama') {
+            const wx = ox + 14.0 * ts;
+            const wy = oy + 4.92 * ts;
+            ctx.save();
+            ctx.fillStyle = `rgba(244, 114, 182, ${0.22 + pulse * 0.18})`;
+            ctx.beginPath();
+            ctx.ellipse(wx, wy + 5, 48, 17, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#F472B6';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const bobY = Math.sin(now * 0.008) * 4;
+            ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#070918';
+            ctx.strokeText('Guarda-Roupa ↑', wx, wy - 13 + bobY);
+            ctx.fillStyle = '#FBCFE8';
+            ctx.fillText('Guarda-Roupa ↑', wx, wy - 13 + bobY);
+            ctx.restore();
+          }
+
+          // Marcador da escada após troca de roupa
+          if (exp.stage === 'free_roam' && exp.bunnyOutfit === 'uniform') {
+            const sx = ox + 13 * ts;
+            const sy = oy + 9.5 * ts;
+            ctx.save();
+            ctx.fillStyle = `rgba(250, 204, 21, ${0.22 + pulse * 0.18})`;
+            ctx.beginPath();
+            ctx.ellipse(sx, sy + 6, 44, 18, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const bobY = Math.sin(now * 0.008) * 4;
+            ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#070918';
+            ctx.strokeText('Escada ↓', sx, sy - 14 + bobY);
+            ctx.fillStyle = '#FEF08A';
+            ctx.fillText('Escada ↓', sx, sy - 14 + bobY);
+            ctx.restore();
+          }
+
+          // Bunny dormindo na cama (cabeça chibi sobre o travesseiro) com Zzz + Despertador tocando
+          if (exp.bunnyInBed) {
+            const bx = ox + 5.0 * ts;
+            const by = oy + 3.68 * ts;
+            const headIcon = getProcessedStandaloneIcon(
+              'bunny_sleeping_head',
+              BUNNY_SLEEPING_HEAD_URL
+            );
+
+            ctx.save();
+            if (headIcon) {
+              ctx.imageSmoothingEnabled = false;
+              const drawW = 86;
+              const drawH = Math.round(
+                drawW * (headIcon.height / Math.max(1, headIcon.width))
+              );
+              ctx.drawImage(
+                headIcon,
+                bx - drawW / 2,
+                by - drawH * 0.5,
+                drawW,
+                drawH
+              );
+            } else {
+              // Fallback rápido apenas enquanto o PNG da cabeça decodifica
+              ctx.fillStyle = '#FACC15';
+              ctx.beginPath();
+              ctx.arc(bx, by - 4, 20, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#FDE4D2';
+              ctx.beginPath();
+              ctx.arc(bx, by - 1, 14.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Balão animado "Zzz" flutuando suavemente
+            const zPhase = (now * 0.0014) % 1;
+            const zy = by - 36 - zPhase * 24;
+            ctx.globalAlpha = 1 - zPhase * 0.4;
+            ctx.fillStyle = 'rgba(255,255,255,0.95)';
+            ctx.beginPath();
+            ctx.roundRect(bx + 22, zy - 16, 42, 24, 9);
+            ctx.fill();
+            ctx.strokeStyle = '#EC4899';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#BE185D';
+            ctx.font = 'bold 13px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('Zzz', bx + 43, zy);
+            ctx.restore();
+
+            // Despertador tocando na escrivaninha ao lado da cama
+            const ax = ox + 7.1 * ts;
+            const ay = oy + 3.65 * ts;
+            const shakeRot = Math.sin(now * 0.055) * 0.24;
+            const ringPulse = Math.sin(now * 0.025) > 0;
+            ctx.save();
+            ctx.translate(ax, ay);
+            ctx.rotate(shakeRot);
+            ctx.fillStyle = '#F43F5E';
+            ctx.beginPath();
+            ctx.arc(0, 0, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#FFFBEB';
+            ctx.beginPath();
+            ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.arc(-8.5, -10, 4.2, 0, Math.PI * 2);
+            ctx.arc(8.5, -10, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(0, -5);
+            ctx.moveTo(0, 0);
+            ctx.lineTo(4, 1.2);
+            ctx.stroke();
+            if (ringPulse) {
+              ctx.strokeStyle = '#FEF08A';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(-16, -7, 6, Math.PI * 0.7, Math.PI * 1.3);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(16, -7, 6, -Math.PI * 0.3, Math.PI * 0.3);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        } else if (exp.scene === '1b_terreo') {
+          // Item "Pão Torrado" brilhando sobre a mesa da cozinha antes de pegar
+          if (!exp.toastPickedUp) {
+            const tx = ox + 10.65 * ts;
+            const ty = oy + 4.05 * ts + Math.sin(now * 0.006) * 2.5;
+            ctx.save();
+            ctx.fillStyle = `rgba(250, 204, 21, ${0.28 + pulse * 0.25})`;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Pratinho branco + fatia de pão torrado dourado
+            ctx.fillStyle = '#F8FAFC';
+            ctx.beginPath();
+            ctx.ellipse(tx, ty + 5, 16, 7.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#B45309';
+            ctx.beginPath();
+            ctx.roundRect(tx - 10, ty - 9, 20, 16, 4);
+            ctx.fill();
+            ctx.fillStyle = '#FDE68A';
+            ctx.beginPath();
+            ctx.roundRect(tx - 7.5, ty - 6.5, 15, 11, 2.5);
+            ctx.fill();
+
+            ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#070918';
+            ctx.strokeText('Pão Torrado', tx, ty - 17);
+            ctx.fillStyle = '#FEF08A';
+            ctx.fillText('Pão Torrado', tx, ty - 17);
+            ctx.restore();
+          }
+
+          // Marcador da Porta de Saída da casa
+          if (exp.stage === 'free_roam') {
+            const ex = ox + 11 * ts;
+            const ey = oy + 9.45 * ts;
+            ctx.save();
+            ctx.fillStyle = `rgba(56, 189, 248, ${0.22 + pulse * 0.18})`;
+            ctx.beginPath();
+            ctx.ellipse(ex, ey + 4, 42, 16, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const bobY = Math.sin(now * 0.008) * 4;
+            ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#070918';
+            ctx.strokeText('Saída ↓', ex, ey - 14 + bobY);
+            ctx.fillStyle = '#BAE6FD';
+            ctx.fillText('Saída ↓', ex, ey - 14 + bobY);
+            ctx.restore();
+          }
+        }
+      }
+
       // 3. Casas de Alcance Tático (Azul = Movimento, Vermelho = Ataque, Verde = Cura)
       const pulseAlpha = 0.08 * Math.sin(now * 0.005);
 
@@ -683,34 +967,36 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         }
       };
 
-      drawTileOverlay(
-        state.threatTiles,
-        `rgba(244, 63, 94, ${0.18 + pulseAlpha * 0.4})`,
-        'rgba(251, 113, 133, 0.55)'
-      );
-      drawTileOverlay(
-        state.moveTiles,
-        `rgba(56, 189, 248, ${0.32 + pulseAlpha})`,
-        'rgba(125, 211, 252, 0.92)'
-      );
-      drawTileOverlay(
-        state.attackTiles,
-        `rgba(239, 68, 68, ${0.38 + pulseAlpha})`,
-        'rgba(252, 165, 165, 0.95)'
-      );
-      drawTileOverlay(
-        state.aoePreviewTiles,
-        `rgba(245, 158, 11, ${0.48 + pulseAlpha})`,
-        'rgba(254, 240, 138, 0.98)'
-      );
-      drawTileOverlay(
-        state.healTiles,
-        `rgba(16, 185, 129, ${0.36 + pulseAlpha})`,
-        'rgba(110, 231, 183, 0.95)'
-      );
+      if (!isExploration) {
+        drawTileOverlay(
+          state.threatTiles,
+          `rgba(244, 63, 94, ${0.18 + pulseAlpha * 0.4})`,
+          'rgba(251, 113, 133, 0.55)'
+        );
+        drawTileOverlay(
+          state.moveTiles,
+          `rgba(56, 189, 248, ${0.32 + pulseAlpha})`,
+          'rgba(125, 211, 252, 0.92)'
+        );
+        drawTileOverlay(
+          state.attackTiles,
+          `rgba(239, 68, 68, ${0.38 + pulseAlpha})`,
+          'rgba(252, 165, 165, 0.95)'
+        );
+        drawTileOverlay(
+          state.aoePreviewTiles,
+          `rgba(245, 158, 11, ${0.48 + pulseAlpha})`,
+          'rgba(254, 240, 138, 0.98)'
+        );
+        drawTileOverlay(
+          state.healTiles,
+          `rgba(16, 185, 129, ${0.36 + pulseAlpha})`,
+          'rgba(110, 231, 183, 0.95)'
+        );
+      }
 
       // Cursor da casa selecionada / hover (apenas em combate)
-      if (!state.isPrologue && state.hoveredTile) {
+      if (!state.isPrologue && !isExploration && state.hoveredTile) {
         const hx = ox + state.hoveredTile.x * ts;
         const hy = oy + state.hoveredTile.y * ts;
         ctx.strokeStyle = '#FEF08A';
@@ -723,39 +1009,70 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
 
       for (const unit of sortedUnits) {
         if (unit.hp <= 0 && unit.animState !== 'defeat') continue;
+        if (
+          isExploration &&
+          unit.templateId === 'bunny_civil' &&
+          state.exploration?.bunnyInBed
+        ) {
+          continue;
+        }
 
         const ux = ox + (unit.renderX + 0.5) * ts;
         const uy = oy + (unit.renderY + 0.5) * ts;
         const isSelected = unit.id === state.selectedUnitId;
+        const spriteScale =
+          isExploration &&
+          (unit.templateId === 'bunny_civil' || unit.templateId === 'ikuko')
+            ? 2.5
+            : state.map.id === 'salao_dourado'
+            ? 1.45
+            : 1;
+        const feetAnchorY = uy + 20;
 
-        // Sombra no chão
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+        // Sombra oval suave nos pés de todos os sprites chibi para integração com o piso
+        const shadowMult = spriteScale > 1 ? 1 + (spriteScale - 1) * 0.55 : 1;
+        const shadowRx = 21 * shadowMult;
+        const shadowRy = 7.5 * shadowMult;
+        ctx.save();
+        ctx.translate(ux, feetAnchorY);
+        ctx.scale(shadowRx, shadowRy);
+        const shadowGrad = ctx.createRadialGradient(0, 0, 0.15, 0, 0, 1);
+        shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.3)');
+        shadowGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.22)');
+        shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = shadowGrad;
         ctx.beginPath();
-        ctx.ellipse(ux, uy + 20, 18, 7, 0, 0, Math.PI * 2);
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
 
-        // Anel de seleção ou indicação de unidade pronta (oculto durante cenas do Prólogo)
-        if (!state.isPrologue) {
+        // Anel de seleção ou indicação de unidade pronta (oculto durante cenas do Prólogo e exploração)
+        if (!state.isPrologue && !isExploration) {
           if (isSelected) {
             ctx.strokeStyle = '#FACC15';
             ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.ellipse(ux, uy + 18, 23, 10, 0, 0, Math.PI * 2);
+            ctx.ellipse(ux, uy + 18, 23 * shadowMult, 10 * shadowMult, 0, 0, Math.PI * 2);
             ctx.stroke();
           } else if (unit.faction === 'ally' && !unit.hasActed) {
             ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
             ctx.lineWidth = 1.6;
             ctx.beginPath();
-            ctx.ellipse(ux, uy + 18, 20, 8, 0, 0, Math.PI * 2);
+            ctx.ellipse(ux, uy + 18, 20 * shadowMult, 8 * shadowMult, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
         }
 
         // Recorte limpo do Sprite Sheet (sem sangrar quadros vizinhos e ancorado pelos pés)
+        const usePajamaSprite =
+          isExploration &&
+          unit.templateId === 'bunny_civil' &&
+          state.exploration?.bunnyOutfit === 'pajama';
+        const spriteTemplateKey = usePajamaSprite ? 'bunny_pajama' : unit.templateId;
         const assetSlot =
-          CHARACTER_ASSETS[unit.templateId] ?? CHARACTER_ASSETS.galaxia;
+          CHARACTER_ASSETS[spriteTemplateKey] ?? CHARACTER_ASSETS.galaxia;
         const processedBundle = assetSlot.spriteBundle
-          ? getProcessedCharacterAssets(unit.templateId, assetSlot.spriteBundle)
+          ? getProcessedCharacterAssets(spriteTemplateKey, assetSlot.spriteBundle)
           : null;
 
         ctx.save();
@@ -776,13 +1093,26 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             unit.direction,
             unit.animTimer
           );
-          const drawW = 80;
-          const drawH = 75;
+          const drawW = Math.round(80 * spriteScale);
+          const drawH = Math.round(75 * spriteScale);
           const scaleX = drawW / processedBundle.frameWidth;
           const scaleY = drawH / processedBundle.frameHeight;
 
           // Ancora exatamente no centro inferior (pés da personagem sobre a sombra do tile)
-          ctx.translate(ux, uy + 20);
+          let jumpOffsetY = 0;
+          let stairWobbleX = 0;
+          if (
+            isExploration &&
+            unit.templateId === 'bunny_civil' &&
+            state.exploration?.stage === 'stair_fall' &&
+            state.exploration?.stairFallPhase === 'sliding'
+          ) {
+            const sp = state.exploration.stairFallProgress ?? 0;
+            jumpOffsetY = -Math.abs(Math.sin(sp * Math.PI * 5)) * 18;
+            stairWobbleX = Math.sin(sp * Math.PI * 4) * 5;
+          }
+
+          ctx.translate(ux + stairWobbleX, feetAnchorY + jumpOffsetY);
           if (resolved.flipX) {
             ctx.scale(-1, 1);
           }
@@ -842,13 +1172,117 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         }
         ctx.restore();
 
-        // Barra de HP (oculta durante cenas do Prólogo)
-        if (!state.isPrologue) {
+        // Animação cômica/mágica de estrelinhas e brilhos dourados e rosa cobrindo a Bunny (~0.8s)
+        if (
+          isExploration &&
+          unit.templateId === 'bunny_civil' &&
+          state.exploration?.stage === 'changing_clothes' &&
+          (state.exploration.outfitSparkleProgress ?? 0) > 0
+        ) {
+          const sp = Math.max(0, Math.min(1, state.exploration.outfitSparkleProgress ?? 0));
+          const env = Math.sin(sp * Math.PI);
+          const cy = feetAnchorY - 66;
+          ctx.save();
+          // Nuvem luminosa dourada e rosa cobrindo a troca de roupa
+          const burstGrad = ctx.createRadialGradient(ux, cy, 8, ux, cy, 56 + env * 18);
+          burstGrad.addColorStop(0, `rgba(255, 251, 235, ${0.95 * env})`);
+          burstGrad.addColorStop(0.45, `rgba(244, 114, 182, ${0.82 * env})`);
+          burstGrad.addColorStop(0.8, `rgba(250, 204, 21, ${0.48 * env})`);
+          burstGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+          ctx.fillStyle = burstGrad;
+          ctx.beginPath();
+          ctx.arc(ux, cy, 68, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Fumaça cômica fofa em pétalas ao redor da Bunny
+          for (let c = 0; c < 6; c++) {
+            const ang = sp * Math.PI * 2.2 + (c * Math.PI * 2) / 6;
+            const rad = 18 + Math.sin(sp * Math.PI * 2 + c) * 8;
+            const px = ux + Math.cos(ang) * rad;
+            const py = cy + Math.sin(ang) * (rad * 0.78);
+            ctx.fillStyle =
+              c % 2 === 0
+                ? `rgba(251, 207, 232, ${0.86 * env})`
+                : `rgba(254, 240, 138, ${0.86 * env})`;
+            ctx.beginPath();
+            ctx.arc(px, py, 16 * env + 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Estrelinhas e brilhos dourados & rosa girando
+          for (let s = 0; s < 10; s++) {
+            const ang = sp * Math.PI * 4 + (s * Math.PI * 2) / 10;
+            const dist = 24 + Math.sin(sp * Math.PI) * 34 + (s % 2) * 10;
+            const sx = ux + Math.cos(ang) * dist;
+            const sy = cy + Math.sin(ang) * (dist * 0.85);
+            ctx.globalAlpha = Math.max(0, Math.min(1, env * 1.15));
+            ctx.fillStyle =
+              s % 3 === 0 ? '#FACC15' : s % 3 === 1 ? '#F472B6' : '#FFFFFF';
+            ctx.font = `bold ${s % 2 === 0 ? 20 : 15}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(s % 2 === 0 ? '★' : '✦', sx, sy);
+          }
+          ctx.restore();
+        }
+
+        // Efeitos visuais da queda na escada da Cena 1B ("!" e impacto/estrelinhas)
+        if (
+          isExploration &&
+          unit.templateId === 'bunny_civil' &&
+          state.exploration?.stage === 'stair_fall'
+        ) {
+          if (state.exploration.stairFallPhase === 'alert') {
+            const popY = feetAnchorY - 148 + Math.sin(now * 0.03) * 3;
+            ctx.save();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.roundRect(ux - 16, popY - 22, 32, 30, 8);
+            ctx.fill();
+            ctx.strokeStyle = '#E11D48';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#E11D48';
+            ctx.font = '900 20px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('!', ux, popY - 6);
+            ctx.restore();
+          } else if (state.exploration.stairFallPhase === 'dizzy') {
+            ctx.save();
+            // Ondinha de impacto no chão nos primeiros instantes
+            if (unit.animTimer < 0.35) {
+              const p = unit.animTimer / 0.35;
+              ctx.strokeStyle = `rgba(254, 240, 138, ${Math.max(0, 1 - p)})`;
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.ellipse(ux, feetAnchorY, 22 + p * 34, 9 + p * 14, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            // Estrelinhas girando sobre a Bunny tonta
+            for (let s = 0; s < 3; s++) {
+              const ang = now * 0.008 + (s * Math.PI * 2) / 3;
+              const sx = ux + Math.cos(ang) * 28;
+              const sy = feetAnchorY - 98 + Math.sin(ang) * 8;
+              ctx.fillStyle = s % 2 === 0 ? '#FACC15' : '#FFFFFF';
+              ctx.font = 'bold 16px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('★', sx, sy);
+            }
+            ctx.restore();
+          }
+        }
+
+        // Barra de HP (oculta durante cenas do Prólogo e exploração)
+        if (!state.isPrologue && !isExploration) {
           if (unit.hp > 0) {
             const barW = 42;
             const barH = 5;
             const bx = ux - barW / 2;
-            const by = processedBundle ? uy - 42 : uy - 34;
+            const by = processedBundle
+              ? uy - Math.round(42 * spriteScale)
+              : uy - 34;
             const ratio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
 
             ctx.fillStyle = 'rgba(7, 9, 23, 0.88)';
@@ -1014,11 +1448,15 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       }
       ctx.globalAlpha = 1;
 
+      // 6B. Poeira estelar dourada e faíscas roxas flutuando continuamente pelo cenário
+      renderAmbientFloatingParticles(ctx, state.map.id, now, Boolean(bgImg));
+
       // 7. Popups Flutuantes (Dano, Cura, +10 MP)
       for (const pop of state.popups) {
         const progress = pop.elapsed / pop.duration;
         const px = ox + (pop.x + 0.5) * ts;
-        const py = oy + pop.y * ts - 14 - progress * 34;
+        const popupBaseOffset = isExploration ? 95 : 14;
+        const py = oy + pop.y * ts - popupBaseOffset - progress * 34;
         const alpha = progress > 0.7 ? (1 - progress) / 0.3 : 1;
 
         ctx.save();
@@ -1094,7 +1532,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         const tile = screenToTile(e.clientX, e.clientY);
         if (tile) onTileClickRef.current(tile);
       }}
-      className="w-full h-full block cursor-pointer touch-manipulation pixelated"
+      className="w-full h-full object-contain block cursor-pointer touch-manipulation pixelated"
     />
   );
 };

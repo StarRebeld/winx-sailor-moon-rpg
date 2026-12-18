@@ -3,15 +3,26 @@ import assert from 'node:assert/strict';
 import {
   BERYL_CASTLE_MAP,
   BERYL_SPAWN_TILE,
+  BUNNY_WAKE_LAND_TILE,
   GALAXIA_SPAWN_TILE,
   GALAXY_SPHERE_TILE,
   GOLDEN_HALL_MAP,
+  IKUKO_STOVE_TILE,
   MAGIC_ORB_TILE,
   MEGA_TRIX_ENTRY_TILE,
   OPPORTUNITY_PORTAL_TILE,
   PROLOGUE_SCRIPT,
+  QUARTO_BUNNY_MAP,
+  QUARTO_STAIR_TILES,
+  QUARTO_WARDROBE_TILES,
+  TERREO_EXIT_TILES,
+  TERREO_STAIR_LAND_TILE,
+  TERREO_TABLE_TILES,
+  TERREO_TSUKINO_MAP,
   createBerylUnit,
+  createBunnyCivilUnit,
   createGalaxiaUnit,
+  createIkukoUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
 } from './scenarios';
@@ -23,6 +34,7 @@ import {
   chooseEnemyAction,
   computeAoeTiles,
   computeReachableTiles,
+  findExplorationPath,
   findPath,
   isPassableTerrain,
   startFactionTurn,
@@ -57,8 +69,8 @@ test('Golden Hall blocks throne, lateral winged pillars, and outer voids while k
 });
 
 test('computeReachableTiles respects throne/pillars and enemy blockers for Galática vs Trix', () => {
-  const galaxia = createGalaxiaUnit(); // (9,4), mov 4
-  const enemies = createPrologueBattleEnemies(); // Icy (9,7), Darcy (8,8), Stormy (10,8)
+  const galaxia = createGalaxiaUnit(); // (8,3), mov 4
+  const enemies = createPrologueBattleEnemies(); // Icy (9,5), Darcy (8,6), Stormy (10,6)
   const units = [galaxia, ...enemies];
 
   const tiles = computeReachableTiles(galaxia, units, GOLDEN_HALL_MAP);
@@ -66,28 +78,28 @@ test('computeReachableTiles respects throne/pillars and enemy blockers for Galá
     tiles.some((t) => t.x === 5 && t.y === 5),
     false
   );
-  // Icy occupies (9,7) -> cannot stop on (9,7)
+  // Icy occupies (9,5) -> cannot stop on (9,5)
   assert.equal(
-    tiles.some((t) => t.x === 9 && t.y === 7),
+    tiles.some((t) => t.x === 9 && t.y === 5),
     false
   );
-  // Can step onto Esfera Galáxia (9,3) or advance toward Icy at (9,6)
+  // Can step onto Esfera Galáxia (9,3) or advance toward Darcy/Icy at (8,5)
   assert.equal(
     tiles.some((t) => t.x === 9 && t.y === 3),
     true
   );
   assert.equal(
-    tiles.some((t) => t.x === 9 && t.y === 6),
+    tiles.some((t) => t.x === 8 && t.y === 5),
     true
   );
 });
 
 test('findPath returns valid contiguous steps across the central hall', () => {
-  const galaxia = createGalaxiaUnit(); // (9,4)
+  const galaxia = createGalaxiaUnit(); // (8,3)
   const enemies = createPrologueBattleEnemies();
-  const path = findPath(galaxia, 9, 6, [galaxia, ...enemies], GOLDEN_HALL_MAP);
+  const path = findPath(galaxia, 8, 5, [galaxia, ...enemies], GOLDEN_HALL_MAP);
   assert.equal(path.length, 2);
-  assert.deepEqual(path[path.length - 1], { x: 9, y: 6 });
+  assert.deepEqual(path[path.length - 1], { x: 8, y: 5 });
 });
 
 test('Strict roster contains ONLY Galática, Mega Trix, Icy, Darcy, Stormy, and Rainha Beryl', () => {
@@ -199,10 +211,10 @@ test('Galaxia has all 4 magic skills and Chuva de Meteoros covers all 3 Trix in 
   assert.equal(meteors.type, 'aoe');
   assert.equal(meteors.aoeRadius, 1);
 
-  const aoeTiles = computeAoeTiles(9, 7, 1, GOLDEN_HALL_MAP);
-  assert.equal(aoeTiles.some((t) => t.x === 9 && t.y === 7), true);
-  assert.equal(aoeTiles.some((t) => t.x === 8 && t.y === 8), true);
-  assert.equal(aoeTiles.some((t) => t.x === 10 && t.y === 8), true);
+  const aoeTiles = computeAoeTiles(9, 6, 1, GOLDEN_HALL_MAP);
+  assert.equal(aoeTiles.some((t) => t.x === 9 && t.y === 5), true);
+  assert.equal(aoeTiles.some((t) => t.x === 8 && t.y === 6), true);
+  assert.equal(aoeTiles.some((t) => t.x === 10 && t.y === 6), true);
 });
 
 test('Official Prologue script includes Parte A, Parte B tutorial battle handoff, and Parte C across all 9 Triggers', () => {
@@ -332,4 +344,65 @@ test('Official Prologue script includes Parte A, Parte B tutorial battle handoff
   const t4Stormy = PROLOGUE_SCRIPT.find((b) => b.id === 't4_stormy_reply');
   assert.equal(t3Stormy?.portraitMood, 'battle');
   assert.equal(t4Stormy?.portraitMood, 'neutral');
+});
+
+test('Chapter 1 Part 1: Quarto da Bunny and Terreo da Casa Tsukino allow walking to all interactions and exits', () => {
+  const pathToStairs = findExplorationPath(
+    BUNNY_WAKE_LAND_TILE.x,
+    BUNNY_WAKE_LAND_TILE.y,
+    QUARTO_STAIR_TILES[0].x,
+    QUARTO_STAIR_TILES[0].y,
+    [],
+    QUARTO_BUNNY_MAP
+  );
+  assert.ok(pathToStairs.length > 0);
+  assert.deepEqual(pathToStairs[pathToStairs.length - 1], QUARTO_STAIR_TILES[0]);
+
+  const pathToWardrobeFront = findExplorationPath(
+    BUNNY_WAKE_LAND_TILE.x,
+    BUNNY_WAKE_LAND_TILE.y,
+    QUARTO_WARDROBE_TILES[0].x,
+    QUARTO_WARDROBE_TILES[0].y + 1,
+    [],
+    QUARTO_BUNNY_MAP
+  );
+  assert.ok(pathToWardrobeFront.length > 0);
+
+  const ikuko = createIkukoUnit(IKUKO_STOVE_TILE.x, IKUKO_STOVE_TILE.y);
+  const npcs = [ikuko];
+
+  // From stair landing to adjacent tile of kitchen table (e.g. (9,5)), adjacent to Ikuko ((11,4)), and front exit door
+  const pathToTable = findExplorationPath(
+    TERREO_STAIR_LAND_TILE.x,
+    TERREO_STAIR_LAND_TILE.y,
+    TERREO_TABLE_TILES[0].x,
+    TERREO_TABLE_TILES[0].y + 1,
+    npcs,
+    TERREO_TSUKINO_MAP
+  );
+  assert.ok(pathToTable.length > 0);
+
+  const pathToIkuko = findExplorationPath(
+    TERREO_STAIR_LAND_TILE.x,
+    TERREO_STAIR_LAND_TILE.y,
+    IKUKO_STOVE_TILE.x + 1,
+    IKUKO_STOVE_TILE.y,
+    npcs,
+    TERREO_TSUKINO_MAP
+  );
+  assert.ok(pathToIkuko.length > 0);
+
+  const pathToExit = findExplorationPath(
+    TERREO_STAIR_LAND_TILE.x,
+    TERREO_STAIR_LAND_TILE.y,
+    TERREO_EXIT_TILES[0].x,
+    TERREO_EXIT_TILES[0].y,
+    npcs,
+    TERREO_TSUKINO_MAP
+  );
+  assert.ok(pathToExit.length > 0);
+  assert.deepEqual(pathToExit[pathToExit.length - 1], TERREO_EXIT_TILES[0]);
+
+  const bunnyCivil = createBunnyCivilUnit();
+  assert.equal(bunnyCivil.templateId, 'bunny_civil');
 });

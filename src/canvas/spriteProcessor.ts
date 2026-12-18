@@ -12,6 +12,7 @@ export interface ProcessedCharacterAssets {
   damage: HTMLCanvasElement[];
   guard: HTMLCanvasElement[];
   defeat: HTMLCanvasElement[];
+  extraPoses?: Partial<Record<SpriteAnimState, HTMLCanvasElement[]>>;
   frameWidth: number;
   frameHeight: number;
   anchorX: number;
@@ -27,7 +28,17 @@ export interface ProcessedEffectAssets {
 export type ProcessedPortraitSet = Record<PortraitMood, string>;
 
 export interface CharacterSheetBundleConfig {
-  layout?: 'galaxia_3sheet' | 'megatrix_2sheet' | 'darcy_3x3' | 'icy_3x3' | 'stormy_3x3' | 'beryl_2row';
+  layout?:
+    | 'galaxia_3sheet'
+    | 'megatrix_2sheet'
+    | 'darcy_3x3'
+    | 'icy_3x3'
+    | 'stormy_3x3'
+    | 'beryl_2row'
+    | 'bunny_3x3'
+    | 'bunny_pajama_1x4'
+    | 'luna_2x3'
+    | 'ikuko_2x3';
   sheet1Url: string;
   sheet2Url?: string;
   sheet3Url?: string;
@@ -35,7 +46,8 @@ export interface CharacterSheetBundleConfig {
 
 export interface EffectSheetConfig {
   sheetUrl: string;
-  frames: 3;
+  frames: number;
+  cellAligned?: boolean;
 }
 
 interface BBox {
@@ -109,7 +121,13 @@ function isNearWhite(r: number, g: number, b: number, minRgb = 230, maxChroma = 
  */
 function stripWhiteBackground(
   canvas: HTMLCanvasElement,
-  options: { cleanEnclosedPockets: boolean; edgeInset?: number; minEnclosedArea?: number }
+  options: {
+    cleanEnclosedPockets: boolean;
+    edgeInset?: number;
+    minEnclosedArea?: number;
+    floodMinWhite?: number;
+    floodMaxChroma?: number;
+  }
 ): HTMLCanvasElement {
   const w = canvas.width;
   const h = canvas.height;
@@ -122,7 +140,10 @@ function stripWhiteBackground(
   let head = 0;
   let tail = 0;
 
-  const trySeed = (idx: number, minWhite = 228, maxChroma = 30) => {
+  const baseMinWhite = options.floodMinWhite ?? 228;
+  const baseMaxChroma = options.floodMaxChroma ?? 30;
+
+  const trySeed = (idx: number, minWhite = baseMinWhite, maxChroma = baseMaxChroma) => {
     if (removed[idx]) return;
     const p = idx * 4;
     if (d[p + 3] < 10 || isNearWhite(d[p], d[p + 1], d[p + 2], minWhite, maxChroma)) {
@@ -133,8 +154,8 @@ function stripWhiteBackground(
 
   const maxInset = Math.max(0, options.edgeInset ?? 0);
   for (let inset = 0; inset <= maxInset; inset++) {
-    const minW = inset === 0 ? 228 : 242;
-    const maxC = inset === 0 ? 30 : 14;
+    const minW = inset === 0 ? baseMinWhite : 242;
+    const maxC = inset === 0 ? baseMaxChroma : 14;
     const topY = Math.min(h - 1, inset);
     const botY = Math.max(0, h - 1 - inset);
     const leftX = Math.min(w - 1, inset);
@@ -632,6 +653,264 @@ async function processBerylSheet(
   notifyAssetListeners();
 }
 
+async function processBunnyCivilSheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: true,
+    floodMinWhite: 242,
+    floodMaxChroma: 14,
+  });
+
+  // Folha 3x3 da Bunny (Forma Civil):
+  // Linha 0: Frente parada, Correndo com torrada na boca, Caminhada alegre
+  // Linha 1: Assustada, Tropeço/Queda, Sentada tonta com estrelinhas
+  // Linha 2: Falando/gesticulando, Segurando broche lunar, Caminhada normal
+  const rows = extractGridClusters(clean, [3, 3, 3]);
+  const idleFrontRaw = rows[0][0];
+  const toastRunRaw = rows[0][1];
+  const walkHappyRaw = rows[0][2];
+  const surprisedRaw = rows[1][0];
+  const fallRaw = rows[1][1];
+  const dizzyRaw = rows[1][2];
+  const talkRaw = rows[2][0];
+  const cheerRaw = rows[2][1];
+  const walkNormalRaw = rows[2][2];
+
+  const scale = 88 / idleFrontRaw.canvas.height;
+
+  const idleDown = normalizeCharacterFrame(idleFrontRaw.canvas, scale);
+  const toastRun = normalizeCharacterFrame(toastRunRaw.canvas, scale);
+  const toastRunBob = normalizeCharacterFrame(toastRunRaw.canvas, scale, 3);
+  const walkHappy = normalizeCharacterFrame(walkHappyRaw.canvas, scale);
+  const walkNormal = normalizeCharacterFrame(walkNormalRaw.canvas, scale);
+  const surprised = normalizeCharacterFrame(surprisedRaw.canvas, scale, 2);
+  const fall = normalizeCharacterFrame(fallRaw.canvas, scale);
+  const dizzy = normalizeCharacterFrame(dizzyRaw.canvas, scale);
+  const talk = normalizeCharacterFrame(talkRaw.canvas, scale);
+  const cheer = normalizeCharacterFrame(cheerRaw.canvas, scale);
+
+  const idleRight = walkNormal;
+  const idleLeft = mirrorCanvasHorizontal(idleRight);
+  const walkUp0 = normalizeCharacterFrame(idleFrontRaw.canvas, scale, 0);
+  const walkUp1 = normalizeCharacterFrame(idleFrontRaw.canvas, scale, 3);
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: idleDown,
+      right: idleRight,
+      left: idleLeft,
+      up: idleDown,
+    },
+    walk: {
+      down: [walkNormal, walkHappy],
+      right: [walkNormal, walkHappy],
+      up: [walkUp0, walkUp1],
+    },
+    melee: [idleDown, surprised, cheer],
+    cast: [cheer, cheer],
+    damage: [fall],
+    guard: [surprised],
+    defeat: [dizzy],
+    extraPoses: {
+      toast_run: [toastRun, toastRunBob],
+      fall: [fall],
+      dizzy: [dizzy],
+      surprised: [surprised],
+      talk: [talk],
+      cheer: [cheer],
+    },
+    frameWidth: NORM_W,
+    frameHeight: NORM_H,
+    anchorX: NORM_ANCHOR_X,
+    anchorY: NORM_ANCHOR_Y,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
+async function processBunnyPajamaSheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: true,
+    floodMinWhite: 242,
+    floodMaxChroma: 14,
+  });
+
+  // Folha 1x4 da Bunny de Pijama Rosa:
+  // Frame 0: deitada (ignorado) | Frame 1: parada bocejando (Idle) | Frames 2 e 3: caminhando de pijama
+  const rows = extractGridClusters(clean, [4]);
+  const frames = rows[0] ?? [];
+  const idleYawnRaw = frames[1] ?? frames[0];
+  const walk1Raw = frames[2] ?? idleYawnRaw;
+  const walk2Raw = frames[3] ?? walk1Raw;
+
+  const scale = 88 / Math.max(1, idleYawnRaw.canvas.height);
+
+  const idleYawn = normalizeCharacterFrame(idleYawnRaw.canvas, scale);
+  const idleLeft = mirrorCanvasHorizontal(idleYawn);
+  const walk1 = normalizeCharacterFrame(walk1Raw.canvas, scale);
+  const walk2 = normalizeCharacterFrame(walk2Raw.canvas, scale);
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: idleYawn,
+      right: idleYawn,
+      left: idleLeft,
+      up: idleYawn,
+    },
+    walk: {
+      down: [walk1, walk2],
+      right: [walk1, walk2],
+      up: [walk1, walk2],
+    },
+    melee: [idleYawn],
+    cast: [idleYawn],
+    damage: [idleYawn],
+    guard: [idleYawn],
+    defeat: [idleYawn],
+    frameWidth: NORM_W,
+    frameHeight: NORM_H,
+    anchorX: NORM_ANCHOR_X,
+    anchorY: NORM_ANCHOR_Y,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
+async function processLunaSheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: true,
+    floodMinWhite: 242,
+    floodMaxChroma: 14,
+  });
+
+  // Folha 2x3 da Luna (com 2 band-aids cruzados na testa):
+  // Linha 0: Sentada neutra, Sentada feliz, Assustada pulando
+  // Linha 1: Andando 1, Andando 2, Sentada falando/repreendendo
+  const rows = extractGridClusters(clean, [3, 3]);
+  const idleFrontRaw = rows[0][0];
+  const happyRaw = rows[0][1];
+  const shockedRaw = rows[0][2];
+  const walk1Raw = rows[1][0];
+  const walk2Raw = rows[1][1];
+  const talkRaw = rows[1][2];
+
+  const scale = 50 / idleFrontRaw.canvas.height;
+
+  const idleDown = normalizeCharacterFrame(idleFrontRaw.canvas, scale);
+  const happy = normalizeCharacterFrame(happyRaw.canvas, scale);
+  const shocked = normalizeCharacterFrame(shockedRaw.canvas, scale, 3);
+  const walk1 = normalizeCharacterFrame(walk1Raw.canvas, scale);
+  const walk2 = normalizeCharacterFrame(walk2Raw.canvas, scale);
+  const talk = normalizeCharacterFrame(talkRaw.canvas, scale);
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: idleDown,
+      right: walk1,
+      left: mirrorCanvasHorizontal(walk1),
+      up: idleDown,
+    },
+    walk: {
+      down: [walk1, walk2],
+      right: [walk1, walk2],
+      up: [walk1, walk2],
+    },
+    melee: [shocked],
+    cast: [talk],
+    damage: [shocked],
+    guard: [idleDown],
+    defeat: [shocked],
+    extraPoses: {
+      cheer: [happy],
+      surprised: [shocked],
+      talk: [talk],
+    },
+    frameWidth: NORM_W,
+    frameHeight: NORM_H,
+    anchorX: NORM_ANCHOR_X,
+    anchorY: NORM_ANCHOR_Y,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
+async function processIkukoSheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: true,
+    floodMinWhite: 242,
+    floodMaxChroma: 14,
+  });
+
+  // Folha 2x3 da Mãe (Ikuko Tsukino):
+  // Linha 0: Frente parada, Brava mãos na cintura, Acenando
+  // Linha 1: Perfil esquerdo, Perfil direito (sem o frame com fogão desenhado)
+  const rows = extractGridClusters(clean, [3, 3]);
+  const idleFrontRaw = rows[0][0];
+  const angryRaw = rows[0][1];
+  const waveRaw = rows[0][2];
+  const leftRaw = rows[1][0];
+  const rightRaw = rows[1][1];
+
+  const scale = 88 / idleFrontRaw.canvas.height;
+
+  const idleDown = normalizeCharacterFrame(idleFrontRaw.canvas, scale);
+  const angry = normalizeCharacterFrame(angryRaw.canvas, scale);
+  const wave = normalizeCharacterFrame(waveRaw.canvas, scale);
+  const idleLeft = normalizeCharacterFrame(leftRaw.canvas, scale);
+  const idleRight = normalizeCharacterFrame(rightRaw.canvas, scale);
+  const idleRightBob = normalizeCharacterFrame(rightRaw.canvas, scale, 2);
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: idleDown,
+      left: idleLeft,
+      right: idleRight,
+      up: idleRight,
+    },
+    walk: {
+      down: [idleDown, normalizeCharacterFrame(idleFrontRaw.canvas, scale, 2)],
+      right: [idleRight, idleRightBob],
+      up: [idleRight, idleRightBob],
+    },
+    melee: [angry],
+    cast: [wave],
+    damage: [angry],
+    guard: [angry],
+    defeat: [idleDown],
+    extraPoses: {
+      angry: [angry],
+      cheer: [wave],
+      cook: [idleRight],
+      talk: [angry],
+    },
+    frameWidth: NORM_W,
+    frameHeight: NORM_H,
+    anchorX: NORM_ANCHOR_X,
+    anchorY: NORM_ANCHOR_Y,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
 async function processCharacterSheets(
   templateId: string,
   bundle: CharacterSheetBundleConfig
@@ -651,6 +930,22 @@ async function processCharacterSheets(
     }
     if (bundle.layout === 'beryl_2row') {
       await processBerylSheet(templateId, bundle);
+      return;
+    }
+    if (bundle.layout === 'bunny_3x3') {
+      await processBunnyCivilSheet(templateId, bundle);
+      return;
+    }
+    if (bundle.layout === 'bunny_pajama_1x4') {
+      await processBunnyPajamaSheet(templateId, bundle);
+      return;
+    }
+    if (bundle.layout === 'luna_2x3') {
+      await processLunaSheet(templateId, bundle);
+      return;
+    }
+    if (bundle.layout === 'ikuko_2x3') {
+      await processIkukoSheet(templateId, bundle);
       return;
     }
 
@@ -753,6 +1048,12 @@ export function resolveCharacterFrame(
   direction: Direction,
   animTimer: number
 ): { canvas: HTMLCanvasElement; flipX: boolean } {
+  const extra = assets.extraPoses?.[animState];
+  if (extra && extra.length > 0) {
+    const idx = Math.floor(animTimer * 8) % extra.length;
+    return { canvas: extra[idx], flipX: direction === 'left' };
+  }
+
   if (animState === 'idle') {
     // Folha 1 possui frente, esquerda, direita e costas originais (sem espelhar idle)
     return { canvas: assets.idle[direction] ?? assets.idle.down, flipX: false };
@@ -812,7 +1113,57 @@ async function processEffectSheet(
     const img = await loadRawImage(config.sheetUrl);
     const clean = stripWhiteBackground(imageToCanvas(img), {
       cleanEnclosedPockets: false,
+      edgeInset: config.cellAligned ? 2 : 0,
+      floodMinWhite: config.cellAligned ? 242 : 228,
+      floodMaxChroma: config.cellAligned ? 14 : 30,
     });
+
+    if (config.cellAligned && config.frames > 1) {
+      const cols = config.frames;
+      const cellW = Math.floor(clean.width / cols);
+      const halfH = clean.height / 2;
+      const ctx = clean.getContext('2d', { willReadFrequently: true })!;
+      const imgData = ctx.getImageData(0, 0, clean.width, clean.height);
+
+      let maxRx = 0;
+      let maxRy = 0;
+      for (let c = 0; c < cols; c++) {
+        const x0 = c * cellW;
+        const x1 = Math.min(clean.width - 1, (c + 1) * cellW - 1);
+        const cx = x0 + cellW / 2;
+        const bbox = computeTightBBox(imgData, x0, 0, x1, clean.height - 1);
+        if (!bbox) continue;
+        maxRx = Math.max(maxRx, Math.abs(bbox.minX - cx), Math.abs(bbox.maxX - cx));
+        maxRy = Math.max(maxRy, Math.abs(bbox.minY - halfH), Math.abs(bbox.maxY - halfH));
+      }
+
+      const halfSpan = Math.max(
+        16,
+        Math.min(
+          Math.floor(cellW / 2) - 2,
+          Math.floor(clean.height / 2) - 2,
+          Math.ceil(Math.max(maxRx, maxRy)) + 4
+        )
+      );
+      const boxSize = halfSpan * 2;
+      const sy = Math.round(halfH - halfSpan);
+
+      const normalized: HTMLCanvasElement[] = [];
+      for (let c = 0; c < cols; c++) {
+        const cx = c * cellW + cellW / 2;
+        const sx = Math.round(cx - halfSpan);
+        const frame = cropCanvasRegion(clean, sx, sy, boxSize, boxSize);
+        normalized.push(frame);
+      }
+
+      effectAssetCache.set(effectId, {
+        frames: normalized,
+        width: boxSize,
+        height: boxSize,
+      });
+      notifyAssetListeners();
+      return;
+    }
 
     const rows = extractGridClusters(clean, [config.frames]);
     const rawFrames = rows[0] ?? [];
@@ -869,7 +1220,7 @@ function findDividerGutter(
   approxCenter: number
 ): { start: number; end: number } {
   const { width, height, data } = imgData;
-  const searchRadius = 40;
+  const searchRadius = Math.max(40, Math.round((axis === 'x' ? width : height) * 0.08));
   const minIdx = Math.max(10, Math.round(approxCenter - searchRadius));
   const maxIdx = Math.min(
     (axis === 'x' ? width : height) - 10,
@@ -1046,11 +1397,20 @@ async function processPortraitGrid(
       minEnclosedArea: 180,
     });
 
+    const shouldStripBr = templateId === 'bunny_civil' || templateId === 'ikuko';
+    const cutinClean = shouldStripBr
+      ? stripWhiteBackground(brRaw, {
+          cleanEnclosedPockets: true,
+          edgeInset: 6,
+          minEnclosedArea: 180,
+        })
+      : brRaw;
+
     const set: ProcessedPortraitSet = {
       neutral: neutralClean.toDataURL('image/png'),
       battle: battleClean.toDataURL('image/png'),
       damage: damageClean.toDataURL('image/png'),
-      cutin: brRaw.toDataURL('image/png'),
+      cutin: cutinClean.toDataURL('image/png'),
     };
 
     portraitAssetCache.set(templateId, set);
@@ -1071,6 +1431,50 @@ export function getProcessedPortraitSet(
   if (gridUrl && !portraitLoadingSet.has(templateId)) {
     portraitLoadingSet.add(templateId);
     void processPortraitGrid(templateId, gridUrl);
+  }
+  return null;
+}
+
+const standaloneIconCache = new Map<string, HTMLCanvasElement>();
+const standaloneIconLoading = new Set<string>();
+
+async function processStandaloneIcon(iconKey: string, url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripWhiteBackground(imageToCanvas(img), {
+      cleanEnclosedPockets: true,
+      edgeInset: 4,
+      floodMinWhite: 240,
+      floodMaxChroma: 16,
+    });
+    const ctx = clean.getContext('2d', { willReadFrequently: true })!;
+    const imgData = ctx.getImageData(0, 0, clean.width, clean.height);
+    const bbox = computeTightBBox(imgData, 0, 0, clean.width - 1, clean.height - 1);
+    if (!bbox) {
+      standaloneIconCache.set(iconKey, clean);
+    } else {
+      const bw = bbox.maxX - bbox.minX + 1;
+      const bh = bbox.maxY - bbox.minY + 1;
+      const out = cropCanvasRegion(clean, bbox.minX, bbox.minY, bw, bh);
+      standaloneIconCache.set(iconKey, out);
+    }
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn(`Falha ao processar ícone ${iconKey}:`, err);
+  } finally {
+    standaloneIconLoading.delete(iconKey);
+  }
+}
+
+export function getProcessedStandaloneIcon(
+  iconKey: string,
+  url?: string | null
+): HTMLCanvasElement | null {
+  const cached = standaloneIconCache.get(iconKey);
+  if (cached) return cached;
+  if (url && !standaloneIconLoading.has(iconKey)) {
+    standaloneIconLoading.add(iconKey);
+    void processStandaloneIcon(iconKey, url);
   }
   return null;
 }

@@ -111,13 +111,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Bloco Principal (Terço Esquerdo): Emblema + Logotipo + 4 Botões */}
-      <div className="relative z-10 h-full w-full max-w-[580px] box-border flex flex-col justify-between px-4 py-3 sm:px-8 sm:py-4 overflow-hidden">
-        <div className="pr-24 sm:pr-12">
+      <div className="relative z-10 h-full w-full max-w-[clamp(280px,46cqw,580px)] box-border flex flex-col justify-between px-[clamp(14px,3cqw,34px)] py-[clamp(10px,2.5cqh,22px)] overflow-hidden">
+        <div className="pr-[clamp(20px,6cqw,48px)]">
           {/* Emblema SVG exclusivo: Lua Crescente + Asas Cósmicas */}
-          <div className="flex items-center gap-2.5 mb-1.5 sm:mb-2">
+          <div className="flex items-center gap-2 mb-[clamp(4px,1cqh,8px)]">
             <svg
               viewBox="0 0 88 44"
-              className="w-12 h-6 sm:w-14 sm:h-7 shrink-0"
+              className="w-[clamp(34px,4.5cqw,56px)] h-[clamp(17px,2.25cqw,28px)] shrink-0"
               aria-hidden="true"
             >
               <path
@@ -132,18 +132,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               />
               <circle cx="52" cy="21" r="2.2" fill="#FFFBEB" />
             </svg>
-            <span className="text-[11px] sm:text-xs font-semibold tracking-wider text-amber-200/90 truncate">
+            <span className="text-[clamp(9px,1.7cqh,12px)] font-semibold tracking-wider text-amber-200/90 truncate">
               RPG Tático Dimensional · Protótipo Jogável
             </span>
           </div>
 
           <h1
-            className="font-display text-2xl sm:text-4xl lg:text-[42px] font-extrabold leading-[1.06] tracking-tight text-amber-50 drop-shadow-[0_3px_14px_rgba(124,58,237,0.65)]"
+            className="font-display text-[clamp(20px,5.6cqh,42px)] font-extrabold leading-[1.06] tracking-tight text-amber-50 drop-shadow-[0_3px_14px_rgba(124,58,237,0.65)]"
             style={{ textWrap: 'balance' }}
           >
             Winx <span className="text-amber-300">×</span> Sailor Moon
           </h1>
-          <p className="font-display text-base sm:text-xl font-bold text-purple-200 mt-0.5 tracking-wide">
+          <p className="font-display text-[clamp(12px,2.8cqh,20px)] font-bold text-purple-200 mt-0.5 tracking-wide">
             Destruição de Dimensões!
           </p>
         </div>
@@ -151,63 +151,63 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         {/* Menu de 4 Ações Elegantes */}
         <nav
           aria-label="Menu Principal"
-          className="flex flex-col gap-2 w-full max-w-[420px] my-auto"
+          className="flex flex-col gap-[clamp(5px,1.2cqh,9px)] w-full max-w-[clamp(240px,34cqw,420px)] my-auto"
         >
           <button
             type="button"
             data-start="true"
             onClick={onStartPrologue}
-            className="min-h-[42px] sm:min-h-[46px] px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-[#090B1A] font-bold text-sm sm:text-base shadow-[0_6px_24px_rgba(250,204,21,0.38)] transition-all flex items-center justify-between whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[clamp(30px,6.4cqh,46px)] px-[clamp(10px,1.6cqw,20px)] py-[clamp(4px,1.1cqh,10px)] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-[#090B1A] font-bold text-[clamp(11px,2.2cqh,16px)] shadow-[0_6px_24px_rgba(250,204,21,0.38)] transition-all flex items-center justify-between whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span className="flex items-center gap-2">
-              <Play className="w-4 h-4 fill-current" />
+              <Play className="w-[clamp(13px,2.2cqh,16px)] h-[clamp(13px,2.2cqh,16px)] fill-current" />
               Iniciar História (Prólogo)
             </span>
-            <span className="text-[11px] font-mono-nums opacity-80">ENTER</span>
+            <span className="text-[clamp(9px,1.55cqh,11px)] font-mono-nums opacity-80">ENTER</span>
           </button>
 
           <button
             type="button"
             disabled={!hasSave}
             onClick={onContinue}
-            className={`min-h-[38px] sm:min-h-[42px] px-4 sm:px-5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all flex items-center justify-between whitespace-nowrap shrink-0 ${
+            className={`min-h-[clamp(28px,5.8cqh,42px)] px-[clamp(10px,1.6cqw,20px)] py-[clamp(4px,1cqh,8px)] rounded-xl border text-[clamp(10px,1.95cqh,14px)] font-semibold transition-all flex items-center justify-between whitespace-nowrap shrink-0 ${
               hasSave
                 ? 'bg-[#121633]/90 hover:bg-[#1B204A] border-purple-300/45 text-slate-100 cursor-pointer'
                 : 'bg-[#0B0E22]/60 border-slate-700/50 text-slate-500 cursor-not-allowed'
             }`}
           >
             <span className="flex items-center gap-2">
-              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <RotateCcw className="w-[clamp(12px,2cqh,16px)] h-[clamp(12px,2cqh,16px)]" />
               Continuar
             </span>
-            <span className="text-[11px] font-normal">
+            <span className="text-[clamp(8.5px,1.55cqh,11px)] font-normal">
               {hasSave ? 'Progresso Salvo' : 'Sem Registro'}
             </span>
           </button>
 
-          <div className="grid grid-cols-12 gap-2">
+          <div className="grid grid-cols-12 gap-[clamp(5px,0.8cqw,8px)]">
             <button
               type="button"
               onClick={onOpenGallery}
-              className="col-span-7 min-h-[38px] sm:min-h-[42px] px-3 py-2 rounded-xl bg-[#121633]/85 hover:bg-[#1B204A] border border-purple-400/35 text-purple-100 text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="col-span-7 min-h-[clamp(28px,5.8cqh,42px)] px-[clamp(8px,1cqw,12px)] py-[clamp(4px,1cqh,8px)] rounded-xl bg-[#121633]/85 hover:bg-[#1B204A] border border-purple-400/35 text-purple-100 text-[clamp(9.5px,1.9cqh,14px)] font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
-              <span>Galeria de Personagens</span>
+              <BookOpen className="w-[clamp(12px,2cqh,16px)] h-[clamp(12px,2cqh,16px)] text-amber-300 shrink-0" />
+              <span className="truncate">Galeria de Personagens</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenSettings}
-              className="col-span-5 min-h-[38px] sm:min-h-[42px] px-3 py-2 rounded-xl bg-[#121633]/85 hover:bg-[#1B204A] border border-purple-400/35 text-purple-100 text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="col-span-5 min-h-[clamp(28px,5.8cqh,42px)] px-[clamp(8px,1cqw,12px)] py-[clamp(4px,1cqh,8px)] rounded-xl bg-[#121633]/85 hover:bg-[#1B204A] border border-purple-400/35 text-purple-100 text-[clamp(9.5px,1.9cqh,14px)] font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
-              <span>Configurações</span>
+              <Settings className="w-[clamp(12px,2cqh,16px)] h-[clamp(12px,2cqh,16px)] text-amber-300 shrink-0" />
+              <span className="truncate">Configurações</span>
             </button>
           </div>
         </nav>
 
         {/* Dica discreta na margem inferior */}
-        <p className="text-[11px] sm:text-xs text-slate-300/80 break-words">
+        <p className="text-[clamp(9px,1.7cqh,12px)] text-slate-300/80 break-words">
           Toque nas casas para mover e atacar · +10 MP por turno
         </p>
       </div>

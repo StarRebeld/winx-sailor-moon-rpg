@@ -149,6 +149,88 @@ export const PrologueEndModal: React.FC<PrologueEndModalProps> = ({
   );
 };
 
+interface Chapter1Part1EndModalProps {
+  hasToast: boolean;
+  onReplayChapter1: () => void;
+  onReplayPrologue: () => void;
+  onEnterTacticalArena: () => void;
+  onReturnTitle: () => void;
+}
+
+export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
+  hasToast,
+  onReplayChapter1,
+  onReplayPrologue,
+  onEnterTacticalArena,
+  onReturnTitle,
+}) => {
+  return (
+    <div
+      className="absolute inset-0 z-50 bg-[#050611]/88 flex items-center justify-center p-2.5 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Fim da Parte 1 do Capítulo 1"
+    >
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-pink-300/55 p-3.5 sm:p-5 shadow-2xl text-center space-y-2.5 sm:space-y-3">
+        <div className="flex flex-col items-center gap-1">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-pink-400/15 border border-pink-300/50 flex items-center justify-center">
+            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-pink-300" />
+          </div>
+          <span className="text-[10px] font-semibold tracking-wider uppercase text-pink-300/95 leading-none mt-0.5">
+            Capítulo 1 · Parte 1 Concluída
+          </span>
+          <h2 className="font-display text-lg sm:text-2xl font-extrabold text-amber-100 leading-tight">
+            Rumo à Escola!
+          </h2>
+          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+            {hasToast
+              ? 'Bunny saiu às pressas de casa com o Pão Torrado (+40 HP) guardado na mochila rumo ao caminho da escola — onde um encontro inesperado com Stella a aguarda!'
+              : 'Bunny saiu às pressas de casa rumo ao caminho da escola — onde um encontro inesperado com Stella a aguarda na Cena 2!'}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={onReplayChapter1}
+            className="min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>Rejogar Casa da Bunny (Cenas 1A e 1B)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onEnterTacticalArena}
+            className="min-h-[34px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Swords className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
+            <span>Jogar Arena Tática (Demonstração)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReplayPrologue}
+            className="min-h-[34px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300 shrink-0" />
+            <span>Rever Prólogo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReturnTitle}
+            className="min-h-[34px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>Voltar ao Menu Inicial</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface OutcomeModalProps {
   outcome: 'victory' | 'defeat';
   metrics: BattleMetrics;

@@ -1,0 +1,367 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlarmClock,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  Hand,
+  Pause,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type {
+  Direction,
+  ExplorationDialogue,
+  ExplorationRenderState,
+  GameSettings,
+} from '../game/types';
+import { PortraitAvatar } from './PortraitAvatar';
+
+interface ExplorationHudProps {
+  exploration: ExplorationRenderState;
+  dialogue: ExplorationDialogue | null;
+  bgmEnabled: boolean;
+  dialogueSpeed: GameSettings['dialogueSpeed'];
+  onWakeUp: () => void;
+  onStepDirection: (dir: Direction) => void;
+  onInteract: () => void;
+  onDismissDialogue: () => void;
+  onToggleAudio: () => void;
+  onOpenPause: () => void;
+}
+
+export const ExplorationHud: React.FC<ExplorationHudProps> = ({
+  exploration,
+  dialogue,
+  bgmEnabled,
+  dialogueSpeed,
+  onWakeUp,
+  onStepDirection,
+  onInteract,
+  onDismissDialogue,
+  onToggleAudio,
+  onOpenPause,
+}) => {
+  const holdTimerRef = useRef<number | null>(null);
+  const [visibleChars, setVisibleChars] = useState(0);
+
+  const fullText = dialogue?.text ?? '';
+  const isFinished = !dialogue || visibleChars >= fullText.length;
+
+  useEffect(() => {
+    setVisibleChars(0);
+  }, [dialogue?.speakerId, dialogue?.text, dialogue?.portraitMood]);
+
+  useEffect(() => {
+    if (!dialogue || isFinished) return;
+    const intervalMs = dialogueSpeed === 'fast' ? 12 : 22;
+    const timer = window.setInterval(() => {
+      setVisibleChars((prev) => Math.min(fullText.length, prev + 2));
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [dialogue, dialogueSpeed, fullText.length, isFinished]);
+
+  const stopHold = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => stopHold, []);
+
+  const startHold = (dir: Direction) => {
+    stopHold();
+    onStepDirection(dir);
+    holdTimerRef.current = window.setInterval(() => {
+      onStepDirection(dir);
+    }, 145);
+  };
+
+  const is1A = exploration.scene === '1a_quarto';
+  const showControls = exploration.stage === 'free_roam' && !dialogue;
+
+  const objectives = is1A
+    ? [
+        {
+          label: 'Ir até o guarda-roupa vestir o uniforme',
+          done: exploration.bunnyOutfit === 'uniform',
+        },
+        {
+          label: 'Descer a escada',
+          done: false,
+        },
+      ]
+    : [
+        {
+          label: 'Pegar Pão Torrado na mesa',
+          done: exploration.toastPickedUp,
+        },
+        {
+          label: 'Falar com a Mãe (Ikuko)',
+          done: exploration.talkedToMom,
+        },
+        {
+          label: 'Sair pela porta da casa',
+          done: false,
+        },
+      ];
+
+  const handleDialogueClick = () => {
+    if (!dialogue) return;
+    if (!isFinished) {
+      setVisibleChars(fullText.length);
+    } else {
+      onDismissDialogue();
+    }
+  };
+
+  return (
+    <div className="absolute inset-0 z-20 pointer-events-none select-none overflow-hidden">
+      {/* Barra superior: Objetivos discretos (Esquerda) e Controles de Sistema (Direita) */}
+      <div className="flex items-start justify-between gap-2 p-[clamp(6px,1.4cqh,12px)]">
+        {/* Card compacto e semitransparente de objetivos + mochila */}
+        <div className="pointer-events-auto max-w-[clamp(155px,23cqw,240px)] rounded-xl bg-[#0B0F26]/58 border border-pink-300/30 px-[clamp(7px,1cqw,11px)] py-[clamp(4px,0.85cqh,7px)] shadow-md backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-1.5 mb-[clamp(2px,0.4cqh,4px)]">
+            <span className="font-display text-[clamp(9px,1.8cqh,11.5px)] font-bold text-amber-200 truncate leading-tight">
+              {is1A ? 'Cena 1A · Quarto da Bunny' : 'Cena 1B · Casa Tsukino'}
+            </span>
+          </div>
+          <ul className="space-y-[clamp(1px,0.3cqh,3px)]">
+            {objectives.map((obj) => (
+              <li
+                key={obj.label}
+                className={`flex items-center gap-1 text-[clamp(8.5px,1.65cqh,10.5px)] leading-tight ${
+                  obj.done
+                    ? 'text-emerald-300 line-through opacity-80'
+                    : 'text-slate-100/95'
+                }`}
+              >
+                {obj.done ? (
+                  <CheckCircle2 className="w-[clamp(10px,1.7cqh,12px)] h-[clamp(10px,1.7cqh,12px)] text-emerald-400 shrink-0" />
+                ) : (
+                  <Circle className="w-[clamp(10px,1.7cqh,12px)] h-[clamp(10px,1.7cqh,12px)] text-amber-300/75 shrink-0" />
+                )}
+                <span className="truncate">{obj.label}</span>
+              </li>
+            ))}
+          </ul>
+          {exploration.inventory.length > 0 && (
+            <div className="mt-[clamp(3px,0.6cqh,5px)] pt-[clamp(2px,0.4cqh,4px)] border-t border-amber-300/20 flex items-center justify-between gap-1 text-[clamp(8px,1.55cqh,10px)] font-semibold text-amber-200">
+              <span className="truncate">
+                Mochila: {exploration.inventory[0].name} ×{exploration.inventory[0].quantity}
+              </span>
+              <span className="text-emerald-300 shrink-0">
+                +{exploration.inventory[0].healHp} HP
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Controles superiores direitos */}
+        <div className="pointer-events-auto flex items-center gap-[clamp(4px,0.6cqw,7px)]">
+          <span className="hidden md:inline-flex px-[clamp(7px,0.9cqw,10px)] py-[clamp(4px,0.7cqh,6px)] rounded-lg bg-[#0B0F26]/68 border border-purple-300/30 text-[clamp(9px,1.7cqh,11px)] font-semibold text-pink-100 shadow">
+            Capítulo 1 · Parte 1
+          </span>
+          <button
+            type="button"
+            onClick={onToggleAudio}
+            aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
+            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/72 hover:bg-[#171F4A] border border-purple-300/35 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer"
+          >
+            {bgmEnabled ? (
+              <Volume2 className="w-[clamp(13px,2.2cqh,16px)] h-[clamp(13px,2.2cqh,16px)]" />
+            ) : (
+              <VolumeX className="w-[clamp(13px,2.2cqh,16px)] h-[clamp(13px,2.2cqh,16px)] text-slate-400" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenPause}
+            aria-label="Pausar jogo"
+            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/72 hover:bg-[#171F4A] border border-purple-300/35 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer"
+          >
+            <Pause className="w-[clamp(13px,2.2cqh,16px)] h-[clamp(13px,2.2cqh,16px)]" />
+          </button>
+        </div>
+      </div>
+
+      {/* Notificação rápida de item obtido no inventário */}
+      {exploration.toastNotification && (
+        <div className="absolute top-[clamp(8px,2cqh,18px)] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3">
+          <div className="px-[clamp(10px,1.5cqw,16px)] py-[clamp(5px,1cqh,8px)] rounded-xl bg-[#0B122E]/92 border border-emerald-300/75 text-emerald-100 text-[clamp(10px,2cqh,13px)] font-bold shadow-[0_0_24px_rgba(16,185,129,0.45)] whitespace-nowrap">
+            {exploration.toastNotification}
+          </div>
+        </div>
+      )}
+
+      {/* Botão interativo rápido "Acordar!" na Cena 1A */}
+      {is1A && exploration.stage === 'sleeping' && (
+        <div
+          className={`absolute inset-x-0 flex justify-center pointer-events-none transition-all ${
+            dialogue ? 'bottom-[26cqh]' : 'bottom-[8cqh]'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onWakeUp}
+            className="pointer-events-auto px-[clamp(16px,2.5cqw,28px)] py-[clamp(6px,1.3cqh,12px)] rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-300 to-pink-300 hover:from-amber-200 hover:to-pink-200 text-[#090B1A] font-display text-[clamp(11px,2.3cqh,16px)] font-extrabold tracking-wide shadow-[0_0_24px_rgba(250,204,21,0.75)] border-2 border-white flex items-center gap-2 cursor-pointer animate-bounce"
+          >
+            <AlarmClock className="w-[clamp(14px,2.6cqh,20px)] h-[clamp(14px,2.6cqh,20px)] text-rose-600 shrink-0" />
+            <span>Acordar!</span>
+          </button>
+        </div>
+      )}
+
+      {/* Controles Híbridos nos Cantos: D-Pad Virtual Compacto Semitransparente + Botão Interagir */}
+      {showControls && (
+        <div className="absolute inset-x-0 bottom-0 p-[clamp(6px,1.4cqh,14px)] flex items-end justify-between gap-3 pointer-events-none">
+          {/* D-Pad Virtual compacto no canto inferior esquerdo */}
+          <div className="pointer-events-auto grid grid-cols-3 gap-[clamp(2px,0.4cqh,4px)] w-[clamp(90px,13cqw,124px)] p-[clamp(4px,0.7cqh,6px)] rounded-2xl bg-[#0B0F26]/55 border border-amber-300/30 shadow-lg backdrop-blur-sm">
+            <div />
+            <button
+              type="button"
+              aria-label="Mover para cima"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                startHold('up');
+              }}
+              onPointerUp={stopHold}
+              onPointerLeave={stopHold}
+              onPointerCancel={stopHold}
+              className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowUp className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
+            </button>
+            <div />
+
+            <button
+              type="button"
+              aria-label="Mover para esquerda"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                startHold('left');
+              }}
+              onPointerUp={stopHold}
+              onPointerLeave={stopHold}
+              onPointerCancel={stopHold}
+              className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowLeft className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
+            </button>
+            <div className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#0D122C]/65 border border-slate-700/50 flex items-center justify-center text-[clamp(7px,1.3cqh,9px)] font-bold text-slate-400">
+              MOV
+            </div>
+            <button
+              type="button"
+              aria-label="Mover para direita"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                startHold('right');
+              }}
+              onPointerUp={stopHold}
+              onPointerLeave={stopHold}
+              onPointerCancel={stopHold}
+              className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowRight className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
+            </button>
+
+            <div />
+            <button
+              type="button"
+              aria-label="Mover para baixo"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                startHold('down');
+              }}
+              onPointerUp={stopHold}
+              onPointerLeave={stopHold}
+              onPointerCancel={stopHold}
+              className="h-[clamp(24px,6cqh,34px)] rounded-lg bg-[#161D42]/80 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowDown className="w-[clamp(12px,2.1cqh,16px)] h-[clamp(12px,2.1cqh,16px)]" />
+            </button>
+            <div />
+          </div>
+
+          {/* Botão Interagir contextual no canto inferior direito */}
+          <div className="flex flex-col items-end gap-1 pointer-events-none">
+            <span className="hidden md:inline-block px-2 py-0.5 rounded bg-[#0B0F26]/65 border border-slate-700/60 text-[clamp(8.5px,1.5cqh,10px)] text-slate-300">
+              WASD / Setas ou toque no mapa
+            </span>
+            <button
+              type="button"
+              onClick={onInteract}
+              disabled={!exploration.nearbyPrompt}
+              className={`pointer-events-auto min-h-[clamp(30px,6.5cqh,42px)] px-[clamp(10px,1.4cqw,16px)] py-[clamp(4px,0.9cqh,8px)] rounded-xl border font-bold text-[clamp(10px,1.95cqh,13px)] flex items-center gap-1.5 shadow-xl transition-all ${
+                exploration.nearbyPrompt
+                  ? 'bg-amber-400/95 hover:bg-amber-300 text-[#090B1A] border-white cursor-pointer shadow-[0_0_18px_rgba(250,204,21,0.5)]'
+                  : 'bg-[#0B0F26]/55 text-slate-400 border-slate-700/60 cursor-not-allowed'
+              }`}
+            >
+              <Hand className="w-[clamp(13px,2.1cqh,16px)] h-[clamp(13px,2.1cqh,16px)] shrink-0" />
+              <span>{exploration.nearbyPrompt ?? 'Interagir'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Caixa de Diálogo Compacta da Exploração (<= 22-24% da parte inferior) */}
+      {dialogue && (
+        <div className="absolute inset-x-0 bottom-0 z-30 max-h-[24cqh] px-[clamp(8px,1.4cqw,16px)] pb-[clamp(5px,1.2cqh,12px)] pointer-events-none flex flex-col justify-end">
+          <div className="w-full max-w-[min(94cqw,960px)] mx-auto flex items-end gap-[clamp(6px,1cqw,12px)] pointer-events-auto">
+            <div className="w-[clamp(46px,15cqh,88px)] h-[clamp(46px,15cqh,88px)] rounded-xl overflow-hidden border-2 border-amber-300/80 bg-[#0B0E22] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0">
+              <PortraitAvatar
+                templateId={dialogue.speakerId}
+                name={dialogue.speakerName}
+                mood={dialogue.portraitMood}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDialogueClick}
+              className="flex-1 min-w-0 text-left rounded-xl border border-amber-300/50 bg-[#0C112B]/92 hover:border-amber-300 px-[clamp(9px,1.4cqw,16px)] py-[clamp(5px,1cqh,9px)] shadow-[0_10px_26px_rgba(0,0,0,0.75)] cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 mb-[clamp(2px,0.4cqh,4px)]">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="font-display text-[clamp(10px,2.1cqh,15px)] font-bold uppercase tracking-wide text-amber-300 whitespace-nowrap leading-tight">
+                    {dialogue.speakerName}
+                  </span>
+                  <span className="text-[clamp(8.5px,1.6cqh,11px)] text-slate-300/85 truncate hidden sm:inline">
+                    {dialogue.speakerTitle}
+                  </span>
+                </div>
+                {dialogue.offScreen && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-[clamp(8px,1.5cqh,10px)] font-semibold text-rose-200 shrink-0 leading-none">
+                    Fora de tela
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[clamp(10px,2cqh,13.5px)] text-slate-100 leading-[1.3] min-h-[clamp(22px,4.5cqh,34px)] break-words">
+                {fullText.slice(0, visibleChars)}
+              </p>
+
+              <div className="flex items-center justify-end gap-1 mt-[clamp(2px,0.4cqh,4px)] text-[clamp(9px,1.7cqh,11.5px)] font-semibold text-amber-200 leading-none">
+                <span>
+                  {isFinished
+                    ? exploration.stage === 'sleeping'
+                      ? 'Fechar aviso'
+                      : 'Continuar'
+                    : 'Avançar texto'}
+                </span>
+                <ChevronRight className="w-[clamp(11px,1.9cqh,14px)] h-[clamp(11px,1.9cqh,14px)] shrink-0" />
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -175,6 +175,65 @@ export function findPath(
 }
 
 /**
+ * Busca de caminho sem limite de MOV para movimentação livre em exploração.
+ */
+export function findExplorationPath(
+  startX: number,
+  startY: number,
+  targetX: number,
+  targetY: number,
+  blockedUnits: Array<{ x: number; y: number }>,
+  map: MapConfig
+): GridPoint[] {
+  if (startX === targetX && startY === targetY) return [];
+  if (!inBounds(targetX, targetY, map)) return [];
+  if (!isPassableTerrain(map.terrain[targetY][targetX])) return [];
+
+  const blockedSet = new Set(blockedUnits.map((u) => `${u.x},${u.y}`));
+  if (blockedSet.has(`${targetX},${targetY}`)) return [];
+
+  const parent = new Map<string, GridPoint | null>();
+  const queue: GridPoint[] = [{ x: startX, y: startY }];
+  parent.set(`${startX},${startY}`, null);
+
+  const dirs = [
+    { dx: 1, dy: 0 },
+    { dx: -1, dy: 0 },
+    { dx: 0, dy: 1 },
+    { dx: 0, dy: -1 },
+  ];
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (cur.x === targetX && cur.y === targetY) break;
+
+    for (const { dx, dy } of dirs) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (!inBounds(nx, ny, map)) continue;
+      if (!isPassableTerrain(map.terrain[ny][nx])) continue;
+      const key = `${nx},${ny}`;
+      if (blockedSet.has(key) || parent.has(key)) continue;
+
+      parent.set(key, cur);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+
+  const targetKey = `${targetX},${targetY}`;
+  if (!parent.has(targetKey)) return [];
+
+  const path: GridPoint[] = [];
+  let cursor: GridPoint | null = { x: targetX, y: targetY };
+  while (cursor && !(cursor.x === startX && cursor.y === startY)) {
+    path.push(cursor);
+    cursor = parent.get(`${cursor.x},${cursor.y}`) ?? null;
+  }
+  path.reverse();
+  return path;
+}
+
+/**
  * Calcula casas vermelhas/verdes de alcance de ataque ou habilidade a partir de uma origem.
  */
 export function computeRangeTiles(

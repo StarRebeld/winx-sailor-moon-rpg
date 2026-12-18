@@ -7,20 +7,20 @@ import type {
 } from './types';
 
 export const GALAXY_SPHERE_TILE: GridPoint = { x: 9, y: 3 };
-export const GALAXIA_SPAWN_TILE: GridPoint = { x: 9, y: 4 };
+export const GALAXIA_SPAWN_TILE: GridPoint = { x: 8, y: 3 };
 export const MEGA_TRIX_ENTRY_TILE: GridPoint = { x: 9, y: 9 };
 export const MAGIC_ORB_TILE: GridPoint = { x: 9, y: 3 };
 export const BERYL_SPAWN_TILE: GridPoint = { x: 9, y: 3 };
 export const OPPORTUNITY_PORTAL_TILE: GridPoint = { x: 9, y: 8 };
 
 /**
- * Grade 19x11 alinhada pixel a pixel ao Salão Dourado da Galática (1344x756 -> 1280x720).
+ * Grade 19x11 alinhada pixel a pixel ao novo Salão Dourado da Galática (1344x756 -> 1280x720, tileSize 64).
  * - Trono no topo central (x=8..10, y=1..2): bloqueado ('throne')
- * - Esfera Galáxia (9,3) diante do trono: interativa e caminhável ('galaxy_sphere')
- * - Degraus diante do trono (y=3, x=7..11) + Piso central (y=4..7, x=7..11): caminháveis
- * - Pilares laterais dourados e balaustradas: bloqueados ('pillar')
- * - Entradas laterais (x=1..2 e x=16..17, y=3..7) e entrada inferior central (x=8..10, y=8..10): caminháveis
- * - Bordas externas e abismos/arcos inferiores: bloqueados ('wall' / 'void_rift')
+ * - Altar superior (y=3, x=7..11): caminhável, com a Esfera Galáxia animada no centro (9,3) e Galática ao lado (8,3)
+ * - Balaustradas e pilares alados laterais com braseiros: bloqueados ('pillar')
+ * - Salão central de azulejos quadrados (y=5..7, x=6..12) e corredor horizontal (y=7, x=3..15): caminháveis
+ * - Escadaria inferior central (x=8..10, y=8..10): caminhável
+ * - Bordas externas, galerias superiores e arcos inferiores: bloqueados ('wall' / 'void_rift')
  */
 function createGoldenHallTerrain(): TerrainType[][] {
   const cols = 19;
@@ -44,29 +44,35 @@ function createGoldenHallTerrain(): TerrainType[][] {
     grid[2][x] = 'wall';
   }
 
-  // Trono no topo central (bloqueado) + adornos laterais do altar (7,3 e 11,3)
+  // Trono no topo central (bloqueado) + pedestais laterais do altar (6,3 e 12,3)
   for (let x = 8; x <= 10; x++) {
     grid[1][x] = 'throne';
     grid[2][x] = 'throne';
   }
-  grid[3][7] = 'pillar';
-  grid[3][11] = 'pillar';
+  for (const x of [1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17]) {
+    grid[3][x] = x === 6 || x === 12 ? 'pillar' : 'wall';
+  }
 
-  // Esfera Galáxia diante do trono (centro superior)
+  // Esfera Galáxia no centro do altar superior à frente do trono
   grid[GALAXY_SPHERE_TILE.y][GALAXY_SPHERE_TILE.x] = 'galaxy_sphere';
 
-  // Balaustradas superiores e pilares alados dourados laterais (bloqueados)
-  for (const x of [3, 4, 5, 6, 12, 13, 14, 15]) {
-    grid[4][x] = 'pillar';
+  // Balaustradas superiores (y=4) e pilares alados dourados com braseiros (y=5..6)
+  for (const x of [1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17]) {
+    grid[4][x] = x >= 3 && x <= 15 ? 'pillar' : 'wall';
   }
-  for (const x of [3, 5, 13, 15]) {
+  for (const x of [3, 4, 5, 13, 14, 15]) {
     grid[5][x] = 'pillar';
     grid[6][x] = 'pillar';
   }
+  grid[7][1] = 'wall';
+  grid[7][2] = 'wall';
+  grid[7][16] = 'wall';
+  grid[7][17] = 'wall';
 
   // Runas estelares no medalhão central do piso
   grid[5][9] = 'star_rune';
   grid[6][8] = 'star_rune';
+  grid[6][9] = 'star_rune';
   grid[6][10] = 'star_rune';
 
   // Abismos e arcos inferiores laterais (y=8..10 fora da escadaria central x=8..10)
@@ -166,6 +172,141 @@ export const BERYL_CASTLE_MAP: MapConfig = {
   cols: 19,
   rows: 11,
   terrain: createBerylCastleTerrain(),
+};
+
+// === CAPÍTULO 1, PARTE 1: CASA DA BUNNY TSUKINO ===
+export const BUNNY_BED_TILE: GridPoint = { x: 4, y: 4 };
+export const BUNNY_WAKE_LAND_TILE: GridPoint = { x: 6, y: 5 };
+export const LUNA_QUARTO_TILE: GridPoint = { x: 7, y: 7 };
+export const QUARTO_WARDROBE_TILES: GridPoint[] = [
+  { x: 13, y: 4 },
+  { x: 14, y: 4 },
+];
+export const QUARTO_STAIR_TILES: GridPoint[] = [
+  { x: 12, y: 9 },
+  { x: 13, y: 9 },
+  { x: 12, y: 10 },
+  { x: 13, y: 10 },
+];
+
+export const TERREO_STAIR_TOP_TILE: GridPoint = { x: 7, y: 2 };
+export const TERREO_STAIR_LAND_TILE: GridPoint = { x: 7, y: 6 };
+export const IKUKO_STOVE_TILE: GridPoint = { x: 10, y: 3 };
+export const LUNA_TERREO_TILE: GridPoint = { x: 8, y: 7 };
+export const TERREO_TABLE_TILES: GridPoint[] = [
+  { x: 9, y: 4 },
+  { x: 10, y: 4 },
+];
+export const TERREO_EXIT_TILES: GridPoint[] = [
+  { x: 10, y: 9 },
+  { x: 11, y: 9 },
+];
+
+function createQuartoBunnyTerrain(): TerrainType[][] {
+  const cols = 19;
+  const rows = 11;
+  const grid: TerrainType[][] = Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => 'wall' as TerrainType)
+  );
+
+  // Área caminhável principal do quarto (piso de madeira + tatame)
+  for (let y = 4; y <= 8; y++) {
+    for (let x = 6; x <= 14; x++) {
+      grid[y][x] = 'floor';
+    }
+  }
+  for (let y = 7; y <= 8; y++) {
+    grid[y][4] = 'floor';
+    grid[y][5] = 'floor';
+  }
+  for (let x = 4; x <= 14; x++) {
+    grid[9][x] = 'floor';
+  }
+  for (let y = 5; y <= 7; y++) {
+    grid[y][15] = 'floor';
+  }
+
+  // Móveis bloqueados: cadeira da escrivaninha, cômoda e mesinha central
+  grid[4][7] = 'pillar';
+  grid[4][13] = 'pillar';
+  grid[4][14] = 'pillar';
+  grid[6][11] = 'pillar';
+  grid[6][12] = 'pillar';
+
+  // Escada / saída do quarto na borda inferior direita
+  for (const t of QUARTO_STAIR_TILES) {
+    grid[t.y][t.x] = 'stair_exit';
+  }
+
+  return grid;
+}
+
+export const QUARTO_BUNNY_MAP: MapConfig = {
+  id: 'quarto_bunny',
+  name: 'Quarto da Bunny',
+  subtitle: 'Capítulo 1 · Cena 1A · Manhã de Escola',
+  cols: 19,
+  rows: 11,
+  terrain: createQuartoBunnyTerrain(),
+};
+
+function createTerreoTsukinoTerrain(): TerrainType[][] {
+  const cols = 19;
+  const rows = 11;
+  const grid: TerrainType[][] = Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => 'wall' as TerrainType)
+  );
+
+  // Pé da escada
+  grid[4][7] = 'floor';
+  grid[5][7] = 'floor';
+
+  // Corredor principal de madeira
+  for (let x = 7; x <= 14; x++) {
+    grid[6][x] = 'floor';
+  }
+  grid[7][7] = 'floor';
+  grid[7][8] = 'floor';
+
+  // Corredor lateral direito
+  for (let y = 3; y <= 5; y++) {
+    grid[y][13] = 'floor';
+    grid[y][14] = 'floor';
+  }
+
+  // Cozinha (abertura na parede em y=5, x=9..11)
+  for (let x = 9; x <= 11; x++) {
+    grid[5][x] = 'floor';
+    grid[3][x] = 'floor';
+  }
+  grid[4][8] = 'floor';
+  grid[4][11] = 'floor';
+  // Mesa da cozinha (Pão Torrado)
+  for (const t of TERREO_TABLE_TILES) {
+    grid[t.y][t.x] = 'pillar';
+  }
+
+  // Genkan (hall de pedra da entrada) e porta de saída
+  for (let x = 9; x <= 11; x++) {
+    grid[7][x] = 'floor';
+  }
+  grid[8][9] = 'floor';
+  grid[8][10] = 'floor';
+  grid[8][11] = 'floor';
+  for (const t of TERREO_EXIT_TILES) {
+    grid[t.y][t.x] = 'house_exit';
+  }
+
+  return grid;
+}
+
+export const TERREO_TSUKINO_MAP: MapConfig = {
+  id: 'terreo_tsukino',
+  name: 'Térreo da Casa Tsukino',
+  subtitle: 'Capítulo 1 · Cena 1B · Casa da Família Tsukino',
+  cols: 19,
+  rows: 11,
+  terrain: createTerreoTsukinoTerrain(),
 };
 
 export function createGalaxiaUnit(): Unit {
@@ -318,9 +459,9 @@ export function createPrologueBattleEnemies(): Unit[] {
       series: 'Trix',
       faction: 'enemy',
       x: 9,
-      y: 7,
+      y: 5,
       renderX: 9,
-      renderY: 7,
+      renderY: 5,
       hp: 36,
       maxHp: 36,
       mp: 40,
@@ -407,9 +548,9 @@ export function createPrologueBattleEnemies(): Unit[] {
       series: 'Trix',
       faction: 'enemy',
       x: 8,
-      y: 8,
+      y: 6,
       renderX: 8,
-      renderY: 8,
+      renderY: 6,
       hp: 34,
       maxHp: 34,
       mp: 40,
@@ -495,9 +636,9 @@ export function createPrologueBattleEnemies(): Unit[] {
       series: 'Trix',
       faction: 'enemy',
       x: 10,
-      y: 8,
+      y: 6,
       renderX: 10,
-      renderY: 8,
+      renderY: 6,
       hp: 36,
       maxHp: 36,
       mp: 40,
@@ -639,7 +780,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'neutral',
     text: 'Que fantástico, nunca ouvi falar de algo assim! O que será?',
-    focusTile: { x: 9, y: 7 },
+    focusTile: { x: 9, y: 5 },
     zoom: 1.24,
     effect: 't1_megatrix_enter',
   },
@@ -672,7 +813,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'battle',
     text: 'Não queremos problemas, só ficamos curiosas!',
-    focusTile: { x: 9, y: 7 },
+    focusTile: { x: 9, y: 5 },
     zoom: 1.26,
     effect: 'none',
   },
@@ -707,7 +848,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'cutin',
     text: '',
-    focusTile: { x: 9, y: 7 },
+    focusTile: { x: 9, y: 5 },
     zoom: 1.32,
     effect: 't2_unfusion_charge',
     autoAdvanceMs: 1150,
@@ -722,7 +863,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'neutral',
     text: 'Eu sou a Icy e estas duas são as minhas irmãs, Darcy e Stormy.',
-    focusTile: { x: 9, y: 7 },
+    focusTile: { x: 9, y: 5 },
     zoom: 1.26,
     effect: 't2_unfusion',
   },
@@ -750,7 +891,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'neutral',
     text: 'Chaaato! Me mostra o que essa coisa faz!',
-    focusTile: { x: 9, y: 7 },
+    focusTile: { x: 9, y: 5 },
     zoom: 1.24,
     effect: 'none',
   },
@@ -797,7 +938,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'battle',
     text: 'Somos três contra uma! Vamos acabar com ela rápido!',
-    focusTile: { x: 9, y: 7 },
+    focusTile: { x: 9, y: 5 },
     zoom: 1.24,
     effect: 'none',
     startTutorialBattleAfter: true,
@@ -828,7 +969,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'damage',
     text: 'Stormy, o que você fez?!',
-    focusTile: { x: 9, y: 7 },
+    focusTile: { x: 9, y: 5 },
     zoom: 1.24,
     effect: 'none',
   },
@@ -842,7 +983,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'neutral',
     text: 'Estava aborrecida de tanta fala!',
-    focusTile: { x: 10, y: 7 },
+    focusTile: { x: 10, y: 6 },
     zoom: 1.24,
     effect: 'none',
   },
@@ -856,7 +997,7 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     faction: 'enemy',
     portraitMood: 'neutral',
     text: 'Até que é divertido ver tanto caos!',
-    focusTile: { x: 8, y: 7 },
+    focusTile: { x: 8, y: 6 },
     zoom: 1.24,
     effect: 'none',
   },
@@ -956,3 +1097,103 @@ export const PROLOGUE_SCRIPT: PrologueBeat[] = [
     autoAdvanceMs: 2100,
   },
 ];
+
+export function createBunnyCivilUnit(x = BUNNY_BED_TILE.x, y = BUNNY_BED_TILE.y): Unit {
+  return {
+    id: 'ally_bunny_civil',
+    templateId: 'bunny_civil',
+    name: 'Bunny Tsukino',
+    title: 'Estudante Atrasada',
+    series: 'Sailor Moon',
+    faction: 'ally',
+    x,
+    y,
+    renderX: x,
+    renderY: y,
+    hp: 60,
+    maxHp: 60,
+    mp: 30,
+    maxMp: 30,
+    atk: 8,
+    mag: 10,
+    def: 6,
+    res: 6,
+    mov: 5,
+    spd: 14,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'idle',
+    animTimer: 0,
+    direction: 'down',
+    hitFlashTimer: 0,
+    lore: 'Usagi "Bunny" Tsukino em sua rotina matinal agitada antes de encontrar seu destino estelar.',
+    skills: [],
+  };
+}
+
+export function createLunaUnit(x = LUNA_QUARTO_TILE.x, y = LUNA_QUARTO_TILE.y): Unit {
+  return {
+    id: 'npc_luna',
+    templateId: 'luna',
+    name: 'Luna',
+    title: 'Gata Conselheira',
+    series: 'Sailor Moon',
+    faction: 'ally',
+    x,
+    y,
+    renderX: x,
+    renderY: y,
+    hp: 40,
+    maxHp: 40,
+    mp: 20,
+    maxMp: 20,
+    atk: 5,
+    mag: 12,
+    def: 5,
+    res: 8,
+    mov: 5,
+    spd: 16,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'idle',
+    animTimer: 0,
+    direction: 'left',
+    hitFlashTimer: 0,
+    lore: 'Gata negra misteriosa com dois curativos na testa tentando manter Bunny nos horários.',
+    skills: [],
+  };
+}
+
+export function createIkukoUnit(x = IKUKO_STOVE_TILE.x, y = IKUKO_STOVE_TILE.y): Unit {
+  return {
+    id: 'npc_ikuko',
+    templateId: 'ikuko',
+    name: 'Ikuko Tsukino',
+    title: 'Mãe da Bunny',
+    series: 'Sailor Moon',
+    faction: 'ally',
+    x,
+    y,
+    renderX: x + 0.45,
+    renderY: y - 0.66,
+    hp: 50,
+    maxHp: 50,
+    mp: 10,
+    maxMp: 10,
+    atk: 9,
+    mag: 6,
+    def: 7,
+    res: 7,
+    mov: 3,
+    spd: 10,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'cook',
+    animTimer: 0,
+    direction: 'right',
+    hitFlashTimer: 0,
+    lore: 'Mãe carinhosa e enérgica da Bunny que prepara o café da manhã todos os dias na cozinha.',
+    skills: [],
+  };
+}
+
