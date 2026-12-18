@@ -1,0 +1,186 @@
+import React, { useEffect, useState } from 'react';
+import {
+  getProcessedPortraitSet,
+  subscribeProcessedAssets,
+} from '../canvas/spriteProcessor';
+import { CHARACTER_ASSETS } from '../config/assetRegistry';
+import type { PortraitMood } from '../game/types';
+
+interface PortraitAvatarProps {
+  templateId: string;
+  name: string;
+  className?: string;
+  useCutIn?: boolean;
+  mood?: PortraitMood;
+}
+
+export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
+  templateId,
+  name,
+  className = 'w-full h-full',
+  useCutIn = false,
+  mood = 'neutral',
+}) => {
+  const asset = CHARACTER_ASSETS[templateId] ?? CHARACTER_ASSETS.galaxia;
+  const resolvedMood: PortraitMood = useCutIn ? 'cutin' : mood;
+  const [, setAssetVersion] = useState(0);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [templateId, resolvedMood]);
+
+  useEffect(() => {
+    if (!asset.portraitGridUrl) return;
+    return subscribeProcessedAssets(() => {
+      setAssetVersion((v) => v + 1);
+    });
+  }, [asset.portraitGridUrl]);
+
+  const processedGrid = asset.portraitGridUrl
+    ? getProcessedPortraitSet(templateId, asset.portraitGridUrl)
+    : null;
+
+  const p = asset.palette;
+
+  if (processedGrid && !imgError) {
+    const quadrantUrl = processedGrid[resolvedMood] ?? processedGrid.neutral;
+    const isCutInMood = resolvedMood === 'cutin';
+    return (
+      <div
+        className={`${className} relative overflow-hidden flex items-end justify-center`}
+        style={
+          isCutInMood
+            ? undefined
+            : {
+                background: `radial-gradient(circle at 50% 35%, ${p.aura}4D 0%, ${p.secondary}CC 68%, #070917 100%)`,
+              }
+        }
+      >
+        <img
+          src={quadrantUrl}
+          alt={name}
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className={`w-full h-full object-cover ${
+            isCutInMood ? 'object-center' : 'object-top'
+          }`}
+        />
+      </div>
+    );
+  }
+
+  const imgUrl = useCutIn ? asset.cutInUrl || asset.portraitUrl : asset.portraitUrl;
+
+  if (imgUrl && !imgError) {
+    return (
+      <img
+        src={imgUrl}
+        alt={name}
+        referrerPolicy="no-referrer"
+        onError={() => setImgError(true)}
+        className={`${className} object-cover object-top`}
+      />
+    );
+  }
+
+  // Retrato vetorial HD estilizado limpo para personagens sem imagem externa configurada
+  return (
+    <div
+      className={`${className} relative overflow-hidden flex items-end justify-center`}
+      style={{
+        background: `radial-gradient(circle at 50% 30%, ${p.aura}44 0%, ${p.secondary} 65%, #070917 100%)`,
+      }}
+      aria-label={`Retrato de ${name}`}
+    >
+      <svg
+        viewBox="0 0 120 120"
+        className="w-full h-full"
+        role="img"
+        aria-label={name}
+      >
+        <defs>
+          <radialGradient id={`glow-${templateId}`} cx="50%" cy="35%" r="55%">
+            <stop offset="0%" stopColor={p.aura} stopOpacity="0.55" />
+            <stop offset="100%" stopColor={p.secondary} stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="60" cy="46" r="46" fill={`url(#glow-${templateId})`} />
+        {/* Estrelas sutis de fundo */}
+        <circle cx="22" cy="24" r="1.5" fill={p.accent} opacity="0.8" />
+        <circle cx="98" cy="28" r="1.8" fill="#FFFFFF" opacity="0.7" />
+        <circle cx="88" cy="78" r="1.2" fill={p.accent} opacity="0.7" />
+
+        {/* Cabelo de fundo */}
+        <path
+          d="M28 52 C24 82 28 112 36 120 L84 120 C92 112 96 82 92 52 C90 26 78 16 60 16 C42 16 30 26 28 52 Z"
+          fill={p.hair}
+        />
+
+        {/* Ombros / Traje */}
+        <path
+          d="M18 120 C22 92 38 84 60 84 C82 84 98 92 102 120 Z"
+          fill={p.primary}
+          stroke={p.accent}
+          strokeWidth="2"
+        />
+        <path d="M46 86 L60 104 L74 86 Z" fill={p.secondary} />
+        <circle cx="60" cy="96" r="5" fill={p.accent} />
+
+        {/* Pescoço e rosto */}
+        <rect x="53" y="70" width="14" height="16" rx="6" fill={p.skin} />
+        <path
+          d="M39 48 C39 68 48 78 60 78 C72 78 81 68 81 48 C81 30 72 24 60 24 C48 24 39 30 39 48 Z"
+          fill={p.skin}
+        />
+
+        {/* Olhos anime expressivos */}
+        <ellipse cx="50" cy="52" rx="4.2" ry="5" fill="#0F172A" />
+        <ellipse cx="70" cy="52" rx="4.2" ry="5" fill="#0F172A" />
+        <circle cx="50" cy="53" r="2.6" fill={p.aura} />
+        <circle cx="70" cy="53" r="2.6" fill={p.aura} />
+        <circle cx="48.5" cy="50" r="1.4" fill="#FFFFFF" />
+        <circle cx="68.5" cy="50" r="1.4" fill="#FFFFFF" />
+
+        {/* Sobrancelhas e sorriso */}
+        <path
+          d="M44 44 Q50 41 55 44"
+          stroke={p.hair}
+          strokeWidth="2"
+          fill="none"
+          strokeLinecap="round"
+        />
+        <path
+          d="M65 44 Q70 41 76 44"
+          stroke={p.hair}
+          strokeWidth="2"
+          fill="none"
+          strokeLinecap="round"
+        />
+        <path
+          d={
+            asset.archetype === 'witch' || asset.archetype === 'boss'
+              ? 'M54 66 Q60 63 66 66'
+              : 'M54 65 Q60 69 66 65'
+          }
+          stroke="#9F1239"
+          strokeWidth="1.8"
+          fill="none"
+          strokeLinecap="round"
+        />
+
+        {/* Franja e tiara */}
+        <path
+          d="M36 45 C40 24 52 20 60 20 C68 20 80 24 84 45 C76 34 68 32 60 39 C52 32 44 34 36 45 Z"
+          fill={p.hair}
+        />
+        <path
+          d="M47 32 L60 24 L73 32 L60 35 Z"
+          fill={p.accent}
+          stroke="#FFFFFF"
+          strokeWidth="0.8"
+        />
+      </svg>
+    </div>
+  );
+};

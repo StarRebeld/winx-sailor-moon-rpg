@@ -1,0 +1,381 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { CHARACTER_ASSETS } from '../config/assetRegistry';
+import {
+  createBerylUnit,
+  createGalaxiaUnit,
+  createMegaTrixBoss,
+  createPrologueBattleEnemies,
+} from '../game/scenarios';
+import type { PortraitMood, SpriteAnimState, Unit } from '../game/types';
+import { getCharacterSpriteSheet } from '../canvas/spriteGenerator';
+import {
+  getProcessedCharacterAssets,
+  resolveCharacterFrame,
+  subscribeProcessedAssets,
+} from '../canvas/spriteProcessor';
+import { PortraitAvatar } from './PortraitAvatar';
+
+interface CharacterGalleryModalProps {
+  onClose: () => void;
+}
+
+const PREVIEW_POSES: Array<{ state: SpriteAnimState; label: string }> = [
+  { state: 'idle', label: 'Idle' },
+  { state: 'walk', label: 'Andar' },
+  { state: 'melee', label: 'Melee' },
+  { state: 'cast', label: 'Magia' },
+  { state: 'guard', label: 'Escudo' },
+  { state: 'damage', label: 'Dano' },
+  { state: 'defeat', label: 'KO' },
+];
+
+const PREVIEW_MOODS: Array<{ mood: PortraitMood; label: string }> = [
+  { mood: 'neutral', label: 'Neutro' },
+  { mood: 'battle', label: 'Batalha' },
+  { mood: 'damage', label: 'Choque' },
+  { mood: 'cutin', label: 'Cut-In' },
+];
+
+const SpritePreview: React.FC<{
+  templateId: string;
+  animState: SpriteAnimState;
+}> = ({ templateId, animState }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [assetTick, setAssetTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeProcessedAssets(() => setAssetTick((t) => t + 1));
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const slot = CHARACTER_ASSETS[templateId] ?? CHARACTER_ASSETS.galaxia;
+    let elapsed = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false;
+
+      const processed = slot.spriteBundle
+        ? getProcessedCharacterAssets(templateId, slot.spriteBundle)
+        : null;
+
+      if (processed) {
+        const frame = resolveCharacterFrame(
+          processed,
+          animState,
+          animState === 'walk' ? 'right' : 'down',
+          elapsed
+        );
+        const drawW = 78;
+        const drawH = 73;
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height - 6);
+        if (frame.flipX) ctx.scale(-1, 1);
+        const anchorScaleX = drawW / processed.frameWidth;
+        const anchorScaleY = drawH / processed.frameHeight;
+        ctx.drawImage(
+          frame.canvas,
+          -processed.anchorX * anchorScaleX,
+          -processed.anchorY * anchorScaleY,
+          drawW,
+          drawH
+        );
+        ctx.restore();
+      } else {
+        const sheet = getCharacterSpriteSheet(templateId);
+        const cfg = slot.spriteConfig;
+        const spec = cfg.animations[animState] ?? cfg.animations.idle;
+        const col = Math.floor(elapsed * spec.fps) % spec.frames;
+        const sx = cfg.margin + col * (cfg.frameWidth + cfg.spacing);
+        const sy = cfg.margin + spec.row * (cfg.frameHeight + cfg.spacing);
+
+        ctx.drawImage(
+          sheet,
+          sx,
+          sy,
+          cfg.frameWidth,
+          cfg.frameHeight,
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+      }
+
+      elapsed += 0.16;
+    };
+
+    draw();
+    const timer = window.setInterval(draw, 160);
+    return () => window.clearInterval(timer);
+  }, [templateId, animState, assetTick]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={84}
+      height={84}
+      className="w-20 h-20 pixelated rounded-xl bg-[#090C1C] border border-purple-300/30 shrink-0"
+    />
+  );
+};
+
+export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
+  onClose,
+}) => {
+  const allCharacters: Unit[] = [
+    createGalaxiaUnit(),
+    createMegaTrixBoss(),
+    ...createPrologueBattleEnemies(),
+    createBerylUnit(),
+  ];
+
+  const [selectedId, setSelectedId] = useState(allCharacters[0].id);
+  const [previewPose, setPreviewPose] = useState<SpriteAnimState>('idle');
+  const [previewMood, setPreviewMood] = useState<PortraitMood>('neutral');
+  const current =
+    allCharacters.find((c) => c.id === selectedId) ?? allCharacters[0];
+  const hasPortraitGrid = Boolean(
+    (CHARACTER_ASSETS[current.templateId] ?? CHARACTER_ASSETS.galaxia).portraitGridUrl
+  );
+
+  return (
+    <div
+      className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Galeria de Personagens"
+    >
+      <div className="w-full max-w-4xl max-h-[90%] rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-700/70">
+          <div>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-amber-200">
+              Galeria de Personagens
+            </h2>
+            <p className="text-xs text-slate-300">
+              Elenco Dimensional · Retratos HD, Sprites e Slots Customizáveis
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar galeria"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 grid grid-cols-12 overflow-hidden min-h-0">
+          {/* Lista lateral de seleção */}
+          <div className="col-span-4 border-r border-slate-700/70 overflow-y-auto p-3 space-y-1.5">
+            {allCharacters.map((char) => {
+              const active = char.id === current.id;
+              return (
+                <button
+                  key={char.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(char.id);
+                    setPreviewPose('idle');
+                    setPreviewMood('neutral');
+                  }}
+                  className={`w-full min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors flex items-center gap-2.5 cursor-pointer ${
+                    active
+                      ? 'bg-amber-400/15 border-amber-300 text-amber-100'
+                      : 'bg-[#101634] hover:bg-[#171F48] border-slate-700/50 text-slate-200'
+                  }`}
+                >
+                  <div className="w-9 h-9 rounded-lg overflow-hidden border border-white/20 shrink-0">
+                    <PortraitAvatar
+                      templateId={char.templateId}
+                      name={char.name}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold truncate">
+                      {char.name}
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {char.series} · {char.faction === 'ally' ? 'Aliada' : 'Inimiga'}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Detalhes do personagem selecionado */}
+          <div className="col-span-8 overflow-y-auto p-5 space-y-4">
+            <div className="flex items-start gap-4">
+              <div className="flex flex-col items-center gap-1.5 shrink-0">
+                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden border-2 border-amber-300/60 bg-[#080B1C]">
+                  <PortraitAvatar
+                    templateId={current.templateId}
+                    name={current.name}
+                    mood={previewMood}
+                  />
+                </div>
+                {hasPortraitGrid && (
+                  <div className="grid grid-cols-2 gap-1 w-full">
+                    {PREVIEW_MOODS.map((m) => {
+                      const label =
+                        current.templateId === 'mega_trix'
+                          ? m.mood === 'neutral'
+                            ? 'Curiosa'
+                            : m.mood === 'battle'
+                            ? 'Calma'
+                            : m.mood === 'damage'
+                            ? 'Defensiva'
+                            : 'Raios'
+                          : current.templateId === 'darcy' ||
+                            current.templateId === 'icy' ||
+                            current.templateId === 'stormy'
+                          ? m.mood === 'neutral'
+                            ? 'Neutra'
+                            : m.mood === 'battle'
+                            ? 'Batalha'
+                            : m.mood === 'damage'
+                            ? 'Choque'
+                            : 'Suprema'
+                          : current.templateId === 'beryl'
+                          ? m.mood === 'neutral'
+                            ? 'Boas-vindas'
+                            : m.mood === 'battle'
+                            ? 'Plano'
+                            : m.mood === 'damage'
+                            ? 'Séria'
+                            : 'Triunfo'
+                          : m.label;
+                      return (
+                        <button
+                          key={m.mood}
+                          type="button"
+                          onClick={() => setPreviewMood(m.mood)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer border ${
+                            previewMood === m.mood
+                              ? 'bg-amber-400 text-[#080B1A] border-amber-200'
+                              : 'bg-[#12183A] text-slate-300 border-slate-700 hover:border-amber-300/50'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-amber-100">
+                      {current.name}
+                    </h3>
+                    <p className="text-xs text-purple-200">
+                      {current.title} · {current.series}
+                    </p>
+                  </div>
+                  <SpritePreview
+                    templateId={current.templateId}
+                    animState={previewPose}
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {PREVIEW_POSES.map((p) => (
+                    <button
+                      key={p.state}
+                      type="button"
+                      onClick={() => setPreviewPose(p.state)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                        previewPose === p.state
+                          ? 'bg-purple-500 text-white border-purple-300'
+                          : 'bg-[#12183A] text-slate-300 border-slate-700 hover:border-purple-300/50'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {current.lore}
+                </p>
+
+                <div className="grid grid-cols-5 gap-2 pt-1 text-center font-mono-nums">
+                  {[
+                    ['HP', current.maxHp],
+                    ['MP', current.maxMp],
+                    ['ATQ', current.atk],
+                    ['MAG', current.mag],
+                    ['MOV', current.mov],
+                  ].map(([label, val]) => (
+                    <div
+                      key={String(label)}
+                      className="rounded-lg bg-[#12183A] border border-slate-700/60 py-1.5"
+                    >
+                      <div className="text-[10px] text-slate-400">{label}</div>
+                      <div className="text-sm font-bold text-amber-200">{val}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold text-slate-300 mb-2">
+                Habilidades Mágicas ({current.skills.length})
+              </h4>
+              <div className="grid grid-cols-2 gap-2">
+                {current.skills.map((sk, idx) => (
+                  <div
+                    key={sk.id}
+                    className={`rounded-xl px-3 py-2 border ${
+                      idx === 3 && sk.isSupreme
+                        ? 'bg-[#1A1530] border-amber-300/75 shadow-[0_0_12px_rgba(250,204,21,0.2)]'
+                        : 'bg-[#111634] border-slate-700/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-amber-100 truncate">
+                          {sk.name}
+                        </span>
+                        {idx === 3 && sk.isSupreme && (
+                          <span className="text-[8px] font-extrabold tracking-wider px-1 py-0.5 rounded bg-amber-400/25 text-amber-300 border border-amber-300/60 shrink-0 leading-none">
+                            SUPREMA
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-mono-nums text-sky-300 shrink-0">
+                        {sk.mpCost} MP · Alc {sk.minRange}-{sk.maxRange}
+                        {sk.aoeRadius ? ` · ${sk.aoeRadius * 2 + 1}x${sk.aoeRadius * 2 + 1}` : ''}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {sk.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#070A18] border border-slate-800 px-3.5 py-2.5 text-[11px] text-slate-400">
+              Slot de Asset Customizável:{' '}
+              <span className="font-mono-nums text-amber-200">
+                CHARACTER_ASSETS.{current.templateId}
+              </span>{' '}
+              em <span className="text-slate-300">src/config/assetRegistry.ts</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

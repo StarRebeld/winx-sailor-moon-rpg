@@ -1,0 +1,518 @@
+import type { SpriteAnimState } from '../game/types';
+import type { CharacterSheetBundleConfig } from '../canvas/spriteProcessor';
+
+/**
+ * ============================================================================
+ * REGISTRO CENTRAL DE ASSETS CUSTOMIZADOS (CENÁRIOS, SPRITE SHEETS E RETRATOS)
+ * ============================================================================
+ * Substitua qualquer URL abaixo pelo caminho do seu asset real (ex: '/assets/sprites/galaxia.png').
+ * Quando 'spriteSheetUrl' ou 'portraitUrl' estiver como null, o motor renderiza
+ * automaticamente os placeholders pixel-art / HD limpos compatíveis com o recorte.
+ */
+
+export interface SpriteAnimSpec {
+  row: number;
+  frames: number;
+  fps: number;
+  loop: boolean;
+}
+
+export interface SpriteSheetConfig {
+  /** Largura exata de cada quadro em pixels */
+  frameWidth: number;
+  /** Altura exata de cada quadro em pixels */
+  frameHeight: number;
+  /** Margem externa da borda do sprite sheet (evita recorte torto) */
+  margin: number;
+  /** Espaçamento transparente em px entre quadros vizinhos (evita pixel bleeding) */
+  spacing: number;
+  animations: Record<SpriteAnimState, SpriteAnimSpec>;
+}
+
+export interface CharacterPalette {
+  primary: string;
+  secondary: string;
+  hair: string;
+  skin: string;
+  aura: string;
+  accent: string;
+}
+
+export interface CharacterAssetSlot {
+  /** Retrato HD exibido nas caixas de diálogo JRPG e na Galeria */
+  portraitUrl: string | null;
+  /** Arte opcional para a faixa de corte cinematográfico (Cut-In). Se null, usa portraitUrl */
+  cutInUrl: string | null;
+  /** Grade 2x2 de retratos HD em fundo branco (Superior: Neutro/Batalha; Inferior: Dano/Cut-In) */
+  portraitGridUrl?: string | null;
+  /** Sprite sheet 2D top-down. Se null, usa o gerador pixel-art limpo de 48x48 */
+  spriteSheetUrl: string | null;
+  /** Conjunto oficial de 3 folhas chibi (1=4 direções, 2=caminhada/melee/cast, 3=reações) */
+  spriteBundle?: CharacterSheetBundleConfig | null;
+  /** Configuração de recorte estrito por célula (sx = margin + col*(fw+spacing)) */
+  spriteConfig: SpriteSheetConfig;
+  palette: CharacterPalette;
+  archetype: 'fairy' | 'guardian' | 'witch' | 'boss' | 'sentinel';
+}
+
+export interface MapAssetSlot {
+  id: string;
+  name: string;
+  backgroundUrl: string | null;
+  /** Dimensões da grade tática em tiles */
+  gridCols: number;
+  gridRows: number;
+  /** Coordenadas de mundo base (canvas lógico 1280x720) onde a grade encaixa no cenário */
+  gridOffsetX: number;
+  gridOffsetY: number;
+  tileSize: number;
+}
+
+export interface ProjectileAssetSlot {
+  id: string;
+  /** Sprite sheet horizontal de 3 quadros (96x32 ou 3*(fw+spacing)). Se null, usa o gerador de 3 frames */
+  sheetUrl: string | null;
+  /** Folha de efeito mágico oficial em fundo branco para recorte automático de 3 frames */
+  processedEffectUrl?: string | null;
+  /** Comportamento visual do efeito: projétil direcional ('beam'/'orb') ou explosão/área no alvo ('area_impact') */
+  renderMode?: 'beam' | 'orb' | 'area_impact';
+  frameWidth: number;
+  frameHeight: number;
+  spacing: number;
+  frames: 3;
+  fps: number;
+  color: string;
+  glowColor: string;
+  style: 'orb' | 'crescent' | 'lance' | 'bolt' | 'star' | 'wave';
+}
+
+export const STANDARD_SPRITE_CONFIG: SpriteSheetConfig = {
+  frameWidth: 48,
+  frameHeight: 48,
+  margin: 1,
+  spacing: 2,
+  animations: {
+    idle: { row: 0, frames: 4, fps: 5, loop: true },
+    walk: { row: 1, frames: 4, fps: 9, loop: true },
+    melee: { row: 2, frames: 4, fps: 12, loop: false },
+    cast: { row: 3, frames: 4, fps: 10, loop: false },
+    damage: { row: 4, frames: 2, fps: 8, loop: false },
+    guard: { row: 4, frames: 2, fps: 6, loop: false },
+    defeat: { row: 5, frames: 2, fps: 4, loop: false },
+  },
+};
+
+export const TITLE_ASSETS = {
+  backdropUrl: '/src/assets/images/title_cosmic_backdrop_1797538839286.jpg',
+};
+
+export const MAP_ASSETS: Record<string, MapAssetSlot> = {
+  salao_dourado: {
+    id: 'salao_dourado',
+    name: 'Salão Dourado da Galática',
+    backgroundUrl: '/assets/aistudio/1797535106305_c5fc74fa.jpg',
+    gridCols: 19,
+    gridRows: 11,
+    gridOffsetX: 51,
+    gridOffsetY: 38,
+    tileSize: 62,
+  },
+  castelo_beryl: {
+    id: 'castelo_beryl',
+    name: 'Castelo Sombrio da Rainha Beryl',
+    backgroundUrl: '/assets/aistudio/1797535111875_512a14d1.jpg',
+    gridCols: 19,
+    gridRows: 11,
+    gridOffsetX: 51,
+    gridOffsetY: 38,
+    tileSize: 62,
+  },
+};
+
+export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
+  galaxia: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_00000000d870820e9182663336bec89f_fdc8ec0c.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      sheet1Url: '/assets/aistudio/1797535244853_e52bb9ad.jpg',
+      sheet2Url: '/assets/aistudio/file_000000000abc820e950eabaac2909697_eb47475a.png',
+      sheet3Url: '/assets/aistudio/file_00000000d02c820e866e5138ec672d4d_771d8562.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#D97706',
+      secondary: '#991B1B',
+      hair: '#FACC15',
+      skin: '#FDE4D2',
+      aura: '#FDE047',
+      accent: '#FEF08A',
+    },
+    archetype: 'guardian',
+  },
+  mega_trix: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_00000000c6c8820e83693e408ae0b802_5a0bea12.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'megatrix_2sheet',
+      sheet1Url: '/assets/aistudio/file_00000000ad80820ebc1027f750cd073c_9ef27984.png',
+      sheet2Url: '/assets/aistudio/file_0000000060f4820e9aa7ab42144dc694_a2a087e8.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#581C87',
+      secondary: '#06B6D4',
+      hair: '#312E81',
+      skin: '#E2D9F3',
+      aura: '#C084FC',
+      accent: '#38BDF8',
+    },
+    archetype: 'boss',
+  },
+  icy: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_0000000002f8820ea10336cf91f32325_2e7414a8.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'icy_3x3',
+      sheet1Url: '/assets/aistudio/file_000000003850820e8e64eda994f2a38f_7dd092f4.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#0284C7',
+      secondary: '#0F172A',
+      hair: '#E0F2FE',
+      skin: '#F1F5F9',
+      aura: '#38BDF8',
+      accent: '#BAE6FD',
+    },
+    archetype: 'witch',
+  },
+  darcy: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_0000000038b4820e8b907748460d4e7c_d9feb34d.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'darcy_3x3',
+      sheet1Url: '/assets/aistudio/file_00000000c934820eba8d7d75c6013fa9_8538ee6f.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#6D28D9',
+      secondary: '#1E1B4B',
+      hair: '#78350F',
+      skin: '#EDE9FE',
+      aura: '#A855F7',
+      accent: '#E879F9',
+    },
+    archetype: 'witch',
+  },
+  stormy: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_00000000c0e0820e8a8b5b4e11b48989_d07507a6.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'stormy_3x3',
+      sheet1Url: '/assets/aistudio/file_00000000404c820ea3090a1501c2abfe_29daf186.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#9333EA',
+      secondary: '#BE185D',
+      hair: '#4C1D95',
+      skin: '#FCE7F3',
+      aura: '#F472B6',
+      accent: '#FACC15',
+    },
+    archetype: 'witch',
+  },
+  beryl: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/file_000000000464820e8a733a4489bac5a3_8163147d.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'beryl_2row',
+      sheet1Url: '/assets/aistudio/file_000000006144820ea9d68087d4271e96_7f24e49c.png',
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#581C87',
+      secondary: '#701A75',
+      hair: '#B91C1C',
+      skin: '#EDE9FE',
+      aura: '#C084FC',
+      accent: '#34D399',
+    },
+    archetype: 'boss',
+  },
+};
+
+export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
+  ice_lance: {
+    id: 'ice_lance',
+    sheetUrl: null,
+    frameWidth: 32,
+    frameHeight: 32,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#38BDF8',
+    glowColor: '#E0F2FE',
+    style: 'lance',
+  },
+  icy_estilhaco_glacial: {
+    id: 'icy_estilhaco_glacial',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000bea8820e9ae456d4d9eb9170_0bff6371.png',
+    renderMode: 'beam',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 12,
+    color: '#38BDF8',
+    glowColor: '#E0F2FE',
+    style: 'lance',
+  },
+  icy_lancas_gelo: {
+    id: 'icy_lancas_gelo',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000ef40820e93af5382ffb8e646_f1d8d733.png',
+    renderMode: 'area_impact',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 10,
+    color: '#0EA5E9',
+    glowColor: '#BAE6FD',
+    style: 'lance',
+  },
+  icy_nevasca_cortante: {
+    id: 'icy_nevasca_cortante',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_000000007de4820ea54147d92e6382bb_50d9912d.png',
+    renderMode: 'area_impact',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 9,
+    color: '#38BDF8',
+    glowColor: '#F0F9FF',
+    style: 'wave',
+  },
+  icy_zero_absoluto: {
+    id: 'icy_zero_absoluto',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_000000003e14820ea0675315d3bc3cfa_833139eb.png',
+    renderMode: 'beam',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 10,
+    color: '#0284C7',
+    glowColor: '#E0F2FE',
+    style: 'lance',
+  },
+  dark_illusion: {
+    id: 'dark_illusion',
+    sheetUrl: null,
+    frameWidth: 32,
+    frameHeight: 32,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#A855F7',
+    glowColor: '#E879F9',
+    style: 'wave',
+  },
+  darcy_vortice_sombrio: {
+    id: 'darcy_vortice_sombrio',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_0000000098e48212b5ef2f158e2792d8_1d1255d6.png',
+    renderMode: 'orb',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 11,
+    color: '#9333EA',
+    glowColor: '#E879F9',
+    style: 'orb',
+  },
+  darcy_laminas_ilusao: {
+    id: 'darcy_laminas_ilusao',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_000000006ddc820eb2ff07de5426ecda_bff66a7a.png',
+    renderMode: 'beam',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 12,
+    color: '#A855F7',
+    glowColor: '#F0ABFC',
+    style: 'crescent',
+  },
+  darcy_nevoa_pesadelos: {
+    id: 'darcy_nevoa_pesadelos',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_000000006c5082128905b7d1f0a55dd5_0da823ab.png',
+    renderMode: 'area_impact',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 9,
+    color: '#7E22CE',
+    glowColor: '#C084FC',
+    style: 'wave',
+  },
+  darcy_eclipse_trevas: {
+    id: 'darcy_eclipse_trevas',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000c6ac820ea0d5e4da110d4b50_7e958c41.png',
+    renderMode: 'area_impact',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 9,
+    color: '#4C1D95',
+    glowColor: '#D946EF',
+    style: 'orb',
+  },
+  storm_bolt: {
+    id: 'storm_bolt',
+    sheetUrl: null,
+    frameWidth: 32,
+    frameHeight: 32,
+    spacing: 2,
+    frames: 3,
+    fps: 15,
+    color: '#EC4899',
+    glowColor: '#FDE047',
+    style: 'bolt',
+  },
+  stormy_descarga_eletrica: {
+    id: 'stormy_descarga_eletrica',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000c294820ea797803750ef2a40_56a856d5.png',
+    renderMode: 'beam',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 13,
+    color: '#EC4899',
+    glowColor: '#F0ABFC',
+    style: 'bolt',
+  },
+  stormy_tornado_raios: {
+    id: 'stormy_tornado_raios',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000bbac820e97ecaae9cd3238e5_6d13213d.png',
+    renderMode: 'area_impact',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 10,
+    color: '#A855F7',
+    glowColor: '#F5D0FE',
+    style: 'wave',
+  },
+  stormy_nuvem_trovejante: {
+    id: 'stormy_nuvem_trovejante',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000e098820eaa7cba0d6169037d_a475d2c7.png',
+    renderMode: 'area_impact',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 9,
+    color: '#9333EA',
+    glowColor: '#F472B6',
+    style: 'bolt',
+  },
+  stormy_furia_tempestade: {
+    id: 'stormy_furia_tempestade',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_0000000056d8820e9cc4991d9222ebf9_76fb146c.png',
+    renderMode: 'beam',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 10,
+    color: '#C026D3',
+    glowColor: '#FFFFFF',
+    style: 'bolt',
+  },
+  galaxia_feixe_estelar: {
+    id: 'galaxia_feixe_estelar',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000165c820e807f0df198cdda68_67825e25.png',
+    renderMode: 'beam',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 12,
+    color: '#F59E0B',
+    glowColor: '#FEF08A',
+    style: 'lance',
+  },
+  galaxia_esfera_cosmica: {
+    id: 'galaxia_esfera_cosmica',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_000000008fb8820e9530d3169d3faef3_89d6371e.png',
+    renderMode: 'orb',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 3,
+    fps: 10,
+    color: '#9333EA',
+    glowColor: '#FDE047',
+    style: 'orb',
+  },
+  galaxia_chuva_meteoros: {
+    id: 'galaxia_chuva_meteoros',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_000000004898820e8dc0545a6028fdd7_5221d893.png',
+    renderMode: 'area_impact',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 9,
+    color: '#F59E0B',
+    glowColor: '#FEF9C3',
+    style: 'star',
+  },
+  galaxia_supernova: {
+    id: 'galaxia_supernova',
+    sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/file_00000000c20c8212b6363c81bb2a12e0_31f47a21.png',
+    renderMode: 'area_impact',
+    frameWidth: 96,
+    frameHeight: 96,
+    spacing: 0,
+    frames: 3,
+    fps: 9,
+    color: '#FACC15',
+    glowColor: '#FFFFFF',
+    style: 'star',
+  },
+};

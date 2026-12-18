@@ -1,0 +1,8 @@
+{
+  "name": "Winx X Sailor Moon: Destruição de Dimensões!",
+  "description": "Protótipo jogável de RPG tático por turnos em modo paisagem 16:9 inspirado em Fire Emblem Fates e Final Fantasy Tactics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

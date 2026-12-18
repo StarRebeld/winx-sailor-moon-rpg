@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+    background-color: #050611;
+    font-family: var(--font-sans);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+@keyframes cutInSlide {
+  0% {
+    opacity: 0;
+    transform: translateX(-18%) skewX(-12deg) scaleY(0.85);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(0%) skewX(-12deg) scaleY(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translateX(2%) skewX(-12deg) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(18%) skewX(-12deg) scaleY(0.85);
+  }
+}
+
+@keyframes cutInPortraitSlide {
+  0% {
+    opacity: 0;
+    transform: translateX(80px) scale(1.08);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(0) scale(1.02);
+  }
+  85% {
+    opacity: 1;
+    transform: translateX(-10px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-60px) scale(1.06);
+  }
+}
+
+@keyframes speedLinesMove {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 240px 0;
+  }
+}
+
+@keyframes whiteFlashFade {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.96;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-cutin-band {
+  animation: cutInSlide 1.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-cutin-portrait {
+  animation: cutInPortraitSlide 1.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-speed-lines {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 24px,
+    rgba(255, 255, 255, 0.14) 24px,
+    rgba(255, 255, 255, 0.14) 48px
+  );
+  animation: speedLinesMove 0.35s linear infinite;
+}
+
+.animate-white-flash {
+  animation: whiteFlashFade 1.25s ease-out forwards;
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cutin-band,
+  .animate-cutin-portrait,
+  .animate-speed-lines,
+  .animate-white-flash,
+  .animate-float-slow {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

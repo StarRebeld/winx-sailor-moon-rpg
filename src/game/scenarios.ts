@@ -1,0 +1,958 @@
+import type {
+  GridPoint,
+  MapConfig,
+  PrologueBeat,
+  TerrainType,
+  Unit,
+} from './types';
+
+export const GALAXY_SPHERE_TILE: GridPoint = { x: 9, y: 3 };
+export const GALAXIA_SPAWN_TILE: GridPoint = { x: 9, y: 4 };
+export const MEGA_TRIX_ENTRY_TILE: GridPoint = { x: 9, y: 9 };
+export const MAGIC_ORB_TILE: GridPoint = { x: 9, y: 3 };
+export const BERYL_SPAWN_TILE: GridPoint = { x: 9, y: 3 };
+export const OPPORTUNITY_PORTAL_TILE: GridPoint = { x: 9, y: 8 };
+
+/**
+ * Grade 19x11 alinhada pixel a pixel ao Salão Dourado da Galática (1344x756 -> 1280x720).
+ * - Trono no topo central (x=8..10, y=1..2): bloqueado ('throne')
+ * - Esfera Galáxia (9,3) diante do trono: interativa e caminhável ('galaxy_sphere')
+ * - Degraus diante do trono (y=3, x=7..11) + Piso central (y=4..7, x=7..11): caminháveis
+ * - Pilares laterais dourados e balaustradas: bloqueados ('pillar')
+ * - Entradas laterais (x=1..2 e x=16..17, y=3..7) e entrada inferior central (x=8..10, y=8..10): caminháveis
+ * - Bordas externas e abismos/arcos inferiores: bloqueados ('wall' / 'void_rift')
+ */
+function createGoldenHallTerrain(): TerrainType[][] {
+  const cols = 19;
+  const rows = 11;
+  const grid: TerrainType[][] = Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => 'floor' as TerrainType)
+  );
+
+  // Bordas externas esquerda/direita e topo
+  for (let x = 0; x < cols; x++) {
+    grid[0][x] = 'void_rift';
+    grid[1][x] = 'wall';
+  }
+  for (let y = 0; y < rows; y++) {
+    grid[y][0] = 'wall';
+    grid[y][cols - 1] = 'wall';
+  }
+
+  // Parede superior traseira e cristais (y=2)
+  for (let x = 1; x < cols - 1; x++) {
+    grid[2][x] = 'wall';
+  }
+
+  // Trono no topo central (bloqueado) + adornos laterais do altar (7,3 e 11,3)
+  for (let x = 8; x <= 10; x++) {
+    grid[1][x] = 'throne';
+    grid[2][x] = 'throne';
+  }
+  grid[3][7] = 'pillar';
+  grid[3][11] = 'pillar';
+
+  // Esfera Galáxia diante do trono (centro superior)
+  grid[GALAXY_SPHERE_TILE.y][GALAXY_SPHERE_TILE.x] = 'galaxy_sphere';
+
+  // Balaustradas superiores e pilares alados dourados laterais (bloqueados)
+  for (const x of [3, 4, 5, 6, 12, 13, 14, 15]) {
+    grid[4][x] = 'pillar';
+  }
+  for (const x of [3, 5, 13, 15]) {
+    grid[5][x] = 'pillar';
+    grid[6][x] = 'pillar';
+  }
+
+  // Runas estelares no medalhão central do piso
+  grid[5][9] = 'star_rune';
+  grid[6][8] = 'star_rune';
+  grid[6][10] = 'star_rune';
+
+  // Abismos e arcos inferiores laterais (y=8..10 fora da escadaria central x=8..10)
+  for (let y = 8; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      if (x < 8 || x > 10) {
+        grid[y][x] = y >= 9 ? 'void_rift' : 'wall';
+      }
+    }
+  }
+
+  return grid;
+}
+
+export const GOLDEN_HALL_MAP: MapConfig = {
+  id: 'salao_dourado',
+  name: 'Salão Dourado da Galática',
+  subtitle: 'Prólogo — Cena 1 · Palácio de Galática',
+  cols: 19,
+  rows: 11,
+  terrain: createGoldenHallTerrain(),
+};
+
+function createBerylCastleTerrain(): TerrainType[][] {
+  const cols = 19;
+  const rows = 11;
+  const grid: TerrainType[][] = Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => 'floor' as TerrainType)
+  );
+
+  // Paredes superiores da caverna, abismos e arcos (y=0..2)
+  for (let x = 0; x < cols; x++) {
+    grid[0][x] = 'void_rift';
+    grid[1][x] = 'wall';
+    grid[2][x] = 'wall';
+  }
+  for (let y = 0; y < rows; y++) {
+    grid[y][0] = 'wall';
+    grid[y][cols - 1] = 'wall';
+  }
+
+  // Trono sombrio no topo central (bloqueado) + degraus da frente (y=3, x=8..10 caminháveis)
+  for (let x = 8; x <= 10; x++) {
+    grid[1][x] = 'throne';
+    grid[2][x] = 'throne';
+  }
+  for (const x of [1, 4, 5, 6, 7, 11, 12, 13, 14, 17]) {
+    grid[3][x] = x === 1 || x === 4 || x === 14 || x === 17 ? 'pillar' : 'wall';
+  }
+  grid[3][2] = 'void_rift';
+  grid[3][3] = 'void_rift';
+  grid[3][15] = 'void_rift';
+  grid[3][16] = 'void_rift';
+  grid[MAGIC_ORB_TILE.y][MAGIC_ORB_TILE.x] = 'magic_orb';
+
+  // Caverna lateral (x=1, x=17), abismos com água sombria (x=2..3 e x=15..16) e pilares (x=4 e x=14)
+  for (let y = 4; y <= 7; y++) {
+    grid[y][1] = 'wall';
+    grid[y][2] = 'void_rift';
+    grid[y][3] = 'void_rift';
+    grid[y][15] = 'void_rift';
+    grid[y][16] = 'void_rift';
+    grid[y][17] = 'wall';
+  }
+  grid[4][4] = 'pillar';
+  grid[4][14] = 'pillar';
+  grid[5][4] = 'void_rift';
+  grid[5][14] = 'void_rift';
+  grid[6][4] = 'pillar';
+  grid[6][14] = 'pillar';
+  grid[7][4] = 'pillar';
+  grid[7][14] = 'pillar';
+
+  // Círculo rúnico central no piso de pedra onde Icy, Darcy e Stormy se posicionam
+  grid[5][9] = 'star_rune';
+  grid[6][8] = 'star_rune';
+  grid[6][9] = 'star_rune';
+  grid[6][10] = 'star_rune';
+  grid[7][9] = 'star_rune';
+
+  // Abismos inferiores, estalagmites e bordas externas (mantendo escadaria sul x=8..10 caminhável)
+  for (let y = 8; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      if (x < 8 || x > 10) {
+        grid[y][x] = x <= 5 || x >= 13 || y >= 9 ? 'void_rift' : 'wall';
+      }
+    }
+  }
+
+  return grid;
+}
+
+export const BERYL_CASTLE_MAP: MapConfig = {
+  id: 'castelo_beryl',
+  name: 'Castelo Sombrio da Rainha Beryl',
+  subtitle: 'Prólogo — Cena 2 · Reino Sombrio',
+  cols: 19,
+  rows: 11,
+  terrain: createBerylCastleTerrain(),
+};
+
+export function createGalaxiaUnit(): Unit {
+  return {
+    id: 'ally_galaxia',
+    templateId: 'galaxia',
+    name: 'Galática',
+    title: 'Guardiã do Salão Dourado',
+    series: 'Sailor Moon',
+    faction: 'ally',
+    x: GALAXIA_SPAWN_TILE.x,
+    y: GALAXIA_SPAWN_TILE.y,
+    renderX: GALAXIA_SPAWN_TILE.x,
+    renderY: GALAXIA_SPAWN_TILE.y,
+    hp: 95,
+    maxHp: 95,
+    mp: 65,
+    maxMp: 80,
+    atk: 20,
+    mag: 25,
+    def: 12,
+    res: 13,
+    mov: 4,
+    spd: 16,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'idle',
+    animTimer: 0,
+    direction: 'down',
+    hitFlashTimer: 0,
+    lore: 'Soberana do Salão Dourado e guardiã da Esfera Galáxia contra invasões dimensionais.',
+    skills: [
+      {
+        id: 'galaxia_feixe_estelar',
+        name: 'Feixe Estelar',
+        iconKey: 'star',
+        mpCost: 15,
+        minRange: 1,
+        maxRange: 3,
+        power: 12,
+        type: 'damage',
+        isSupreme: false,
+        projectileId: 'galaxia_feixe_estelar',
+        description: 'Dispara um raio dourado estelar concentrado à distância.',
+        quote: 'Perfure as trevas, Feixe Estelar!',
+      },
+      {
+        id: 'galaxia_esfera_cosmica',
+        name: 'Esfera Cósmica',
+        iconKey: 'shadow',
+        mpCost: 25,
+        minRange: 1,
+        maxRange: 2,
+        power: 17,
+        type: 'damage',
+        isSupreme: false,
+        projectileId: 'galaxia_esfera_cosmica',
+        description: 'Lança uma esfera cósmica roxa e dourada em rotação implacável.',
+        quote: 'Sinta a gravidade da Esfera Cósmica!',
+      },
+      {
+        id: 'galaxia_chuva_meteoros',
+        name: 'Chuva de Meteoros',
+        iconKey: 'flame',
+        mpCost: 35,
+        minRange: 1,
+        maxRange: 3,
+        aoeRadius: 1,
+        power: 19,
+        type: 'aoe',
+        isSupreme: false,
+        projectileId: 'galaxia_chuva_meteoros',
+        description: 'Invoca meteoros dourados em área 3x3 atingindo múltiplos inimigos.',
+        quote: 'Caiam dos céus, Meteoros Dourados!',
+      },
+      {
+        id: 'galaxia_supernova',
+        name: 'Supernova Galáctica',
+        iconKey: 'sun',
+        mpCost: 50,
+        minRange: 1,
+        maxRange: 4,
+        power: 28,
+        type: 'damage',
+        isSupreme: true,
+        projectileId: 'galaxia_supernova',
+        description: 'Técnica suprema solar capaz de desintegrar qualquer ameaça dimensional.',
+        quote: 'Contemplem o esplendor absoluto... Supernova Galáctica!',
+      },
+    ],
+  };
+}
+
+export function createMegaTrixBoss(): Unit {
+  return {
+    id: 'boss_mega_trix',
+    templateId: 'mega_trix',
+    name: 'Mega Trix',
+    title: 'Imperatriz da Fusão Sombria',
+    series: 'Trix',
+    faction: 'enemy',
+    x: MEGA_TRIX_ENTRY_TILE.x,
+    y: MEGA_TRIX_ENTRY_TILE.y,
+    renderX: MEGA_TRIX_ENTRY_TILE.x,
+    renderY: MEGA_TRIX_ENTRY_TILE.y,
+    hp: 120,
+    maxHp: 120,
+    mp: 80,
+    maxMp: 80,
+    atk: 20,
+    mag: 22,
+    def: 12,
+    res: 12,
+    mov: 3,
+    spd: 14,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'idle',
+    animTimer: 0,
+    direction: 'up',
+    hitFlashTimer: 0,
+    isBoss: true,
+    lore: 'Fusão instável de Icy, Darcy e Stormy amplificada por fendas dimensionais.',
+    skills: [
+      {
+        id: 'trix_cataclysm',
+        name: 'Vórtice das Três',
+        iconKey: 'storm',
+        mpCost: 20,
+        minRange: 1,
+        maxRange: 4,
+        power: 18,
+        type: 'damage',
+        isSupreme: false,
+        projectileId: 'storm_bolt',
+        description: 'Gelo, ilusão e tempestade fundidos em um único golpe.',
+        quote: 'Este salão dourado cairá diante da nossa fusão!',
+      },
+    ],
+  };
+}
+
+export function createPrologueBattleEnemies(): Unit[] {
+  return [
+    {
+      id: 'enemy_icy',
+      templateId: 'icy',
+      name: 'Icy',
+      title: 'Bruxa do Gelo Glacial',
+      series: 'Trix',
+      faction: 'enemy',
+      x: 9,
+      y: 7,
+      renderX: 9,
+      renderY: 7,
+      hp: 36,
+      maxHp: 36,
+      mp: 40,
+      maxMp: 80,
+      atk: 12,
+      mag: 16,
+      def: 7,
+      res: 10,
+      mov: 3,
+      spd: 12,
+      hasMoved: false,
+      hasActed: false,
+      animState: 'idle',
+      animTimer: 0,
+      direction: 'up',
+      hitFlashTimer: 0,
+      isBoss: true,
+      lore: 'Líder implacável das Trix e bruxa do gelo absoluto. Domina estilhaços glaciais, lanças de gelo, nevascas e o Zero Absoluto.',
+      skills: [
+        {
+          id: 'icy_estilhaco_glacial',
+          name: 'Estilhaço Glacial',
+          iconKey: 'ice',
+          mpCost: 15,
+          minRange: 1,
+          maxRange: 3,
+          power: 11,
+          type: 'damage',
+          isSupreme: false,
+          projectileId: 'icy_estilhaco_glacial',
+          description: 'Dispara estilhaços de gelo cortantes em alta velocidade.',
+          quote: 'Perfurem o alvo, Estilhaços Glaciais!',
+        },
+        {
+          id: 'icy_lancas_gelo',
+          name: 'Lanças de Gelo',
+          iconKey: 'ice',
+          mpCost: 25,
+          minRange: 1,
+          maxRange: 2,
+          power: 15,
+          type: 'damage',
+          isSupreme: false,
+          projectileId: 'icy_lancas_gelo',
+          description: 'Faz emergir grandes espinhos de gelo cristalino sob o inimigo.',
+          quote: 'Ergam-se do subsolo, Lanças de Gelo!',
+        },
+        {
+          id: 'icy_nevasca_cortante',
+          name: 'Nevasca Cortante',
+          iconKey: 'storm',
+          mpCost: 35,
+          minRange: 1,
+          maxRange: 3,
+          aoeRadius: 1,
+          power: 17,
+          type: 'aoe',
+          isSupreme: false,
+          projectileId: 'icy_nevasca_cortante',
+          description: 'Invoca um redemoinho de nevasca com flocos cortantes em área 3x3.',
+          quote: 'Engulam tudo, ventos da Nevasca Cortante!',
+        },
+        {
+          id: 'icy_zero_absoluto',
+          name: 'Zero Absoluto',
+          iconKey: 'ice',
+          mpCost: 50,
+          minRange: 1,
+          maxRange: 4,
+          power: 24,
+          type: 'damage',
+          isSupreme: true,
+          projectileId: 'icy_zero_absoluto',
+          description: 'Magia suprema que dispara um feixe glacial explosivo devastador.',
+          quote: 'Congelem para sempre... Zero Absoluto!',
+        },
+      ],
+    },
+    {
+      id: 'enemy_darcy',
+      templateId: 'darcy',
+      name: 'Darcy',
+      title: 'Bruxa das Ilusões Sombrias',
+      series: 'Trix',
+      faction: 'enemy',
+      x: 8,
+      y: 8,
+      renderX: 8,
+      renderY: 8,
+      hp: 34,
+      maxHp: 34,
+      mp: 40,
+      maxMp: 80,
+      atk: 10,
+      mag: 15,
+      def: 6,
+      res: 10,
+      mov: 3,
+      spd: 13,
+      hasMoved: false,
+      hasActed: false,
+      animState: 'idle',
+      animTimer: 0,
+      direction: 'right',
+      hitFlashTimer: 0,
+      lore: 'Mestre da escuridão e miragens psíquicas. Domina vórtices, lâminas ilusórias, névoa de pesadelos e o Eclipse das Trevas.',
+      skills: [
+        {
+          id: 'darcy_vortice_sombrio',
+          name: 'Vórtice Sombrio',
+          iconKey: 'shadow',
+          mpCost: 15,
+          minRange: 1,
+          maxRange: 3,
+          power: 11,
+          type: 'damage',
+          isSupreme: false,
+          projectileId: 'darcy_vortice_sombrio',
+          description: 'Lança um vórtice roxo em espiral que suga a energia do alvo.',
+          quote: 'Renda-se ao meu Vórtice Sombrio!',
+        },
+        {
+          id: 'darcy_laminas_ilusao',
+          name: 'Lâminas de Ilusão',
+          iconKey: 'slash',
+          mpCost: 25,
+          minRange: 1,
+          maxRange: 2,
+          power: 15,
+          type: 'damage',
+          isSupreme: false,
+          projectileId: 'darcy_laminas_ilusao',
+          description: 'Dispara lâminas cortantes roxas nascidas das sombras.',
+          quote: 'Minhas Lâminas de Ilusão vão retalhar você!',
+        },
+        {
+          id: 'darcy_nevoa_pesadelos',
+          name: 'Névoa de Pesadelos',
+          iconKey: 'shadow',
+          mpCost: 35,
+          minRange: 1,
+          maxRange: 3,
+          aoeRadius: 1,
+          power: 17,
+          type: 'aoe',
+          isSupreme: false,
+          projectileId: 'darcy_nevoa_pesadelos',
+          description: 'Invoca fumaça roxa com olhos brilhantes em área 3x3.',
+          quote: 'Afundem na Névoa de Pesadelos!',
+        },
+        {
+          id: 'darcy_eclipse_trevas',
+          name: 'Eclipse das Trevas',
+          iconKey: 'moon',
+          mpCost: 50,
+          minRange: 1,
+          maxRange: 4,
+          power: 24,
+          type: 'damage',
+          isSupreme: true,
+          projectileId: 'darcy_eclipse_trevas',
+          description: 'Magia suprema que conjura uma esfera negra explosiva absoluta.',
+          quote: 'Desapareça no vazio... Eclipse das Trevas!',
+        },
+      ],
+    },
+    {
+      id: 'enemy_stormy',
+      templateId: 'stormy',
+      name: 'Stormy',
+      title: 'Bruxa da Tempestade Elétrica',
+      series: 'Trix',
+      faction: 'enemy',
+      x: 10,
+      y: 8,
+      renderX: 10,
+      renderY: 8,
+      hp: 36,
+      maxHp: 36,
+      mp: 40,
+      maxMp: 80,
+      atk: 13,
+      mag: 15,
+      def: 7,
+      res: 8,
+      mov: 3,
+      spd: 14,
+      hasMoved: false,
+      hasActed: false,
+      animState: 'idle',
+      animTimer: 0,
+      direction: 'up',
+      hitFlashTimer: 0,
+      lore: 'Tempestuosa e agressiva, avança rapidamente disparando relâmpagos de alta voltagem.',
+      skills: [
+        {
+          id: 'stormy_descarga_eletrica',
+          name: 'Descarga Elétrica',
+          iconKey: 'storm',
+          mpCost: 15,
+          minRange: 1,
+          maxRange: 3,
+          power: 12,
+          type: 'damage',
+          isSupreme: false,
+          projectileId: 'stormy_descarga_eletrica',
+          description: 'Esfera de faíscas que dispara um feixe elétrico magenta-roxo.',
+          quote: 'Toma essa descarga elétrica!',
+        },
+        {
+          id: 'stormy_tornado_raios',
+          name: 'Tornado de Raios',
+          iconKey: 'storm',
+          mpCost: 25,
+          minRange: 1,
+          maxRange: 2,
+          power: 16,
+          type: 'damage',
+          isSupreme: false,
+          projectileId: 'stormy_tornado_raios',
+          description: 'Tornado roxo tempestuoso carregado de relâmpagos.',
+          quote: 'Gire no meu Tornado de Raios!',
+        },
+        {
+          id: 'stormy_nuvem_trovejante',
+          name: 'Nuvem Trovejante',
+          iconKey: 'storm',
+          mpCost: 35,
+          minRange: 1,
+          maxRange: 3,
+          power: 15,
+          type: 'aoe',
+          aoeRadius: 1,
+          isSupreme: false,
+          projectileId: 'stormy_nuvem_trovejante',
+          description: 'Nuvem escura que descarrega raios no solo em área 3x3.',
+          quote: 'Nuvem Trovejante, caia sobre elas!',
+        },
+        {
+          id: 'stormy_furia_tempestade',
+          name: 'Fúria da Tempestade',
+          iconKey: 'storm',
+          mpCost: 50,
+          minRange: 1,
+          maxRange: 4,
+          power: 24,
+          type: 'damage',
+          isSupreme: true,
+          projectileId: 'stormy_furia_tempestade',
+          description: 'Magia suprema que libera um feixe tempestuoso gigante e explosivo.',
+          quote: 'Sinta todo o poder... Fúria da Tempestade!',
+        },
+      ],
+    },
+  ];
+}
+
+export function createBerylUnit(): Unit {
+  return {
+    id: 'npc_beryl',
+    templateId: 'beryl',
+    name: 'Rainha Beryl',
+    title: 'Soberana do Reino Sombrio',
+    series: 'Sailor Moon',
+    faction: 'enemy',
+    x: BERYL_SPAWN_TILE.x,
+    y: BERYL_SPAWN_TILE.y,
+    renderX: BERYL_SPAWN_TILE.x,
+    renderY: BERYL_SPAWN_TILE.y,
+    hp: 90,
+    maxHp: 90,
+    mp: 80,
+    maxMp: 80,
+    atk: 15,
+    mag: 22,
+    def: 11,
+    res: 15,
+    mov: 3,
+    spd: 14,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'idle',
+    animTimer: 0,
+    direction: 'down',
+      hitFlashTimer: 0,
+      isBoss: true,
+      lore: 'Rainha das trevas derrotada pelas Sailor Senshi que forja uma aliança dimensional com as Trix.',
+      skills: [
+        {
+          id: 'beryl_negaverse',
+          name: 'Domínio Sombrio',
+          iconKey: 'shadow',
+          mpCost: 25,
+          minRange: 1,
+          maxRange: 4,
+          power: 20,
+          type: 'damage',
+          isSupreme: false,
+          projectileId: 'dark_illusion',
+          description: 'Energia sombria concentrada do Reino Sombrio.',
+          quote: 'Unamos nossas forças rumo à vitória!',
+        },
+      ],
+  };
+}
+
+export const PROLOGUE_SCRIPT: PrologueBeat[] = [
+  // === CENA 1: SALÃO DOURADO DA GALÁTICA ===
+  {
+    id: 't1_megatrix_1',
+    triggerNumber: 1,
+    sceneId: 'salao_dourado',
+    speakerId: 'mega_trix',
+    speakerName: 'Mega Trix',
+    speakerTitle: 'Fusão Sombria',
+    faction: 'enemy',
+    portraitMood: 'neutral',
+    text: 'Que fantástico, nunca ouvi falar de algo assim! O que será?',
+    focusTile: { x: 9, y: 7 },
+    zoom: 1.24,
+    effect: 't1_megatrix_enter',
+  },
+  {
+    id: 't1_galaxia_1',
+    triggerNumber: 1,
+    sceneId: 'salao_dourado',
+    speakerId: 'galaxia',
+    speakerName: 'Galática',
+    speakerTitle: 'Guardiã do Salão Dourado',
+    faction: 'ally',
+    portraitMood: 'battle',
+    reactionPortrait: {
+      templateId: 'mega_trix',
+      name: 'Mega Trix',
+      mood: 'damage',
+    },
+    text: 'Quem são vocês?',
+    focusTile: GALAXIA_SPAWN_TILE,
+    zoom: 1.32,
+    effect: 't1_galaxia_combat',
+  },
+  {
+    id: 't1_megatrix_2',
+    triggerNumber: 1,
+    sceneId: 'salao_dourado',
+    speakerId: 'mega_trix',
+    speakerName: 'Mega Trix',
+    speakerTitle: 'Fusão Sombria',
+    faction: 'enemy',
+    portraitMood: 'battle',
+    text: 'Não queremos problemas, só ficamos curiosas!',
+    focusTile: { x: 9, y: 7 },
+    zoom: 1.26,
+    effect: 'none',
+  },
+  {
+    id: 't1_galaxia_2',
+    triggerNumber: 1,
+    sceneId: 'salao_dourado',
+    speakerId: 'galaxia',
+    speakerName: 'Galática',
+    speakerTitle: 'Guardiã do Salão Dourado',
+    faction: 'ally',
+    portraitMood: 'battle',
+    reactionPortrait: {
+      templateId: 'mega_trix',
+      name: 'Mega Trix',
+      mood: 'damage',
+    },
+    text: 'Nunca vi um ser como vocês na minha galáxia. Mais uma vez: quem são vocês? À terceira eu destruo vocês!',
+    focusTile: GALAXIA_SPAWN_TILE,
+    zoom: 1.34,
+    effect: 't1_galaxia_combat',
+  },
+
+  // === TRIGGER 2: AURA INTENSA + DESFUSÃO ===
+  {
+    id: 't2_unfusion_charge',
+    triggerNumber: 2,
+    sceneId: 'salao_dourado',
+    speakerId: 'mega_trix',
+    speakerName: 'Mega Trix',
+    speakerTitle: 'Desfusão Sombria',
+    faction: 'enemy',
+    portraitMood: 'cutin',
+    text: '',
+    focusTile: { x: 9, y: 7 },
+    zoom: 1.32,
+    effect: 't2_unfusion_charge',
+    autoAdvanceMs: 1150,
+  },
+  {
+    id: 't2_icy_1',
+    triggerNumber: 2,
+    sceneId: 'salao_dourado',
+    speakerId: 'icy',
+    speakerName: 'Icy',
+    speakerTitle: 'Irmãs Trix',
+    faction: 'enemy',
+    portraitMood: 'neutral',
+    text: 'Eu sou a Icy e estas duas são as minhas irmãs, Darcy e Stormy.',
+    focusTile: { x: 9, y: 7 },
+    zoom: 1.26,
+    effect: 't2_unfusion',
+  },
+  {
+    id: 't2_galaxia_lore',
+    triggerNumber: 2,
+    sceneId: 'salao_dourado',
+    speakerId: 'galaxia',
+    speakerName: 'Galática',
+    speakerTitle: 'Guardiã do Salão Dourado',
+    faction: 'ally',
+    portraitMood: 'neutral',
+    text: 'Vocês querem saber da minha Esfera Galáxia? Certo! Eu fui designada a proteger e fazer com que o universo cante em sintonia com as estrelas, os planetas e os mundos que coexistem entre si. Nada existiria se não fosse o meu árduo trabalho! Depois que fui derrotada pelas Sailor Senshi, elas me fizeram ver que todas nós somos o equilíbrio deste universo!',
+    focusTile: GALAXIA_SPAWN_TILE,
+    zoom: 1.28,
+    effect: 't2_galaxia_lower_guard',
+  },
+  {
+    id: 't2_icy_bored',
+    triggerNumber: 2,
+    sceneId: 'salao_dourado',
+    speakerId: 'icy',
+    speakerName: 'Icy',
+    speakerTitle: 'Irmãs Trix',
+    faction: 'enemy',
+    portraitMood: 'neutral',
+    text: 'Chaaato! Me mostra o que essa coisa faz!',
+    focusTile: { x: 9, y: 7 },
+    zoom: 1.24,
+    effect: 'none',
+  },
+
+  // === TRIGGER 3: FEITIÇO DA STORMY CONTRA A ESFERA GALÁXIA ===
+  {
+    id: 't3_stormy_cast',
+    triggerNumber: 3,
+    sceneId: 'salao_dourado',
+    speakerId: 'stormy',
+    speakerName: 'Stormy',
+    speakerTitle: 'Feitiço',
+    faction: 'enemy',
+    portraitMood: 'battle',
+    text: '',
+    focusTile: { x: 9, y: 5 },
+    zoom: 1.18,
+    effect: 't3_stormy_spell',
+    autoAdvanceMs: 1350,
+  },
+
+  // === PARTE B: BATALHA-TUTORIAL JOGÁVEL (GALÁTICA VS ICY, DARCY & STORMY) ===
+  {
+    id: 'tb_galaxia_fight',
+    triggerNumber: 3,
+    sceneId: 'salao_dourado',
+    speakerId: 'galaxia',
+    speakerName: 'Galática',
+    speakerTitle: 'Guardiã do Salão Dourado',
+    faction: 'ally',
+    portraitMood: 'battle',
+    text: 'Vocês não vão escapar depois de destruir o equilíbrio das dimensões!',
+    focusTile: GALAXIA_SPAWN_TILE,
+    zoom: 1.32,
+    effect: 't1_galaxia_combat',
+  },
+  {
+    id: 'tb_icy_fight',
+    triggerNumber: 3,
+    sceneId: 'salao_dourado',
+    speakerId: 'icy',
+    speakerName: 'Icy',
+    speakerTitle: 'Irmãs Trix',
+    faction: 'enemy',
+    portraitMood: 'battle',
+    text: 'Somos três contra uma! Vamos acabar com ela rápido!',
+    focusTile: { x: 9, y: 7 },
+    zoom: 1.24,
+    effect: 'none',
+    startTutorialBattleAfter: true,
+  },
+
+  // === PARTE C: TRIGGER 4 — EXPLOSÃO DIMENSIONAL ===
+  {
+    id: 't4_galaxia_hurt',
+    triggerNumber: 4,
+    sceneId: 'salao_dourado',
+    speakerId: 'galaxia',
+    speakerName: 'Galática',
+    speakerTitle: 'Guardiã do Salão Dourado',
+    faction: 'ally',
+    portraitMood: 'damage',
+    text: 'Não! O que você fez, garota? Não, o universo vai desabar!',
+    focusTile: GALAXIA_SPAWN_TILE,
+    zoom: 1.28,
+    effect: 't4_sphere_explosion',
+  },
+  {
+    id: 't4_icy_shock',
+    triggerNumber: 4,
+    sceneId: 'salao_dourado',
+    speakerId: 'icy',
+    speakerName: 'Icy',
+    speakerTitle: 'Irmãs Trix',
+    faction: 'enemy',
+    portraitMood: 'damage',
+    text: 'Stormy, o que você fez?!',
+    focusTile: { x: 9, y: 7 },
+    zoom: 1.24,
+    effect: 'none',
+  },
+  {
+    id: 't4_stormy_reply',
+    triggerNumber: 4,
+    sceneId: 'salao_dourado',
+    speakerId: 'stormy',
+    speakerName: 'Stormy',
+    speakerTitle: 'Irmãs Trix',
+    faction: 'enemy',
+    portraitMood: 'neutral',
+    text: 'Estava aborrecida de tanta fala!',
+    focusTile: { x: 10, y: 7 },
+    zoom: 1.24,
+    effect: 'none',
+  },
+  {
+    id: 't4_darcy_reply',
+    triggerNumber: 4,
+    sceneId: 'salao_dourado',
+    speakerId: 'darcy',
+    speakerName: 'Darcy',
+    speakerTitle: 'Irmãs Trix',
+    faction: 'enemy',
+    portraitMood: 'neutral',
+    text: 'Até que é divertido ver tanto caos!',
+    focusTile: { x: 8, y: 7 },
+    zoom: 1.24,
+    effect: 'none',
+  },
+
+  // === TRIGGER 5: FUGA PARA O CASTELO DA RAINHA BERYL ===
+  {
+    id: 't5_escape',
+    triggerNumber: 5,
+    sceneId: 'salao_dourado',
+    speakerId: 'icy',
+    speakerName: 'Icy',
+    speakerTitle: 'Fuga Dimensional',
+    faction: 'enemy',
+    text: '',
+    focusTile: { x: 9, y: 8 },
+    zoom: 1.15,
+    effect: 't5_trix_flee',
+    autoAdvanceMs: 1450,
+  },
+
+  // === CENA 2: CASTELO SOMBRIO DA RAINHA BERYL ===
+  {
+    id: 't6_beryl_welcome',
+    triggerNumber: 6,
+    sceneId: 'castelo_beryl',
+    speakerId: 'beryl',
+    speakerName: 'Mulher Misteriosa',
+    speakerTitle: 'Castelo Sombrio',
+    faction: 'enemy',
+    portraitMood: 'neutral',
+    text: 'Venham! Sejam bem-vindas ao meu castelo. Vocês acabaram de me dar uma oportunidade de derrotar aquelas Sailor Senshi.',
+    focusTile: BERYL_SPAWN_TILE,
+    zoom: 1.28,
+    effect: 't6_beryl_arrive',
+  },
+  {
+    id: 't7_beryl_plan',
+    triggerNumber: 7,
+    sceneId: 'castelo_beryl',
+    speakerId: 'beryl',
+    speakerName: 'Rainha Beryl',
+    speakerTitle: 'Rainha do Reino Sombrio',
+    faction: 'enemy',
+    portraitMood: 'battle',
+    text: 'Vejo que vocês foram derrotadas por umas tais de Winx? Eu fui derrotada pelas Sailor Senshi, mas agora vocês me deram a oportunidade de recomeçar. Mas para isso, vamos ter de colaborar nossas forças. Vamos para uma dimensão na qual nada disso aconteceu antes; com a sabedoria que temos hoje, vamos derrotar todas num instante!',
+    focusTile: MAGIC_ORB_TILE,
+    zoom: 1.32,
+    effect: 't7_orb_vision',
+  },
+  {
+    id: 't8_icy_agree',
+    triggerNumber: 8,
+    sceneId: 'castelo_beryl',
+    speakerId: 'icy',
+    speakerName: 'Icy',
+    speakerTitle: 'Irmãs Trix',
+    faction: 'enemy',
+    portraitMood: 'neutral',
+    reactionPortrait: {
+      templateId: 'beryl',
+      name: 'Rainha Beryl',
+      mood: 'damage',
+    },
+    text: 'Achei uma boa ideia!',
+    focusTile: OPPORTUNITY_PORTAL_TILE,
+    zoom: 1.24,
+    effect: 't8_opportunity_portal',
+  },
+  {
+    id: 't8_beryl_portal',
+    triggerNumber: 8,
+    sceneId: 'castelo_beryl',
+    speakerId: 'beryl',
+    speakerName: 'Rainha Beryl',
+    speakerTitle: 'Rainha do Reino Sombrio',
+    faction: 'enemy',
+    portraitMood: 'cutin',
+    text: 'Então vamos entrar nesse portal, que é a nossa saída da derrota para a vitória!',
+    focusTile: BERYL_SPAWN_TILE,
+    zoom: 1.26,
+    effect: 't8_beryl_triumphant',
+  },
+
+  // === TRIGGER 9: TRANSIÇÃO FINAL DO PRÓLOGO ===
+  {
+    id: 't9_final',
+    triggerNumber: 9,
+    sceneId: 'castelo_beryl',
+    speakerId: 'beryl',
+    speakerName: 'Beryl',
+    speakerTitle: 'Transição Final',
+    faction: 'enemy',
+    text: '',
+    focusTile: OPPORTUNITY_PORTAL_TILE,
+    zoom: 1.18,
+    effect: 't9_final_flash',
+    autoAdvanceMs: 2100,
+  },
+];

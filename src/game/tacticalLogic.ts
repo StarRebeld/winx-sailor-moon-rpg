@@ -1,0 +1,435 @@
+import type {
+  Faction,
+  GridPoint,
+  MapConfig,
+  Skill,
+  TerrainType,
+  Unit,
+} from './types';
+
+export const MP_REGEN_PER_TURN = 10;
+
+export function manhattanDistance(a: GridPoint, b: GridPoint): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+export function inBounds(x: number, y: number, map: MapConfig): boolean {
+  return x >= 0 && y >= 0 && x < map.cols && y < map.rows;
+}
+
+export function isPassableTerrain(terrain: TerrainType): boolean {
+  return (
+    terrain !== 'pillar' &&
+    terrain !== 'void_rift' &&
+    terrain !== 'throne' &&
+    terrain !== 'wall'
+  );
+}
+
+export function getUnitAt(
+  units: Unit[],
+  x: number,
+  y: number,
+  excludeId?: string
+): Unit | undefined {
+  return units.find(
+    (u) => u.hp > 0 && u.id !== excludeId && u.x === x && u.y === y
+  );
+}
+
+export function getEffectiveStats(unit: Unit) {
+  return {
+    atk: unit.atk,
+    mag: unit.mag,
+    def: unit.def,
+    res: unit.res,
+    mov: unit.mov,
+    spd: unit.spd,
+  };
+}
+
+/**
+ * BFS para calcular todas as casas azuis alcançáveis para movimentação.
+ * Aliados podem atravessar outros aliados, mas não parar na mesma casa.
+ * Inimigos e obstáculos (pilares/fendas) bloqueiam passagem.
+ */
+export function computeReachableTiles(
+  unit: Unit,
+  units: Unit[],
+  map: MapConfig
+): GridPoint[] {
+  if (unit.hp <= 0 || unit.hasMoved) return [];
+
+  const maxMov = getEffectiveStats(unit).mov;
+  const visited = new Map<string, number>();
+  const queue: Array<{ x: number; y: number; cost: number }> = [
+    { x: unit.x, y: unit.y, cost: 0 },
+  ];
+  visited.set(`${unit.x},${unit.y}`, 0);
+
+  const reachable: GridPoint[] = [];
+  const dirs = [
+    { dx: 1, dy: 0 },
+    { dx: -1, dy: 0 },
+    { dx: 0, dy: 1 },
+    { dx: 0, dy: -1 },
+  ];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const occupant = getUnitAt(units, current.x, current.y, unit.id);
+    if (!occupant && !(current.x === unit.x && current.y === unit.y)) {
+      reachable.push({ x: current.x, y: current.y });
+    }
+
+    if (current.cost >= maxMov) continue;
+
+    for (const { dx, dy } of dirs) {
+      const nx = current.x + dx;
+      const ny = current.y + dy;
+      if (!inBounds(nx, ny, map)) continue;
+      if (!isPassableTerrain(map.terrain[ny][nx])) continue;
+
+      const blocker = getUnitAt(units, nx, ny, unit.id);
+      if (blocker && blocker.faction !== unit.faction) continue;
+
+      const nextCost = current.cost + 1;
+      const key = `${nx},${ny}`;
+      const prevCost = visited.get(key);
+      if (prevCost === undefined || nextCost < prevCost) {
+        visited.set(key, nextCost);
+        queue.push({ x: nx, y: ny, cost: nextCost });
+      }
+    }
+  }
+
+  return reachable;
+}
+
+/**
+ * Reconstrói o menor caminho passo a passo até (targetX, targetY) para animação fluida.
+ */
+export function findPath(
+  unit: Unit,
+  targetX: number,
+  targetY: number,
+  units: Unit[],
+  map: MapConfig
+): GridPoint[] {
+  if (unit.x === targetX && unit.y === targetY) return [];
+
+  const maxMov = getEffectiveStats(unit).mov;
+  const parent = new Map<string, GridPoint | null>();
+  const dist = new Map<string, number>();
+  const queue: Array<{ x: number; y: number; cost: number }> = [
+    { x: unit.x, y: unit.y, cost: 0 },
+  ];
+
+  const startKey = `${unit.x},${unit.y}`;
+  parent.set(startKey, null);
+  dist.set(startKey, 0);
+
+  const dirs = [
+    { dx: 1, dy: 0 },
+    { dx: -1, dy: 0 },
+    { dx: 0, dy: 1 },
+    { dx: 0, dy: -1 },
+  ];
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (cur.x === targetX && cur.y === targetY) break;
+    if (cur.cost >= maxMov) continue;
+
+    for (const { dx, dy } of dirs) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (!inBounds(nx, ny, map)) continue;
+      if (!isPassableTerrain(map.terrain[ny][nx])) continue;
+
+      const blocker = getUnitAt(units, nx, ny, unit.id);
+      if (blocker && blocker.faction !== unit.faction) continue;
+
+      const nextCost = cur.cost + 1;
+      const key = `${nx},${ny}`;
+      const prev = dist.get(key);
+      if (prev === undefined || nextCost < prev) {
+        dist.set(key, nextCost);
+        parent.set(key, { x: cur.x, y: cur.y });
+        queue.push({ x: nx, y: ny, cost: nextCost });
+      }
+    }
+  }
+
+  const targetKey = `${targetX},${targetY}`;
+  if (!parent.has(targetKey)) return [];
+
+  const path: GridPoint[] = [];
+  let cursor: GridPoint | null = { x: targetX, y: targetY };
+  while (cursor && !(cursor.x === unit.x && cursor.y === unit.y)) {
+    path.push(cursor);
+    cursor = parent.get(`${cursor.x},${cursor.y}`) ?? null;
+  }
+  path.reverse();
+  return path;
+}
+
+/**
+ * Calcula casas vermelhas/verdes de alcance de ataque ou habilidade a partir de uma origem.
+ */
+export function computeRangeTiles(
+  originX: number,
+  originY: number,
+  minRange: number,
+  maxRange: number,
+  map: MapConfig
+): GridPoint[] {
+  const tiles: GridPoint[] = [];
+  for (let y = 0; y < map.rows; y++) {
+    for (let x = 0; x < map.cols; x++) {
+      if (!isPassableTerrain(map.terrain[y][x])) continue;
+      const d = Math.abs(x - originX) + Math.abs(y - originY);
+      if (d >= minRange && d <= maxRange) {
+        tiles.push({ x, y });
+      }
+    }
+  }
+  return tiles;
+}
+
+/**
+ * Calcula área quadrada (ex: aoeRadius=1 => grade 3x3) centrada em (centerX, centerY).
+ */
+export function computeAoeTiles(
+  centerX: number,
+  centerY: number,
+  radius: number,
+  map: MapConfig
+): GridPoint[] {
+  const tiles: GridPoint[] = [];
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const nx = centerX + dx;
+      const ny = centerY + dy;
+      if (inBounds(nx, ny, map) && isPassableTerrain(map.terrain[ny][nx])) {
+        tiles.push({ x: nx, y: ny });
+      }
+    }
+  }
+  return tiles;
+}
+
+/**
+ * Zona de ameaça vermelha combinada ao redor do alcance de movimento (estilo Fire Emblem).
+ */
+export function computeAttackThreatTiles(
+  unit: Unit,
+  reachableTiles: GridPoint[],
+  map: MapConfig
+): GridPoint[] {
+  const reachSet = new Set(reachableTiles.map((p) => `${p.x},${p.y}`));
+  reachSet.add(`${unit.x},${unit.y}`);
+
+  const maxSkillRange = unit.skills.reduce(
+    (acc, s) => (s.type !== 'heal' && unit.mp >= s.mpCost ? Math.max(acc, s.maxRange) : acc),
+    1
+  );
+  const origins = [{ x: unit.x, y: unit.y }, ...reachableTiles];
+  const threatMap = new Map<string, GridPoint>();
+
+  for (const origin of origins) {
+    for (let y = 0; y < map.rows; y++) {
+      for (let x = 0; x < map.cols; x++) {
+        if (!isPassableTerrain(map.terrain[y][x])) continue;
+        const d = Math.abs(x - origin.x) + Math.abs(y - origin.y);
+        if (d >= 1 && d <= maxSkillRange) {
+          const key = `${x},${y}`;
+          if (!reachSet.has(key) && !threatMap.has(key)) {
+            threatMap.set(key, { x, y });
+          }
+        }
+      }
+    }
+  }
+
+  return Array.from(threatMap.values());
+}
+
+function getTerrainDefenseBonus(terrain: TerrainType | undefined): number {
+  if (terrain === 'galaxy_sphere') return 3;
+  if (terrain === 'star_rune') return 2;
+  return 0;
+}
+
+export function calculateMeleeDamage(
+  attacker: Unit,
+  defender: Unit,
+  map: MapConfig
+): { damage: number; isCrit: boolean } {
+  const aStats = getEffectiveStats(attacker);
+  const dStats = getEffectiveStats(defender);
+  const terrainBonus = getTerrainDefenseBonus(map.terrain[defender.y]?.[defender.x]);
+  const raw = Math.max(4, aStats.atk - (dStats.def + terrainBonus));
+  const isCrit = aStats.spd - dStats.spd >= 6;
+  return {
+    damage: isCrit ? Math.round(raw * 1.4) : raw,
+    isCrit,
+  };
+}
+
+export function calculateSkillDamage(
+  caster: Unit,
+  target: Unit,
+  skill: Skill,
+  map: MapConfig
+): { amount: number; isCrit: boolean } {
+  const cStats = getEffectiveStats(caster);
+  if (skill.type === 'heal') {
+    const healAmount = Math.round(cStats.mag * 0.8 + skill.power);
+    return { amount: healAmount, isCrit: false };
+  }
+
+  const tStats = getEffectiveStats(target);
+  const terrainBonus = getTerrainDefenseBonus(map.terrain[target.y]?.[target.x]);
+  const raw = Math.max(6, cStats.mag + skill.power - (tStats.res + terrainBonus));
+  const isCrit = skill.isSupreme || cStats.spd - tStats.spd >= 5;
+  return {
+    amount: isCrit && !skill.isSupreme ? Math.round(raw * 1.35) : raw,
+    isCrit: skill.isSupreme || isCrit,
+  };
+}
+
+/**
+ * Regenera +10 MP automaticamente no início do turno para todas as unidades da facção ativa
+ * e reseta as flags de movimento/ação.
+ */
+export function startFactionTurn(
+  units: Unit[],
+  faction: Faction
+): { units: Unit[]; regenEvents: Array<{ unitId: string; x: number; y: number; amount: number }> } {
+  const regenEvents: Array<{ unitId: string; x: number; y: number; amount: number }> = [];
+
+  const nextUnits = units.map((u) => {
+    if (u.hp <= 0) return u;
+    if (u.faction !== faction) {
+      return { ...u, hasMoved: false, hasActed: false };
+    }
+
+    const prevMp = u.mp;
+    const nextMp = Math.min(u.maxMp, u.mp + MP_REGEN_PER_TURN);
+    const gained = nextMp - prevMp;
+    if (gained > 0) {
+      regenEvents.push({ unitId: u.id, x: u.x, y: u.y, amount: gained });
+    }
+
+    return {
+      ...u,
+      mp: nextMp,
+      hasMoved: false,
+      hasActed: false,
+      animState: 'idle' as const,
+    };
+  });
+
+  return { units: nextUnits, regenEvents };
+}
+
+export interface EnemyDecision {
+  enemyId: string;
+  moveTo: GridPoint;
+  action: 'melee' | 'skill' | 'wait';
+  skill?: Skill;
+  targetId?: string;
+}
+
+/**
+ * IA Tática para Fase do Inimigo: escolhe posição alcançável que permita causar
+ * maior impacto (ou abater aliado com baixo HP), ou avança em direção ao herói mais próximo.
+ */
+export function chooseEnemyAction(
+  enemy: Unit,
+  units: Unit[],
+  map: MapConfig
+): EnemyDecision {
+  const allies = units.filter((u) => u.faction === 'ally' && u.hp > 0);
+  if (allies.length === 0) {
+    return { enemyId: enemy.id, moveTo: { x: enemy.x, y: enemy.y }, action: 'wait' };
+  }
+
+  const reachable = computeReachableTiles(enemy, units, map);
+  const candidatePositions: GridPoint[] = [{ x: enemy.x, y: enemy.y }, ...reachable];
+
+  let bestScore = -Infinity;
+  let bestDecision: EnemyDecision | null = null;
+
+  for (const pos of candidatePositions) {
+    // Avaliar ataque físico (alcance 1)
+    for (const target of allies) {
+      const dist = Math.abs(pos.x - target.x) + Math.abs(pos.y - target.y);
+      if (dist === 1) {
+        const { damage } = calculateMeleeDamage(enemy, target, map);
+        const killBonus = damage >= target.hp ? 120 : 0;
+        const score = damage + killBonus + (100 - target.hp) * 0.25;
+        if (score > bestScore) {
+          bestScore = score;
+          bestDecision = {
+            enemyId: enemy.id,
+            moveTo: pos,
+            action: 'melee',
+            targetId: target.id,
+          };
+        }
+      }
+
+      // Avaliar habilidades mágicas ofensivas
+      for (const skill of enemy.skills) {
+        if (skill.type === 'heal' || enemy.mp < skill.mpCost) continue;
+        if (dist >= skill.minRange && dist <= skill.maxRange) {
+          const { amount } = calculateSkillDamage(enemy, target, skill, map);
+          const killBonus = amount >= target.hp ? 140 : 0;
+          const score = amount * 1.15 + killBonus + (100 - target.hp) * 0.2;
+          if (score > bestScore) {
+            bestScore = score;
+            bestDecision = {
+              enemyId: enemy.id,
+              moveTo: pos,
+              action: 'skill',
+              skill,
+              targetId: target.id,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  if (bestDecision) return bestDecision;
+
+  // Sem alvo ao alcance: avançar para a casa alcançável mais próxima do herói mais perto
+  let closestPos: GridPoint = { x: enemy.x, y: enemy.y };
+  let minDist = Infinity;
+
+  for (const pos of candidatePositions) {
+    for (const ally of allies) {
+      const d = Math.abs(pos.x - ally.x) + Math.abs(pos.y - ally.y);
+      if (d < minDist) {
+        minDist = d;
+        closestPos = pos;
+      }
+    }
+  }
+
+  return {
+    enemyId: enemy.id,
+    moveTo: closestPos,
+    action: 'wait',
+  };
+}
+
+export function checkBattleOutcome(units: Unit[]): 'ongoing' | 'victory' | 'defeat' {
+  const aliveAllies = units.filter((u) => u.faction === 'ally' && u.hp > 0);
+  const aliveEnemies = units.filter((u) => u.faction === 'enemy' && u.hp > 0);
+  if (aliveEnemies.length === 0) return 'victory';
+  if (aliveAllies.length === 0) return 'defeat';
+  return 'ongoing';
+}

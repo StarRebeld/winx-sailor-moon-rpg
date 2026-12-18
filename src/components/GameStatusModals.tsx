@@ -1,0 +1,234 @@
+import React from 'react';
+import {
+  Home,
+  Play,
+  RotateCcw,
+  Settings,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Trophy,
+} from 'lucide-react';
+import type { BattleMetrics } from '../game/types';
+
+interface PauseModalProps {
+  onResume: () => void;
+  onRestart: () => void;
+  onOpenSettings: () => void;
+  onReturnTitle: () => void;
+}
+
+export const PauseModal: React.FC<PauseModalProps> = ({
+  onResume,
+  onRestart,
+  onOpenSettings,
+  onReturnTitle,
+}) => {
+  return (
+    <div
+      className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-2.5 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Jogo Pausado"
+    >
+      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-amber-300/45 p-4 sm:p-5 shadow-2xl space-y-2.5 sm:space-y-3 text-center">
+        <h2 className="font-display text-xl sm:text-2xl font-bold text-amber-200 leading-tight">
+          Batalha Pausada
+        </h2>
+        <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+          Seu progresso tático é salvo automaticamente a cada turno.
+        </p>
+
+        <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={onResume}
+            className="min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>Continuar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Settings className="w-4 h-4 text-amber-300" />
+            <span>Configurações</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onRestart}
+            className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4 text-sky-300" />
+            <span>Reiniciar Prólogo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReturnTitle}
+            className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Home className="w-4 h-4" />
+            <span>Voltar ao Menu Inicial</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface PrologueEndModalProps {
+  onReplayPrologue: () => void;
+  onEnterTacticalArena: () => void;
+  onReturnTitle: () => void;
+}
+
+export const PrologueEndModal: React.FC<PrologueEndModalProps> = ({
+  onReplayPrologue,
+  onEnterTacticalArena,
+  onReturnTitle,
+}) => {
+  return (
+    <div
+      className="absolute inset-0 z-50 bg-[#050611]/88 flex items-center justify-center p-2.5 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Fim do Prólogo"
+    >
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-amber-300/55 p-3.5 sm:p-5 shadow-2xl text-center space-y-2.5 sm:space-y-3">
+        <div className="flex flex-col items-center gap-1">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400/15 border border-amber-300/50 flex items-center justify-center">
+            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300" />
+          </div>
+          <span className="text-[10px] font-semibold tracking-wider uppercase text-amber-300/90 leading-none mt-0.5">
+            Prólogo Concluído
+          </span>
+          <h2 className="font-display text-lg sm:text-2xl font-extrabold text-amber-100 leading-tight">
+            Aguardando Capítulo 1
+          </h2>
+          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+            Beryl e as irmãs Trix atravessaram o Portal da Oportunidade após o
+            colapso da Esfera Galáxia.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={onEnterTacticalArena}
+            className="min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Swords className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>Jogar Arena Tática (Demonstração)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReplayPrologue}
+            className="min-h-[34px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300 shrink-0" />
+            <span>Rever Prólogo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReturnTitle}
+            className="min-h-[34px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>Voltar ao Menu Inicial</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface OutcomeModalProps {
+  outcome: 'victory' | 'defeat';
+  metrics: BattleMetrics;
+  onReplay: () => void;
+  onReturnTitle: () => void;
+}
+
+export const OutcomeModal: React.FC<OutcomeModalProps> = ({
+  outcome,
+  metrics,
+  onReplay,
+  onReturnTitle,
+}) => {
+  const isVictory = outcome === 'victory';
+
+  return (
+    <div
+      className="absolute inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isVictory ? 'Vitória na Arena Tática' : 'Derrota'}
+    >
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-amber-300/50 p-4 sm:p-5 shadow-2xl text-center space-y-3 sm:space-y-4">
+        <div className="flex flex-col items-center gap-1.5">
+          {isVictory ? (
+            <Trophy className="w-8 h-8 sm:w-9 sm:h-9 text-amber-300" />
+          ) : (
+            <ShieldAlert className="w-8 h-8 sm:w-9 sm:h-9 text-rose-400" />
+          )}
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-amber-100 leading-tight">
+            {isVictory ? 'Vitória Dimensional!' : 'As Sombras Prevaleceram'}
+          </h2>
+          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+            {isVictory
+              ? 'Galática conteve as irmãs Trix e protegeu o Salão Dourado!'
+              : 'As bruxas Trix dominaram a fenda. Reagrupe suas forças e tente novamente.'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 font-mono-nums">
+          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
+            <div className="text-[10px] text-slate-400">Turnos</div>
+            <div className="text-base sm:text-lg font-bold text-amber-200">{metrics.turns}</div>
+          </div>
+          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
+            <div className="text-[10px] text-slate-400">Dano Total</div>
+            <div className="text-base sm:text-lg font-bold text-rose-300">
+              {metrics.damageDealt}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
+            <div className="text-[10px] text-slate-400">Habilidades</div>
+            <div className="text-base sm:text-lg font-bold text-sky-300">
+              {metrics.skillsCast}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            type="button"
+            data-start="true"
+            onClick={onReplay}
+            className="flex-1 min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{isVictory ? 'Jogar Novamente' : 'Tentar Novamente'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReturnTitle}
+            className="flex-1 min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Home className="w-4 h-4" />
+            <span>Voltar ao Menu</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
