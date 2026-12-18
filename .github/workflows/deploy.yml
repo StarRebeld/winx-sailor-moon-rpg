@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install --legacy-peer-deps
-      - run: grep -rl '"/assets/' src | xargs sed -i 's|"/assets/|"assets/|g'; grep -rl '"/src/assets/' src | xargs sed -i 's|"/src/assets/|"src/assets/|g'; true
+      - run: grep -rl '"/assets/' src | xargs -r sed -i 's|"/assets/|"assets/|g' || true; grep -rl '"/src/assets/' src | xargs -r sed -i 's|"/src/assets/|"src/assets/|g' || true
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
