@@ -84,6 +84,32 @@ export const SCENE_LIGHTING: Record<string, SceneLightingProfile> = {
     keyGlowColor: 'rgba(253, 230, 138, 0.10)',
     keyGlowPos: { x: 856, y: 228, rx: 280, ry: 175 },
   },
+  rua_toquio: {
+    shadowOffsetX: 6,
+    shadowOffsetY: 3.2,
+    castShadowAlpha: 0.22,
+    aoColor: '52, 42, 62',
+    aoAlpha: 0.34,
+    keyBounceColor: [253, 186, 212],
+    vignetteStrength: 0.14,
+    vignetteColor: [38, 28, 52],
+    upperHazeColor: 'rgba(254, 242, 248, 0.06)',
+    keyGlowColor: 'rgba(254, 249, 195, 0.12)',
+    keyGlowPos: { x: 460, y: 120, rx: 460, ry: 220 },
+  },
+  rua_toquio_battle: {
+    shadowOffsetX: 6,
+    shadowOffsetY: 3.2,
+    castShadowAlpha: 0.24,
+    aoColor: '52, 42, 62',
+    aoAlpha: 0.36,
+    keyBounceColor: [253, 186, 212],
+    vignetteStrength: 0.16,
+    vignetteColor: [38, 28, 52],
+    upperHazeColor: 'rgba(254, 242, 248, 0.05)',
+    keyGlowColor: 'rgba(254, 249, 195, 0.14)',
+    keyGlowPos: { x: 460, y: 120, rx: 460, ry: 220 },
+  },
 };
 
 export function getLightingProfile(mapId: string): SceneLightingProfile {

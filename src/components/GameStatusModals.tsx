@@ -151,6 +151,8 @@ export const PrologueEndModal: React.FC<PrologueEndModalProps> = ({
 
 interface Chapter1Part1EndModalProps {
   hasToast: boolean;
+  is2BVictory?: boolean;
+  onReplayTokyoBattle?: () => void;
   onReplayChapter1: () => void;
   onReplayPrologue: () => void;
   onEnterTacticalArena: () => void;
@@ -159,6 +161,8 @@ interface Chapter1Part1EndModalProps {
 
 export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
   hasToast,
+  is2BVictory = false,
+  onReplayTokyoBattle,
   onReplayChapter1,
   onReplayPrologue,
   onEnterTacticalArena,
@@ -169,7 +173,7 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
       className="absolute inset-0 z-50 bg-[#050611]/88 flex items-center justify-center p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Fim da Parte 1 do Capítulo 1"
+      aria-label={is2BVictory ? 'Cena 2B Concluída' : 'Fim da Parte 1 do Capítulo 1'}
     >
       <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-pink-300/55 p-3.5 sm:p-5 shadow-2xl text-center space-y-2.5 sm:space-y-3">
         <div className="flex flex-col items-center gap-1">
@@ -177,23 +181,42 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
             <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-pink-300" />
           </div>
           <span className="text-[10px] font-semibold tracking-wider uppercase text-pink-300/95 leading-none mt-0.5">
-            Capítulo 1 · Parte 1 Concluída
+            {is2BVictory
+              ? 'Capítulo 1 · Cena 2B Concluída'
+              : 'Capítulo 1 · Parte 1 Concluída'}
           </span>
           <h2 className="font-display text-lg sm:text-2xl font-extrabold text-amber-100 leading-tight">
-            Rumo à Escola!
+            {is2BVictory ? 'Primeira Vitória em Tóquio!' : 'Rumo à Escola!'}
           </h2>
           <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
-            {hasToast
+            {is2BVictory
+              ? 'Sailor Moon e Stella derrotaram os Demônios das Sombras! Agora Bunny precisa correr para não perder a aula na Cena 2C.'
+              : hasToast
               ? 'Bunny saiu às pressas de casa com o Pão Torrado (+40 HP) guardado na mochila rumo ao caminho da escola — onde um encontro inesperado com Stella a aguarda!'
               : 'Bunny saiu às pressas de casa rumo ao caminho da escola — onde um encontro inesperado com Stella a aguarda na Cena 2!'}
           </p>
         </div>
 
         <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
+          {is2BVictory && onReplayTokyoBattle && (
+            <button
+              type="button"
+              onClick={onReplayTokyoBattle}
+              className="min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Rejogar Emboscada de Tóquio (Cena 2B)</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onReplayChapter1}
-            className="min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className={`min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer ${
+              is2BVictory
+                ? 'bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100'
+                : 'bg-amber-400 hover:bg-amber-300 text-[#090B1A]'
+            }`}
           >
             <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             <span>Rejogar Casa da Bunny (Cenas 1A e 1B)</span>
@@ -234,6 +257,7 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
 interface OutcomeModalProps {
   outcome: 'victory' | 'defeat';
   metrics: BattleMetrics;
+  isTokyoBattle?: boolean;
   onReplay: () => void;
   onReturnTitle: () => void;
 }
@@ -241,6 +265,7 @@ interface OutcomeModalProps {
 export const OutcomeModal: React.FC<OutcomeModalProps> = ({
   outcome,
   metrics,
+  isTokyoBattle = false,
   onReplay,
   onReturnTitle,
 }) => {
@@ -265,7 +290,11 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
           </h2>
           <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
             {isVictory
-              ? 'Galática conteve as irmãs Trix e protegeu o Salão Dourado!'
+              ? isTokyoBattle
+                ? 'Sailor Moon e Stella derrotaram os Demônios das Sombras na Rua das Cerejeiras!'
+                : 'Galática conteve as irmãs Trix e protegeu o Salão Dourado!'
+              : isTokyoBattle
+              ? 'Os Demônios das Sombras venceram o confronto. Reagrupe Sailor Moon e Stella e tente novamente.'
               : 'As bruxas Trix dominaram a fenda. Reagrupe suas forças e tente novamente.'}
           </p>
         </div>

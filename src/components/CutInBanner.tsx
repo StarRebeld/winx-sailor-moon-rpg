@@ -12,6 +12,8 @@ export const CutInBanner: React.FC<CutInBannerProps> = ({ cutIn }) => {
   const isEnemy = cutIn.faction === 'enemy';
   const isIcy = cutIn.unitTemplateId === 'icy';
   const isStormy = cutIn.unitTemplateId === 'stormy';
+  const isSailorMoon = cutIn.unitTemplateId === 'sailor_moon';
+  const isStellaWinx = cutIn.unitTemplateId === 'stella_winx';
 
   return (
     <div
@@ -25,6 +27,10 @@ export const CutInBanner: React.FC<CutInBannerProps> = ({ cutIn }) => {
             ? 'border-sky-300 shadow-[0_0_50px_rgba(56,189,248,0.65)]'
             : isStormy
             ? 'border-fuchsia-300 shadow-[0_0_50px_rgba(232,121,249,0.7)]'
+            : isSailorMoon
+            ? 'border-pink-200 shadow-[0_0_55px_rgba(244,114,182,0.75)]'
+            : isStellaWinx
+            ? 'border-yellow-200 shadow-[0_0_55px_rgba(250,204,21,0.8)]'
             : 'border-amber-300 shadow-[0_0_50px_rgba(250,204,21,0.55)]'
         }`}
         style={{
@@ -32,6 +38,10 @@ export const CutInBanner: React.FC<CutInBannerProps> = ({ cutIn }) => {
             ? 'linear-gradient(90deg, #081A38 0%, #0284C7 45%, #38BDF8 100%)'
             : isStormy
             ? 'linear-gradient(90deg, #1E0636 0%, #9333EA 45%, #EC4899 100%)'
+            : isSailorMoon
+            ? 'linear-gradient(90deg, #171E54 0%, #BE185D 50%, #FACC15 100%)'
+            : isStellaWinx
+            ? 'linear-gradient(90deg, #431407 0%, #EA580C 48%, #FACC15 100%)'
             : isEnemy
             ? 'linear-gradient(90deg, #1E0B36 0%, #7E22CE 45%, #BE185D 100%)'
             : 'linear-gradient(90deg, #0E173B 0%, #2563EB 45%, #D97706 100%)',

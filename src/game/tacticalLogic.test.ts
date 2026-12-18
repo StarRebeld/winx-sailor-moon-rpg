@@ -19,12 +19,16 @@ import {
   TERREO_STAIR_LAND_TILE,
   TERREO_TABLE_TILES,
   TERREO_TSUKINO_MAP,
+  TOKYO_BATTLE_MAP,
   createBerylUnit,
   createBunnyCivilUnit,
+  createFairyStellaUnit,
   createGalaxiaUnit,
   createIkukoUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
+  createSailorMoonUnit,
+  createShadowFiendUnit,
 } from './scenarios';
 import {
   MP_REGEN_PER_TURN,
@@ -59,7 +63,10 @@ import {
   HOUSE_1B_COORDS,
   SCENE_1A_25D,
   SCENE_1B_25D,
+  SCENE_2A_25D,
+  TOKYO_STREET_COORDS,
   findPath25D,
+  getDepthScale2A,
   getFootHitbox25D,
   isFootBlocked25D,
   isPointWalkable25D,
@@ -596,4 +603,111 @@ test('2.5D house maps: walkability, solid furniture, doorway pathfinding, and sl
   assert.ok(pGenkan.length > 0, 'Tatami room should connect back to genkan exit');
 });
 
+test('Scene 2A Tokyo Street: anchors, canal water blocking, bridge pathfinding, depth scaling, and lighting', () => {
+  const hb2A = getFootHitbox25D('2a_tokyo');
+  const groundAnchors = [
+    TOKYO_STREET_COORDS.bunnySpawn,
+    TOKYO_STREET_COORDS.bunnySpotLuna,
+    TOKYO_STREET_COORDS.bunnyApproachLuna,
+    TOKYO_STREET_COORDS.bunnyShockStepBack,
+    TOKYO_STREET_COORDS.lunaGroundFoot,
+    TOKYO_STREET_COORDS.lunaWallPerchFoot,
+    TOKYO_STREET_COORDS.stellaCrashFoot,
+    TOKYO_STREET_COORDS.bunnyAfterCrash,
+    TOKYO_STREET_COORDS.stellaAfterCrash,
+    TOKYO_STREET_COORDS.ambushCenter,
+  ];
+  for (const pt of groundAnchors) {
+    assert.equal(isFootBlocked25D(pt.x, pt.y, hb2A, SCENE_2A_25D), false);
+  }
 
+  // Canal water and houses are solid
+  assert.equal(isPointWalkable25D(200, 480, SCENE_2A_25D), false);
+  assert.equal(isPointWalkable25D(200, 200, SCENE_2A_25D), false);
+
+  // Foreground avenue connects across the arched bridge to the upper street
+  assert.ok(findPath25D(416, 548, 290, 355, hb2A, SCENE_2A_25D).length > 0);
+  // Foreground avenue connects to upper right road
+  assert.ok(findPath25D(416, 548, 980, 390, hb2A, SCENE_2A_25D).length > 0);
+
+  // Depth perspective scales from 100% foreground down to ~82% upper street
+  assert.equal(getDepthScale2A(580), 1);
+  assert.ok(Math.abs(getDepthScale2A(355) - 0.82) < 0.001);
+  assert.ok(getDepthScale2A(460) < 1 && getDepthScale2A(460) > 0.82);
+
+  // Tokyo street lighting profile is configured
+  const lighting = getLightingProfile('rua_toquio');
+  assert.ok(lighting.vignetteStrength >= 0 && lighting.vignetteStrength <= 1);
+  assert.ok(lighting.aoAlpha > 0);
+});
+
+test('Scene 2B Tokyo Battle: 10x6 grid, Sailor Moon & Fairy Stella movesets, 3 Shadow Fiends, and outcomes', () => {
+  assert.equal(TOKYO_BATTLE_MAP.cols, 10);
+  assert.equal(TOKYO_BATTLE_MAP.rows, 6);
+  assert.equal(TOKYO_BATTLE_MAP.terrain.length, 6);
+  assert.equal(TOKYO_BATTLE_MAP.terrain[0].length, 10);
+  assert.ok(TOKYO_BATTLE_MAP.terrain.every((row) => row.every((t) => isPassableTerrain(t))));
+
+  const sailorMoon = createSailorMoonUnit(2, 3);
+  const fairyStella = createFairyStellaUnit(2, 1);
+  const fiends = [
+    createShadowFiendUnit(1, 7, 1),
+    createShadowFiendUnit(2, 8, 3),
+    createShadowFiendUnit(3, 7, 4),
+  ];
+
+  // Sailor Moon: 4 skills, 4th is SUPREMA
+  assert.equal(sailorMoon.templateId, 'sailor_moon');
+  assert.equal(sailorMoon.skills.length, 4);
+  assert.deepEqual(
+    sailorMoon.skills.map((s) => [s.name, s.mpCost, s.isSupreme]),
+    [
+      ['Brilho Estelar', 15, false],
+      ['Choro Supersônico', 25, false],
+      ['Tempestade de Luas Crescentes', 35, false],
+      ['Tiara Lunar, Ação!', 50, true],
+    ]
+  );
+  assert.ok((sailorMoon.skills[1].stunChance ?? 0) > 0);
+  assert.equal(sailorMoon.skills[2].type, 'aoe');
+
+  // Fairy Stella: 4 skills, heal+barrier, 4th is SUPREMA
+  assert.equal(fairyStella.templateId, 'stella_winx');
+  assert.equal(fairyStella.skills.length, 4);
+  assert.deepEqual(
+    fairyStella.skills.map((s) => [s.name, s.mpCost, s.isSupreme]),
+    [
+      ['Raio Solar', 15, false],
+      ['Escudo de Luz de Solaria', 25, false],
+      ['Explosão Estelar', 35, false],
+      ['Sol Reluzente!', 50, true],
+    ]
+  );
+  assert.equal(fairyStella.skills[1].type, 'heal');
+  assert.ok((fairyStella.skills[1].barrierAmount ?? 0) > 0);
+  assert.equal(fairyStella.skills[2].type, 'aoe');
+
+  // 3 Dimensional Shadow Fiends
+  assert.equal(fiends.length, 3);
+  fiends.forEach((f) => {
+    assert.equal(f.templateId, 'shadow_fiend');
+    assert.equal(f.faction, 'enemy');
+    assert.equal(f.skills[0].projectileId, 'shadow_dark_orb');
+  });
+
+  // Independent combatant outcomes
+  assert.equal(checkBattleOutcome([sailorMoon, fairyStella, ...fiends]), 'ongoing');
+  assert.equal(
+    checkBattleOutcome([sailorMoon, fairyStella, ...fiends.map((f) => ({ ...f, hp: 0 }))]),
+    'victory'
+  );
+  assert.equal(
+    checkBattleOutcome([{ ...sailorMoon, hp: 0 }, { ...fairyStella, hp: 0 }, ...fiends]),
+    'defeat'
+  );
+
+  // Battle lighting profile matches Tokyo Street
+  const battleLighting = getLightingProfile('rua_toquio_battle');
+  assert.ok(battleLighting.vignetteStrength >= 0 && battleLighting.vignetteStrength <= 1);
+  assert.ok(battleLighting.aoAlpha > 0);
+});

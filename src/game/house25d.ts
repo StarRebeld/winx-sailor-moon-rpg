@@ -20,7 +20,7 @@ export interface InteractZoneRect {
 }
 
 export interface Scene25DConfig {
-  id: '1a_quarto' | '1b_terreo';
+  id: '1a_quarto' | '1b_terreo' | '2a_tokyo';
   walkablePolygons: PolygonCollider[];
   solidPolygons: PolygonCollider[];
   cameraBounds: { minX: number; maxX: number; minY: number; maxY: number };
@@ -393,17 +393,252 @@ export const SCENE_1B_25D: Scene25DConfig = {
         { x: 734, y: 546 },
       ],
     },
+    {
+      // Solid dividing wall and closed left shoji panel separating kitchen/genkan from tatami room
+      id: 'kitchen_tatami_wall_left',
+      baseY: 478,
+      points: [
+        { x: 730, y: 406 },
+        { x: 844, y: 354 },
+        { x: 856, y: 420 },
+        { x: 760, y: 478 },
+      ],
+    },
+    {
+      // Solid dividing wall and closed right shoji panel separating kitchen from tatami room
+      id: 'kitchen_tatami_wall_right',
+      baseY: 428,
+      points: [
+        { x: 924, y: 298 },
+        { x: 996, y: 334 },
+        { x: 974, y: 428 },
+        { x: 928, y: 424 },
+      ],
+    },
   ],
 };
 
-export function getScene25DConfig(scene: '1a_quarto' | '1b_terreo'): Scene25DConfig {
-  return scene === '1a_quarto' ? SCENE_1A_25D : SCENE_1B_25D;
+/**
+ * Pixel-space key coordinates for Scene 2A — Tokyo Cherry Blossom Street (1280x720).
+ */
+export const TOKYO_STREET_COORDS = {
+  /** Bunny enters from the left side of the foreground stone avenue */
+  bunnySpawn: { x: 148, y: 628 },
+  /** Bunny stops to spot Luna sitting by the stone wall/bridge */
+  bunnySpotLuna: { x: 376, y: 562 },
+  /** Bunny steps up to peel the band-aid off Luna's forehead */
+  bunnyApproachLuna: { x: 426, y: 552 },
+  /** Bunny hops back shocked after Luna scratches (lower foreground avenue, y ~ 79%) */
+  bunnyShockStepBack: { x: 382, y: 572 },
+  /** Luna sitting near the foreground stone avenue edge (y ~ 74%) */
+  lunaGroundFoot: { x: 504, y: 530 },
+  /** Luna perched atop the stone bridge railing right next to Bunny & Stella (y ~ 65%) */
+  lunaWallPerchFoot: { x: 486, y: 470 },
+  /** Golden-orange dimensional portal high in the sky above the avenue */
+  skyPortal: { x: 388, y: 170 },
+  /** Impact landing point where Stella crashes directly onto Bunny (y ~ 79%) */
+  stellaCrashFoot: { x: 382, y: 572 },
+  /** Positions after crash on the lower foreground stone avenue (y ~ 77%-80%) */
+  bunnyAfterCrash: { x: 344, y: 578 },
+  stellaAfterCrash: { x: 448, y: 556 },
+  /** Center of dark dimensional ambush shadows gathering on the foreground avenue */
+  ambushCenter: { x: 656, y: 552 },
+  /** Foreground stone avenue positions for the 3 Shadow Fiends during Scene 2A ambush */
+  ambushFiends: [
+    { x: 660, y: 536 },
+    { x: 758, y: 552 },
+    { x: 814, y: 538 },
+  ],
+  /** Interactive ambush zone once Scene 2A free-roam unlocks */
+  ambushZone: { minX: 578, maxX: 748, minY: 488, maxY: 574 } as InteractZoneRect,
+};
+
+/**
+ * Depth perspective scale for Tokyo Street:
+ * 100% on the foreground stone avenue (y >= 565) smoothly scaling down to ~82% on the upper street (y <= 355).
+ */
+export function getDepthScale2A(footY: number): number {
+  const t = Math.max(0, Math.min(1, (565 - footY) / (565 - 355)));
+  return 1 - t * 0.18;
 }
 
-export function getFootHitbox25D(scene: '1a_quarto' | '1b_terreo'): FootHitbox {
-  return scene === '1a_quarto'
-    ? { halfW: 11, height: 14 }
-    : { halfW: 7, height: 10 };
+/**
+ * Scene 2A — Tokyo Cherry Blossom Street (1280x720 Unicorn Overlord + Jeanne d'Arc 2.5D diorama)
+ */
+export const SCENE_2A_25D: Scene25DConfig = {
+  id: '2a_tokyo',
+  cameraBounds: { minX: 12, maxX: 1268, minY: 10, maxY: 710 },
+  cameraZoom: 1.38,
+  navCellPx: 22,
+  walkablePolygons: [
+    {
+      // Main foreground stone avenue (left entrance across intersection to right edge)
+      id: 'foreground_avenue',
+      points: [
+        { x: 0, y: 632 },
+        { x: 492, y: 460 },
+        { x: 768, y: 412 },
+        { x: 1008, y: 526 },
+        { x: 1068, y: 718 },
+        { x: 878, y: 718 },
+        { x: 764, y: 582 },
+        { x: 642, y: 584 },
+        { x: 392, y: 718 },
+        { x: 0, y: 718 },
+      ],
+    },
+    {
+      // Asphalt road running up-right past the wooden house and convenience store
+      id: 'upper_right_road',
+      points: [
+        { x: 716, y: 422 },
+        { x: 1142, y: 318 },
+        { x: 1188, y: 368 },
+        { x: 966, y: 486 },
+        { x: 750, y: 468 },
+      ],
+    },
+    {
+      // Arched stone bridge connecting the avenue to the upper street
+      id: 'arched_bridge',
+      points: [
+        { x: 460, y: 490 },
+        { x: 586, y: 446 },
+        { x: 468, y: 348 },
+        { x: 300, y: 364 },
+      ],
+    },
+    {
+      // Upper street behind the bridge near the houses
+      id: 'upper_street',
+      points: [
+        { x: 185, y: 312 },
+        { x: 390, y: 332 },
+        { x: 468, y: 382 },
+        { x: 340, y: 412 },
+        { x: 242, y: 372 },
+        { x: 162, y: 348 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      // Bottom foreground stone courtyard wall & stone lantern
+      id: 'bottom_courtyard_wall',
+      baseY: 718,
+      points: [
+        { x: 416, y: 696 },
+        { x: 682, y: 562 },
+        { x: 760, y: 590 },
+        { x: 896, y: 718 },
+        { x: 416, y: 718 },
+      ],
+    },
+    {
+      // Lower stone lantern on right side of intersection
+      id: 'intersection_lanterns_right',
+      baseY: 532,
+      points: [
+        { x: 912, y: 464 },
+        { x: 1010, y: 464 },
+        { x: 1010, y: 536 },
+        { x: 912, y: 536 },
+      ],
+    },
+    {
+      // A-frame chalkboard sign in lower middle avenue
+      id: 'chalkboard_sign_front',
+      baseY: 660,
+      points: [
+        { x: 538, y: 604 },
+        { x: 598, y: 604 },
+        { x: 598, y: 662 },
+        { x: 538, y: 662 },
+      ],
+    },
+    {
+      // Small bridge-side A-frame sign (lower-left of bridge entrance)
+      id: 'chalkboard_sign_bridge',
+      baseY: 526,
+      points: [
+        { x: 434, y: 478 },
+        { x: 476, y: 478 },
+        { x: 476, y: 526 },
+        { x: 434, y: 526 },
+      ],
+    },
+    {
+      // Left canal railing, water & cherry tree
+      id: 'canal_water_left',
+      baseY: 615,
+      points: [
+        { x: 0, y: 430 },
+        { x: 320, y: 410 },
+        { x: 432, y: 492 },
+        { x: 0, y: 628 },
+      ],
+    },
+    {
+      // Right canal water pocket, cherry tree & fence behind bridge
+      id: 'canal_tree_right',
+      baseY: 446,
+      points: [
+        { x: 560, y: 316 },
+        { x: 758, y: 316 },
+        { x: 758, y: 414 },
+        { x: 608, y: 446 },
+      ],
+    },
+    {
+      // Houses & cherry tree edge flanking upper street
+      id: 'upper_houses_left',
+      baseY: 320,
+      points: [
+        { x: 0, y: 0 },
+        { x: 560, y: 0 },
+        { x: 560, y: 318 },
+        { x: 0, y: 318 },
+      ],
+    },
+    {
+      // Vending machines, traditional wooden shop & convenience store on right side of road
+      id: 'right_side_houses',
+      baseY: 400,
+      points: [
+        { x: 742, y: 200 },
+        { x: 1280, y: 200 },
+        { x: 1280, y: 324 },
+        { x: 742, y: 416 },
+      ],
+    },
+    {
+      // Rightmost house and garden hedge
+      id: 'right_hedge_house',
+      baseY: 650,
+      points: [
+        { x: 988, y: 460 },
+        { x: 1280, y: 400 },
+        { x: 1280, y: 718 },
+        { x: 1054, y: 718 },
+      ],
+    },
+  ],
+};
+
+export function getScene25DConfig(
+  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo'
+): Scene25DConfig {
+  if (scene === '1a_quarto') return SCENE_1A_25D;
+  if (scene === '1b_terreo') return SCENE_1B_25D;
+  return SCENE_2A_25D;
+}
+
+export function getFootHitbox25D(
+  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo'
+): FootHitbox {
+  if (scene === '1a_quarto') return { halfW: 11, height: 14 };
+  if (scene === '2a_tokyo') return { halfW: 9, height: 11 };
+  return { halfW: 7, height: 10 };
 }
 
 function boxesOverlap(a: SolidFootBox, b: SolidFootBox): boolean {

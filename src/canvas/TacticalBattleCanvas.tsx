@@ -4,8 +4,11 @@ import {
   BUNNY_SLEEPING_HEAD_URL,
   CHARACTER_ASSETS,
   GALAXY_SPHERE_SHEET_URL,
+  HANGING_UNIFORM_URL,
   MAP_ASSETS,
+  PORTAL_CRASH_SHEET_URL,
   PROJECTILE_ASSETS,
+  TRANSFORM_ASSETS,
 } from '../config/assetRegistry';
 import {
   GALAXY_SPHERE_TILE,
@@ -16,6 +19,9 @@ import {
   HOUSE_1B_COORDS,
   SCENE_1A_25D,
   SCENE_1B_25D,
+  SCENE_2A_25D,
+  TOKYO_STREET_COORDS,
+  getDepthScale2A,
 } from '../game/house25d';
 import { isPassableTerrain } from '../game/tacticalLogic';
 import type {
@@ -35,7 +41,10 @@ import {
 import {
   getProcessedCharacterAssets,
   getProcessedEffectAssets,
+  getProcessedPortalCrashFrames,
   getProcessedStandaloneIcon,
+  getProcessedTransformFrames,
+  getProcessedTransformVfxFrames,
   resolveCharacterFrame,
 } from './spriteProcessor';
 import {
@@ -223,6 +232,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         rafId = requestAnimationFrame(drawFrame);
         return;
       }
+      try {
       lastTime = now;
       const dt = Math.min(rawDt, 0.05);
       const mapSlot = MAP_ASSETS[state.map.id] ?? MAP_ASSETS.salao_dourado;
@@ -236,7 +246,8 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         const px =
           mapSlot.gridOffsetX + (state.particleBurstSignal.x + 0.5) * mapSlot.tileSize;
         const py =
-          mapSlot.gridOffsetY + (state.particleBurstSignal.y + 0.5) * mapSlot.tileSize;
+          mapSlot.gridOffsetY +
+          (state.particleBurstSignal.y + 0.5) * (mapSlot.tileHeight ?? mapSlot.tileSize);
         spawnParticles(
           px,
           py,
@@ -276,7 +287,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             rawTargetY =
               mapSlot.gridOffsetY + (bunnyUnit.renderY + 0.5) * mapSlot.tileSize - 10;
           }
-        } else {
+        } else if (state.exploration.scene === '1b_terreo') {
           targetZoom = SCENE_1B_25D.cameraZoom;
           boundsMinX = SCENE_1B_25D.cameraBounds.minX;
           boundsMaxX = SCENE_1B_25D.cameraBounds.maxX;
@@ -288,7 +299,30 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             rawTargetY =
               mapSlot.gridOffsetY + (bunnyUnit.renderY + 0.5) * mapSlot.tileSize - 8;
           }
+        } else {
+          targetZoom =
+            state.exploration.stage === 'cutscene'
+              ? state.cameraTarget.zoom
+              : SCENE_2A_25D.cameraZoom;
+          boundsMinX = SCENE_2A_25D.cameraBounds.minX;
+          boundsMaxX = SCENE_2A_25D.cameraBounds.maxX;
+          boundsMinY = SCENE_2A_25D.cameraBounds.minY;
+          boundsMaxY = SCENE_2A_25D.cameraBounds.maxY;
+          if (state.exploration.stage === 'cutscene') {
+            rawTargetX = state.cameraTarget.x;
+            rawTargetY = state.cameraTarget.y;
+          } else if (bunnyUnit) {
+            rawTargetX =
+              mapSlot.gridOffsetX + (bunnyUnit.renderX + 0.5) * mapSlot.tileSize;
+            rawTargetY =
+              mapSlot.gridOffsetY + (bunnyUnit.renderY + 0.5) * mapSlot.tileSize - 16;
+          }
         }
+      } else if (state.map.id === 'rua_toquio_battle') {
+        boundsMinX = SCENE_2A_25D.cameraBounds.minX;
+        boundsMaxX = SCENE_2A_25D.cameraBounds.maxX;
+        boundsMinY = SCENE_2A_25D.cameraBounds.minY;
+        boundsMaxY = SCENE_2A_25D.cameraBounds.maxY;
       }
 
       const halfViewW = WORLD_WIDTH / 2 / targetZoom;
@@ -341,6 +375,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       const ox = mapSlot.gridOffsetX;
       const oy = mapSlot.gridOffsetY;
       const ts = mapSlot.tileSize;
+      const th = mapSlot.tileHeight ?? mapSlot.tileSize;
       const cols = state.map.cols;
       const rows = state.map.rows;
 
@@ -757,7 +792,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       }
 
       // 2C. Portais Dimensionais (Escuro nos Triggers 1, 5, 6 | Brilhante da Oportunidade nos Triggers 8, 9)
-      if (state.prologueVisuals.portalTile) {
+      if (!state.exploration?.active && state.prologueVisuals.portalTile) {
         const pt = state.prologueVisuals.portalTile;
         const px = ox + (pt.x + 0.5) * ts;
         const py = oy + (pt.y + 0.5) * ts;
@@ -827,12 +862,27 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             ctx.fillStyle = '#9A6B4A';
             ctx.fillRect(wx + 4, wy + 20, ww - 8, 4);
             if (exp.bunnyOutfit === 'pajama') {
-              ctx.fillStyle = '#F8FAFC';
-              ctx.fillRect(wx + halfW - 15, wy + 26, 30, 38);
-              ctx.fillStyle = '#2563EB';
-              ctx.fillRect(wx + halfW - 15, wy + 56, 30, 20);
-              ctx.fillStyle = '#E11D48';
-              ctx.fillRect(wx + halfW - 4, wy + 32, 8, 8);
+              const uniformSprite = getProcessedStandaloneIcon(
+                'hanging_uniform',
+                HANGING_UNIFORM_URL,
+                {
+                  cleanEnclosedPockets: false,
+                  edgeInset: 0,
+                  floodMinWhite: 240,
+                  floodMaxChroma: 14,
+                  cleanCoolNeutralPockets: true,
+                }
+              );
+              if (uniformSprite) {
+                const targetH = 114;
+                const targetW = Math.round(
+                  targetH * (uniformSprite.width / uniformSprite.height)
+                );
+                const ux = Math.round(wx + halfW - targetW / 2);
+                const uy = wy + 16;
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(uniformSprite, ux, uy, targetW, targetH);
+              }
             }
             ctx.fillStyle = '#C99163';
             ctx.fillRect(wx, wy, doorW, wh);
@@ -977,21 +1027,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           const tx = HOUSE_1B_COORDS.toastPlate.x;
           const ty = HOUSE_1B_COORDS.toastPlate.y;
           if (!exp.toastPickedUp) {
-            const floatY = Math.sin(now * 0.006) * 2.0;
             ctx.save();
             ctx.strokeStyle = `rgba(254, 240, 138, ${0.55 + pulse * 0.35})`;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.ellipse(tx, ty + 2, 18, 10, 0, 0, Math.PI * 2);
             ctx.stroke();
-
-            ctx.font = 'bold 11px "Plus Jakarta Sans", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.lineWidth = 3.2;
-            ctx.strokeStyle = '#070918';
-            ctx.strokeText('Pão Torrado', tx, ty - 18 + floatY);
-            ctx.fillStyle = '#FEF08A';
-            ctx.fillText('Pão Torrado', tx, ty - 18 + floatY);
             ctx.restore();
           } else {
             // Após pegar, cobre suavemente o pão pintado no fundo com madeira + pratinho vazio
@@ -1024,20 +1065,132 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             ctx.fillText('Assistir TV', tvX, tvY + Math.sin(now * 0.008) * 3);
             ctx.restore();
           }
-
-          // Marcador discreto na porta frontal dupla do genkan
-          if (exp.stage === 'free_roam') {
-            const ex = 632;
-            const ey = 540;
-            const bobY = Math.sin(now * 0.007) * 3;
+        } else if (exp.scene === '2a_tokyo') {
+          // 1. Sombras dimensionais escuras se reunindo no cruzamento da rua (emboscada)
+          const darkP = exp.darkAmbushProgress ?? 0;
+          if (darkP > 0.01) {
+            const ax = TOKYO_STREET_COORDS.ambushCenter.x;
+            const ay = TOKYO_STREET_COORDS.ambushCenter.y;
+            const maxRx = Math.max(2, 148 * darkP);
+            const maxRy = Math.max(2, 52 * darkP);
             ctx.save();
-            ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+            const shadowGrad = ctx.createRadialGradient(ax, ay, 8, ax, ay, Math.max(12, maxRx));
+            shadowGrad.addColorStop(0, `rgba(10, 4, 24, ${(0.82 * darkP).toFixed(3)})`);
+            shadowGrad.addColorStop(0.55, `rgba(88, 28, 135, ${(0.48 * darkP).toFixed(3)})`);
+            shadowGrad.addColorStop(1, 'rgba(15, 5, 32, 0)');
+            ctx.fillStyle = shadowGrad;
+            ctx.beginPath();
+            ctx.ellipse(ax, ay, maxRx, maxRy, -0.14, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tentáculos/ondas violetas girando no asfalto
+            ctx.strokeStyle = `rgba(192, 132, 252, ${(0.55 * darkP * (0.7 + 0.3 * Math.sin(now * 0.007))).toFixed(3)})`;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.ellipse(
+              ax,
+              ay,
+              Math.max(12, maxRx * 0.72),
+              Math.max(6, maxRy * 0.72),
+              -0.14 + Math.sin(now * 0.004) * 0.08,
+              0,
+              Math.PI * 2
+            );
+            ctx.stroke();
+
+            // Silhuetas/núcleos sombrios surgindo
+            for (let i = 0; i < 3; i++) {
+              const ox2 = ax + (i - 1) * 56 * darkP;
+              const oy2 = ay + (i === 1 ? -10 : 8) * darkP;
+              const r = Math.max(1, (10 + i * 2 + Math.sin(now * 0.008 + i * 2) * 3) * darkP);
+              const og = ctx.createRadialGradient(ox2, oy2, 1, ox2, oy2, Math.max(2, r * 2.1));
+              og.addColorStop(0, `rgba(216, 180, 254, ${(0.65 * darkP).toFixed(3)})`);
+              og.addColorStop(0.45, `rgba(88, 28, 135, ${(0.72 * darkP).toFixed(3)})`);
+              og.addColorStop(1, 'rgba(9, 3, 20, 0)');
+              ctx.fillStyle = og;
+              ctx.beginPath();
+              ctx.arc(ox2, oy2, Math.max(2, r * 2.1), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          // 2. Portal dimensional dourado-alaranjado no céu acima da avenida
+          if (exp.skyPortal && exp.skyPortal.progress > 0.01) {
+            const sp = exp.skyPortal;
+            const pScale = Math.max(0.05, Math.min(1.15, sp.progress));
+            const prx = Math.max(2, (76 + Math.sin(now * 0.012) * 5) * pScale);
+            const pry = Math.max(2, (32 + Math.sin(now * 0.01) * 3) * pScale);
+            const outerR = Math.max(4, prx * 2.1);
+            const innerR = Math.min(8, outerR * 0.25);
+            ctx.save();
+            ctx.translate(sp.x, sp.y);
+            ctx.globalCompositeOperation = 'lighter';
+
+            const outerBloom = ctx.createRadialGradient(0, 0, innerR, 0, 0, outerR);
+            outerBloom.addColorStop(0, `rgba(255, 255, 255, ${(0.9 * pScale).toFixed(3)})`);
+            outerBloom.addColorStop(0.28, `rgba(253, 224, 71, ${(0.78 * pScale).toFixed(3)})`);
+            outerBloom.addColorStop(0.62, `rgba(249, 115, 22, ${(0.45 * pScale).toFixed(3)})`);
+            outerBloom.addColorStop(1, 'rgba(234, 88, 12, 0)');
+            ctx.fillStyle = outerBloom;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, outerR, Math.max(2, pry * 2.2), 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.rotate(now * 0.004);
+            ctx.strokeStyle = '#FEF08A';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, prx, pry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.rotate(-now * 0.007);
+            ctx.strokeStyle = '#FB923C';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, Math.max(1, prx * 0.72), Math.max(1, pry * 0.72), 0.2, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#FFFBEB';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, Math.max(1, prx * 0.42), Math.max(1, pry * 0.42), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 3. Efeito de garras/arranhão vermelho quando a Luna ataca
+          if (exp.scratchEffect && exp.scratchEffect.progress > 0 && exp.scratchEffect.progress < 1) {
+            const sc = exp.scratchEffect;
+            const alpha = Math.sin(sc.progress * Math.PI);
+            ctx.save();
+            ctx.translate(sc.x, sc.y);
+            ctx.rotate(-0.42);
+            ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+            for (let k = -1; k <= 1; k++) {
+              ctx.strokeStyle = k === 0 ? '#FFFFFF' : '#FB7185';
+              ctx.lineWidth = k === 0 ? 3.5 : 2.5;
+              ctx.beginPath();
+              ctx.moveTo(-28 + k * 7, -24 + sc.progress * 10);
+              ctx.quadraticCurveTo(0 + k * 4, 2, 22 + k * 6, 28);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          // 4. Sinal de susto ("!") cômico sobre a personagem
+          if (exp.alertMark && exp.alertMark.progress > 0 && exp.alertMark.progress < 1) {
+            const am = exp.alertMark;
+            const pop = 0.75 + Math.sin(am.progress * Math.PI) * 0.4;
+            ctx.save();
+            ctx.translate(am.x, am.y - am.progress * 14);
+            ctx.scale(pop, pop);
+            ctx.font = '800 28px "Cinzel", serif';
             ctx.textAlign = 'center';
-            ctx.lineWidth = 3.5;
+            ctx.lineWidth = 4.5;
             ctx.strokeStyle = '#070918';
-            ctx.strokeText('Saída ↓', ex, ey + bobY);
-            ctx.fillStyle = '#BAE6FD';
-            ctx.fillText('Saída ↓', ex, ey + bobY);
+            ctx.strokeText(am.text, 0, 0);
+            ctx.fillStyle = '#FACC15';
+            ctx.fillText(am.text, 0, 0);
             ctx.restore();
           }
         }
@@ -1053,12 +1206,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       ) => {
         for (const t of tiles) {
           const tx = ox + t.x * ts;
-          const ty = oy + t.y * ts;
+          const ty = oy + t.y * th;
           ctx.fillStyle = fill;
-          ctx.fillRect(tx + 2, ty + 2, ts - 4, ts - 4);
+          ctx.fillRect(tx + 2, ty + 2, ts - 4, th - 4);
           ctx.strokeStyle = stroke;
           ctx.lineWidth = 2;
-          ctx.strokeRect(tx + 3, ty + 3, ts - 6, ts - 6);
+          ctx.strokeRect(tx + 3, ty + 3, ts - 6, th - 6);
           // Brilho interno sutil nas bordas para visual diegético 2.5D
           ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
           ctx.fillRect(tx + 4, ty + 4, ts - 8, 2);
@@ -1066,6 +1219,24 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       };
 
       if (!isExploration) {
+        const showGridLines = state.map.id === 'rua_toquio_battle';
+        if (showGridLines) {
+          ctx.save();
+          // Fundo translúcido ultra-sutil demarcando a faixa 10x6 na avenida de pedra
+          ctx.fillStyle = 'rgba(30, 27, 46, 0.08)';
+          ctx.fillRect(ox, oy, cols * ts, rows * th);
+          ctx.strokeStyle = 'rgba(254, 249, 195, 0.36)';
+          ctx.lineWidth = 1.2;
+          for (let gy = 0; gy < rows; gy++) {
+            for (let gx = 0; gx < cols; gx++) {
+              ctx.strokeRect(ox + gx * ts, oy + gy * th, ts, th);
+            }
+          }
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.52)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(ox, oy, cols * ts, rows * th);
+          ctx.restore();
+        }
         drawTileOverlay(
           state.threatTiles,
           `rgba(244, 63, 94, ${0.18 + pulseAlpha * 0.4})`,
@@ -1096,10 +1267,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       // Cursor da casa selecionada / hover (apenas em combate)
       if (!state.isPrologue && !isExploration && state.hoveredTile) {
         const hx = ox + state.hoveredTile.x * ts;
-        const hy = oy + state.hoveredTile.y * ts;
+        const hy = oy + state.hoveredTile.y * th;
         ctx.strokeStyle = '#FEF08A';
         ctx.lineWidth = 2.5;
-        ctx.strokeRect(hx + 2, hy + 2, ts - 4, ts - 4);
+        ctx.strokeRect(hx + 2, hy + 2, ts - 4, th - 4);
       }
 
       // 4. Ordenar unidades por Y para profundidade top-down limpa
@@ -1195,9 +1366,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         }
       };
 
+      const footOffsetY = th < ts ? Math.round(th * 0.34) : 20;
       const sortedUnits = [...state.units].sort((a, b) => {
-        const ay = oy + (a.renderY + 0.5) * ts + 20;
-        const by = oy + (b.renderY + 0.5) * ts + 20;
+        const ay = oy + (a.renderY + 0.5) * th + footOffsetY;
+        const by = oy + (b.renderY + 0.5) * th + footOffsetY;
         return ay - by;
       });
       let berylOrbDrawn = false;
@@ -1215,20 +1387,58 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         ) {
           continue;
         }
+        if (
+          state.exploration?.transformOverlay?.active &&
+          state.exploration.transformOverlay.targetTemplateId === unit.templateId
+        ) {
+          continue;
+        }
+        if (
+          isExploration &&
+          state.exploration?.scene === '2a_tokyo' &&
+          state.exploration.portalCrashBeat &&
+          (unit.templateId === 'bunny_civil' || unit.templateId === 'stella_civil')
+        ) {
+          const loadedCrash = getProcessedPortalCrashFrames(
+            'portal_crash_2a',
+            PORTAL_CRASH_SHEET_URL
+          );
+          if (loadedCrash && loadedCrash.length === 3) {
+            continue;
+          }
+        }
 
         const ux = ox + (unit.renderX + 0.5) * ts;
-        const uy = oy + (unit.renderY + 0.5) * ts;
+        const uy = oy + (unit.renderY + 0.5) * th;
         const isSelected = unit.id === state.selectedUnitId;
+        const feetAnchorY = uy + footOffsetY;
+        const depth2A =
+          isExploration && state.exploration?.scene === '2a_tokyo'
+            ? getDepthScale2A(feetAnchorY)
+            : 1;
         const spriteScale =
-          isExploration &&
-          (unit.templateId === 'bunny_civil' || unit.templateId === 'ikuko')
+          state.map.id === 'rua_toquio_battle'
+            ? unit.templateId === 'shadow_fiend'
+              ? 1.38
+              : unit.templateId === 'luna'
+              ? 1.04
+              : 1.3
+            : isExploration && state.exploration?.scene === '2a_tokyo'
+            ? (unit.templateId === 'shadow_fiend'
+                ? 1.32
+                : unit.templateId === 'luna'
+                ? 1.04
+                : 1.25) * depth2A
+            : isExploration &&
+              (unit.templateId === 'bunny_civil' || unit.templateId === 'ikuko')
             ? state.exploration?.scene === '1b_terreo'
-              ? 0.96
+              ? unit.templateId === 'ikuko'
+                ? 1.12
+                : 0.96
               : 1.32
             : state.map.id === 'salao_dourado' || state.map.id === 'castelo_beryl'
             ? 1.45
             : 1;
-        const feetAnchorY = uy + 20;
 
         // Sombra 2.5D em camadas (direcional + oclusão ambiente + contato + reflexo de luz no piso)
         const shadowMult = spriteScale > 1 ? 1 + (spriteScale - 1) * 0.55 : 1;
@@ -1274,7 +1484,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           : null;
 
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        if (processedBundle?.smoothRender) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+        } else {
+          ctx.imageSmoothingEnabled = false;
+        }
         if (
           !state.isPrologue &&
           unit.hasActed &&
@@ -1320,17 +1535,52 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           const spinScaleX = spinAngle > 0 ? Math.cos(spinAngle) : 1;
           const spinLiftY = spinAngle > 0 ? -Math.sin(Math.min(Math.PI, spinAngle / 2)) * 12 : 0;
 
+          // Comedic 3-beat portal crash animation (falling -> squashed -> arguing)
+          const crashBeat =
+            isExploration && state.exploration?.scene === '2a_tokyo'
+              ? state.exploration.portalCrashBeat ?? null
+              : null;
+          let extraScaleX = 1;
+          let extraScaleY = 1;
+          let extraRot = 0;
+          let extraOffsetY = 0;
+          if (crashBeat === 'falling' && unit.templateId === 'stella_civil') {
+            extraRot = Math.PI + Math.sin(now * 0.014) * 0.25;
+            extraOffsetY = -42;
+          } else if (crashBeat === 'squashed') {
+            if (unit.templateId === 'bunny_civil') {
+              extraScaleX = 1.34;
+              extraScaleY = 0.44;
+              extraOffsetY = 6;
+            } else if (unit.templateId === 'stella_civil') {
+              extraOffsetY = -18 + Math.abs(Math.sin(now * 0.01)) * -4;
+            }
+          } else if (crashBeat === 'arguing') {
+            if (unit.templateId === 'bunny_civil' || unit.templateId === 'stella_civil') {
+              extraScaleY = 0.88 + Math.sin(now * 0.016 + (unit.templateId === 'bunny_civil' ? 0 : Math.PI)) * 0.06;
+              extraOffsetY = 8 - Math.abs(Math.sin(now * 0.012 + (unit.templateId === 'bunny_civil' ? 0 : 1.5))) * 5;
+              extraRot =
+                (unit.templateId === 'bunny_civil' ? 0.08 : -0.08) *
+                Math.sin(now * 0.018);
+            }
+          }
+
           // Respiração contínua Idle durante cutscenes do Prólogo e exploração
-          const isIdleBreath = unit.animState === 'idle' && spinAngle === 0;
+          const isIdleBreath = unit.animState === 'idle' && spinAngle === 0 && !crashBeat;
           const phase = unit.id.length * 0.7;
           const breathWave = isIdleBreath ? Math.sin(unit.animTimer * 3.2 + phase) : 0;
           const breathScaleY = isIdleBreath ? 1 + breathWave * 0.024 : 1;
           const breathBobY = isIdleBreath ? breathWave * 0.8 : 0;
 
-          ctx.translate(ux + stairWobbleX, feetAnchorY + jumpOffsetY + spinLiftY + breathBobY);
+          ctx.translate(ux + stairWobbleX, feetAnchorY + jumpOffsetY + spinLiftY + breathBobY + extraOffsetY);
+          if (extraRot !== 0) {
+            ctx.translate(0, -drawH * 0.42);
+            ctx.rotate(extraRot);
+            ctx.translate(0, drawH * 0.42);
+          }
           const dirFlip = resolved.flipX ? -1 : 1;
           const safeSpinX = Math.abs(spinScaleX) < 0.08 ? (spinScaleX < 0 ? -0.08 : 0.08) : spinScaleX;
-          ctx.scale(dirFlip * safeSpinX, breathScaleY);
+          ctx.scale(dirFlip * safeSpinX * extraScaleX, breathScaleY * extraScaleY);
           ctx.drawImage(
             resolved.canvas,
             -processedBundle.anchorX * scaleX,
@@ -1489,6 +1739,26 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           }
         }
 
+        // Estrelinhas girando quando Bunny é esmagada pela Stella no crash do portal
+        if (
+          isExploration &&
+          state.exploration?.scene === '2a_tokyo' &&
+          state.exploration.portalCrashBeat === 'squashed' &&
+          unit.templateId === 'bunny_civil'
+        ) {
+          ctx.save();
+          for (let s = 0; s < 4; s++) {
+            const ang = now * 0.009 + (s * Math.PI * 2) / 4;
+            const sx = ux + Math.cos(ang) * 34;
+            const sy = feetAnchorY - 94 + Math.sin(ang) * 9;
+            ctx.fillStyle = s % 2 === 0 ? '#FACC15' : '#FFFFFF';
+            ctx.font = 'bold 17px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('★', sx, sy);
+          }
+          ctx.restore();
+        }
+
         // Barra de HP (oculta durante cenas do Prólogo e exploração)
         if (!state.isPrologue && !isExploration) {
           if (unit.hp > 0) {
@@ -1509,6 +1779,32 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                   : '#F59E0B'
                 : '#F43F5E';
             ctx.fillRect(bx, by, barW * ratio, barH);
+
+            if (unit.barrierHp && unit.barrierHp > 0) {
+              ctx.fillStyle = '#FACC15';
+              ctx.fillRect(bx, by - 3, barW * Math.min(1, unit.barrierHp / 25), 2);
+              ctx.save();
+              ctx.strokeStyle = `rgba(250, 204, 21, ${(0.45 + 0.25 * Math.sin(now * 0.008)).toFixed(3)})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(ux, uy - 24 * spriteScale * 0.45, 24 * spriteScale * 0.8, 34 * spriteScale * 0.72, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            if (unit.stunned) {
+              ctx.save();
+              for (let s = 0; s < 3; s++) {
+                const ang = now * 0.009 + (s * Math.PI * 2) / 3;
+                const sx = ux + Math.cos(ang) * 18;
+                const sy = by - 12 + Math.sin(ang) * 5;
+                ctx.fillStyle = s % 2 === 0 ? '#FDE047' : '#F472B6';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('★', sx, sy);
+              }
+              ctx.restore();
+            }
 
             if (unit.isBoss) {
               ctx.fillStyle = '#FACC15';
@@ -1577,6 +1873,165 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         }
       }
 
+      // 4B. Broche lunar dourado arremessado pela Luna na emboscada (Cena 2B)
+      if (state.exploration?.bunnyBrooch && state.exploration.bunnyBrooch.progress > 0) {
+        const br = state.exploration.bunnyBrooch;
+        const pulse = 0.7 + 0.3 * Math.sin(now * 0.02);
+        ctx.save();
+        ctx.translate(br.x, br.y);
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+        g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        g.addColorStop(0.45, `rgba(250, 204, 21, ${(0.85 * pulse).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(244, 114, 182, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.rotate(br.progress * Math.PI * 4);
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#EC4899';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 4B-Crash. Folha 1x3 cômica do crash do portal (Cena 2A: Frame 1 = queda, Frame 2 = esmagada, Frame 3 = discussão)
+      if (
+        isExploration &&
+        state.exploration?.scene === '2a_tokyo' &&
+        state.exploration.portalCrashBeat
+      ) {
+        const crashFrames = getProcessedPortalCrashFrames(
+          'portal_crash_2a',
+          PORTAL_CRASH_SHEET_URL
+        );
+        const crashBeat = state.exploration.portalCrashBeat;
+        const frameIdx = crashBeat === 'falling' ? 0 : crashBeat === 'squashed' ? 1 : 2;
+        const frameCanvas = crashFrames?.[frameIdx];
+        if (frameCanvas) {
+          const anchorX = TOKYO_STREET_COORDS.bunnyShockStepBack.x;
+          const anchorY = TOKYO_STREET_COORDS.bunnyShockStepBack.y;
+          const depth2A = getDepthScale2A(anchorY);
+          const scale = 0.56 * depth2A;
+          const drawW = frameCanvas.width * scale;
+          const drawH = frameCanvas.height * scale;
+
+          // Sombra suave no chão acompanhando a largura real do quadro
+          drawUnitDepthShadow(
+            ctx,
+            state.map.id,
+            anchorX,
+            anchorY - 2,
+            Math.max(32, drawW * 0.36),
+            Math.max(10, 13 * depth2A),
+            false
+          );
+
+          // Animação cômica sutil (queda / quique do impacto / balanço da discussão)
+          let offsetY = 0;
+          let scaleX = 1;
+          let scaleY = 1;
+          if (crashBeat === 'falling') {
+            offsetY = -12 + Math.sin(now * 0.018) * 6;
+          } else if (crashBeat === 'squashed') {
+            const jolt = Math.sin(now * 0.014);
+            scaleX = 1 + jolt * 0.025;
+            scaleY = 1 - jolt * 0.022;
+          } else {
+            const bob = Math.abs(Math.sin(now * 0.011));
+            offsetY = -bob * 3.5;
+            scaleX = 1 + Math.sin(now * 0.015) * 0.012;
+          }
+
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.translate(anchorX, anchorY + offsetY);
+          ctx.scale(scaleX, scaleY);
+          ctx.drawImage(frameCanvas, -drawW / 2, -drawH, drawW, drawH);
+          ctx.restore();
+        }
+      }
+
+      // 4C. Sequência de transformação 2x3 + Overlay VFX 1x3 giratório (Cena 2B)
+      if (state.exploration?.transformOverlay?.active) {
+        const tr = state.exploration.transformOverlay;
+        const trFrames = getProcessedTransformFrames(
+          tr.sheetId,
+          TRANSFORM_ASSETS[tr.sheetId]
+        );
+        const vfxFrames = getProcessedTransformVfxFrames(
+          tr.vfxId,
+          TRANSFORM_ASSETS[tr.vfxId]
+        );
+
+        ctx.save();
+        // Sombra suave sob os pés da personagem durante a transformação
+        drawUnitDepthShadow(ctx, state.map.id, tr.x, tr.y, 26 * tr.scale, 9 * tr.scale, false);
+
+        // Aura radial brilhante no fundo
+        drawMagicBloomHalo(
+          ctx,
+          tr.x,
+          tr.y - 68 * tr.scale,
+          96 * tr.scale,
+          tr.glowColor,
+          '#FFFFFF',
+          0.62
+        );
+
+        // VFX traseiro (starburst / halo)
+        const vfxFrame = vfxFrames?.[tr.vfxIndex];
+        if (vfxFrame && tr.vfxAlpha > 0.01 && tr.vfxIndex !== 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.max(0, Math.min(1, tr.vfxAlpha));
+          ctx.translate(tr.x, tr.y - 68 * tr.scale);
+          ctx.rotate(tr.vfxRotation);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          const sz = 185 * tr.scale * tr.vfxScale;
+          ctx.drawImage(vfxFrame, -sz / 2, -sz / 2, sz, sz);
+          ctx.restore();
+        }
+
+        // Quadro sequencial 2x3 da personagem (1..6)
+        const poseFrame = trFrames?.[Math.max(0, Math.min(5, tr.frameIndex))];
+        if (poseFrame) {
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          const dw = 152 * tr.scale;
+          const dh = (poseFrame.height / Math.max(1, poseFrame.width)) * dw;
+          ctx.drawImage(poseFrame, tr.x - dw / 2, tr.y - dh + 8 * tr.scale, dw, dh);
+          ctx.restore();
+        }
+
+        // VFX frontal (fitas espirais rosa / solares girando sobre a personagem)
+        if (vfxFrame && tr.vfxAlpha > 0.01 && tr.vfxIndex === 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.max(0, Math.min(1, tr.vfxAlpha * 0.92));
+          ctx.translate(tr.x, tr.y - 68 * tr.scale);
+          ctx.rotate(tr.vfxRotation * 0.12);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          const sz = 185 * tr.scale * tr.vfxScale;
+          ctx.drawImage(vfxFrame, -sz / 2, -sz / 2, sz, sz);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
       // 5. Projéteis & Efeitos Mágicos de 3 Frames
       for (const proj of state.projectiles) {
         const spec =
@@ -1598,7 +2053,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
 
           if (spec.renderMode === 'area_impact') {
             const tx = ox + (proj.toX + 0.5) * ts;
-            const ty = oy + (proj.toY + 0.5) * ts;
+            const ty = oy + (proj.toY + 0.5) * th;
             const targetW =
               spec.id === 'galaxia_chuva_meteoros' ||
               spec.id === 'darcy_nevoa_pesadelos' ||
@@ -1649,7 +2104,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             const px =
               ox + (proj.fromX + (proj.toX - proj.fromX) * tPos + 0.5) * ts;
             const py =
-              oy + (proj.fromY + (proj.toY - proj.fromY) * tPos + 0.5) * ts;
+              oy + (proj.fromY + (proj.toY - proj.fromY) * tPos + 0.5) * th;
 
             const isSupremeBeam =
               spec.id === 'icy_zero_absoluto' ||
@@ -1695,7 +2150,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           (proj.fromX + (proj.toX - proj.fromX) * proj.progress + 0.5) * ts;
         const py =
           oy +
-          (proj.fromY + (proj.toY - proj.fromY) * proj.progress + 0.5) * ts;
+          (proj.fromY + (proj.toY - proj.fromY) * proj.progress + 0.5) * th;
 
         const frameIdx = Math.floor(proj.progress * spec.fps * 0.45) % spec.frames;
         const sx = frameIdx * (spec.frameWidth + spec.spacing);
@@ -1749,8 +2204,8 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       for (const pop of state.popups) {
         const progress = pop.elapsed / pop.duration;
         const px = ox + (pop.x + 0.5) * ts;
-        const popupBaseOffset = isExploration ? 95 : 14;
-        const py = oy + pop.y * ts - popupBaseOffset - progress * 34;
+        const popupBaseOffset = isExploration ? 95 : 18;
+        const py = oy + pop.y * th - popupBaseOffset - progress * 34;
         const alpha = progress > 0.7 ? (1 - progress) / 0.3 : 1;
 
         ctx.save();
@@ -1782,8 +2237,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
 
       // 8. Acabamento cinematográfico 2.5D pré-cacheado em espaço de tela (vinheta suave + haze atmosférico)
       renderCinematicScreenOverlay(ctx, state.map.id, WORLD_WIDTH, WORLD_HEIGHT);
-
-      rafId = requestAnimationFrame(drawFrame);
+      } catch (err) {
+        console.error('Canvas drawFrame error:', err);
+      } finally {
+        rafId = requestAnimationFrame(drawFrame);
+      }
     };
 
     rafId = requestAnimationFrame(drawFrame);
@@ -1827,7 +2285,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
     const state = renderStateRef.current;
     const mapSlot = MAP_ASSETS[state.map.id] ?? MAP_ASSETS.salao_dourado;
     const gx = Math.floor((worldPt.x - mapSlot.gridOffsetX) / mapSlot.tileSize);
-    const gy = Math.floor((worldPt.y - mapSlot.gridOffsetY) / mapSlot.tileSize);
+    const gy = Math.floor(
+      (worldPt.y - mapSlot.gridOffsetY) / (mapSlot.tileHeight ?? mapSlot.tileSize)
+    );
 
     if (gx < 0 || gy < 0 || gx >= state.map.cols || gy >= state.map.rows) {
       return null;

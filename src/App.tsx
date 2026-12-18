@@ -23,14 +23,20 @@ import {
   BUNNY_SLEEPING_HEAD_URL,
   CHARACTER_ASSETS,
   GALAXY_SPHERE_SHEET_URL,
+  HANGING_UNIFORM_URL,
   MAP_ASSETS,
+  PORTAL_CRASH_SHEET_URL,
   PROJECTILE_ASSETS,
+  TRANSFORM_ASSETS,
 } from './config/assetRegistry';
 import {
   getProcessedCharacterAssets,
   getProcessedEffectAssets,
   getProcessedPortraitSet,
+  getProcessedPortalCrashFrames,
   getProcessedStandaloneIcon,
+  getProcessedTransformFrames,
+  getProcessedTransformVfxFrames,
 } from './canvas/spriteProcessor';
 import {
   BERYL_CASTLE_MAP,
@@ -49,12 +55,19 @@ import {
   TERREO_TABLE_TILES,
   TERREO_TSUKINO_MAP,
   TERREO_TV_TILES,
+  TOKYO_BATTLE_MAP,
+  TOKYO_STREET_MAP,
   createBerylUnit,
   createBunnyCivilUnit,
+  createFairyStellaUnit,
   createGalaxiaUnit,
   createIkukoUnit,
+  createLunaUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
+  createSailorMoonUnit,
+  createShadowFiendUnit,
+  createStellaCivilUnit,
 } from './game/scenarios';
 import {
   EXPLORATION_WALK_SPEED_PX,
@@ -70,6 +83,8 @@ import {
   HOUSE_1B_COORDS,
   SCENE_1A_25D,
   SCENE_1B_25D,
+  SCENE_2A_25D,
+  TOKYO_STREET_COORDS,
   findPath25D,
   getFootHitbox25D,
   getScene25DConfig,
@@ -161,6 +176,7 @@ const INACTIVE_EXPLORATION: ExplorationRenderState = {
   bedTiles: [],
   deskTiles: [],
   tvTiles: [],
+  portalCrashBeat: null,
   nearbyPrompt: null,
 };
 
@@ -177,7 +193,10 @@ type ExplorationInteractKind =
   | 'ikuko'
   | 'mom_block'
   | 'stair'
-  | 'exit';
+  | 'exit'
+  | 'luna'
+  | 'stella'
+  | 'ambush';
 
 interface ExplorationWalkGoal {
   waypoints: Vec2[];
@@ -215,22 +234,33 @@ function animateDeltaTime(
   });
 }
 
-function tileToWorld(tile: GridPoint) {
-  const slot = MAP_ASSETS.salao_dourado;
+function tileToWorld(tile: GridPoint, mapId = 'salao_dourado') {
+  const slot = MAP_ASSETS[mapId] ?? MAP_ASSETS.salao_dourado;
+  const th = slot.tileHeight ?? slot.tileSize;
   return {
     x: slot.gridOffsetX + (tile.x + 0.5) * slot.tileSize,
-    y: slot.gridOffsetY + (tile.y + 0.5) * slot.tileSize,
+    y: slot.gridOffsetY + (tile.y + 0.5) * th,
   };
 }
 
 function getTacticalCameraTarget(
   focusUnit: Unit | null | undefined,
-  zoom = 1.28
+  zoom = 1.28,
+  mapId = 'salao_dourado'
 ) {
+  if (mapId === 'rua_toquio_battle') {
+    const focusTile = focusUnit ? { x: focusUnit.x, y: focusUnit.y } : { x: 4.5, y: 2.5 };
+    const w = tileToWorld(focusTile, mapId);
+    return {
+      x: 640 + (w.x - 640) * 0.22,
+      y: 410 + (w.y - 410) * 0.2,
+      zoom: 1.06,
+    };
+  }
   const focusTile = focusUnit
     ? { x: focusUnit.x, y: focusUnit.y }
     : { x: 9, y: 6 };
-  const w = tileToWorld(focusTile);
+  const w = tileToWorld(focusTile, mapId);
   return { x: w.x, y: w.y, zoom };
 }
 
@@ -305,6 +335,13 @@ export default function App() {
     isPrologueBattleRef.current = active;
     setIsPrologueBattle(active);
   }, []);
+  const isTokyoBattleRef = useRef(false);
+  const [isTokyoBattle, setIsTokyoBattle] = useState(false);
+  const setTokyoBattleMode = useCallback((active: boolean) => {
+    isTokyoBattleRef.current = active;
+    setIsTokyoBattle(active);
+  }, []);
+  const [scene2BVictory, setScene2BVictory] = useState(false);
   const enemyPhaseTimerRef = useRef<number | null>(null);
   const projectilesRef = useRef<ActiveProjectile[]>([]);
   const popupsRef = useRef<FloatingPopup[]>([]);
@@ -349,6 +386,7 @@ export default function App() {
   const momNudgingRef = useRef(false);
   const bunnyInKitchenRef = useRef(false);
   const lastPromptRef = useRef<string | null>(null);
+  const dialogueResolverRef = useRef<(() => void) | null>(null);
 
   const renderStateRef = useRef<CanvasRenderState>({
     map: GOLDEN_HALL_MAP,
@@ -375,6 +413,13 @@ export default function App() {
   // Pré-carrega sprites, efeitos mágicos e retratos HD do Prólogo e do Capítulo 1 (Parte 1)
   useEffect(() => {
     getProcessedStandaloneIcon('bunny_sleeping_head', BUNNY_SLEEPING_HEAD_URL);
+    getProcessedStandaloneIcon('hanging_uniform', HANGING_UNIFORM_URL, {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 240,
+      floodMaxChroma: 14,
+      cleanCoolNeutralPockets: true,
+    });
     getProcessedEffectAssets('galaxy_sphere_loop', {
       sheetUrl: GALAXY_SPHERE_SHEET_URL,
       frames: 4,
@@ -395,7 +440,11 @@ export default function App() {
       'bunny_civil',
       'bunny_pajama',
       'luna',
+      'stella_civil',
       'ikuko',
+      'sailor_moon',
+      'stella_winx',
+      'shadow_fiend',
     ] as const) {
       const slot = CHARACTER_ASSETS[templateId];
       if (slot?.spriteBundle) {
@@ -405,6 +454,26 @@ export default function App() {
         getProcessedPortraitSet(templateId, slot.portraitGridUrl);
       }
     }
+    getProcessedTransformFrames(
+      'sailor_moon_transform',
+      TRANSFORM_ASSETS.sailor_moon_transform
+    );
+    getProcessedTransformVfxFrames(
+      'sailor_moon_vfx',
+      TRANSFORM_ASSETS.sailor_moon_vfx
+    );
+    getProcessedTransformFrames(
+      'stella_winx_transform',
+      TRANSFORM_ASSETS.stella_winx_transform
+    );
+    getProcessedTransformVfxFrames(
+      'stella_winx_vfx',
+      TRANSFORM_ASSETS.stella_winx_vfx
+    );
+    getProcessedPortalCrashFrames(
+      'portal_crash_2a',
+      PORTAL_CRASH_SHEET_URL
+    );
     for (const proj of Object.values(PROJECTILE_ASSETS)) {
       if (proj.processedEffectUrl) {
         getProcessedEffectAssets(proj.id, {
@@ -555,6 +624,8 @@ export default function App() {
       };
     }
 
+    const activeBattleMap = isTokyoBattle ? TOKYO_BATTLE_MAP : GOLDEN_HALL_MAP;
+
     if (actionMode === 'melee') {
       return {
         moveTiles: [],
@@ -563,7 +634,7 @@ export default function App() {
           selectedUnit.y,
           1,
           1,
-          GOLDEN_HALL_MAP
+          activeBattleMap
         ),
         aoePreviewTiles: [],
         threatTiles: [],
@@ -577,7 +648,7 @@ export default function App() {
         selectedUnit.y,
         activeSkill.minRange,
         activeSkill.maxRange,
-        GOLDEN_HALL_MAP
+        activeBattleMap
       );
       let aoePreviewTiles: GridPoint[] = [];
       if (
@@ -589,7 +660,7 @@ export default function App() {
           hoveredTile.x,
           hoveredTile.y,
           activeSkill.aoeRadius ?? 1,
-          GOLDEN_HALL_MAP
+          activeBattleMap
         );
       }
 
@@ -611,8 +682,8 @@ export default function App() {
     }
 
     // Modo padrão 'select' / 'move': casas azuis alcançáveis + alcance vermelho
-    const reachable = computeReachableTiles(selectedUnit, units, GOLDEN_HALL_MAP);
-    const threat = computeAttackThreatTiles(selectedUnit, reachable, GOLDEN_HALL_MAP);
+    const reachable = computeReachableTiles(selectedUnit, units, activeBattleMap);
+    const threat = computeAttackThreatTiles(selectedUnit, reachable, activeBattleMap);
     return {
       moveTiles: reachable,
       attackTiles: [],
@@ -625,6 +696,7 @@ export default function App() {
     activeSkill,
     battlePhase,
     hoveredTile,
+    isTokyoBattle,
     selectedUnit,
     units,
   ]);
@@ -637,8 +709,16 @@ export default function App() {
     const nextMap =
       battlePhase === 'chapter1_1a'
         ? QUARTO_BUNNY_MAP
-        : battlePhase === 'chapter1_1b' || battlePhase === 'chapter1_end'
+        : battlePhase === 'chapter1_1b'
         ? TERREO_TSUKINO_MAP
+        : battlePhase === 'chapter1_2a'
+        ? TOKYO_STREET_MAP
+        : battlePhase === 'chapter1_2b_ambush' ||
+          battlePhase === 'chapter1_2b_victory' ||
+          isTokyoBattle
+        ? TOKYO_BATTLE_MAP
+        : battlePhase === 'chapter1_end'
+        ? TOKYO_STREET_MAP
         : inPrologueFlow && currentBeat?.sceneId === 'castelo_beryl'
         ? BERYL_CASTLE_MAP
         : GOLDEN_HALL_MAP;
@@ -678,6 +758,7 @@ export default function App() {
     battlePhase,
     explorationState,
     hoveredTile,
+    isTokyoBattle,
     prologueIndex,
     settings.cameraZoomEnabled,
     settings.gridOpacity,
@@ -692,7 +773,9 @@ export default function App() {
     if (
       battlePhase === 'prologue' ||
       battlePhase === 'prologue_end' ||
-      battlePhase === 'chapter1_end'
+      battlePhase === 'chapter1_end' ||
+      battlePhase === 'chapter1_2b_ambush' ||
+      battlePhase === 'chapter1_2b_victory'
     ) {
       renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
     } else if (battlePhase === 'player') {
@@ -703,9 +786,10 @@ export default function App() {
         ) ??
         unitsRef.current.find((u) => u.faction === 'ally' && u.hp > 0) ??
         null;
-      renderStateRef.current.cameraTarget = getTacticalCameraTarget(focus, 1.28);
+      const mapId = isTokyoBattle ? TOKYO_BATTLE_MAP.id : GOLDEN_HALL_MAP.id;
+      renderStateRef.current.cameraTarget = getTacticalCameraTarget(focus, 1.28, mapId);
     }
-  }, [battlePhase, screenState, selectedUnit]);
+  }, [battlePhase, isTokyoBattle, screenState, selectedUnit]);
 
   const updatePrologueVisuals = useCallback(
     (patch: Partial<PrologueVisualState>) => {
@@ -1312,6 +1396,28 @@ export default function App() {
         }
         return null;
       }
+      if (exp.scene === '2a_tokyo') {
+        if (pointInRect(fx, fy, TOKYO_STREET_COORDS.ambushZone)) {
+          return 'Encarar as Sombras';
+        }
+        if (
+          Math.hypot(
+            fx - TOKYO_STREET_COORDS.lunaWallPerchFoot.x,
+            fy - TOKYO_STREET_COORDS.lunaWallPerchFoot.y
+          ) < 88
+        ) {
+          return 'Falar com a Luna';
+        }
+        if (
+          Math.hypot(
+            fx - TOKYO_STREET_COORDS.stellaAfterCrash.x,
+            fy - TOKYO_STREET_COORDS.stellaAfterCrash.y
+          ) < 62
+        ) {
+          return 'Falar com a Stella';
+        }
+        return null;
+      }
       if (pointInRect(fx, fy, HOUSE_1B_COORDS.genkanExitZone)) {
         return 'Sair de Casa';
       }
@@ -1335,9 +1441,14 @@ export default function App() {
   const startChapter1Scene1A = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     activeRunIdRef.current += 1;
+    dialogueResolverRef.current = null;
     clearEnemyPhaseTimer();
     setPrologueBattleMode(false);
+    setTokyoBattleMode(false);
+    setScene2BVictory(false);
     setCutInData(null);
+    prologueVisualsRef.current = { ...DEFAULT_PROLOGUE_VISUALS };
+    renderStateRef.current.prologueVisuals = { ...DEFAULT_PROLOGUE_VISUALS };
     explorationMovingRef.current = false;
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
@@ -1400,6 +1511,7 @@ export default function App() {
       bedTiles: QUARTO_BED_TILES,
       deskTiles: QUARTO_DESK_TILES,
       tvTiles: [],
+      portalCrashBeat: null,
       nearbyPrompt: null,
     };
     updateExploration(nextExp);
@@ -1420,8 +1532,13 @@ export default function App() {
 
   const startChapter1Scene1B = useCallback(() => {
     const runId = activeRunIdRef.current + 1;
+    setPrologueBattleMode(false);
+    setTokyoBattleMode(false);
+    setScene2BVictory(false);
     activeRunIdRef.current = runId;
     clearEnemyPhaseTimer();
+    prologueVisualsRef.current = { ...DEFAULT_PROLOGUE_VISUALS };
+    renderStateRef.current.prologueVisuals = { ...DEFAULT_PROLOGUE_VISUALS };
     explorationMovingRef.current = false;
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
@@ -1613,17 +1730,1162 @@ export default function App() {
     })();
   }, [addPopup, clearEnemyPhaseTimer, emitBurst, updateBattlePhase, updateExploration]);
 
-  const finishChapter1Part1 = useCallback(() => {
+  const openChapter1EndModal = useCallback(() => {
     activeRunIdRef.current += 1;
+    dialogueResolverRef.current = null;
     explorationMovingRef.current = false;
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
     setExplorationDialogue(null);
     synthAudio.playSfx('victory');
     setWhiteFlashKey((k) => k + 1);
-    updateExploration((prev) => ({ ...prev, nearbyPrompt: null }));
+    updateExploration((prev) => ({
+      ...prev,
+      transformOverlay: null,
+      bunnyBrooch: null,
+      portalCrashBeat: null,
+      nearbyPrompt: null,
+    }));
     updateBattlePhase('chapter1_end');
   }, [updateBattlePhase, updateExploration]);
+
+  const startChapter1Scene2BVictory = useCallback(() => {
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
+    dialogueResolverRef.current = null;
+    clearEnemyPhaseTimer();
+    setCutInData(null);
+    setHoveredTile(null);
+    setTokyoBattleMode(true);
+
+    const bunnySpot = footPxToUnit(
+      TOKYO_STREET_COORDS.bunnyAfterCrash.x,
+      TOKYO_STREET_COORDS.bunnyAfterCrash.y
+    );
+    const stellaSpot = footPxToUnit(
+      TOKYO_STREET_COORDS.stellaAfterCrash.x,
+      TOKYO_STREET_COORDS.stellaAfterCrash.y
+    );
+    const lunaSpot = footPxToUnit(
+      TOKYO_STREET_COORDS.lunaWallPerchFoot.x,
+      TOKYO_STREET_COORDS.lunaWallPerchFoot.y
+    );
+
+    const lunaPerch: Unit = {
+      ...createLunaUnit(Math.round(lunaSpot.x), Math.round(lunaSpot.y)),
+      renderX: lunaSpot.x,
+      renderY: lunaSpot.y,
+      direction: 'left',
+      animState: 'perch',
+    };
+    const survivingAllies = unitsRef.current.filter(
+      (u) => u.faction === 'ally' && u.hp > 0
+    );
+    const sailor =
+      survivingAllies.find((u) => u.templateId === 'sailor_moon') ??
+      createSailorMoonUnit(1, 3);
+    const stella =
+      survivingAllies.find((u) => u.templateId === 'stella_winx') ??
+      createFairyStellaUnit(1, 1);
+
+    const victoryCast: Unit[] = [
+      {
+        ...sailor,
+        x: Math.round(bunnySpot.x),
+        y: Math.round(bunnySpot.y),
+        renderX: bunnySpot.x,
+        renderY: bunnySpot.y,
+        animState: 'idle',
+        direction: 'right',
+      },
+      {
+        ...stella,
+        x: Math.round(stellaSpot.x),
+        y: Math.round(stellaSpot.y),
+        renderX: stellaSpot.x,
+        renderY: stellaSpot.y,
+        animState: 'idle',
+        direction: 'left',
+      },
+      lunaPerch,
+    ];
+    setUnits(victoryCast);
+    unitsRef.current = victoryCast;
+    renderStateRef.current.units = victoryCast;
+    renderStateRef.current.map = TOKYO_STREET_MAP;
+    renderStateRef.current.cameraTarget = { x: 430, y: 515, zoom: 1.36 };
+
+    updateExploration((prev) => ({
+      ...prev,
+      active: true,
+      scene: '2a_tokyo',
+      stage: 'cutscene',
+      bunnyOutfit: 'uniform',
+      darkAmbushProgress: 0,
+      skyPortal: null,
+      scratchEffect: null,
+      alertMark: null,
+      portalCrashBeat: null,
+      transformOverlay: null,
+      bunnyBrooch: null,
+      nearbyPrompt: null,
+    }));
+    updateBattlePhase('chapter1_2b_victory');
+    synthAudio.playSfx('victory');
+
+    const showLine = (line: ExplorationDialogue): Promise<boolean> => {
+      if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        dialogueResolverRef.current = () => {
+          dialogueResolverRef.current = null;
+          resolve(activeRunIdRef.current === runId);
+        };
+        setExplorationDialogue(line);
+      });
+    };
+
+    void (async () => {
+      await sleep(360);
+      if (activeRunIdRef.current !== runId) return;
+
+      const v1 = await showLine({
+        speakerId: 'sailor_moon',
+        speakerName: 'Sailor Moon',
+        speakerTitle: 'Guerreira da Lua',
+        portraitMood: 'neutral',
+        text: 'Vencemos! Viu só?! Eu acabei de me transformar numa guerreira mágica de verdade… e meu cabelo nem desarrumou!',
+      });
+      if (!v1) return;
+
+      const v2 = await showLine({
+        speakerId: 'stella_winx',
+        speakerName: 'Stella',
+        speakerTitle: 'Fada de Solária',
+        portraitMood: 'neutral',
+        text: 'Modéstia à parte, meu Cetro de Solária brilhou! Nada mal para nossa estreia juntas, garota da lua!',
+      });
+      if (!v2) return;
+
+      const v3 = await showLine({
+        speakerId: 'luna',
+        speakerName: 'Luna',
+        speakerTitle: 'Gata Misteriosa',
+        portraitMood: 'battle',
+        text: 'Excelente trabalho, meninas! Mas antes de comemorarem… Bunny, você já olhou para o relógio?!',
+      });
+      if (!v3) return;
+
+      const v4 = await showLine({
+        speakerId: 'sailor_moon',
+        speakerName: 'Sailor Moon',
+        speakerTitle: 'Pânico Total',
+        portraitMood: 'damage',
+        text: 'O RELÓGIO?! AI, MEU DEUS, EU ESTOU SUPER ATRASADA PRA ESCOLA! A professora vai me matar!',
+      });
+      if (!v4) return;
+
+      const v5 = await showLine({
+        speakerId: 'stella_winx',
+        speakerName: 'Stella',
+        speakerTitle: 'Princesa Animada',
+        portraitMood: 'neutral',
+        text: 'Uma escola terráquea?! Perfeito, eu vou junto! Mal posso esperar para conhecer a moda daqui!',
+      });
+      if (!v5) return;
+
+      const v6 = await showLine({
+        speakerId: 'luna',
+        speakerName: 'Luna',
+        speakerTitle: 'Suspirando',
+        portraitMood: 'neutral',
+        text: 'Eu só posso ter merecido isso… Vamos, corram! A próxima aula já vai começar!',
+      });
+      if (!v6) return;
+
+      setScene2BVictory(true);
+      setWhiteFlashKey((k) => k + 1);
+      updateExploration((prev) => ({
+        ...prev,
+        active: false,
+        transformOverlay: null,
+        bunnyBrooch: null,
+        nearbyPrompt: null,
+      }));
+      updateBattlePhase('chapter1_end');
+    })();
+  }, [clearEnemyPhaseTimer, setTokyoBattleMode, updateBattlePhase, updateExploration]);
+
+  const startChapter1Scene2BAmbush = useCallback(() => {
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
+    dialogueResolverRef.current = null;
+    clearEnemyPhaseTimer();
+    explorationMovingRef.current = false;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    setExplorationDialogue(null);
+    setHoveredTile(null);
+    setCutInData(null);
+    setPrologueBattleMode(false);
+    setTokyoBattleMode(true);
+    setScene2BVictory(false);
+    setTurnNumber(1);
+    setMetrics({
+      turns: 1,
+      damageDealt: 0,
+      skillsCast: 0,
+      enemiesDefeated: 0,
+    });
+    setSelectedUnitId(null);
+    setActionMode('select');
+    setActiveSkill(null);
+
+    // Posições exatas na avenida frontal inferior (Cena 2A SEM grade, y ~ 74%-80%) e Luna no muro (y ~ 65%)
+    const bunnySpot = footPxToUnit(
+      TOKYO_STREET_COORDS.bunnyAfterCrash.x,
+      TOKYO_STREET_COORDS.bunnyAfterCrash.y
+    );
+    const stellaSpot = footPxToUnit(
+      TOKYO_STREET_COORDS.stellaAfterCrash.x,
+      TOKYO_STREET_COORDS.stellaAfterCrash.y
+    );
+    const lunaSpot = footPxToUnit(
+      TOKYO_STREET_COORDS.lunaWallPerchFoot.x,
+      TOKYO_STREET_COORDS.lunaWallPerchFoot.y
+    );
+    const fiendSpots = TOKYO_STREET_COORDS.ambushFiends.map((pt) =>
+      footPxToUnit(pt.x, pt.y)
+    );
+
+    const bunnyCivil: Unit = {
+      ...createBunnyCivilUnit(Math.round(bunnySpot.x), Math.round(bunnySpot.y)),
+      renderX: bunnySpot.x,
+      renderY: bunnySpot.y,
+      direction: 'right',
+      animState: 'idle',
+    };
+    const stellaCivil: Unit = {
+      ...createStellaCivilUnit(Math.round(stellaSpot.x), Math.round(stellaSpot.y)),
+      renderX: stellaSpot.x,
+      renderY: stellaSpot.y,
+      direction: 'right',
+      animState: 'idle',
+    };
+    const lunaPerch: Unit = {
+      ...createLunaUnit(Math.round(lunaSpot.x), Math.round(lunaSpot.y)),
+      renderX: lunaSpot.x,
+      renderY: lunaSpot.y,
+      direction: 'right',
+      animState: 'perch',
+    };
+
+    const initialUnits: Unit[] = [bunnyCivil, stellaCivil, lunaPerch];
+    setUnits(initialUnits);
+    unitsRef.current = initialUnits;
+    renderStateRef.current.units = initialUnits;
+    renderStateRef.current.map = TOKYO_STREET_MAP;
+    renderStateRef.current.cameraTarget = { x: 540, y: 495, zoom: 1.32 };
+
+    updateExploration((prev) => ({
+      ...prev,
+      active: true,
+      scene: '2a_tokyo',
+      stage: 'cutscene',
+      bunnyOutfit: 'uniform',
+      skyPortal: null,
+      scratchEffect: null,
+      alertMark: null,
+      portalCrashBeat: null,
+      darkAmbushProgress: 1,
+      transformOverlay: null,
+      bunnyBrooch: null,
+      nearbyPrompt: null,
+    }));
+    updateBattlePhase('chapter1_2b_ambush');
+    setScreenState('playing');
+    synthAudio.unlock();
+    synthAudio.startBgm('battle');
+
+    const showLine = (line: ExplorationDialogue): Promise<boolean> => {
+      if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        dialogueResolverRef.current = () => {
+          dialogueResolverRef.current = null;
+          resolve(activeRunIdRef.current === runId);
+        };
+        setExplorationDialogue(line);
+      });
+    };
+
+    const playTransformSequence = async (opts: {
+      targetTemplateId: 'bunny_civil' | 'stella_civil';
+      sheetId: 'sailor_moon_transform' | 'stella_winx_transform';
+      vfxId: 'sailor_moon_vfx' | 'stella_winx_vfx';
+      footPx: { x: number; y: number };
+      glowColor: string;
+    }): Promise<boolean> => {
+      const burstTile = footPxToUnit(opts.footPx.x, opts.footPx.y);
+      renderStateRef.current.cameraTarget = {
+        x: opts.footPx.x,
+        y: opts.footPx.y - 60,
+        zoom: 1.38,
+      };
+      const frames: Array<{
+        frameIndex: number;
+        vfxIndex: number;
+        duration: number;
+        baseAlpha: number;
+      }> = [
+        { frameIndex: 0, vfxIndex: 1, duration: 420, baseAlpha: 0 }, // Frame 1: Brooch / Ring
+        { frameIndex: 1, vfxIndex: 1, duration: 520, baseAlpha: 0.95 }, // Frame 2: Effect 2 Starburst / Sunburst
+        { frameIndex: 2, vfxIndex: 0, duration: 520, baseAlpha: 0.94 }, // Frame 3: Effect 1 Spiral Ribbons
+        { frameIndex: 3, vfxIndex: 0, duration: 520, baseAlpha: 0.96 }, // Frame 4: Effect 1 Spiral Ribbons
+        { frameIndex: 4, vfxIndex: 1, duration: 460, baseAlpha: 0.72 }, // Frame 5: Tiara / Wings glow
+        { frameIndex: 5, vfxIndex: 2, duration: 760, baseAlpha: 0.98 }, // Frame 6: Effect 3 Halo / Crystal Ring
+      ];
+
+      for (const step of frames) {
+        if (activeRunIdRef.current !== runId) return false;
+        if (step.frameIndex === 1) {
+          synthAudio.playSfx('cutin');
+          emitBurst(burstTile.x, burstTile.y, opts.glowColor, 20);
+        } else if (step.frameIndex === 2) {
+          synthAudio.playSfx('heal');
+        } else if (step.frameIndex === 5) {
+          setWhiteFlashKey((k) => k + 1);
+          synthAudio.playSfx('flash');
+          emitBurst(burstTile.x, burstTile.y, '#FFFFFF', 24);
+          emitBurst(burstTile.x, burstTile.y, opts.glowColor, 22);
+        }
+
+        const ok = await animateDeltaTime(
+          step.duration,
+          (t) => {
+            const pulse = 0.88 + 0.24 * Math.sin(t * Math.PI);
+            updateExploration({
+              transformOverlay: {
+                active: true,
+                targetTemplateId: opts.targetTemplateId,
+                sheetId: opts.sheetId,
+                vfxId: opts.vfxId,
+                frameIndex: step.frameIndex,
+                vfxIndex: step.vfxIndex,
+                vfxScale: pulse * (step.frameIndex === 5 ? 1.18 : 1.02),
+                vfxRotation:
+                  step.vfxIndex === 0
+                    ? t * Math.PI * 1.4
+                    : step.vfxIndex === 1
+                    ? (step.frameIndex + t) * Math.PI * 1.2
+                    : t * Math.PI * 0.9,
+                vfxAlpha: step.baseAlpha * (step.frameIndex === 1 ? 0.5 + 0.5 * Math.sin(t * Math.PI) : 1),
+                x: opts.footPx.x,
+                y: opts.footPx.y,
+                scale: 1.28,
+                glowColor: opts.glowColor,
+              },
+            });
+          },
+          () => activeRunIdRef.current !== runId
+        );
+        if (!ok) return false;
+      }
+      return true;
+    };
+
+    void (async () => {
+      // 1. Três Demônios das Sombras se materializam na avenida frontal inferior (Cena 2A)
+      await sleep(320);
+      if (activeRunIdRef.current !== runId) return;
+
+      const streetFiends: Unit[] = fiendSpots.map((spot, idx) => ({
+        ...createShadowFiendUnit(idx + 1, Math.round(spot.x), Math.round(spot.y)),
+        renderX: spot.x,
+        renderY: spot.y,
+        direction: 'left',
+      }));
+
+      synthAudio.playSfx('hit');
+      renderStateRef.current.shakeTrauma = 0.55;
+      streetFiends.forEach((f, idx) => {
+        emitBurst(
+          f.renderX,
+          f.renderY,
+          idx === 0 ? '#A855F7' : idx === 1 ? '#9333EA' : '#C084FC',
+          22
+        );
+      });
+
+      const withFiends = [...initialUnits, ...streetFiends];
+      setUnits(withFiends);
+      unitsRef.current = withFiends;
+      renderStateRef.current.units = withFiends;
+
+      const l1 = await showLine({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Assustada',
+        portraitMood: 'damage',
+        text: 'E-EI! O que são essas criaturas sombrias aparecendo bem no meio da rua?!',
+      });
+      if (!l1) return;
+
+      const l2 = await showLine({
+        speakerId: 'luna',
+        speakerName: 'Luna',
+        speakerTitle: 'No Muro de Pedra',
+        portraitMood: 'battle',
+        text: 'Bunny, pegue isto rápido! Você precisa despertar seu poder para salvar todos nós!',
+      });
+      if (!l2) return;
+
+      // 2. Luna arremessa o broche lunar dourado em arco do muro até a Bunny
+      const lunaPx = TOKYO_STREET_COORDS.lunaWallPerchFoot;
+      const bunnyPx = TOKYO_STREET_COORDS.bunnyAfterCrash;
+      synthAudio.playSfx('heal');
+      const tossed = await animateDeltaTime(
+        680,
+        (t) => {
+          const arcY = Math.sin(t * Math.PI) * 90;
+          updateExploration({
+            bunnyBrooch: {
+              x: lunaPx.x + (bunnyPx.x - lunaPx.x) * t,
+              y: lunaPx.y - 24 + (bunnyPx.y - 36 - (lunaPx.y - 24)) * t - arcY,
+              progress: t,
+            },
+          });
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!tossed) return;
+      updateExploration({ bunnyBrooch: null });
+      emitBurst(bunnySpot.x, bunnySpot.y, '#FACC15', 22);
+
+      const l3 = await showLine({
+        speakerId: 'luna',
+        speakerName: 'Luna',
+        speakerTitle: 'Guia Mística',
+        portraitMood: 'battle',
+        text: 'Grite: Pelo Poder do Prisma Lunar, Make Up!',
+      });
+      if (!l3) return;
+
+      const l4 = await showLine({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Segurando o Broche',
+        portraitMood: 'battle',
+        text: 'Pelo Poder do Prisma Lunar, Make Up!',
+      });
+      if (!l4) return;
+
+      // 3. Transformação da Bunny -> Sailor Moon na avenida frontal inferior (sem grade!)
+      const bunnyTransformed = await playTransformSequence({
+        targetTemplateId: 'bunny_civil',
+        sheetId: 'sailor_moon_transform',
+        vfxId: 'sailor_moon_vfx',
+        footPx: TOKYO_STREET_COORDS.bunnyAfterCrash,
+        glowColor: '#F472B6',
+      });
+      if (!bunnyTransformed) return;
+
+      const sailorOnStreet: Unit = {
+        ...createSailorMoonUnit(Math.round(bunnySpot.x), Math.round(bunnySpot.y)),
+        renderX: bunnySpot.x,
+        renderY: bunnySpot.y,
+        direction: 'right',
+      };
+      const afterSailor = unitsRef.current.map((u) =>
+        u.templateId === 'bunny_civil' ? sailorOnStreet : u
+      );
+      setUnits(afterSailor);
+      unitsRef.current = afterSailor;
+      renderStateRef.current.units = afterSailor;
+      updateExploration({ transformOverlay: null });
+
+      const l5 = await showLine({
+        speakerId: 'sailor_moon',
+        speakerName: 'Sailor Moon',
+        speakerTitle: 'Guerreira da Lua',
+        portraitMood: 'battle',
+        text: 'Em nome da Lua, vou castigar-te!',
+      });
+      if (!l5) return;
+
+      // 4. Transformação da Stella -> Magic Winx na avenida frontal inferior (sem grade!)
+      const l6 = await showLine({
+        speakerId: 'stella_civil',
+        speakerName: 'Stella',
+        speakerTitle: 'Anel de Solária',
+        portraitMood: 'battle',
+        text: 'Minha vez de brilhar! Winx!',
+      });
+      if (!l6) return;
+
+      const stellaTransformed = await playTransformSequence({
+        targetTemplateId: 'stella_civil',
+        sheetId: 'stella_winx_transform',
+        vfxId: 'stella_winx_vfx',
+        footPx: TOKYO_STREET_COORDS.stellaAfterCrash,
+        glowColor: '#FB923C',
+      });
+      if (!stellaTransformed) return;
+
+      const stellaOnStreet: Unit = {
+        ...createFairyStellaUnit(Math.round(stellaSpot.x), Math.round(stellaSpot.y)),
+        renderX: stellaSpot.x,
+        renderY: stellaSpot.y,
+        direction: 'right',
+      };
+      const afterStella = unitsRef.current.map((u) =>
+        u.templateId === 'stella_civil' ? stellaOnStreet : u
+      );
+      setUnits(afterStella);
+      unitsRef.current = afterStella;
+      renderStateRef.current.units = afterStella;
+      updateExploration({ transformOverlay: null });
+
+      const l7 = await showLine({
+        speakerId: 'stella_winx',
+        speakerName: 'Stella',
+        speakerTitle: 'Fada de Solária',
+        portraitMood: 'battle',
+        text: 'Luz de Solária! Agora é com a gente, Sailor Moon!',
+      });
+      if (!l7) return;
+
+      // 5. Clarão branco cinematográfico -> transição para a Arena Tática Horizontal 10x6 (Cena 2B)
+      setWhiteFlashKey((k) => k + 1);
+      synthAudio.playSfx('flash');
+      await sleep(360);
+      if (activeRunIdRef.current !== runId) return;
+
+      const sailorBattleUnit = createSailorMoonUnit(1, 3);
+      const stellaBattleUnit = createFairyStellaUnit(1, 1);
+      const fiend1 = createShadowFiendUnit(1, 7, 1);
+      const fiend2 = createShadowFiendUnit(2, 8, 3);
+      const fiend3 = createShadowFiendUnit(3, 7, 4);
+
+      const battleRoster: Unit[] = [
+        sailorBattleUnit,
+        stellaBattleUnit,
+        fiend1,
+        fiend2,
+        fiend3,
+      ];
+      setUnits(battleRoster);
+      unitsRef.current = battleRoster;
+      renderStateRef.current.units = battleRoster;
+      renderStateRef.current.map = TOKYO_BATTLE_MAP;
+      renderStateRef.current.cameraTarget = getTacticalCameraTarget(
+        sailorBattleUnit,
+        1.06,
+        TOKYO_BATTLE_MAP.id
+      );
+
+      updateExploration({
+        ...INACTIVE_EXPLORATION,
+        active: false,
+      });
+      setSelectedUnitId(sailorBattleUnit.id);
+      setActionMode('select');
+      setActiveSkill(null);
+      updateBattlePhase('player');
+      synthAudio.playSfx('select');
+    })();
+  }, [
+    clearEnemyPhaseTimer,
+    emitBurst,
+    setPrologueBattleMode,
+    setTokyoBattleMode,
+    updateBattlePhase,
+    updateExploration,
+  ]);
+
+  const startChapter1Scene2A = useCallback(() => {
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
+    dialogueResolverRef.current = null;
+    clearEnemyPhaseTimer();
+    setTokyoBattleMode(false);
+    setScene2BVictory(false);
+    prologueVisualsRef.current = { ...DEFAULT_PROLOGUE_VISUALS };
+    renderStateRef.current.prologueVisuals = { ...DEFAULT_PROLOGUE_VISUALS };
+    explorationMovingRef.current = false;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    momBlockCooldownUntilRef.current = 0;
+    stairWarningCooldownUntilRef.current = 0;
+    momNudgingRef.current = false;
+    bunnyInKitchenRef.current = false;
+    lastPromptRef.current = null;
+    setExplorationDialogue(null);
+    setHoveredTile(null);
+    setWhiteFlashKey((k) => k + 1);
+    synthAudio.playSfx('regen');
+
+    const bunnyStart = footPxToUnit(
+      TOKYO_STREET_COORDS.bunnySpawn.x,
+      TOKYO_STREET_COORDS.bunnySpawn.y
+    );
+    const bunnySpot = footPxToUnit(
+      TOKYO_STREET_COORDS.bunnySpotLuna.x,
+      TOKYO_STREET_COORDS.bunnySpotLuna.y
+    );
+    const bunnyApproach = footPxToUnit(
+      TOKYO_STREET_COORDS.bunnyApproachLuna.x,
+      TOKYO_STREET_COORDS.bunnyApproachLuna.y
+    );
+    const bunnyShock = footPxToUnit(
+      TOKYO_STREET_COORDS.bunnyShockStepBack.x,
+      TOKYO_STREET_COORDS.bunnyShockStepBack.y
+    );
+    const lunaGround = footPxToUnit(
+      TOKYO_STREET_COORDS.lunaGroundFoot.x,
+      TOKYO_STREET_COORDS.lunaGroundFoot.y
+    );
+    const lunaPerch = footPxToUnit(
+      TOKYO_STREET_COORDS.lunaWallPerchFoot.x,
+      TOKYO_STREET_COORDS.lunaWallPerchFoot.y
+    );
+    const portalUnit = footPxToUnit(
+      TOKYO_STREET_COORDS.skyPortal.x,
+      TOKYO_STREET_COORDS.skyPortal.y
+    );
+    const stellaCrash = footPxToUnit(
+      TOKYO_STREET_COORDS.stellaCrashFoot.x,
+      TOKYO_STREET_COORDS.stellaCrashFoot.y
+    );
+    const bunnyAfter = footPxToUnit(
+      TOKYO_STREET_COORDS.bunnyAfterCrash.x,
+      TOKYO_STREET_COORDS.bunnyAfterCrash.y
+    );
+    const stellaAfter = footPxToUnit(
+      TOKYO_STREET_COORDS.stellaAfterCrash.x,
+      TOKYO_STREET_COORDS.stellaAfterCrash.y
+    );
+
+    bunnyPosRef.current = {
+      x: bunnyStart.x,
+      y: bunnyStart.y,
+      dir: 'right',
+      animState: 'idle',
+    };
+
+    const bunny: Unit = {
+      ...createBunnyCivilUnit(Math.round(bunnyStart.x), Math.round(bunnyStart.y)),
+      renderX: bunnyStart.x,
+      renderY: bunnyStart.y,
+      direction: 'right',
+      animState: 'walk',
+    };
+    const luna: Unit = {
+      ...createLunaUnit(Math.round(lunaGround.x), Math.round(lunaGround.y)),
+      renderX: lunaGround.x,
+      renderY: lunaGround.y,
+      direction: 'left',
+      animState: 'sit',
+    };
+
+    const initialUnits = [bunny, luna];
+    setUnits(initialUnits);
+    unitsRef.current = initialUnits;
+    renderStateRef.current.units = initialUnits;
+    renderStateRef.current.map = TOKYO_STREET_MAP;
+    renderStateRef.current.cameraTarget = {
+      x: TOKYO_STREET_COORDS.bunnySpawn.x + 80,
+      y: TOKYO_STREET_COORDS.bunnySpawn.y - 40,
+      zoom: SCENE_2A_25D.cameraZoom,
+    };
+
+    updateExploration((prev) => ({
+      active: true,
+      scene: '2a_tokyo',
+      stage: 'cutscene',
+      bunnyOutfit: 'uniform',
+      wardrobeShake: false,
+      wardrobeOpenProgress: 0,
+      bunnySpinAngle: 0,
+      outfitSparkleProgress: 0,
+      bedMadeAnim: 0,
+      bedMade: prev.bedMade,
+      tvNewsOpen: false,
+      momBlockingKitchen: false,
+      leftKitchenAfterToast: prev.leftKitchenAfterToast,
+      stairFallPhase: null,
+      stairFallProgress: 0,
+      skyPortal: null,
+      darkAmbushProgress: 0,
+      scratchEffect: null,
+      alertMark: null,
+      cutsceneDone2A: false,
+      bunnyInBed: false,
+      bunnyHasToast: prev.bunnyHasToast,
+      toastPickedUp: prev.toastPickedUp,
+      talkedToMom: prev.talkedToMom,
+      inventory: prev.inventory,
+      toastNotification: null,
+      wardrobeTiles: [],
+      stairTiles: [],
+      tableTiles: [],
+      exitTiles: [],
+      bedTiles: [],
+      deskTiles: [],
+      tvTiles: [],
+      portalCrashBeat: null,
+      nearbyPrompt: null,
+    }));
+    updateBattlePhase('chapter1_2a');
+    setScreenState('playing');
+
+    const patchLiveUnit = (templateId: string, patch: Partial<Unit>) => {
+      const live = renderStateRef.current.units;
+      for (let i = 0; i < live.length; i++) {
+        if (live[i].templateId === templateId) {
+          live[i] = { ...live[i], ...patch };
+          break;
+        }
+      }
+      const ref = unitsRef.current;
+      for (let i = 0; i < ref.length; i++) {
+        if (ref[i].templateId === templateId) {
+          ref[i] = { ...ref[i], ...patch };
+          break;
+        }
+      }
+    };
+
+    const showCutsceneLine = (line: ExplorationDialogue): Promise<boolean> => {
+      if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        dialogueResolverRef.current = () => {
+          dialogueResolverRef.current = null;
+          resolve(activeRunIdRef.current === runId);
+        };
+        setExplorationDialogue(line);
+      });
+    };
+
+    const walkLiveUnit = async (
+      templateId: string,
+      fromFoot: Vec2,
+      toFoot: Vec2,
+      durationMs: number,
+      dir: Direction
+    ) => {
+      const fromU = footPxToUnit(fromFoot.x, fromFoot.y);
+      const toU = footPxToUnit(toFoot.x, toFoot.y);
+      return animateDeltaTime(
+        durationMs,
+        (t) => {
+          const rx = fromU.x + (toU.x - fromU.x) * t;
+          const ry = fromU.y + (toU.y - fromU.y) * t;
+          patchLiveUnit(templateId, {
+            x: Math.round(rx),
+            y: Math.round(ry),
+            renderX: rx,
+            renderY: ry,
+            direction: dir,
+            animState: 'walk',
+          });
+          if (templateId === 'bunny_civil') {
+            bunnyPosRef.current = { x: rx, y: ry, dir, animState: 'walk' };
+            renderStateRef.current.cameraTarget = {
+              x: fromFoot.x + (toFoot.x - fromFoot.x) * t + 30,
+              y: fromFoot.y + (toFoot.y - fromFoot.y) * t - 36,
+              zoom: SCENE_2A_25D.cameraZoom,
+            };
+          }
+        },
+        () => activeRunIdRef.current !== runId
+      );
+    };
+
+    void (async () => {
+      // 1. Bunny entra correndo/caminhando pela avenida das cerejeiras até avistar Luna
+      const walkedIn = await walkLiveUnit(
+        'bunny_civil',
+        TOKYO_STREET_COORDS.bunnySpawn,
+        TOKYO_STREET_COORDS.bunnySpotLuna,
+        1550,
+        'right'
+      );
+      if (!walkedIn) return;
+      patchLiveUnit('bunny_civil', { animState: 'idle', direction: 'right' });
+      bunnyPosRef.current = {
+        x: bunnySpot.x,
+        y: bunnySpot.y,
+        dir: 'right',
+        animState: 'idle',
+      };
+      renderStateRef.current.cameraTarget = {
+        x: 440,
+        y: 515,
+        zoom: SCENE_2A_25D.cameraZoom,
+      };
+
+      const l1 = await showCutsceneLine({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Estudante Atrasada',
+        portraitMood: 'neutral',
+        text: 'Ufa, que manhã linda! Ei… uma gatinha preta sentada perto da ponte? Por que ela está com um curativo na testa?!',
+      });
+      if (!l1) return;
+
+      // 2. Bunny se aproxima para tentar tirar o curativo da testa da Luna
+      const approached = await walkLiveUnit(
+        'bunny_civil',
+        TOKYO_STREET_COORDS.bunnySpotLuna,
+        TOKYO_STREET_COORDS.bunnyApproachLuna,
+        620,
+        'right'
+      );
+      if (!approached) return;
+      patchLiveUnit('bunny_civil', { animState: 'idle', direction: 'right' });
+
+      const l2 = await showCutsceneLine({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Curiosa',
+        portraitMood: 'neutral',
+        text: 'Coitadinha, colaram um band-aid bem na sua testa! Deixa eu tirar pra você…',
+      });
+      if (!l2) return;
+
+      // 3. Luna fica furiosa (Row 2 Col 0) -> arranhão com efeito de garras (Row 2 Col 1)
+      patchLiveUnit('luna', { animState: 'angry', direction: 'left' });
+      synthAudio.playSfx('select');
+      await sleep(380);
+      if (activeRunIdRef.current !== runId) return;
+
+      patchLiveUnit('luna', { animState: 'melee', direction: 'left' });
+      synthAudio.playSfx('melee');
+      renderStateRef.current.shakeTrauma = 0.45;
+      const scratchAnim = await animateDeltaTime(
+        340,
+        (t) => {
+          updateExploration({
+            scratchEffect: {
+              x: TOKYO_STREET_COORDS.bunnyApproachLuna.x + 12,
+              y: TOKYO_STREET_COORDS.bunnyApproachLuna.y - 26,
+              progress: t,
+            },
+            alertMark: {
+              x: TOKYO_STREET_COORDS.bunnyShockStepBack.x,
+              y: TOKYO_STREET_COORDS.bunnyShockStepBack.y - 68,
+              text: '!',
+              progress: t,
+            },
+          });
+          const jumpT = Math.sin(t * Math.PI);
+          const rx = bunnyApproach.x + (bunnyShock.x - bunnyApproach.x) * t;
+          const ry =
+            bunnyApproach.y + (bunnyShock.y - bunnyApproach.y) * t - jumpT * 0.45;
+          patchLiveUnit('bunny_civil', {
+            x: Math.round(rx),
+            y: Math.round(ry),
+            renderX: rx,
+            renderY: ry,
+            direction: 'right',
+            animState: 'damage',
+          });
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!scratchAnim) return;
+      updateExploration({ scratchEffect: null, alertMark: null });
+      patchLiveUnit('bunny_civil', {
+        x: Math.round(bunnyShock.x),
+        y: Math.round(bunnyShock.y),
+        renderX: bunnyShock.x,
+        renderY: bunnyShock.y,
+        direction: 'right',
+        animState: 'damage',
+      });
+      patchLiveUnit('luna', { animState: 'angry', direction: 'left' });
+
+      const l3 = await showCutsceneLine({
+        speakerId: 'luna',
+        speakerName: 'Luna',
+        speakerTitle: 'Gata Misteriosa',
+        portraitMood: 'battle',
+        text: 'Miau! Nem ouse encostar no meu curativo! Sabe quanto tempo levei pra encontrá-la?!',
+      });
+      if (!l3) return;
+
+      const l4 = await showCutsceneLine({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Em Choque',
+        portraitMood: 'damage',
+        text: 'A-AAAAH! A gata falou comigo?! Isso só pode ser sonho de quem não tomou café!',
+      });
+      if (!l4) return;
+
+      // 4. Luna salta em arco parabólico até o alto do muro/ponte de pedra (Row 2 Col 2 -> Row 3 Col 0)
+      synthAudio.playSfx('select');
+      const jumped = await animateDeltaTime(
+        460,
+        (t) => {
+          const arc = Math.sin(t * Math.PI) * 1.1;
+          const rx = lunaGround.x + (lunaPerch.x - lunaGround.x) * t;
+          const ry = lunaGround.y + (lunaPerch.y - lunaGround.y) * t - arc;
+          patchLiveUnit('luna', {
+            x: Math.round(rx),
+            y: Math.round(ry),
+            renderX: rx,
+            renderY: ry,
+            direction: 'left',
+            animState: 'jump',
+          });
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!jumped) return;
+      patchLiveUnit('luna', {
+        x: Math.round(lunaPerch.x),
+        y: Math.round(lunaPerch.y),
+        renderX: lunaPerch.x,
+        renderY: lunaPerch.y,
+        direction: 'left',
+        animState: 'perch',
+      });
+      setUnits(renderStateRef.current.units.map((u) => ({ ...u })));
+      patchLiveUnit('bunny_civil', { animState: 'idle', direction: 'right' });
+
+      // 5. Portal dimensional dourado-alaranjado se abre no céu acima da avenida
+      renderStateRef.current.cameraTarget = {
+        x: 400,
+        y: 360,
+        zoom: 1.22,
+      };
+      synthAudio.playSfx('cutin');
+      const openedPortal = await animateDeltaTime(
+        680,
+        (t) => {
+          updateExploration({
+            skyPortal: {
+              x: TOKYO_STREET_COORDS.skyPortal.x,
+              y: TOKYO_STREET_COORDS.skyPortal.y,
+              progress: t,
+              style: 'golden',
+            },
+          });
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!openedPortal) return;
+      emitBurst(portalUnit.x, portalUnit.y, '#FDE047', 22);
+      emitBurst(portalUnit.x, portalUnit.y, '#FB923C', 18);
+
+      // Frame 1: Stella despenca de cabeça para baixo bem acima da Bunny assustada
+      const stellaUnit: Unit = {
+        ...createStellaCivilUnit(Math.round(bunnyShock.x), Math.round(bunnyShock.y)),
+        renderX: bunnyShock.x,
+        renderY: bunnyShock.y,
+        direction: 'left',
+        animState: 'damage',
+      };
+      renderStateRef.current.units = [...renderStateRef.current.units, stellaUnit];
+      unitsRef.current = [...renderStateRef.current.units];
+      setUnits(renderStateRef.current.units.map((u) => ({ ...u })));
+      updateExploration({ portalCrashBeat: 'falling' });
+
+      const l5 = await showCutsceneLine({
+        speakerId: 'luna',
+        speakerName: 'Luna',
+        speakerTitle: 'No Muro de Pedra',
+        portraitMood: 'damage',
+        text: 'Espera… olhe para o céu! Uma fenda dimensional está se abrindo bem acima de nós!',
+      });
+      if (!l5) return;
+
+      // 6. Queda cômica e impacto na avenida de pedra!
+      synthAudio.playSfx('melee');
+      const dropped = await animateDeltaTime(
+        520,
+        (t) => {
+          const ease = t * t;
+          renderStateRef.current.cameraTarget = {
+            x: 400 + (380 - 400) * ease,
+            y: 360 + (525 - 360) * ease,
+            zoom: 1.22 + (SCENE_2A_25D.cameraZoom - 1.22) * ease,
+          };
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!dropped) return;
+
+      // Impacto cômico! Frame 2: Bunny esmagada com olhos em espiral e Stella sentada nas costas com estrelinhas
+      setWhiteFlashKey((k) => k + 1);
+      renderStateRef.current.shakeTrauma = 0.56;
+      synthAudio.playSfx('hit');
+      emitBurst(bunnyShock.x, bunnyShock.y, '#FEF08A', 24);
+      emitBurst(bunnyShock.x, bunnyShock.y, '#FFFFFF', 18);
+      addPopup(bunnyShock.x, bunnyShock.y, 'CRASH!', 'damage');
+      patchLiveUnit('bunny_civil', {
+        x: Math.round(bunnyShock.x),
+        y: Math.round(bunnyShock.y),
+        renderX: bunnyShock.x,
+        renderY: bunnyShock.y,
+        direction: 'right',
+        animState: 'damage',
+      });
+      patchLiveUnit('stella_civil', {
+        x: Math.round(bunnyShock.x),
+        y: Math.round(bunnyShock.y),
+        renderX: bunnyShock.x,
+        renderY: bunnyShock.y + 0.02,
+        direction: 'left',
+        animState: 'idle',
+      });
+      updateExploration({ portalCrashBeat: 'squashed' });
+
+      const closedPortal = await animateDeltaTime(
+        520,
+        (t) => {
+          updateExploration({
+            skyPortal: {
+              x: TOKYO_STREET_COORDS.skyPortal.x,
+              y: TOKYO_STREET_COORDS.skyPortal.y,
+              progress: Math.max(0, 1 - t),
+              style: 'golden',
+            },
+          });
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!closedPortal) return;
+      updateExploration({ skyPortal: null });
+      renderStateRef.current.cameraTarget = {
+        x: 380,
+        y: 525,
+        zoom: SCENE_2A_25D.cameraZoom,
+      };
+      setUnits(renderStateRef.current.units.map((u) => ({ ...u })));
+
+      // 7. Discussão cômica entre Bunny e Stella (+ Luna do alto do muro)
+      const l6 = await showCutsceneLine({
+        speakerId: 'stella_civil',
+        speakerName: 'Stella',
+        speakerTitle: 'Fada de Solaria',
+        portraitMood: 'damage',
+        text: 'Ai, ai, ai! Meu cetro! Quem deixou uma calçada tão dura bem debaixo do meu portal?!',
+      });
+      if (!l6) return;
+
+      // Prepara posições individuais Idle e transiciona para Frame 3 (discussão lado a lado)
+      patchLiveUnit('bunny_civil', {
+        x: Math.round(bunnyAfter.x),
+        y: Math.round(bunnyAfter.y),
+        renderX: bunnyAfter.x,
+        renderY: bunnyAfter.y,
+        direction: 'right',
+        animState: 'idle',
+      });
+      patchLiveUnit('stella_civil', {
+        x: Math.round(stellaAfter.x),
+        y: Math.round(stellaAfter.y),
+        renderX: stellaAfter.x,
+        renderY: stellaAfter.y,
+        direction: 'left',
+        animState: 'idle',
+      });
+      setUnits(renderStateRef.current.units.map((u) => ({ ...u })));
+      updateExploration({ portalCrashBeat: 'arguing' });
+      const l7 = await showCutsceneLine({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Estudante Indignada',
+        portraitMood: 'battle',
+        text: 'Calçada?! Você acabou de cair em cima de MIM! Meu cabelo, minha saia… você tem noção da hora?!',
+      });
+      if (!l7) return;
+
+      patchLiveUnit('stella_civil', { animState: 'idle', direction: 'left' });
+      const l8 = await showCutsceneLine({
+        speakerId: 'stella_civil',
+        speakerName: 'Stella',
+        speakerTitle: 'Princesa do Sol',
+        portraitMood: 'battle',
+        text: 'Desculpa aí, senhorita maria-chiquinha! Não é culpa minha se o portal de Solaria resolveu dar uma parada em… espera, onde estamos?!',
+      });
+      if (!l8) return;
+
+      const l9 = await showCutsceneLine({
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Tóquio',
+        portraitMood: 'neutral',
+        text: 'Em Tóquio! E eu juro que hoje ia ser só um dia normal…',
+      });
+      if (!l9) return;
+
+      const l10 = await showCutsceneLine({
+        speakerId: 'stella_civil',
+        speakerName: 'Stella',
+        speakerTitle: 'Confiante',
+        portraitMood: 'neutral',
+        text: 'Relaxa! Como Princesa Stella, vou garantir que tudo volte ao normal num piscar de…',
+      });
+      if (!l10) return;
+
+      // 8. Sombras dimensionais começam a se reunir na avenida (gancho para a emboscada!)
+      updateExploration({ portalCrashBeat: null });
+      synthAudio.playSfx('hit');
+      renderStateRef.current.cameraTarget = {
+        x: 520,
+        y: 525,
+        zoom: 1.3,
+      };
+      const ambushUnit = footPxToUnit(
+        TOKYO_STREET_COORDS.ambushCenter.x,
+        TOKYO_STREET_COORDS.ambushCenter.y
+      );
+      emitBurst(ambushUnit.x, ambushUnit.y, '#A855F7', 22);
+      const shadowed = await animateDeltaTime(
+        1100,
+        (t) => {
+          updateExploration({ darkAmbushProgress: t });
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!shadowed) return;
+
+      const l11 = await showCutsceneLine({
+        speakerId: 'luna',
+        speakerName: 'Luna',
+        speakerTitle: 'No Muro de Pedra',
+        portraitMood: 'battle',
+        text: 'Meninas, chega de discutir! Sombras dimensionais estão se concentrando na avenida… elas sentiram a energia do portal!',
+      });
+      if (!l11) return;
+
+      const l12 = await showCutsceneLine({
+        speakerId: 'stella_civil',
+        speakerName: 'Stella',
+        speakerTitle: 'Pronta para Lutar',
+        portraitMood: 'battle',
+        text: 'Chega de papo! Preparem-se, vamos mostrar para essas sombras quem manda aqui!',
+      });
+      if (!l12) return;
+
+      // 9. Inicia imediatamente a Cena 2B (Emboscada, Transformações & Batalha Tática 10x6)
+      startChapter1Scene2BAmbush();
+    })();
+  }, [
+    addPopup,
+    clearEnemyPhaseTimer,
+    emitBurst,
+    setTokyoBattleMode,
+    startChapter1Scene2BAmbush,
+    updateBattlePhase,
+    updateExploration,
+  ]);
+
+  const finishChapter1Part1 = useCallback(() => {
+    startChapter1Scene2A();
+  }, [startChapter1Scene2A]);
 
   const handleWakeUpBunny = useCallback(() => {
     if (
@@ -1826,6 +3088,35 @@ export default function App() {
           portraitMood: 'battle',
           text: 'Vai já para a escola!',
         });
+        return;
+      }
+
+      if (kind === 'luna') {
+        synthAudio.playSfx('select');
+        setExplorationDialogue({
+          speakerId: 'luna',
+          speakerName: 'Luna',
+          speakerTitle: 'Gata Misteriosa',
+          portraitMood: 'neutral',
+          text: 'Fiquem alertas… aquelas sombras no meio da rua vieram da mesma fenda que trouxe a loira!',
+        });
+        return;
+      }
+
+      if (kind === 'stella') {
+        synthAudio.playSfx('select');
+        setExplorationDialogue({
+          speakerId: 'stella_civil',
+          speakerName: 'Stella',
+          speakerTitle: 'Fada de Solaria',
+          portraitMood: 'neutral',
+          text: 'Que lugar incrível com essas árvores rosa! Quando estiver pronta, vamos dar um jeito naquelas sombras!',
+        });
+        return;
+      }
+
+      if (kind === 'ambush') {
+        startChapter1Scene2BAmbush();
         return;
       }
 
@@ -2034,7 +3325,9 @@ export default function App() {
       computeNearbyPromptPx,
       emitBurst,
       finishChapter1Part1,
+      openChapter1EndModal,
       startChapter1Scene1B,
+      startChapter1Scene2BAmbush,
       updateExploration,
     ]
   );
@@ -2082,6 +3375,13 @@ export default function App() {
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
     updateExploration({ tvNewsOpen: false });
+
+    if (dialogueResolverRef.current) {
+      const resolveNext = dialogueResolverRef.current;
+      dialogueResolverRef.current = null;
+      resolveNext();
+      return;
+    }
 
     if (isStairDizzyLine) {
       const endUnit = footPxToUnit(
@@ -2271,6 +3571,31 @@ export default function App() {
       return;
     }
 
+    if (exp.scene === '2a_tokyo') {
+      if (pointInRect(f.x, f.y, TOKYO_STREET_COORDS.ambushZone)) {
+        triggerExplorationInteractionAt('ambush');
+        return;
+      }
+      if (
+        Math.hypot(
+          f.x - TOKYO_STREET_COORDS.lunaWallPerchFoot.x,
+          f.y - TOKYO_STREET_COORDS.lunaWallPerchFoot.y
+        ) < 88
+      ) {
+        triggerExplorationInteractionAt('luna');
+        return;
+      }
+      if (
+        Math.hypot(
+          f.x - TOKYO_STREET_COORDS.stellaAfterCrash.x,
+          f.y - TOKYO_STREET_COORDS.stellaAfterCrash.y
+        ) < 62
+      ) {
+        triggerExplorationInteractionAt('stella');
+      }
+      return;
+    }
+
     if (pointInRect(f.x, f.y, HOUSE_1B_COORDS.genkanExitZone)) {
       triggerExplorationInteractionAt('exit');
       return;
@@ -2392,6 +3717,36 @@ export default function App() {
         return;
       }
 
+      if (exp.scene === '2a_tokyo') {
+        if (pointInRect(wx, wy, TOKYO_STREET_COORDS.ambushZone)) {
+          walkBunnyToWorldPoint(
+            { x: TOKYO_STREET_COORDS.ambushCenter.x - 42, y: TOKYO_STREET_COORDS.ambushCenter.y + 8 },
+            'ambush'
+          );
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - TOKYO_STREET_COORDS.lunaWallPerchFoot.x,
+            wy - (TOKYO_STREET_COORDS.lunaWallPerchFoot.y - 22)
+          ) < 42
+        ) {
+          walkBunnyToWorldPoint({ x: 488, y: 492 }, 'luna');
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - TOKYO_STREET_COORDS.stellaAfterCrash.x,
+            wy - (TOKYO_STREET_COORDS.stellaAfterCrash.y - 26)
+          ) < 40
+        ) {
+          walkBunnyToWorldPoint({ x: 376, y: 556 }, 'stella');
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+
       if (pointInRect(wx, wy, HOUSE_1B_COORDS.genkanExitZone)) {
         walkBunnyToWorldPoint({ x: 626, y: 556 }, 'exit');
         return;
@@ -2430,7 +3785,9 @@ export default function App() {
   useEffect(() => {
     if (
       screenState !== 'playing' ||
-      (battlePhase !== 'chapter1_1a' && battlePhase !== 'chapter1_1b')
+      (battlePhase !== 'chapter1_1a' &&
+        battlePhase !== 'chapter1_1b' &&
+        battlePhase !== 'chapter1_2a')
     ) {
       return;
     }
@@ -2736,6 +4093,8 @@ export default function App() {
       setExplorationDialogue(null);
       updateExploration(INACTIVE_EXPLORATION);
       setPrologueBattleMode(preservePrologueMode);
+      setTokyoBattleMode(false);
+      setScene2BVictory(false);
       const alliesAndEnemies = initialUnits ?? [
         createGalaxiaUnit(),
         ...createPrologueBattleEnemies(),
@@ -2782,7 +4141,7 @@ export default function App() {
       synthAudio.unlock();
       synthAudio.startBgm('battle');
     },
-    [clearEnemyPhaseTimer, saveProgress, setPrologueBattleMode, updateBattlePhase, updateExploration]
+    [clearEnemyPhaseTimer, saveProgress, setPrologueBattleMode, setTokyoBattleMode, updateBattlePhase, updateExploration]
   );
 
   const startPrologue = useCallback(() => {
@@ -2793,6 +4152,8 @@ export default function App() {
     setExplorationDialogue(null);
     updateExploration(INACTIVE_EXPLORATION);
     setPrologueBattleMode(false);
+    setTokyoBattleMode(false);
+    setScene2BVictory(false);
     setCutInData(null);
     const runId = activeRunIdRef.current;
     prologueVisualsRef.current = { ...DEFAULT_PROLOGUE_VISUALS };
@@ -2822,7 +4183,7 @@ export default function App() {
     synthAudio.playSfx('select');
     synthAudio.startBgm('battle');
     triggerPrologueBeatEffects(PROLOGUE_SCRIPT[0], runId);
-  }, [clearEnemyPhaseTimer, setPrologueBattleMode, triggerPrologueBeatEffects, updateBattlePhase, updateExploration]);
+  }, [clearEnemyPhaseTimer, setPrologueBattleMode, setTokyoBattleMode, triggerPrologueBeatEffects, updateBattlePhase, updateExploration]);
 
   const handleContinueSaved = useCallback(() => {
     if (!savedGame) return;
@@ -3068,6 +4429,11 @@ export default function App() {
           return;
         }
 
+        if (isTokyoBattleRef.current) {
+          startChapter1Scene2BVictory();
+          return;
+        }
+
         synthAudio.playSfx('victory');
         setBattleOutcome('victory');
         updateBattlePhase('victory');
@@ -3075,14 +4441,14 @@ export default function App() {
         return;
       }
 
-      // Somente quando Galática fica com HP <= 0 e ainda há inimigas vivas
+      // Somente quando as aliadas ficam com HP <= 0 e ainda há inimigos vivos
       setPrologueBattleMode(false);
       synthAudio.playSfx('defeat');
       setBattleOutcome('defeat');
       updateBattlePhase('defeat');
       setScreenState('gameover');
     },
-    [clearEnemyPhaseTimer, setPrologueBattleMode, triggerPrologueBeatEffects, updateBattlePhase]
+    [clearEnemyPhaseTimer, setPrologueBattleMode, startChapter1Scene2BVictory, triggerPrologueBeatEffects, updateBattlePhase]
   );
 
   // Executa ataque físico ou habilidade mágica (com Cut-In, zoom, AoE 3x3 e efeitos de 3 frames)
@@ -3104,6 +4470,8 @@ export default function App() {
         if (!target) return;
       }
 
+      const activeMap = isTokyoBattleRef.current ? TOKYO_BATTLE_MAP : GOLDEN_HALL_MAP;
+
       updateBattlePhase('animating');
       setActionMode('select');
       setActiveSkill(null);
@@ -3113,8 +4481,12 @@ export default function App() {
         x: (attacker.x + centerTile.x) / 2,
         y: (attacker.y + centerTile.y) / 2,
       };
-      const wMid = tileToWorld(midPoint);
-      renderStateRef.current.cameraTarget = { x: wMid.x, y: wMid.y, zoom: 1.38 };
+      const wMid = tileToWorld(midPoint, activeMap.id);
+      renderStateRef.current.cameraTarget = {
+        x: activeMap.id === 'rua_toquio_battle' ? 640 + (wMid.x - 640) * 0.25 : wMid.x,
+        y: activeMap.id === 'rua_toquio_battle' ? 410 + (wMid.y - 410) * 0.22 : wMid.y,
+        zoom: activeMap.id === 'rua_toquio_battle' ? 1.16 : 1.38,
+      };
 
       const faceDir =
         centerTile.x < attacker.x
@@ -3140,6 +4512,10 @@ export default function App() {
               ? '#C084FC'
               : attacker.templateId === 'stormy'
               ? '#EC4899'
+              : attacker.templateId === 'sailor_moon'
+              ? '#F472B6'
+              : attacker.templateId === 'stella_winx'
+              ? '#FB923C'
               : '#FACC15',
         });
         await sleep(1450);
@@ -3198,12 +4574,12 @@ export default function App() {
       let nextUnits = unitsRef.current;
 
       if (kind === 'skill' && skill && skill.type === 'aoe') {
-        // Habilidade em área 3x3 (ex: Chuva de Meteoros)
+        // Habilidade em área 3x3 (ex: Chuva de Meteoros, Choro Supersônico, Explosão Estelar)
         const aoeTiles = computeAoeTiles(
           centerTile.x,
           centerTile.y,
           skill.aoeRadius ?? 1,
-          GOLDEN_HALL_MAP
+          activeMap
         );
         const aoeKeys = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
         const targetFaction = latestAttacker.faction === 'ally' ? 'enemy' : 'ally';
@@ -3215,7 +4591,7 @@ export default function App() {
         let defeatedCount = 0;
         const damageById = new Map<
           string,
-          { damage: number; isCrit: boolean; defeated: boolean }
+          { damage: number; hpDamage: number; nextBarrier: number; isCrit: boolean; defeated: boolean; stunned: boolean }
         >();
 
         for (const enemy of impactedEnemies) {
@@ -3223,23 +4599,39 @@ export default function App() {
             latestAttacker,
             enemy,
             skill,
-            GOLDEN_HALL_MAP
+            activeMap
           );
-          const newHp = Math.max(0, enemy.hp - s.amount);
+          const curBarrier = enemy.barrierHp ?? 0;
+          const absorbed = Math.min(curBarrier, s.amount);
+          const hpDamage = s.amount - absorbed;
+          const nextBarrier = curBarrier - absorbed;
+          const newHp = Math.max(0, enemy.hp - hpDamage);
           const defeated = newHp <= 0;
+          const appliedStun =
+            !defeated && Boolean(skill.stunChance && Math.random() < skill.stunChance);
           totalDamage += s.amount;
           if (defeated) defeatedCount += 1;
           damageById.set(enemy.id, {
             damage: s.amount,
+            hpDamage,
+            nextBarrier,
             isCrit: s.isCrit,
             defeated,
+            stunned: appliedStun,
           });
           addPopup(
             enemy.x,
             enemy.y,
-            s.isCrit ? `CRÍTICO -${s.amount}!` : `-${s.amount}`,
+            absorbed > 0 && hpDamage === 0
+              ? 'ABSORVIDO!'
+              : s.isCrit
+              ? `CRÍTICO -${hpDamage}!`
+              : `-${hpDamage}`,
             s.isCrit ? 'crit' : 'damage'
           );
+          if (appliedStun) {
+            addPopup(enemy.x, enemy.y - 0.35, 'ATORDOADO!', 'system');
+          }
         }
 
         const aoeSpec = PROJECTILE_ASSETS[skill.projectileId];
@@ -3270,7 +4662,9 @@ export default function App() {
           if (hit) {
             return {
               ...u,
-              hp: Math.max(0, u.hp - hit.damage),
+              hp: Math.max(0, u.hp - hit.hpDamage),
+              barrierHp: hit.nextBarrier,
+              stunned: hit.stunned ? true : u.stunned,
               hitFlashTimer: 0.18,
               animState: hit.defeated ? 'defeat' : 'damage',
               animTimer: 0,
@@ -3285,17 +4679,24 @@ export default function App() {
           latestAttacker,
           latestTarget,
           skill,
-          GOLDEN_HALL_MAP
+          activeMap
         );
+        const barrierGain = skill.barrierAmount ?? 0;
         synthAudio.playSfx('heal');
-        emitBurst(latestTarget.x, latestTarget.y, '#34D399', 20);
-        addPopup(latestTarget.x, latestTarget.y, `+${amount} HP`, 'heal');
+        emitBurst(latestTarget.x, latestTarget.y, barrierGain > 0 ? '#FDE047' : '#34D399', 22);
+        addPopup(
+          latestTarget.x,
+          latestTarget.y,
+          barrierGain > 0 ? `+${amount} HP · Escudo +${barrierGain}` : `+${amount} HP`,
+          'heal'
+        );
 
         nextUnits = unitsRef.current.map((u) => {
           if (u.id === latestAttacker.id && u.id === latestTarget.id) {
             return {
               ...u,
               hp: Math.min(u.maxHp, u.hp + amount),
+              barrierHp: (u.barrierHp ?? 0) + barrierGain,
               mp: Math.max(0, u.mp - skill.mpCost),
               hasMoved: true,
               hasActed: true,
@@ -3312,7 +4713,11 @@ export default function App() {
             };
           }
           if (u.id === latestTarget.id) {
-            return { ...u, hp: Math.min(u.maxHp, u.hp + amount) };
+            return {
+              ...u,
+              hp: Math.min(u.maxHp, u.hp + amount),
+              barrierHp: (u.barrierHp ?? 0) + barrierGain,
+            };
           }
           return u;
         });
@@ -3321,19 +4726,19 @@ export default function App() {
           unitsRef.current.find((u) => u.id === target.id) ?? target;
         const res =
           kind === 'melee'
-            ? calculateMeleeDamage(latestAttacker, latestTarget, GOLDEN_HALL_MAP)
+            ? calculateMeleeDamage(latestAttacker, latestTarget, activeMap)
             : (() => {
                 const s = calculateSkillDamage(
                   latestAttacker,
                   latestTarget,
                   skill!,
-                  GOLDEN_HALL_MAP
+                  activeMap
                 );
                 return { damage: s.amount, isCrit: s.isCrit };
               })();
 
         const targetTerrain =
-          GOLDEN_HALL_MAP.terrain[latestTarget.y]?.[latestTarget.x];
+          activeMap.terrain[latestTarget.y]?.[latestTarget.x];
         const guarded =
           targetTerrain === 'galaxy_sphere' ||
           targetTerrain === 'star_rune' ||
@@ -3342,27 +4747,41 @@ export default function App() {
         const finalDamage = guarded
           ? Math.max(2, Math.round(res.damage * 0.78))
           : res.damage;
-        const newHp = Math.max(0, latestTarget.hp - finalDamage);
+        const curBarrier = latestTarget.barrierHp ?? 0;
+        const absorbed = Math.min(curBarrier, finalDamage);
+        const hpDamage = finalDamage - absorbed;
+        const nextBarrier = curBarrier - absorbed;
+        const newHp = Math.max(0, latestTarget.hp - hpDamage);
         const defeated = newHp <= 0;
+        const appliedStun =
+          !defeated &&
+          Boolean(kind === 'skill' && skill?.stunChance && Math.random() < skill.stunChance);
 
         synthAudio.playSfx('hit');
         renderStateRef.current.shakeTrauma = res.isCrit ? 0.65 : 0.42;
         emitBurst(
           latestTarget.x,
           latestTarget.y,
-          guarded ? '#FDE047' : res.isCrit ? '#FACC15' : '#FB7185',
+          absorbed > 0 || guarded ? '#FDE047' : res.isCrit ? '#FACC15' : '#FB7185',
           res.isCrit ? 26 : 16
         );
         addPopup(
           latestTarget.x,
           latestTarget.y,
-          guarded
-            ? `ESCUDO -${finalDamage}`
+          absorbed > 0 && hpDamage === 0
+            ? 'ABSORVIDO!'
+            : absorbed > 0
+            ? `BARREIRA -${hpDamage}`
+            : guarded
+            ? `ESCUDO -${hpDamage}`
             : res.isCrit
-            ? `CRÍTICO -${finalDamage}!`
-            : `-${finalDamage}`,
+            ? `CRÍTICO -${hpDamage}!`
+            : `-${hpDamage}`,
           res.isCrit ? 'crit' : 'damage'
         );
+        if (appliedStun) {
+          addPopup(latestTarget.x, latestTarget.y - 0.35, 'ATORDOADO!', 'system');
+        }
 
         const mpSpent = kind === 'skill' && skill ? skill.mpCost : 0;
 
@@ -3396,9 +4815,11 @@ export default function App() {
             return {
               ...u,
               hp: newHp,
+              barrierHp: nextBarrier,
+              stunned: appliedStun ? true : u.stunned,
               direction: defenderDir,
               hitFlashTimer: 0.16,
-              animState: defeated ? 'defeat' : guarded ? 'guard' : 'damage',
+              animState: defeated ? 'defeat' : absorbed > 0 || guarded ? 'guard' : 'damage',
               animTimer: 0,
             };
           }
@@ -3429,7 +4850,8 @@ export default function App() {
         null;
       renderStateRef.current.cameraTarget = getTacticalCameraTarget(
         focusAfter,
-        1.28
+        1.28,
+        activeMap.id
       );
 
       const outcome = checkBattleOutcome(cleanedUnits);
@@ -3472,17 +4894,34 @@ export default function App() {
       .filter((u) => u.faction === 'enemy' && u.hp > 0)
       .map((u) => u.id);
 
+    const activeMap = isTokyoBattleRef.current ? TOKYO_BATTLE_MAP : GOLDEN_HALL_MAP;
+
     for (const enemyId of enemyIds) {
       if (activeRunIdRef.current !== runId || battlePhaseRef.current !== 'enemy') return;
       const enemy = unitsRef.current.find((u) => u.id === enemyId);
       if (!enemy || enemy.hp <= 0) continue;
 
-      renderStateRef.current.cameraTarget = getTacticalCameraTarget(enemy, 1.26);
+      if (enemy.stunned) {
+        addPopup(enemy.x, enemy.y, 'ATORDOADO!', 'system');
+        setUnits((prev) =>
+          prev.map((u) =>
+            u.id === enemy.id ? { ...u, stunned: false, hasActed: true } : u
+          )
+        );
+        await sleep(460);
+        continue;
+      }
+
+      renderStateRef.current.cameraTarget = getTacticalCameraTarget(
+        enemy,
+        1.26,
+        activeMap.id
+      );
 
       const decision = chooseEnemyAction(
         enemy,
         unitsRef.current,
-        GOLDEN_HALL_MAP
+        activeMap
       );
 
       if (decision.moveTo.x !== enemy.x || decision.moveTo.y !== enemy.y) {
@@ -3491,7 +4930,7 @@ export default function App() {
           decision.moveTo.x,
           decision.moveTo.y,
           unitsRef.current,
-          GOLDEN_HALL_MAP
+          activeMap
         );
         await animateWalk(enemy.id, path);
         if (activeRunIdRef.current !== runId || battlePhaseRef.current !== 'enemy') return;
@@ -3509,6 +4948,7 @@ export default function App() {
           activeRunIdRef.current !== runId ||
           latestPhase === 'victory' ||
           latestPhase === 'defeat' ||
+          latestPhase === 'chapter1_2b_victory' ||
           latestPhase === 'prologue' ||
           latestPhase === 'prologue_end'
         ) {
@@ -3540,7 +4980,9 @@ export default function App() {
     setTurnNumber(nextTurn);
     setMetrics((m) => {
       const updated = { ...m, turns: nextTurn };
-      saveProgress(playerStart.units, nextTurn, updated);
+      if (!isTokyoBattleRef.current) {
+        saveProgress(playerStart.units, nextTurn, updated);
+      }
       return updated;
     });
 
@@ -3554,7 +4996,8 @@ export default function App() {
     const nextReady = playerStart.units.find((u) => u.faction === 'ally' && !u.hasActed);
     renderStateRef.current.cameraTarget = getTacticalCameraTarget(
       nextReady ?? playerStart.units.find((u) => u.faction === 'ally') ?? null,
-      1.28
+      1.28,
+      activeMap.id
     );
     setSelectedUnitId(nextReady?.id ?? null);
     updateBattlePhase('player');
@@ -3617,11 +5060,18 @@ export default function App() {
 
   const handleTileClick = useCallback(
     async (tile: GridPoint) => {
-      if (battlePhase === 'chapter1_1a' || battlePhase === 'chapter1_1b') {
+      if (
+        battlePhase === 'chapter1_1a' ||
+        battlePhase === 'chapter1_1b' ||
+        battlePhase === 'chapter1_2a' ||
+        battlePhase === 'chapter1_2b_ambush' ||
+        battlePhase === 'chapter1_2b_victory'
+      ) {
         return;
       }
 
       if (battlePhase !== 'player') return;
+      const activeMap = isTokyoBattleRef.current ? TOKYO_BATTLE_MAP : GOLDEN_HALL_MAP;
 
       const finishPlayerAction = () => {
         if (battlePhaseRef.current !== 'animating') return;
@@ -3666,7 +5116,7 @@ export default function App() {
             tile.x,
             tile.y,
             activeSkill.aoeRadius ?? 1,
-            GOLDEN_HALL_MAP
+            activeMap
           );
           const aoeSet = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
           const hasEnemyInArea = unitsRef.current.some(
@@ -3753,7 +5203,7 @@ export default function App() {
             tile.x,
             tile.y,
             unitsRef.current,
-            GOLDEN_HALL_MAP
+            activeMap
           );
           updateBattlePhase('animating');
           await animateWalk(selectedUnit.id, path);
@@ -3770,8 +5220,9 @@ export default function App() {
         }
       }
 
-      // Interação com a Esfera Galáxia no centro superior diante do trono
+      // Interação com a Esfera Galáxia no centro superior diante do trono (apenas Salão Dourado)
       if (
+        activeMap.id === 'salao_dourado' &&
         tile.x === GALAXY_SPHERE_TILE.x &&
         tile.y === GALAXY_SPHERE_TILE.y
       ) {
@@ -3819,8 +5270,9 @@ export default function App() {
 
   const hoveredTerrain = useMemo(() => {
     if (!hoveredTile) return null;
-    return GOLDEN_HALL_MAP.terrain[hoveredTile.y]?.[hoveredTile.x] ?? null;
-  }, [hoveredTile]);
+    const activeMap = isTokyoBattle ? TOKYO_BATTLE_MAP : GOLDEN_HALL_MAP;
+    return activeMap.terrain[hoveredTile.y]?.[hoveredTile.x] ?? null;
+  }, [hoveredTile, isTokyoBattle]);
 
   return (
     <main className="w-screen h-[100dvh] max-w-full max-h-full box-border bg-[#050611] flex flex-col items-center justify-center gap-1.5 overflow-hidden">
@@ -3869,6 +5321,9 @@ export default function App() {
               battlePhase !== 'prologue_end' &&
               battlePhase !== 'chapter1_1a' &&
               battlePhase !== 'chapter1_1b' &&
+              battlePhase !== 'chapter1_2a' &&
+              battlePhase !== 'chapter1_2b_ambush' &&
+              battlePhase !== 'chapter1_2b_victory' &&
               battlePhase !== 'chapter1_end' && (
               <TacticalHud
                 turnNumber={turnNumber}
@@ -3898,13 +5353,21 @@ export default function App() {
               />
             )}
 
-            {/* HUD de Exploração Livre (Capítulo 1, Parte 1 · Casa da Bunny Tsukino) */}
-            {(battlePhase === 'chapter1_1a' || battlePhase === 'chapter1_1b') && (
+            {/* HUD de Exploração Livre & Cutscenes do Capítulo 1 */}
+            {(battlePhase === 'chapter1_1a' ||
+              battlePhase === 'chapter1_1b' ||
+              battlePhase === 'chapter1_2a' ||
+              battlePhase === 'chapter1_2b_ambush' ||
+              battlePhase === 'chapter1_2b_victory') && (
               <ExplorationHud
                 exploration={explorationState}
                 dialogue={explorationDialogue}
                 bgmEnabled={settings.bgmEnabled}
                 dialogueSpeed={settings.dialogueSpeed}
+                hideObjectives={
+                  battlePhase === 'chapter1_2b_ambush' ||
+                  battlePhase === 'chapter1_2b_victory'
+                }
                 onWakeUp={handleWakeUpBunny}
                 onDirectionDown={handleDirectionDown}
                 onDirectionUp={handleDirectionUp}
@@ -3943,10 +5406,12 @@ export default function App() {
               />
             )}
 
-            {/* Encerramento do Capítulo 1, Parte 1 (Saída para a Cena 2) */}
+            {/* Encerramento do Capítulo 1 (Parte 1 ou Cena 2B) */}
             {battlePhase === 'chapter1_end' && screenState === 'playing' && (
               <Chapter1Part1EndModal
                 hasToast={explorationState.bunnyHasToast}
+                is2BVictory={scene2BVictory}
+                onReplayTokyoBattle={startChapter1Scene2BAmbush}
                 onReplayChapter1={startChapter1Scene1A}
                 onReplayPrologue={startPrologue}
                 onEnterTacticalArena={() => startBattleDirect()}
@@ -3995,7 +5460,8 @@ export default function App() {
           <OutcomeModal
             outcome={battleOutcome}
             metrics={metrics}
-            onReplay={startPrologue}
+            isTokyoBattle={isTokyoBattle}
+            onReplay={isTokyoBattle ? startChapter1Scene2BAmbush : startPrologue}
             onReturnTitle={() => {
               setScreenState('title');
               synthAudio.startBgm('title');

@@ -18,6 +18,7 @@ export interface ProcessedCharacterAssets {
   anchorX: number;
   anchorY: number;
   walkFps?: number;
+  smoothRender?: boolean;
 }
 
 export interface ProcessedEffectAssets {
@@ -40,10 +41,14 @@ export interface CharacterSheetBundleConfig {
     | 'bunny_3x3_dir'
     | 'bunny_pajama_1x4'
     | 'luna_2x3'
-    | 'ikuko_2x3';
+    | 'luna_3x3'
+    | 'ikuko_2x3'
+    | 'hero_3x3';
   sheet1Url: string;
   sheet2Url?: string;
   sheet3Url?: string;
+  smooth?: boolean;
+  supersample?: number;
 }
 
 export interface EffectSheetConfig {
@@ -421,18 +426,36 @@ function extractGridClusters(
 function normalizeCharacterFrame(
   frameCanvas: HTMLCanvasElement,
   scale: number,
-  liftPx = 0
+  liftPx = 0,
+  opts?: {
+    frameW?: number;
+    frameH?: number;
+    anchorX?: number;
+    anchorY?: number;
+    smooth?: boolean;
+  }
 ): HTMLCanvasElement {
+  const fw = opts?.frameW ?? NORM_W;
+  const fh = opts?.frameH ?? NORM_H;
+  const ax = opts?.anchorX ?? NORM_ANCHOR_X;
+  const ay = opts?.anchorY ?? NORM_ANCHOR_Y;
+  const smooth = opts?.smooth ?? false;
+
   const out = document.createElement('canvas');
-  out.width = NORM_W;
-  out.height = NORM_H;
+  out.width = fw;
+  out.height = fh;
   const ctx = out.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  if (smooth) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+  } else {
+    ctx.imageSmoothingEnabled = false;
+  }
 
   const dw = Math.max(1, Math.round(frameCanvas.width * scale));
   const dh = Math.max(1, Math.round(frameCanvas.height * scale));
-  const dx = Math.round(NORM_ANCHOR_X - dw / 2);
-  const dy = Math.round(NORM_ANCHOR_Y - dh - liftPx);
+  const dx = Math.round(ax - dw / 2);
+  const dy = Math.round(ay - dh - liftPx);
 
   ctx.drawImage(frameCanvas, 0, 0, frameCanvas.width, frameCanvas.height, dx, dy, dw, dh);
   return out;
@@ -803,11 +826,24 @@ async function processBunny4DirSheet(
     bundle.sheet2Url ? loadRawImage(bundle.sheet2Url) : Promise.resolve(null),
   ]);
 
+  const isSmooth = Boolean(bundle.smooth);
+  const ss = Math.max(1, bundle.supersample ?? 1);
+  const frameW = NORM_W * ss;
+  const frameH = NORM_H * ss;
+  const anchorX = NORM_ANCHOR_X * ss;
+  const anchorY = NORM_ANCHOR_Y * ss;
+  const normOpts = { frameW, frameH, anchorX, anchorY, smooth: isSmooth };
+
   const clean1 = stripWhiteBackground(imageToCanvas(img1), {
     cleanEnclosedPockets: false,
-    floodMinWhite: 232,
-    floodMaxChroma: 22,
+    edgeInset: isSmooth ? 0 : undefined,
+    floodMinWhite: isSmooth ? 236 : 232,
+    floodMaxChroma: isSmooth ? 20 : 22,
   });
+  if (isSmooth) {
+    // Limpa bolsões puros #FFFFFF presos entre as maria-chiquinhas e os braços/ombros sem afetar a blusa azulada
+    removeCoolNeutralEnclosedPockets(clean1, 60);
+  }
 
   const rows = extractGridClusters(clean1, [3, 3, 3]);
   const downRow = rows[0] ?? [];
@@ -827,19 +863,19 @@ async function processBunny4DirSheet(
   const rightWalk2Raw = rightRow[2] ?? rightIdleRaw;
 
   // Escala única ancorada nos pés da pose frontal parada para evitar saltos de tamanho
-  const scale = 88 / Math.max(1, downIdleRaw.canvas.height);
+  const scale = (88 * ss) / Math.max(1, downIdleRaw.canvas.height);
 
-  const idleDown = normalizeCharacterFrame(downIdleRaw.canvas, scale);
-  const walkDown1 = normalizeCharacterFrame(downWalk1Raw.canvas, scale);
-  const walkDown2 = normalizeCharacterFrame(downWalk2Raw.canvas, scale);
+  const idleDown = normalizeCharacterFrame(downIdleRaw.canvas, scale, 0, normOpts);
+  const walkDown1 = normalizeCharacterFrame(downWalk1Raw.canvas, scale, 0, normOpts);
+  const walkDown2 = normalizeCharacterFrame(downWalk2Raw.canvas, scale, 0, normOpts);
 
-  const idleUp = normalizeCharacterFrame(upIdleRaw.canvas, scale);
-  const walkUp1 = normalizeCharacterFrame(upWalk1Raw.canvas, scale);
-  const walkUp2 = normalizeCharacterFrame(upWalk2Raw.canvas, scale);
+  const idleUp = normalizeCharacterFrame(upIdleRaw.canvas, scale, 0, normOpts);
+  const walkUp1 = normalizeCharacterFrame(upWalk1Raw.canvas, scale, 0, normOpts);
+  const walkUp2 = normalizeCharacterFrame(upWalk2Raw.canvas, scale, 0, normOpts);
 
-  const idleRight = normalizeCharacterFrame(rightIdleRaw.canvas, scale);
-  const walkRight1 = normalizeCharacterFrame(rightWalk1Raw.canvas, scale);
-  const walkRight2 = normalizeCharacterFrame(rightWalk2Raw.canvas, scale);
+  const idleRight = normalizeCharacterFrame(rightIdleRaw.canvas, scale, 0, normOpts);
+  const walkRight1 = normalizeCharacterFrame(rightWalk1Raw.canvas, scale, 0, normOpts);
+  const walkRight2 = normalizeCharacterFrame(rightWalk2Raw.canvas, scale, 0, normOpts);
   const idleLeft = mirrorCanvasHorizontal(idleRight);
 
   let extraPoses: Partial<Record<SpriteAnimState, HTMLCanvasElement[]>> | undefined;
@@ -861,11 +897,11 @@ async function processBunny4DirSheet(
       const dizzyRaw = tFrames[3] ?? landRaw;
 
       // Escala proporcional única para os 4 quadros da queda (evita achatamento/escala irregular)
-      const tumbleScale = 78 / Math.max(1, slipRaw.canvas.height);
-      const tumbleSlip = normalizeCharacterFrame(slipRaw.canvas, tumbleScale);
-      const tumbleRoll = normalizeCharacterFrame(rollRaw.canvas, tumbleScale, 4);
-      const tumbleLand = normalizeCharacterFrame(landRaw.canvas, tumbleScale);
-      const tumbleDizzy = normalizeCharacterFrame(dizzyRaw.canvas, tumbleScale);
+      const tumbleScale = (78 * ss) / Math.max(1, slipRaw.canvas.height);
+      const tumbleSlip = normalizeCharacterFrame(slipRaw.canvas, tumbleScale, 0, normOpts);
+      const tumbleRoll = normalizeCharacterFrame(rollRaw.canvas, tumbleScale, 4 * ss, normOpts);
+      const tumbleLand = normalizeCharacterFrame(landRaw.canvas, tumbleScale, 0, normOpts);
+      const tumbleDizzy = normalizeCharacterFrame(dizzyRaw.canvas, tumbleScale, 0, normOpts);
 
       extraPoses = {
         stair_slip: [tumbleSlip],
@@ -898,11 +934,12 @@ async function processBunny4DirSheet(
     guard: [idleDown],
     defeat: defeatFrames,
     extraPoses,
-    frameWidth: NORM_W,
-    frameHeight: NORM_H,
-    anchorX: NORM_ANCHOR_X,
-    anchorY: NORM_ANCHOR_Y,
+    frameWidth: frameW,
+    frameHeight: frameH,
+    anchorX,
+    anchorY,
     walkFps: 6,
+    smoothRender: isSmooth,
   };
 
   characterAssetCache.set(templateId, processed);
@@ -972,6 +1009,97 @@ async function processLunaSheet(
   notifyAssetListeners();
 }
 
+async function processLuna3x3Sheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const isSmooth = Boolean(bundle.smooth);
+  const ss = Math.max(1, bundle.supersample ?? 1);
+  const frameW = NORM_W * ss;
+  const frameH = NORM_H * ss;
+  const anchorX = NORM_ANCHOR_X * ss;
+  const anchorY = NORM_ANCHOR_Y * ss;
+  const normOpts = { frameW, frameH, anchorX, anchorY, smooth: isSmooth };
+
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: false,
+    edgeInset: isSmooth ? 0 : undefined,
+    floodMinWhite: isSmooth ? 236 : 232,
+    floodMaxChroma: isSmooth ? 20 : 22,
+  });
+  if (isSmooth) {
+    removeCoolNeutralEnclosedPockets(clean, 60);
+  }
+
+  // Folha 3x3 da Luna (com curativo na testa):
+  // Linha 0: Sentada neutra (0,0), Andando esquerda (0,1), Andando direita (0,2)
+  // Linha 1: Brava/soprando (1,0), Arranhão com arco vermelho (1,1), Pulo no ar (1,2)
+  // Linha 2: Sentada empoleirada observando (2,0), Assustada (2,1), Feliz acenando (2,2)
+  const rows = extractGridClusters(clean, [3, 3, 3]);
+  const r0 = rows[0] ?? [];
+  const r1 = rows[1] ?? [];
+  const r2 = rows[2] ?? [];
+
+  const sitRaw = r0[0];
+  const walkLeftRaw = r0[1] ?? sitRaw;
+  const walkRightRaw = r0[2] ?? sitRaw;
+  const angryRaw = r1[0] ?? sitRaw;
+  const scratchRaw = r1[1] ?? angryRaw;
+  const jumpRaw = r1[2] ?? sitRaw;
+  const perchRaw = r2[0] ?? sitRaw;
+  const shockRaw = r2[1] ?? sitRaw;
+  const happyRaw = r2[2] ?? sitRaw;
+
+  const scale = (62 * ss) / Math.max(1, sitRaw.canvas.height);
+  const sit = normalizeCharacterFrame(sitRaw.canvas, scale, 0, normOpts);
+  const walkLeft = normalizeCharacterFrame(walkLeftRaw.canvas, scale, 0, normOpts);
+  const walkRight = normalizeCharacterFrame(walkRightRaw.canvas, scale, 0, normOpts);
+  const angry = normalizeCharacterFrame(angryRaw.canvas, scale, 0, normOpts);
+  const scratch = normalizeCharacterFrame(scratchRaw.canvas, scale, 0, normOpts);
+  const jump = normalizeCharacterFrame(jumpRaw.canvas, scale, 8 * ss, normOpts);
+  const perch = normalizeCharacterFrame(perchRaw.canvas, scale, 0, normOpts);
+  const shock = normalizeCharacterFrame(shockRaw.canvas, scale, 0, normOpts);
+  const happy = normalizeCharacterFrame(happyRaw.canvas, scale, 0, normOpts);
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: sit,
+      right: sit,
+      left: mirrorCanvasHorizontal(sit),
+      up: perch,
+    },
+    walk: {
+      down: [walkRight, sit, mirrorCanvasHorizontal(walkRight), sit],
+      right: [walkRight, sit],
+      up: [walkLeft, sit],
+    },
+    melee: [scratch],
+    cast: [jump],
+    damage: [shock],
+    guard: [perch],
+    defeat: [shock],
+    extraPoses: {
+      sit: [sit],
+      angry: [angry],
+      jump: [jump],
+      perch: [perch],
+      surprised: [shock],
+      cheer: [happy],
+      talk: [happy],
+    },
+    frameWidth: frameW,
+    frameHeight: frameH,
+    anchorX,
+    anchorY,
+    walkFps: 6,
+    smoothRender: isSmooth,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
 async function processIkukoSheet(
   templateId: string,
   bundle: CharacterSheetBundleConfig
@@ -1035,6 +1163,124 @@ async function processIkukoSheet(
   notifyAssetListeners();
 }
 
+function cropTightNonEmptyCell(
+  clean: HTMLCanvasElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number
+): HTMLCanvasElement {
+  const cell = cropCanvasRegion(clean, sx, sy, sw, sh);
+  const ctx = cell.getContext('2d', { willReadFrequently: true })!;
+  const imgData = ctx.getImageData(0, 0, cell.width, cell.height);
+  const bbox = computeTightBBox(imgData, 0, 0, cell.width - 1, cell.height - 1);
+  if (!bbox) return cell;
+  return cropCanvasRegion(
+    cell,
+    bbox.minX,
+    bbox.minY,
+    Math.max(1, bbox.maxX - bbox.minX + 1),
+    Math.max(1, bbox.maxY - bbox.minY + 1)
+  );
+}
+
+/**
+ * Slices a uniform 3x3 battle sprite sheet (Sailor Moon, Fairy Stella, Dimensional Shadow Fiend):
+ * Row 0: Idle (0,0), Melee (0,1), Walk (0,2)
+ * Row 1: Cast (1,0), Guard/Shield Aura (1,1), Dash/Run (1,2)
+ * Row 2: Damage (2,0), Guard Stance (2,1), Defeat (2,2)
+ */
+async function processHero3x3Sheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const isSmooth = bundle.smooth ?? true;
+  const ss = Math.max(1, bundle.supersample ?? 2);
+  const frameW = NORM_W * ss;
+  const frameH = NORM_H * ss;
+  const anchorX = NORM_ANCHOR_X * ss;
+  const anchorY = NORM_ANCHOR_Y * ss;
+  const normOpts = { frameW, frameH, anchorX, anchorY, smooth: isSmooth };
+
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: false,
+    edgeInset: 0,
+    floodMinWhite: 238,
+    floodMaxChroma: 18,
+  });
+  // Preserve Sailor Moon's bright white gloves/collar & Stella's highlights while clearing trapped neutral gaps
+  removeCoolNeutralEnclosedPockets(clean, 110);
+
+  const cellW = Math.floor(clean.width / 3);
+  const cellH = Math.floor(clean.height / 3);
+  const slice = (r: number, c: number) =>
+    cropTightNonEmptyCell(clean, c * cellW, r * cellH, cellW, cellH);
+
+  const idleRaw = slice(0, 0);
+  const meleeRaw = slice(0, 1);
+  const walkRaw = slice(0, 2);
+  const castRaw = slice(1, 0);
+  const shieldRaw = slice(1, 1);
+  const dashRaw = slice(1, 2);
+  const damageRaw = slice(2, 0);
+  const guardRaw = slice(2, 1);
+  const defeatRaw = slice(2, 2);
+
+  // Use idle height as reference scale so shields/auras don't shrink the character body
+  const baseTargetH = templateId === 'shadow_fiend' ? 96 : 86;
+  const scale = (baseTargetH * ss) / Math.max(1, idleRaw.height);
+
+  const idleRight = normalizeCharacterFrame(idleRaw, scale, 0, normOpts);
+  const idleLeft = mirrorCanvasHorizontal(idleRight);
+  const melee = normalizeCharacterFrame(meleeRaw, scale, 0, normOpts);
+  const walk1 = normalizeCharacterFrame(walkRaw, scale, 0, normOpts);
+  const dash = normalizeCharacterFrame(dashRaw, scale, 4 * ss, normOpts);
+  const cast = normalizeCharacterFrame(castRaw, scale, 0, normOpts);
+  const shield = normalizeCharacterFrame(
+    shieldRaw,
+    Math.min(scale, (108 * ss) / Math.max(1, shieldRaw.height)),
+    0,
+    normOpts
+  );
+  const damage = normalizeCharacterFrame(damageRaw, scale, 0, normOpts);
+  const guard = normalizeCharacterFrame(guardRaw, scale, 0, normOpts);
+  const defeat = normalizeCharacterFrame(defeatRaw, scale, 0, normOpts);
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: idleRight,
+      right: idleRight,
+      left: idleLeft,
+      up: idleRight,
+    },
+    walk: {
+      down: [idleRight, walk1, dash],
+      right: [idleRight, walk1, dash],
+      up: [idleRight, walk1, dash],
+    },
+    melee: [idleRight, melee, melee],
+    cast: [idleRight, cast, cast],
+    damage: [damage],
+    guard: [guard],
+    defeat: [defeat],
+    extraPoses: {
+      cheer: [shield],
+      talk: [cast],
+      angry: [melee],
+    },
+    frameWidth: frameW,
+    frameHeight: frameH,
+    anchorX,
+    anchorY,
+    walkFps: 8,
+    smoothRender: isSmooth,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
 async function processCharacterSheets(
   templateId: string,
   bundle: CharacterSheetBundleConfig
@@ -1072,8 +1318,16 @@ async function processCharacterSheets(
       await processLunaSheet(templateId, bundle);
       return;
     }
+    if (bundle.layout === 'luna_3x3') {
+      await processLuna3x3Sheet(templateId, bundle);
+      return;
+    }
     if (bundle.layout === 'ikuko_2x3') {
       await processIkukoSheet(templateId, bundle);
+      return;
+    }
+    if (bundle.layout === 'hero_3x3') {
+      await processHero3x3Sheet(templateId, bundle);
       return;
     }
 
@@ -1525,14 +1779,43 @@ async function processPortraitGrid(
       minEnclosedArea: 180,
     });
 
-    const shouldStripBr = templateId === 'bunny_civil' || templateId === 'ikuko';
-    const cutinClean = shouldStripBr
-      ? stripWhiteBackground(brRaw, {
-          cleanEnclosedPockets: true,
-          edgeInset: 6,
-          minEnclosedArea: 180,
-        })
-      : brRaw;
+    const shouldStripBr =
+      templateId === 'bunny_civil' ||
+      templateId === 'ikuko' ||
+      templateId === 'luna' ||
+      templateId === 'stella_civil';
+    const shouldTrimCutInWhite =
+      templateId === 'sailor_moon' || templateId === 'stella_winx';
+
+    let cutinClean: HTMLCanvasElement;
+    if (shouldTrimCutInWhite) {
+      const stripped = stripWhiteBackground(brRaw, {
+        cleanEnclosedPockets: false,
+        edgeInset: 2,
+        floodMinWhite: 244,
+        floodMaxChroma: 12,
+      });
+      const sCtx = stripped.getContext('2d', { willReadFrequently: true })!;
+      const sData = sCtx.getImageData(0, 0, stripped.width, stripped.height);
+      const bbox = computeTightBBox(sData, 0, 0, stripped.width - 1, stripped.height - 1);
+      cutinClean = bbox
+        ? cropCanvasRegion(
+            stripped,
+            bbox.minX,
+            bbox.minY,
+            Math.max(1, bbox.maxX - bbox.minX + 1),
+            Math.max(1, bbox.maxY - bbox.minY + 1)
+          )
+        : stripped;
+    } else if (shouldStripBr) {
+      cutinClean = stripWhiteBackground(brRaw, {
+        cleanEnclosedPockets: true,
+        edgeInset: 6,
+        minEnclosedArea: 180,
+      });
+    } else {
+      cutinClean = brRaw;
+    }
 
     const set: ProcessedPortraitSet = {
       neutral: neutralClean.toDataURL('image/png'),
@@ -1563,18 +1846,112 @@ export function getProcessedPortraitSet(
   return null;
 }
 
+export interface StandaloneIconOptions {
+  cleanEnclosedPockets?: boolean;
+  edgeInset?: number;
+  floodMinWhite?: number;
+  floodMaxChroma?: number;
+  cleanCoolNeutralPockets?: boolean;
+}
+
+function removeCoolNeutralEnclosedPockets(
+  canvas: HTMLCanvasElement,
+  minArea = 100
+): void {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+
+  for (let start = 0; start < total; start++) {
+    if (visited[start]) continue;
+    const sp = start * 4;
+    if (d[sp + 3] < 10) continue;
+    const sr = d[sp];
+    const sg = d[sp + 1];
+    const sb = d[sp + 2];
+    const sMax = Math.max(sr, sg, sb);
+    const sMin = Math.min(sr, sg, sb);
+    if (sr < 246 || sg < 246 || sb < 246 || sb < sr || sMax - sMin > 6) {
+      continue;
+    }
+
+    let head = 0;
+    let tail = 0;
+    visited[start] = 1;
+    queue[tail++] = start;
+    let touchesDark = false;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % w;
+      const cy = (cur - cx) / w;
+      const neighbors = [
+        cx > 0 ? cur - 1 : -1,
+        cx < w - 1 ? cur + 1 : -1,
+        cy > 0 ? cur - w : -1,
+        cy < h - 1 ? cur + w : -1,
+      ];
+
+      for (const n of neighbors) {
+        if (n < 0) continue;
+        const np = n * 4;
+        if (d[np + 3] < 10) continue;
+        const nr = d[np];
+        const ng = d[np + 1];
+        const nb = d[np + 2];
+        const nMax = Math.max(nr, ng, nb);
+        const nMin = Math.min(nr, ng, nb);
+        if (
+          nr >= 244 &&
+          ng >= 244 &&
+          nb >= 244 &&
+          nMax - nMin <= 10 &&
+          nb >= nr - 2
+        ) {
+          if (!visited[n]) {
+            visited[n] = 1;
+            queue[tail++] = n;
+          }
+        } else if ((nr + ng + nb) / 3 < 135) {
+          touchesDark = true;
+        }
+      }
+    }
+
+    if (tail >= minArea && touchesDark) {
+      for (let i = 0; i < tail; i++) {
+        d[queue[i] * 4 + 3] = 0;
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
 const standaloneIconCache = new Map<string, HTMLCanvasElement>();
 const standaloneIconLoading = new Set<string>();
 
-async function processStandaloneIcon(iconKey: string, url: string): Promise<void> {
+async function processStandaloneIcon(
+  iconKey: string,
+  url: string,
+  options?: StandaloneIconOptions
+): Promise<void> {
   try {
     const img = await loadRawImage(url);
     const clean = stripWhiteBackground(imageToCanvas(img), {
-      cleanEnclosedPockets: true,
-      edgeInset: 4,
-      floodMinWhite: 240,
-      floodMaxChroma: 16,
+      cleanEnclosedPockets: options?.cleanEnclosedPockets ?? true,
+      edgeInset: options?.edgeInset ?? 4,
+      floodMinWhite: options?.floodMinWhite ?? 240,
+      floodMaxChroma: options?.floodMaxChroma ?? 16,
     });
+    if (options?.cleanCoolNeutralPockets) {
+      removeCoolNeutralEnclosedPockets(clean, 100);
+    }
     const ctx = clean.getContext('2d', { willReadFrequently: true })!;
     const imgData = ctx.getImageData(0, 0, clean.width, clean.height);
     const bbox = computeTightBBox(imgData, 0, 0, clean.width - 1, clean.height - 1);
@@ -1596,13 +1973,211 @@ async function processStandaloneIcon(iconKey: string, url: string): Promise<void
 
 export function getProcessedStandaloneIcon(
   iconKey: string,
-  url?: string | null
+  url?: string | null,
+  options?: StandaloneIconOptions
 ): HTMLCanvasElement | null {
   const cached = standaloneIconCache.get(iconKey);
   if (cached) return cached;
   if (url && !standaloneIconLoading.has(iconKey)) {
     standaloneIconLoading.add(iconKey);
-    void processStandaloneIcon(iconKey, url);
+    void processStandaloneIcon(iconKey, url, options);
+  }
+  return null;
+}
+
+const transformFramesCache = new Map<string, HTMLCanvasElement[]>();
+const transformFramesLoading = new Set<string>();
+
+async function processTransformGrid(
+  cacheKey: string,
+  url: string,
+  rows: number,
+  cols: number,
+  normMode: 'feet' | 'center'
+): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripWhiteBackground(imageToCanvas(img), {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 238,
+      floodMaxChroma: 18,
+    });
+    if (normMode === 'feet') {
+      removeCoolNeutralEnclosedPockets(clean, 120);
+    }
+
+    const cellW = Math.floor(clean.width / cols);
+    const cellH = Math.floor(clean.height / rows);
+    const out: HTMLCanvasElement[] = [];
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tight = cropTightNonEmptyCell(clean, c * cellW, r * cellH, cellW, cellH);
+        if (normMode === 'feet') {
+          const fw = 256;
+          const fh = 260;
+          const targetH = 224;
+          const s = Math.min(targetH / Math.max(1, tight.height), 220 / Math.max(1, tight.width));
+          out.push(
+            normalizeCharacterFrame(tight, s, 0, {
+              frameW: fw,
+              frameH: fh,
+              anchorX: fw / 2,
+              anchorY: fh - 16,
+              smooth: true,
+            })
+          );
+        } else {
+          // Center VFX overlay symmetrically in a square 256x256 canvas for clean rotation
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d')!;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          const s = Math.min(240 / Math.max(1, tight.width), 240 / Math.max(1, tight.height));
+          const dw = Math.round(tight.width * s);
+          const dh = Math.round(tight.height * s);
+          ctx.drawImage(
+            tight,
+            0,
+            0,
+            tight.width,
+            tight.height,
+            Math.round((size - dw) / 2),
+            Math.round((size - dh) / 2),
+            dw,
+            dh
+          );
+          out.push(canvas);
+        }
+      }
+    }
+
+    transformFramesCache.set(cacheKey, out);
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn(`Falha ao processar sequência ${cacheKey}:`, err);
+  } finally {
+    transformFramesLoading.delete(cacheKey);
+  }
+}
+
+/** Slices a 2x3 transformation sprite sheet into 6 bottom-centered frames (Row 0 left->right, Row 1 left->right). */
+export function getProcessedTransformFrames(
+  key: string,
+  url?: string | null
+): HTMLCanvasElement[] | null {
+  const cached = transformFramesCache.get(key);
+  if (cached) return cached;
+  if (url && !transformFramesLoading.has(key)) {
+    transformFramesLoading.add(key);
+    void processTransformGrid(key, url, 2, 3, 'feet');
+  }
+  return null;
+}
+
+/** Slices a 1x3 transformation VFX sheet into 3 centered overlays: [0]=ribbons, [1]=starburst, [2]=halo/ring. */
+export function getProcessedTransformVfxFrames(
+  key: string,
+  url?: string | null
+): HTMLCanvasElement[] | null {
+  const cached = transformFramesCache.get(key);
+  if (cached) return cached;
+  if (url && !transformFramesLoading.has(key)) {
+    transformFramesLoading.add(key);
+    void processTransformGrid(key, url, 1, 3, 'center');
+  }
+  return null;
+}
+
+function findVerticalAlphaValley(
+  canvas: HTMLCanvasElement,
+  approxX: number,
+  searchRadius: number
+): number {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const startX = Math.max(1, Math.floor(approxX - searchRadius));
+  const endX = Math.min(w - 2, Math.ceil(approxX + searchRadius));
+  const regionW = endX - startX + 1;
+  const data = ctx.getImageData(startX, 0, regionW, h).data;
+
+  let bestX = Math.round(approxX);
+  let bestScore = Infinity;
+
+  for (let lx = 0; lx < regionW; lx++) {
+    let solidCount = 0;
+    for (let y = 0; y < h; y++) {
+      if (data[(y * regionW + lx) * 4 + 3] > 20) {
+        solidCount++;
+      }
+    }
+    const worldX = startX + lx;
+    // Prefer completely empty columns closest to the nominal split point
+    const distBias = Math.abs(worldX - approxX) * 0.001;
+    const score = solidCount + distBias;
+    if (score < bestScore) {
+      bestScore = score;
+      bestX = worldX;
+    }
+  }
+  return bestX;
+}
+
+async function processPortalCrashSheet(key: string, url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripWhiteBackground(imageToCanvas(img), {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 238,
+      floodMaxChroma: 18,
+    });
+    removeCoolNeutralEnclosedPockets(clean, 100);
+
+    const w = clean.width;
+    const h = clean.height;
+    const split1 = findVerticalAlphaValley(clean, w / 3, Math.round(w * 0.09));
+    const split2 = findVerticalAlphaValley(clean, (w * 2) / 3, Math.round(w * 0.09));
+
+    const ranges: Array<[number, number]> = [
+      [0, split1],
+      [split1, split2],
+      [split2, w],
+    ];
+    const frames = ranges.map(([x0, x1]) =>
+      cropTightNonEmptyCell(clean, x0, 0, Math.max(1, x1 - x0), h)
+    );
+
+    transformFramesCache.set(key, frames);
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn(`Falha ao processar sprite sheet de portal crash (${key}):`, err);
+  } finally {
+    transformFramesLoading.delete(key);
+  }
+}
+
+/**
+ * Slices the 1x3 comical portal crash sprite sheet into 3 tightly cropped frames
+ * anchored at bottom-center ground contact:
+ * [0] Stella falling upside-down above startled Bunny
+ * [1] Bunny squashed flat with swirl eyes & Stella on her back
+ * [2] Both kneeling side-by-side pointing and arguing
+ */
+export function getProcessedPortalCrashFrames(
+  key: string,
+  url?: string | null
+): HTMLCanvasElement[] | null {
+  const cached = transformFramesCache.get(key);
+  if (cached) return cached;
+  if (url && !transformFramesLoading.has(key)) {
+    transformFramesLoading.add(key);
+    void processPortalCrashSheet(key, url);
   }
   return null;
 }

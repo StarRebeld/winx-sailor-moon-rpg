@@ -28,6 +28,7 @@ interface ExplorationHudProps {
   dialogue: ExplorationDialogue | null;
   bgmEnabled: boolean;
   dialogueSpeed: GameSettings['dialogueSpeed'];
+  hideObjectives?: boolean;
   onWakeUp: () => void;
   onDirectionDown: (dir: Direction) => void;
   onDirectionUp: (dir: Direction) => void;
@@ -43,6 +44,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   dialogue,
   bgmEnabled,
   dialogueSpeed,
+  hideObjectives = false,
   onWakeUp,
   onDirectionDown,
   onDirectionUp,
@@ -81,6 +83,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   };
 
   const is1A = exploration.scene === '1a_quarto';
+  const is2A = exploration.scene === '2a_tokyo';
   const showControls = exploration.stage === 'free_roam' && !dialogue;
 
   const objectives = is1A
@@ -91,6 +94,17 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         },
         {
           label: 'Descer a escada',
+          done: false,
+        },
+      ]
+    : is2A
+    ? [
+        {
+          label: 'Encontrar a gata Luna na ponte',
+          done: Boolean(exploration.cutsceneDone2A),
+        },
+        {
+          label: 'Explorar a rua ou encarar as sombras',
           done: false,
         },
       ]
@@ -121,12 +135,16 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   return (
     <div className="absolute inset-0 z-20 pointer-events-none select-none overflow-hidden">
       {/* Barra superior: Objetivos discretos (Esquerda) e Controles de Sistema (Direita) */}
-      <div className="flex items-start justify-between gap-2 p-[clamp(6px,1.4cqh,12px)]">
-        {/* Card compacto e semitransparente de objetivos + mochila */}
+      <div className={`flex items-start gap-2 p-[clamp(6px,1.4cqh,12px)] ${hideObjectives ? 'justify-end' : 'justify-between'}`}>
+        {!hideObjectives && (
         <div className="pointer-events-auto max-w-[clamp(155px,23cqw,240px)] rounded-xl bg-[#0B0F26]/58 border border-pink-300/30 px-[clamp(7px,1cqw,11px)] py-[clamp(4px,0.85cqh,7px)] shadow-md backdrop-blur-sm">
           <div className="flex items-center justify-between gap-1.5 mb-[clamp(2px,0.4cqh,4px)]">
             <span className="font-display text-[clamp(9px,1.8cqh,11.5px)] font-bold text-amber-200 truncate leading-tight">
-              {is1A ? 'Cena 1A · Quarto da Bunny' : 'Cena 1B · Casa Tsukino'}
+              {is1A
+                ? 'Cena 1A · Quarto da Bunny'
+                : is2A
+                ? 'Cena 2A · Rua das Cerejeiras'
+                : 'Cena 1B · Casa Tsukino'}
             </span>
           </div>
           <ul className="space-y-[clamp(1px,0.3cqh,3px)]">
@@ -159,12 +177,15 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Controles superiores direitos */}
         <div className="pointer-events-auto flex items-center gap-[clamp(4px,0.6cqw,7px)]">
+          {!hideObjectives && (
           <span className="hidden md:inline-flex px-[clamp(7px,0.9cqw,10px)] py-[clamp(4px,0.7cqh,6px)] rounded-lg bg-[#0B0F26]/68 border border-purple-300/30 text-[clamp(9px,1.7cqh,11px)] font-semibold text-pink-100 shadow">
-            Capítulo 1 · Parte 1
+            {is2A ? 'Capítulo 1 · Parte 2' : 'Capítulo 1 · Parte 1'}
           </span>
+          )}
           <button
             type="button"
             onClick={onToggleAudio}

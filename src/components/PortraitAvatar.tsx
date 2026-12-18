@@ -47,7 +47,11 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
     const quadrantUrl = processedGrid[resolvedMood] ?? processedGrid.neutral;
     const isCutInMood = resolvedMood === 'cutin';
     const needsCutInBackdrop =
-      templateId === 'bunny_civil' || templateId === 'ikuko';
+      templateId === 'bunny_civil' ||
+      templateId === 'ikuko' ||
+      templateId === 'luna' ||
+      templateId === 'stella_civil' ||
+      templateId === 'sailor_moon';
     return (
       <div
         className={`${className} relative overflow-hidden flex items-end justify-center`}

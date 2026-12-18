@@ -242,6 +242,32 @@ const KITCHEN_STEAM_SEEDS = Array.from({ length: 12 }, (_, i) => ({
   size: i % 3 === 0 ? 5 : 4,
 }));
 
+// Pétalas de cerejeira (sakura) flutuando ao vento na Rua de Tóquio (Cena 2A)
+const TOKYO_SAKURA_PETALS = Array.from({ length: 34 }, (_, i) => ({
+  startX: (i * 97) % 1360,
+  startY: (i * 53) % 760,
+  speedX: 28 + (i % 5) * 9,
+  speedY: 22 + (i % 4) * 7,
+  swayAmp: 12 + (i % 5) * 4,
+  swayFreq: 1.1 + (i % 4) * 0.35,
+  spinSpeed: (i % 2 === 0 ? 1 : -1) * (1.2 + (i % 3) * 0.5),
+  size: 4 + (i % 3) * 1.8,
+  phase: i * 1.43,
+  color: i % 3 === 0 ? '#FBCFE8' : i % 3 === 1 ? '#F9A8D4' : '#FCE7F3',
+}));
+
+// Reflexos cintilantes suaves na água do canal (esquerda e direita da ponte em arco)
+const TOKYO_WATER_SHIMMERS = [
+  { x: 145, y: 505, w: 34, phase: 0.2 },
+  { x: 215, y: 482, w: 42, phase: 1.1 },
+  { x: 278, y: 466, w: 28, phase: 2.0 },
+  { x: 235, y: 518, w: 36, phase: 2.8 },
+  { x: 175, y: 540, w: 26, phase: 3.7 },
+  { x: 305, y: 488, w: 30, phase: 4.5 },
+  { x: 565, y: 382, w: 28, phase: 1.5 },
+  { x: 618, y: 366, w: 22, phase: 3.2 },
+];
+
 function drawPixelStar4(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -568,6 +594,39 @@ export function renderAmbientSceneUnderlay(
     const scanY = 355 + Math.floor((tSec * 18) % 20);
     ctx.fillRect(1001, scanY, 32, 2);
     ctx.restore();
+    return;
+  }
+
+  if (mapId === 'rua_toquio' && hasOfficialBg) {
+    // 1. Brilho suave da luz solar sobre o canal + ondulações cintilantes na água
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const s of TOKYO_WATER_SHIMMERS) {
+      const wave = 0.5 + 0.5 * Math.sin(tSec * 2.4 + s.phase);
+      const driftX = Math.sin(tSec * 0.9 + s.phase) * 6;
+      const sx = s.x + driftX;
+      const sy = s.y;
+      const halfW = s.w * (0.45 + wave * 0.3);
+      const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, halfW);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${(0.18 + wave * 0.24).toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(186, 230, 253, ${(0.10 + wave * 0.14).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, halfW, 3.2 + wave * 1.4, -0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Reflexo róseo suave das cerejeiras na superfície do canal
+    const blossomPulse = 0.5 + 0.5 * Math.sin(tSec * 1.1);
+    const pinkRef = ctx.createRadialGradient(232, 512, 8, 232, 512, 74);
+    pinkRef.addColorStop(0, `rgba(251, 207, 232, ${(0.08 + blossomPulse * 0.06).toFixed(3)})`);
+    pinkRef.addColorStop(1, 'rgba(244, 114, 182, 0)');
+    ctx.fillStyle = pinkRef;
+    ctx.beginPath();
+    ctx.ellipse(232, 512, 74, 24, -0.26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -610,6 +669,32 @@ export function renderAmbientFloatingParticles(
       ctx.globalAlpha = alpha;
       ctx.fillStyle = progress < 0.45 ? '#FFFFFF' : '#E2E8F0';
       ctx.fillRect(Math.round(x - sz / 2), Math.round(y - sz / 2), sz, sz);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if ((mapId === 'rua_toquio' || mapId === 'rua_toquio_battle') && hasOfficialBg) {
+    // Pétalas de cerejeira (sakura) deslizando diagonalmente pelo vento suave
+    ctx.save();
+    for (const p of TOKYO_SAKURA_PETALS) {
+      const px =
+        ((p.startX + tSec * p.speedX) % 1360) -
+        40 +
+        Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp;
+      const py = ((p.startY + tSec * p.speedY) % 760) - 20;
+      const rot = tSec * p.spinSpeed + p.phase;
+      const flutter = 0.55 + 0.45 * Math.abs(Math.cos(tSec * 2.1 + p.phase));
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rot);
+      ctx.globalAlpha = 0.72 * (0.65 + flutter * 0.35);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size, p.size * 0.52 * flutter, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
   }

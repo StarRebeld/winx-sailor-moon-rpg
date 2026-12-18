@@ -20,7 +20,10 @@ export type SpriteAnimState =
   | 'cook'
   | 'stair_slip'
   | 'stair_roll'
-  | 'stair_land';
+  | 'stair_land'
+  | 'sit'
+  | 'jump'
+  | 'perch';
 
 export type Direction = 'down' | 'up' | 'left' | 'right';
 
@@ -64,6 +67,8 @@ export interface Skill {
   projectileId: string;
   description: string;
   quote: string;
+  stunChance?: number;
+  barrierAmount?: number;
 }
 
 export interface UnitStats {
@@ -108,7 +113,25 @@ export interface Unit {
   skills: Skill[];
   hitFlashTimer: number;
   isBoss?: boolean;
+  barrierHp?: number;
+  stunned?: boolean;
   lore: string;
+}
+
+export interface TransformationOverlayState {
+  active: boolean;
+  targetTemplateId: 'bunny_civil' | 'stella_civil';
+  sheetId: 'sailor_moon_transform' | 'stella_winx_transform';
+  vfxId: 'sailor_moon_vfx' | 'stella_winx_vfx';
+  frameIndex: number; // 0..5
+  vfxIndex: number; // 0 = ribbons (Effect 1), 1 = starburst (Effect 2), 2 = halo/ring (Effect 3)
+  vfxScale: number;
+  vfxRotation: number;
+  vfxAlpha: number;
+  x: number; // world px center
+  y: number; // world px feet
+  scale: number;
+  glowColor: string;
 }
 
 export type GameScreenState = 'title' | 'playing' | 'paused' | 'gameover';
@@ -118,6 +141,9 @@ export type BattlePhase =
   | 'prologue_end'
   | 'chapter1_1a'
   | 'chapter1_1b'
+  | 'chapter1_2a'
+  | 'chapter1_2b_ambush'
+  | 'chapter1_2b_victory'
   | 'chapter1_end'
   | 'player'
   | 'animating'
@@ -150,8 +176,8 @@ export interface InventoryItem {
 
 export interface ExplorationRenderState {
   active: boolean;
-  scene: '1a_quarto' | '1b_terreo';
-  stage: 'sleeping' | 'changing_clothes' | 'stair_fall' | 'free_roam';
+  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo';
+  stage: 'sleeping' | 'changing_clothes' | 'stair_fall' | 'cutscene' | 'free_roam';
   bunnyOutfit: 'pajama' | 'uniform';
   wardrobeShake?: boolean;
   wardrobeOpenProgress?: number; // 0 = closed, 1 = open
@@ -164,6 +190,14 @@ export interface ExplorationRenderState {
   leftKitchenAfterToast?: boolean;
   stairFallPhase?: 'alert' | 'sliding' | 'landed' | 'dizzy' | null;
   stairFallProgress?: number;
+  skyPortal?: { x: number; y: number; progress: number; style: 'golden' | 'dark' } | null;
+  darkAmbushProgress?: number; // 0..1 creeping dark shadows at end of Scene 2A
+  scratchEffect?: { x: number; y: number; progress: number } | null;
+  alertMark?: { x: number; y: number; text: string; progress: number } | null;
+  cutsceneDone2A?: boolean;
+  portalCrashBeat?: 'falling' | 'squashed' | 'arguing' | null;
+  transformOverlay?: TransformationOverlayState | null;
+  bunnyBrooch?: { x: number; y: number; progress: number } | null;
   bunnyInBed: boolean;
   bunnyHasToast: boolean;
   toastPickedUp: boolean;

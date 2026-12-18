@@ -69,6 +69,8 @@ export interface MapAssetSlot {
   gridOffsetX: number;
   gridOffsetY: number;
   tileSize: number;
+  /** Altura opcional do tile (para grades horizontais em perspectiva como a arena 2B) */
+  tileHeight?: number;
 }
 
 export interface ProjectileAssetSlot {
@@ -153,6 +155,29 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     gridOffsetY: 38,
     tileSize: 62,
   },
+  rua_toquio: {
+    id: 'rua_toquio',
+    name: 'Rua das Cerejeiras · Tóquio',
+    backgroundUrl:
+      '/assets/aistudio/image_ab5fd18c-6227-477f-a65c-6f2b0125cfa3_4af6f19a.jpg',
+    gridCols: 19,
+    gridRows: 11,
+    gridOffsetX: 51,
+    gridOffsetY: 38,
+    tileSize: 62,
+  },
+  rua_toquio_battle: {
+    id: 'rua_toquio_battle',
+    name: 'Rua das Cerejeiras · Arena Tática',
+    backgroundUrl:
+      '/assets/aistudio/image_53b830be-4987-4f90-a699-f82a74d62d41_270ff51a.jpg',
+    gridCols: 10,
+    gridRows: 6,
+    gridOffsetX: 130,
+    gridOffsetY: 364,
+    tileSize: 102,
+    tileHeight: 42,
+  },
 };
 
 export const GALAXY_SPHERE_SHEET_URL =
@@ -164,8 +189,19 @@ export const BERYL_ORB_SHEET_URL =
 export const BUNNY_SLEEPING_HEAD_URL =
   '/assets/aistudio/file_000000006dd0820e9f35e3afba79cfb5_1a9879e0.png';
 
+export const HANGING_UNIFORM_URL = '/assets/aistudio/image_67008550.png';
+
 export const TV_NEWS_IMAGE_URL =
   '/assets/aistudio/image_59657376-4fa1-4cbd-88fc-58a818580bdb_82cbf105.jpg';
+
+export const TRANSFORM_ASSETS = {
+  sailor_moon_transform: '/assets/aistudio/image_511c244a.png',
+  sailor_moon_vfx: '/assets/aistudio/image_8b677729.png',
+  stella_winx_transform: '/assets/aistudio/image_609f8418.png',
+  stella_winx_vfx: '/assets/aistudio/image_6ba5967b.png',
+} as const;
+
+export const PORTAL_CRASH_SHEET_URL = '/assets/aistudio/image_3f5a23b1.png';
 
 export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   galaxia: {
@@ -297,10 +333,11 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     spriteSheetUrl: null,
     spriteBundle: {
       layout: 'bunny_3x3_dir',
-      sheet1Url:
-        '/assets/aistudio/image_38ddba03-d8b0-4147-b309-66afcf73a612_6460f3c9.jpg',
+      sheet1Url: '/assets/aistudio/image_c1a2659e.png',
       sheet2Url:
         '/assets/aistudio/image_a6aeb039-ee00-45cd-9c55-3c0bca979e29_6a634746.jpg',
+      smooth: true,
+      supersample: 2,
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
@@ -337,11 +374,15 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   luna: {
     portraitUrl: null,
     cutInUrl: null,
-    portraitGridUrl: '/assets/aistudio/file_00000000a268820ea2fbf3939438c6f9_90c41d41.png',
+    portraitGridUrl:
+      '/assets/aistudio/image_5a53c470-97de-48c5-bef4-7c010b6c619e_962576b2.jpg',
     spriteSheetUrl: null,
     spriteBundle: {
-      layout: 'luna_2x3',
-      sheet1Url: '/assets/aistudio/file_00000000ea98820ebae268ec8f0f77aa_b9a802fc.png',
+      layout: 'luna_3x3',
+      sheet1Url:
+        '/assets/aistudio/image_bab29666-3594-4562-b9de-4b2dd9e30515_4d255797.jpg',
+      smooth: true,
+      supersample: 2,
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
@@ -353,6 +394,30 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       accent: '#FDE047',
     },
     archetype: 'sentinel',
+  },
+  stella_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/image_8c760af5-e5b2-4955-9f79-7d45853764d8_325951b8.jpg',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'bunny_3x3_dir',
+      sheet1Url:
+        '/assets/aistudio/image_1abfe39e-06af-4545-ab19-c96c6d2267e0_4ff12b24.jpg',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#F59E0B',
+      secondary: '#EA580C',
+      hair: '#FDE047',
+      skin: '#FDE4D2',
+      aura: '#FACC15',
+      accent: '#C084FC',
+    },
+    archetype: 'fairy',
   },
   ikuko: {
     portraitUrl: null,
@@ -373,6 +438,72 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       accent: '#FB7185',
     },
     archetype: 'guardian',
+  },
+  sailor_moon: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/image_5f0598cb.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'hero_3x3',
+      sheet1Url: '/assets/aistudio/image_4206a66a.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#2563EB',
+      secondary: '#BE185D',
+      hair: '#FACC15',
+      skin: '#FDE4D2',
+      aura: '#F472B6',
+      accent: '#FEF08A',
+    },
+    archetype: 'guardian',
+  },
+  stella_winx: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/image_ce5bf12c.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'hero_3x3',
+      sheet1Url: '/assets/aistudio/image_8c9fad52.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#F97316',
+      secondary: '#D97706',
+      hair: '#FDE047',
+      skin: '#FDE4D2',
+      aura: '#FACC15',
+      accent: '#67E8F9',
+    },
+    archetype: 'fairy',
+  },
+  shadow_fiend: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'hero_3x3',
+      sheet1Url: '/assets/aistudio/image_4633ffb6.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#3B0764',
+      secondary: '#1E1B4B',
+      hair: '#0F172A',
+      skin: '#312E81',
+      aura: '#C084FC',
+      accent: '#F0ABFC',
+    },
+    archetype: 'sentinel',
   },
 };
 
@@ -636,5 +767,122 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
     color: '#FACC15',
     glowColor: '#FFFFFF',
     style: 'star',
+  },
+  moon_brilho_estelar: {
+    id: 'moon_brilho_estelar',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#F472B6',
+    glowColor: '#FEF08A',
+    style: 'star',
+  },
+  moon_choro_supersonico: {
+    id: 'moon_choro_supersonico',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#38BDF8',
+    glowColor: '#FBCFE8',
+    style: 'wave',
+  },
+  moon_tempestade_luas: {
+    id: 'moon_tempestade_luas',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 72,
+    frameHeight: 72,
+    spacing: 2,
+    frames: 3,
+    fps: 10,
+    color: '#FACC15',
+    glowColor: '#FEF9C3',
+    style: 'crescent',
+  },
+  moon_tiara_acao: {
+    id: 'moon_tiara_acao',
+    sheetUrl: null,
+    renderMode: 'orb',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#FDE047',
+    glowColor: '#FFFFFF',
+    style: 'crescent',
+  },
+  stella_raio_solar: {
+    id: 'stella_raio_solar',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#F59E0B',
+    glowColor: '#FEF08A',
+    style: 'lance',
+  },
+  stella_escudo_solaria: {
+    id: 'stella_escudo_solaria',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 2,
+    frames: 3,
+    fps: 10,
+    color: '#FACC15',
+    glowColor: '#BAE6FD',
+    style: 'star',
+  },
+  stella_explosao_estelar: {
+    id: 'stella_explosao_estelar',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 72,
+    frameHeight: 72,
+    spacing: 2,
+    frames: 3,
+    fps: 10,
+    color: '#FB923C',
+    glowColor: '#FEF08A',
+    style: 'star',
+  },
+  stella_sol_reluzente: {
+    id: 'stella_sol_reluzente',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 88,
+    frameHeight: 88,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#FACC15',
+    glowColor: '#FFFFFF',
+    style: 'star',
+  },
+  shadow_dark_orb: {
+    id: 'shadow_dark_orb',
+    sheetUrl: null,
+    renderMode: 'orb',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#9333EA',
+    glowColor: '#E879F9',
+    style: 'orb',
   },
 };

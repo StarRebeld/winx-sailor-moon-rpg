@@ -174,6 +174,9 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 <div className="mt-0.5 flex items-center justify-between gap-1 text-[clamp(7.5px,1.35cqh,9px)] font-mono-nums leading-none">
                   <span className="text-sky-300 font-semibold whitespace-nowrap shrink-0">
                     +10 MP/turno
+                    {selectedUnit.barrierHp && selectedUnit.barrierHp > 0
+                      ? ` · Escudo ${selectedUnit.barrierHp}`
+                      : ''}
                   </span>
                   {eff && (
                     <span className="text-slate-300/90 hidden lg:inline whitespace-nowrap shrink-0">
@@ -287,7 +290,11 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
               <div className="min-w-0 flex-1 leading-[1.1]">
                 <div className="text-[clamp(8.5px,1.65cqh,11px)] font-bold truncate">
-                  Ataque Físico
+                  {selectedUnit.templateId === 'sailor_moon'
+                    ? 'Golpe Lunar'
+                    : selectedUnit.templateId === 'stella_winx'
+                    ? 'Golpe do Cetro de Solaria'
+                    : 'Ataque Físico'}
                 </div>
                 <div className="text-[clamp(7.5px,1.35cqh,9px)] font-mono-nums text-rose-200/90 truncate">
                   0 MP | Alcance 1
