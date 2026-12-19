@@ -10,6 +10,7 @@ import {
   Circle,
   Hand,
   Pause,
+  RefreshCw,
   Tv,
   Volume2,
   VolumeX,
@@ -34,6 +35,7 @@ interface ExplorationHudProps {
   onDirectionUp: (dir: Direction) => void;
   onDirectionsClear: () => void;
   onInteract: () => void;
+  onSwitchLeader?: () => void;
   onDismissDialogue: () => void;
   onToggleAudio: () => void;
   onOpenPause: () => void;
@@ -50,6 +52,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   onDirectionUp,
   onDirectionsClear,
   onInteract,
+  onSwitchLeader,
   onDismissDialogue,
   onToggleAudio,
   onOpenPause,
@@ -84,6 +87,8 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
   const is1A = exploration.scene === '1a_quarto';
   const is2A = exploration.scene === '2a_tokyo';
+  const is2C = is2A && Boolean(exploration.scene2CMode);
+  const activeLeader = exploration.activeLeader === 'stella' ? 'stella' : 'bunny';
   const showControls = exploration.stage === 'free_roam' && !dialogue;
 
   const objectives = is1A
@@ -94,6 +99,17 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         },
         {
           label: 'Descer a escada',
+          done: false,
+        },
+      ]
+    : is2C
+    ? [
+        {
+          label: 'Stella vestiu o uniforme escolar',
+          done: exploration.stellaOutfit === 'uniform',
+        },
+        {
+          label: 'Seguir para a escola à direita',
           done: false,
         },
       ]
@@ -142,6 +158,8 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             <span className="font-display text-[clamp(9px,1.8cqh,11.5px)] font-bold text-amber-200 truncate leading-tight">
               {is1A
                 ? 'Cena 1A · Quarto da Bunny'
+                : is2C
+                ? 'Cena 2C · Caminho para a Escola'
                 : is2A
                 ? 'Cena 2A · Rua das Cerejeiras'
                 : 'Cena 1B · Casa Tsukino'}
@@ -313,8 +331,39 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             <div />
           </div>
 
-          {/* Botão Interagir contextual no canto inferior direito */}
-          <div className="flex flex-col items-end gap-1 pointer-events-none">
+          {/* Controles direitos: Trocar Líder (Cena 2C) + Botão Interagir contextual */}
+          <div className="flex flex-col items-end gap-1.5 pointer-events-none">
+            {is2C && onSwitchLeader && (
+              <button
+                type="button"
+                onClick={onSwitchLeader}
+                className="pointer-events-auto min-h-[clamp(28px,5.8cqh,38px)] px-[clamp(10px,1.3cqw,14px)] py-[clamp(4px,0.8cqh,7px)] rounded-xl border border-amber-300/80 bg-[#0B0F26]/88 hover:bg-[#192252] text-amber-100 font-bold text-[clamp(9.5px,1.8cqh,12px)] flex items-center gap-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.6),0_0_12px_rgba(250,204,21,0.28)] cursor-pointer transition-all"
+              >
+                <RefreshCw className="w-[clamp(12px,1.9cqh,15px)] h-[clamp(12px,1.9cqh,15px)] text-amber-300 shrink-0" />
+                <span>
+                  Trocar:{' '}
+                  <span
+                    className={
+                      activeLeader === 'bunny'
+                        ? 'text-pink-300 underline decoration-pink-300/70'
+                        : 'text-slate-300/80'
+                    }
+                  >
+                    Bunny
+                  </span>
+                  <span className="text-slate-400 mx-1">/</span>
+                  <span
+                    className={
+                      activeLeader === 'stella'
+                        ? 'text-amber-300 underline decoration-amber-300/70'
+                        : 'text-slate-300/80'
+                    }
+                  >
+                    Stella
+                  </span>
+                </span>
+              </button>
+            )}
             <span className="hidden md:inline-block px-2 py-0.5 rounded bg-[#0B0F26]/65 border border-slate-700/60 text-[clamp(8.5px,1.5cqh,10px)] text-slate-300">
               WASD / Setas ou toque no mapa
             </span>

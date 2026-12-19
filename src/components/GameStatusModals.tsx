@@ -10,6 +10,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { BattleMetrics } from '../game/types';
+import { MenuMascot } from './MenuMascot';
 
 interface PauseModalProps {
   onResume: () => void;
@@ -31,50 +32,72 @@ export const PauseModal: React.FC<PauseModalProps> = ({
       aria-modal="true"
       aria-label="Jogo Pausado"
     >
-      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-amber-300/45 p-4 sm:p-5 shadow-2xl space-y-2.5 sm:space-y-3 text-center">
-        <h2 className="font-display text-xl sm:text-2xl font-bold text-amber-200 leading-tight">
-          Batalha Pausada
-        </h2>
-        <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
-          Seu progresso tático é salvo automaticamente a cada turno.
-        </p>
+      <div className="relative flex items-end justify-center w-full max-w-[540px]">
+        {/* Row 1: Luna & Artemis empoleirados no canto inferior esquerdo */}
+        <div className="hidden sm:block pointer-events-none shrink-0 -mr-3 z-10 w-[108px] h-[82px]">
+          <MenuMascot
+            kind="cats"
+            fps={2.1}
+            alt="Luna e Artemis no menu de pausa"
+            className="w-full h-full"
+          />
+        </div>
 
-        <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
-          <button
-            type="button"
-            onClick={onResume}
-            className="min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>Continuar</span>
-          </button>
+        <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B]/65 p-4 sm:p-5 shadow-2xl space-y-2.5 sm:space-y-3 text-center">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-amber-200 leading-tight">
+            Batalha Pausada
+          </h2>
+          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+            Seu progresso tático é salvo automaticamente a cada turno.
+          </p>
 
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Settings className="w-4 h-4 text-amber-300" />
-            <span>Configurações</span>
-          </button>
+          <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={onResume}
+              className="min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Continuar</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onRestart}
-            className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 text-sky-300" />
-            <span>Reiniciar Prólogo</span>
-          </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Settings className="w-4 h-4 text-amber-300" />
+              <span>Configurações</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onReturnTitle}
-            className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Home className="w-4 h-4" />
-            <span>Voltar ao Menu Inicial</span>
-          </button>
+            <button
+              type="button"
+              onClick={onRestart}
+              className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 text-sky-300" />
+              <span>Reiniciar Prólogo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onReturnTitle}
+              className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Home className="w-4 h-4" />
+              <span>Voltar ao Menu Inicial</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Kiko saltitando ao lado direito do menu de pausa */}
+        <div className="hidden sm:block pointer-events-none shrink-0 -ml-2 z-10 w-[86px] h-[84px] animate-kiko-hop">
+          <MenuMascot
+            kind="kiko"
+            fps={2.8}
+            alt="Kiko saltitando ao lado do menu de pausa"
+            className="w-full h-full"
+          />
         </div>
       </div>
     </div>

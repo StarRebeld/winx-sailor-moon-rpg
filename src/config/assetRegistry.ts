@@ -81,6 +81,10 @@ export interface ProjectileAssetSlot {
   processedEffectUrl?: string | null;
   /** Comportamento visual do efeito: projétil direcional ('beam'/'orb') ou explosão/área no alvo ('area_impact') */
   renderMode?: 'beam' | 'orb' | 'area_impact';
+  /** Se true, fatia em células iguais de largura w/frames preservando alinhamento central entre quadros */
+  cellAligned?: boolean;
+  /** Se true, renderiza com suavização HD (ideal para VFX anime em alta resolução) */
+  smooth?: boolean;
   frameWidth: number;
   frameHeight: number;
   spacing: number;
@@ -108,7 +112,12 @@ export const STANDARD_SPRITE_CONFIG: SpriteSheetConfig = {
 };
 
 export const TITLE_ASSETS = {
-  backdropUrl: '/src/assets/images/title_cosmic_backdrop_1797538839286.jpg',
+  backdropUrl:
+    '/assets/aistudio/image_004b1524-ce56-46e0-8a1c-ef92c267109d_0cdd84c2.jpg',
+  logoUrl:
+    '/assets/aistudio/image_0f45cbe4-bfc7-4c21-8ca7-6b84c6f7104c_be3e227c.jpg',
+  mascotsSheetUrl:
+    '/assets/aistudio/image_028e2318-0c57-4546-a589-601518cb539a_ba7912b8.jpg',
 };
 
 export const MAP_ASSETS: Record<string, MapAssetSlot> = {
@@ -202,6 +211,9 @@ export const TRANSFORM_ASSETS = {
 } as const;
 
 export const PORTAL_CRASH_SHEET_URL = '/assets/aistudio/image_3f5a23b1.png';
+
+export const FLOATING_WARDROBE_SHEET_URL =
+  '/assets/aistudio/image_0a3b7f8b-57a1-45b9-8a89-f89e58d6d74b_958e0c11.jpg';
 
 export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   galaxia: {
@@ -416,6 +428,31 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       skin: '#FDE4D2',
       aura: '#FACC15',
       accent: '#C084FC',
+    },
+    archetype: 'fairy',
+  },
+  stella_uniform: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/image_8c760af5-e5b2-4955-9f79-7d45853764d8_325951b8.jpg',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'bunny_3x3_dir',
+      sheet1Url:
+        '/assets/aistudio/image_2a4ca310-da75-4437-bc26-307e3342fc3f_d0901371.jpg',
+      smooth: true,
+      supersample: 2,
+      preserveWhiteClothing: true,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#2563EB',
+      secondary: '#E11D48',
+      hair: '#FDE047',
+      skin: '#FDE4D2',
+      aura: '#FACC15',
+      accent: '#F472B6',
     },
     archetype: 'fairy',
   },
@@ -771,12 +808,15 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   moon_brilho_estelar: {
     id: 'moon_brilho_estelar',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_05014b1f.png',
     renderMode: 'beam',
-    frameWidth: 48,
-    frameHeight: 48,
-    spacing: 2,
+    cellAligned: true,
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
     frames: 3,
-    fps: 12,
+    fps: 10,
     color: '#F472B6',
     glowColor: '#FEF08A',
     style: 'star',
@@ -784,51 +824,63 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   moon_choro_supersonico: {
     id: 'moon_choro_supersonico',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_efb73af6.png',
     renderMode: 'area_impact',
+    cellAligned: true,
+    smooth: true,
     frameWidth: 64,
     frameHeight: 64,
-    spacing: 2,
+    spacing: 0,
     frames: 3,
-    fps: 12,
-    color: '#38BDF8',
-    glowColor: '#FBCFE8',
+    fps: 10,
+    color: '#F472B6',
+    glowColor: '#FEF08A',
     style: 'wave',
   },
   moon_tempestade_luas: {
     id: 'moon_tempestade_luas',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_cbdfeada.png',
     renderMode: 'area_impact',
+    cellAligned: true,
+    smooth: true,
     frameWidth: 72,
     frameHeight: 72,
-    spacing: 2,
+    spacing: 0,
     frames: 3,
-    fps: 10,
+    fps: 9,
     color: '#FACC15',
-    glowColor: '#FEF9C3',
+    glowColor: '#FBCFE8',
     style: 'crescent',
   },
   moon_tiara_acao: {
     id: 'moon_tiara_acao',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_06421a35.png',
     renderMode: 'orb',
-    frameWidth: 64,
-    frameHeight: 64,
-    spacing: 2,
+    cellAligned: true,
+    smooth: true,
+    frameWidth: 72,
+    frameHeight: 72,
+    spacing: 0,
     frames: 3,
-    fps: 14,
+    fps: 10,
     color: '#FDE047',
-    glowColor: '#FFFFFF',
+    glowColor: '#FBCFE8',
     style: 'crescent',
   },
   stella_raio_solar: {
     id: 'stella_raio_solar',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_9398f7ff.png',
     renderMode: 'beam',
-    frameWidth: 48,
-    frameHeight: 48,
-    spacing: 2,
+    cellAligned: true,
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
     frames: 3,
-    fps: 12,
+    fps: 10,
     color: '#F59E0B',
     glowColor: '#FEF08A',
     style: 'lance',
@@ -836,12 +888,15 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   stella_escudo_solaria: {
     id: 'stella_escudo_solaria',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_0d7aad74.png',
     renderMode: 'area_impact',
+    cellAligned: true,
+    smooth: true,
     frameWidth: 64,
     frameHeight: 64,
-    spacing: 2,
+    spacing: 0,
     frames: 3,
-    fps: 10,
+    fps: 9,
     color: '#FACC15',
     glowColor: '#BAE6FD',
     style: 'star',
@@ -849,12 +904,15 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   stella_explosao_estelar: {
     id: 'stella_explosao_estelar',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_d9e7bdab.png',
     renderMode: 'area_impact',
+    cellAligned: true,
+    smooth: true,
     frameWidth: 72,
     frameHeight: 72,
-    spacing: 2,
+    spacing: 0,
     frames: 3,
-    fps: 10,
+    fps: 9,
     color: '#FB923C',
     glowColor: '#FEF08A',
     style: 'star',
@@ -862,12 +920,15 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   stella_sol_reluzente: {
     id: 'stella_sol_reluzente',
     sheetUrl: null,
+    processedEffectUrl: '/assets/aistudio/image_36c0c2da.png',
     renderMode: 'beam',
+    cellAligned: true,
+    smooth: true,
     frameWidth: 88,
     frameHeight: 88,
-    spacing: 2,
+    spacing: 0,
     frames: 3,
-    fps: 12,
+    fps: 9,
     color: '#FACC15',
     glowColor: '#FFFFFF',
     style: 'star',

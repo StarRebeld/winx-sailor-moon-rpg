@@ -53,6 +53,24 @@ export type SkillIconKey =
   | 'heal'
   | 'slash';
 
+export type StatusEffectId = 'cosmic_shield' | 'frozen_slow' | 'armor_break';
+
+export interface ActiveStatusEffect {
+  id: StatusEffectId;
+  label: string;
+  kind: 'buff' | 'debuff';
+  turnsRemaining: number;
+}
+
+export interface SkillStatusEffectConfig {
+  id: StatusEffectId;
+  label: string;
+  kind: 'buff' | 'debuff';
+  chance: number;
+  turns: number;
+  target: 'self' | 'target';
+}
+
 export interface Skill {
   id: string;
   name: string;
@@ -69,6 +87,7 @@ export interface Skill {
   quote: string;
   stunChance?: number;
   barrierAmount?: number;
+  statusEffect?: SkillStatusEffectConfig;
 }
 
 export interface UnitStats {
@@ -115,6 +134,7 @@ export interface Unit {
   isBoss?: boolean;
   barrierHp?: number;
   stunned?: boolean;
+  statusEffects?: ActiveStatusEffect[];
   lore: string;
 }
 
@@ -132,6 +152,8 @@ export interface TransformationOverlayState {
   y: number; // world px feet
   scale: number;
   glowColor: string;
+  vignetteColor?: string;
+  shockwaveProgress?: number; // 0..1 expanding light shockwave
 }
 
 export type GameScreenState = 'title' | 'playing' | 'paused' | 'gameover';
@@ -144,6 +166,7 @@ export type BattlePhase =
   | 'chapter1_2a'
   | 'chapter1_2b_ambush'
   | 'chapter1_2b_victory'
+  | 'chapter1_2c'
   | 'chapter1_end'
   | 'player'
   | 'animating'
@@ -179,6 +202,18 @@ export interface ExplorationRenderState {
   scene: '1a_quarto' | '1b_terreo' | '2a_tokyo';
   stage: 'sleeping' | 'changing_clothes' | 'stair_fall' | 'cutscene' | 'free_roam';
   bunnyOutfit: 'pajama' | 'uniform';
+  stellaOutfit?: 'civil' | 'uniform';
+  activeLeader?: 'bunny' | 'stella';
+  scene2CMode?: boolean;
+  floatingWardrobe?: {
+    x: number;
+    y: number;
+    frameIndex: 0 | 1 | 2;
+    alpha: number;
+    scale: number;
+    sparkleProgress?: number;
+  } | null;
+  stellaSparkleProgress?: number;
   wardrobeShake?: boolean;
   wardrobeOpenProgress?: number; // 0 = closed, 1 = open
   bunnySpinAngle?: number; // 0..2*PI fast outfit spin
@@ -191,6 +226,7 @@ export interface ExplorationRenderState {
   stairFallPhase?: 'alert' | 'sliding' | 'landed' | 'dizzy' | null;
   stairFallProgress?: number;
   skyPortal?: { x: number; y: number; progress: number; style: 'golden' | 'dark' } | null;
+  rightBattlePortal?: { x: number; y: number; progress: number } | null;
   darkAmbushProgress?: number; // 0..1 creeping dark shadows at end of Scene 2A
   scratchEffect?: { x: number; y: number; progress: number } | null;
   alertMark?: { x: number; y: number; text: string; progress: number } | null;

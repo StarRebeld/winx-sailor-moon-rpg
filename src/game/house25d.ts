@@ -93,13 +93,13 @@ export const HOUSE_1B_COORDS = {
   ],
   /** Retro CRT TV screen center in tatami room */
   tvScreen: { x: 1018, y: 366 },
-  /** Interactive zones at foot level */
-  tableZone: { minX: 646, maxX: 896, minY: 236, maxY: 396 } as InteractZoneRect,
-  tvZone: { minX: 928, maxX: 1106, minY: 426, maxY: 500 } as InteractZoneRect,
-  genkanExitZone: { minX: 572, maxX: 696, minY: 504, maxY: 608 } as InteractZoneRect,
+  /** Interactive zones at foot level (generous radii for effortless tap/interact) */
+  tableZone: { minX: 626, maxX: 918, minY: 222, maxY: 416 } as InteractZoneRect,
+  tvZone: { minX: 904, maxX: 1128, minY: 410, maxY: 526 } as InteractZoneRect,
+  genkanExitZone: { minX: 552, maxX: 716, minY: 492, maxY: 622 } as InteractZoneRect,
   kitchenInsideCheck: (fx: number, fy: number) => fx > 556 && fy < 368,
   kitchenDoorExitCheck: (fx: number, fy: number) => fx <= 552 && fy >= 352,
-  kitchenBlockTriggerRect: { minX: 472, maxX: 578, minY: 300, maxY: 392 } as InteractZoneRect,
+  kitchenBlockTriggerRect: { minX: 468, maxX: 584, minY: 298, maxY: 396 } as InteractZoneRect,
 };
 
 /**
@@ -265,10 +265,10 @@ export const SCENE_1B_25D: Scene25DConfig = {
       // Open doorway connecting hallway ↔ kitchen right past the stove
       id: 'door_hall_kitchen',
       points: [
-        { x: 498, y: 326 },
-        { x: 582, y: 292 },
-        { x: 618, y: 356 },
-        { x: 526, y: 386 },
+        { x: 496, y: 330 },
+        { x: 586, y: 294 },
+        { x: 626, y: 372 },
+        { x: 522, y: 400 },
       ],
     },
     {
@@ -345,74 +345,74 @@ export const SCENE_1B_25D: Scene25DConfig = {
     },
     {
       id: 'kitchen_counters_stove_fridge',
-      baseY: 360,
+      baseY: 354,
       points: [
-        { x: 466, y: 326 },
-        { x: 782, y: 162 },
-        { x: 822, y: 206 },
-        { x: 516, y: 364 },
+        { x: 462, y: 320 },
+        { x: 786, y: 156 },
+        { x: 822, y: 204 },
+        { x: 514, y: 354 },
       ],
     },
     {
       id: 'kitchen_dining_table',
-      baseY: 346,
+      baseY: 336,
       points: [
-        { x: 698, y: 282 },
-        { x: 782, y: 230 },
-        { x: 862, y: 274 },
-        { x: 760, y: 346 },
+        { x: 688, y: 274 },
+        { x: 788, y: 222 },
+        { x: 866, y: 270 },
+        { x: 760, y: 336 },
       ],
     },
     {
       id: 'tatami_tv_cabinet',
-      baseY: 450,
+      baseY: 444,
       points: [
-        { x: 956, y: 396 },
-        { x: 1068, y: 396 },
-        { x: 1068, y: 450 },
-        { x: 956, y: 450 },
+        { x: 950, y: 390 },
+        { x: 1076, y: 390 },
+        { x: 1076, y: 444 },
+        { x: 950, y: 444 },
       ],
     },
     {
       id: 'tatami_chabudai_cushions',
-      baseY: 598,
+      baseY: 606,
       points: [
-        { x: 888, y: 534 },
-        { x: 984, y: 486 },
-        { x: 1090, y: 538 },
-        { x: 994, y: 598 },
+        { x: 876, y: 534 },
+        { x: 988, y: 492 },
+        { x: 1104, y: 540 },
+        { x: 994, y: 606 },
       ],
     },
     {
       id: 'tatami_side_shelf',
-      baseY: 544,
+      baseY: 550,
       points: [
-        { x: 702, y: 500 },
-        { x: 774, y: 464 },
-        { x: 804, y: 506 },
-        { x: 734, y: 546 },
+        { x: 696, y: 496 },
+        { x: 778, y: 460 },
+        { x: 810, y: 510 },
+        { x: 734, y: 550 },
       ],
     },
     {
       // Solid dividing wall and closed left shoji panel separating kitchen/genkan from tatami room
       id: 'kitchen_tatami_wall_left',
-      baseY: 478,
+      baseY: 482,
       points: [
-        { x: 730, y: 406 },
-        { x: 844, y: 354 },
-        { x: 856, y: 420 },
-        { x: 760, y: 478 },
+        { x: 724, y: 404 },
+        { x: 842, y: 352 },
+        { x: 856, y: 424 },
+        { x: 758, y: 482 },
       ],
     },
     {
       // Solid dividing wall and closed right shoji panel separating kitchen from tatami room
       id: 'kitchen_tatami_wall_right',
-      baseY: 428,
+      baseY: 432,
       points: [
-        { x: 924, y: 298 },
-        { x: 996, y: 334 },
-        { x: 974, y: 428 },
-        { x: 928, y: 424 },
+        { x: 924, y: 294 },
+        { x: 1002, y: 332 },
+        { x: 978, y: 432 },
+        { x: 928, y: 428 },
       ],
     },
   ],
@@ -428,19 +428,19 @@ export const TOKYO_STREET_COORDS = {
   bunnySpotLuna: { x: 376, y: 562 },
   /** Bunny steps up to peel the band-aid off Luna's forehead */
   bunnyApproachLuna: { x: 426, y: 552 },
-  /** Bunny hops back shocked after Luna scratches (lower foreground avenue, y ~ 79%) */
-  bunnyShockStepBack: { x: 382, y: 572 },
+  /** Bunny hops back shocked after Luna scratches (main stone sidewalk, x ~ 42%, y ~ 76%) */
+  bunnyShockStepBack: { x: 538, y: 547 },
   /** Luna sitting near the foreground stone avenue edge (y ~ 74%) */
   lunaGroundFoot: { x: 504, y: 530 },
   /** Luna perched atop the stone bridge railing right next to Bunny & Stella (y ~ 65%) */
   lunaWallPerchFoot: { x: 486, y: 470 },
-  /** Golden-orange dimensional portal high in the sky above the avenue */
-  skyPortal: { x: 388, y: 170 },
-  /** Impact landing point where Stella crashes directly onto Bunny (y ~ 79%) */
-  stellaCrashFoot: { x: 382, y: 572 },
-  /** Positions after crash on the lower foreground stone avenue (y ~ 77%-80%) */
-  bunnyAfterCrash: { x: 344, y: 578 },
-  stellaAfterCrash: { x: 448, y: 556 },
+  /** Golden-orange dimensional portal high in the sky above the stone sidewalk */
+  skyPortal: { x: 538, y: 162 },
+  /** Impact landing point where Stella crashes directly onto Bunny (x ~ 42%, y ~ 76%) */
+  stellaCrashFoot: { x: 538, y: 547 },
+  /** Positions after crash on the main stone sidewalk */
+  bunnyAfterCrash: { x: 504, y: 554 },
+  stellaAfterCrash: { x: 588, y: 544 },
   /** Center of dark dimensional ambush shadows gathering on the foreground avenue */
   ambushCenter: { x: 656, y: 552 },
   /** Foreground stone avenue positions for the 3 Shadow Fiends during Scene 2A ambush */
@@ -451,6 +451,11 @@ export const TOKYO_STREET_COORDS = {
   ],
   /** Interactive ambush zone once Scene 2A free-roam unlocks */
   ambushZone: { minX: 578, maxX: 748, minY: 488, maxY: 574 } as InteractZoneRect,
+  /** Hover position right beside Stella for the floating magical wardrobe in Scene 2C */
+  wardrobeHoverPos: { x: 646, y: 542 },
+  /** Right-side avenue school exit trigger for Scene 2C free roam */
+  schoolExitPoint: { x: 960, y: 618 },
+  schoolExitZone: { minX: 898, maxX: 1068, minY: 540, maxY: 716 } as InteractZoneRect,
 };
 
 /**
@@ -638,7 +643,7 @@ export function getFootHitbox25D(
 ): FootHitbox {
   if (scene === '1a_quarto') return { halfW: 11, height: 14 };
   if (scene === '2a_tokyo') return { halfW: 9, height: 11 };
-  return { halfW: 7, height: 10 };
+  return { halfW: 5.5, height: 8 };
 }
 
 function boxesOverlap(a: SolidFootBox, b: SolidFootBox): boolean {

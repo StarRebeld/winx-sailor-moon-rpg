@@ -1,12 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Backpack,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Flame,
+  Footprints,
   Heart,
   Moon,
   Pause,
   Shield,
+  ShieldOff,
   SkipForward,
+  Snowflake,
   Sparkles,
   Star,
   Sun,
@@ -19,6 +26,7 @@ import {
 import type {
   ActionMode,
   BattlePhase,
+  InventoryItem,
   Skill,
   SkillIconKey,
   TerrainType,
@@ -27,25 +35,30 @@ import type {
 import { getEffectiveStats } from '../game/tacticalLogic';
 import { PortraitAvatar } from './PortraitAvatar';
 
+type FftMenuView = 'main' | 'act' | 'magic' | 'item';
+
 interface TacticalHudProps {
   turnNumber: number;
   phase: BattlePhase;
   selectedUnit: Unit | null;
   actionMode: ActionMode;
   activeSkillId: string | null;
+  inventory: InventoryItem[];
   hoveredTerrain: TerrainType | null;
   bgmEnabled: boolean;
   onSelectMode: (mode: ActionMode, skill?: Skill) => void;
+  onUseItem: (itemId: string) => void;
   onWaitUnit: () => void;
   onEndTurn: () => void;
   onToggleAudio: () => void;
   onOpenPause: () => void;
+  hideMove?: boolean;
 }
 
 function renderSkillIcon(iconKey: SkillIconKey, active = false) {
-  const cls = 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0';
+  const cls = 'w-3.5 h-3.5 shrink-0';
   if (active) {
-    return <Sparkles className={`${cls} text-[#080B1A]`} />;
+    return <Sparkles className={`${cls} text-[#0B0F26]`} />;
   }
   switch (iconKey) {
     case 'flame':
@@ -78,30 +91,78 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   selectedUnit,
   actionMode,
   activeSkillId,
+  inventory,
   hoveredTerrain,
   bgmEnabled,
   onSelectMode,
+  onUseItem,
   onWaitUnit,
   onEndTurn,
   onToggleAudio,
   onOpenPause,
+  hideMove = false,
 }) => {
+  const [menuView, setMenuView] = useState<FftMenuView>('main');
+
+  // Reset submenu whenever unit selection, turn phase, or completed action state changes
+  useEffect(() => {
+    setMenuView('main');
+  }, [selectedUnit?.id, phase, selectedUnit?.hasActed]);
+
   const isPlayerTurn = phase === 'player';
   const eff = selectedUnit ? getEffectiveStats(selectedUnit) : null;
+  const usableItems = inventory.filter((it) => it.quantity > 0);
   const canControlSelected =
     isPlayerTurn &&
     selectedUnit &&
     selectedUnit.faction === 'ally' &&
-    !selectedUnit.hasActed;
+    (hideMove
+      ? !selectedUnit.hasActed
+      : !selectedUnit.hasActed || !selectedUnit.hasMoved);
+
+  const activeSkill =
+    actionMode === 'skill' && activeSkillId && selectedUnit
+      ? selectedUnit.skills.find((s) => s.id === activeSkillId) ?? null
+      : null;
+
+  const isTargeting = actionMode === 'melee' || actionMode === 'skill';
+
+  const targetHint =
+    actionMode === 'move'
+      ? 'Toque numa casa azul para mover'
+      : actionMode === 'melee'
+      ? 'Atacar — toque no alvo'
+      : activeSkill
+      ? activeSkill.type === 'heal'
+        ? `${activeSkill.name} — toque numa aliada verde`
+        : `${activeSkill.name} — toque no alvo`
+      : null;
 
   return (
     <div className="absolute inset-0 z-20 w-full max-w-full box-border overflow-hidden pointer-events-none">
-      {/* Faixa Superior: Card da Unidade (Canto Sup. Esq.) · Turno & Encerrar Turno (Canto Sup. Dir.) */}
+      {/* Barra compacta de seleção de alvo no topo-centro (deixa todo o campo de batalha livre!) */}
+      {canControlSelected && isTargeting && targetHint && (
+        <div className="pointer-events-auto absolute top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-lg bg-[#0A102B]/94 border-2 border-amber-300/85 px-3 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.68)] text-[clamp(9.5px,1.7cqh,12px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[90%]">
+          <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+          <span className="truncate">{targetHint}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setMenuView('main');
+              onSelectMode('select');
+            }}
+            className="text-[clamp(8.5px,1.5cqh,10.5px)] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-amber-300/55 text-amber-50 font-bold cursor-pointer shrink-0 transition-colors"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
+
+      {/* Faixa Superior: Card compacto da Unidade (Sup. Esq.) · Turno & Encerrar Turno (Sup. Dir.) */}
       <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(4px,1cqh,9px)]">
-        {/* Canto Superior Esquerdo: Card compacto da unidade selecionada */}
         <div className="pointer-events-auto min-w-0 w-[clamp(158px,21cqw,240px)] max-w-[44%] box-border">
           {selectedUnit ? (
-            <div className="w-full max-h-[clamp(46px,11.5cqh,66px)] box-border rounded-xl bg-[#0B0F26]/86 border border-amber-300/40 px-[clamp(6px,0.8cqw,10px)] py-[clamp(3px,0.6cqh,6px)] shadow-xl flex items-center gap-[clamp(6px,0.7cqw,9px)] overflow-hidden backdrop-blur-sm">
+            <div className="w-full max-h-[clamp(46px,11.5cqh,66px)] box-border rounded-xl bg-[#0B0F26]/90 border border-amber-300/45 px-[clamp(6px,0.8cqw,10px)] py-[clamp(3px,0.6cqh,6px)] shadow-xl flex items-center gap-[clamp(6px,0.7cqw,9px)] overflow-hidden backdrop-blur-sm">
               <div className="w-[clamp(28px,6.5cqh,38px)] h-[clamp(28px,6.5cqh,38px)] rounded-lg overflow-hidden border border-amber-300/65 shrink-0 bg-[#121738]">
                 <PortraitAvatar
                   templateId={selectedUnit.templateId}
@@ -126,7 +187,6 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   </span>
                 </div>
 
-                {/* Barras de HP e MP compactas */}
                 <div className="mt-0.5 space-y-[2px]">
                   <div className="flex items-center gap-1 text-[clamp(8px,1.4cqh,9.5px)] font-mono-nums leading-none">
                     <span className="text-emerald-300 w-3.5 shrink-0">HP</span>
@@ -187,10 +247,44 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-[#0B0F26]/78 border border-purple-300/30 px-[clamp(7px,1cqw,10px)] py-[clamp(4px,0.8cqh,6px)] text-[clamp(9px,1.7cqh,11.5px)] text-slate-200 truncate">
+            <div className="rounded-xl bg-[#0B0F26]/82 border border-purple-300/35 px-[clamp(7px,1cqw,10px)] py-[clamp(4px,0.8cqh,6px)] text-[clamp(9px,1.7cqh,11.5px)] text-slate-200 truncate">
               {phase === 'enemy'
                 ? 'Turno Inimigo em andamento...'
                 : 'Toque em uma aliada no mapa'}
+            </div>
+          )}
+
+          {selectedUnit?.statusEffects && selectedUnit.statusEffects.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {selectedUnit.statusEffects.map((st) => {
+                const isBuff = st.kind === 'buff';
+                return (
+                  <div
+                    key={st.id}
+                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[clamp(7.5px,1.35cqh,9.5px)] font-bold shadow ${
+                      st.id === 'cosmic_shield'
+                        ? 'bg-[#2B220B]/92 border-amber-300/80 text-amber-200'
+                        : st.id === 'frozen_slow'
+                        ? 'bg-[#092335]/92 border-cyan-300/80 text-cyan-200'
+                        : isBuff
+                        ? 'bg-[#0B2A22]/92 border-emerald-300/80 text-emerald-200'
+                        : 'bg-[#2D0D20]/92 border-rose-400/80 text-rose-200'
+                    }`}
+                  >
+                    {st.id === 'cosmic_shield' ? (
+                      <Shield className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                    ) : st.id === 'frozen_slow' ? (
+                      <Snowflake className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
+                    ) : (
+                      <ShieldOff className="w-2.5 h-2.5 text-rose-300 shrink-0" />
+                    )}
+                    <span className="truncate">{st.label}</span>
+                    <span className="font-mono-nums opacity-85">
+                      {st.turnsRemaining}t
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -211,7 +305,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
         </div>
 
-        {/* Canto Superior Direito: Indicador compacto de Turno + Encerrar Turno + Som + Menu */}
+        {/* Canto Superior Direito: Indicador de Turno + Encerrar Turno + Áudio + Pausa */}
         <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.5cqw,6px)] min-w-0 shrink-0 box-border">
           <div
             className={`px-[clamp(6px,0.8cqw,9px)] py-[clamp(3px,0.6cqh,5px)] rounded-lg border text-[clamp(8.5px,1.65cqh,11px)] font-display font-bold tracking-wide shadow-lg whitespace-nowrap shrink-0 ${
@@ -263,116 +357,306 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
         </div>
       </div>
 
-      {/* Painel Lateral Direito Vertical Compacto (Todos os 6 botões visíveis sem scroll) */}
-      {canControlSelected && (
+      {/* Menu Clássico Final Fantasy Tactics (FFT) em 2 Etapas no Canto Inferior Esquerdo (oculto ao mirar alvo) */}
+      {canControlSelected && !isTargeting && (
         <aside
-          aria-label="Menu de Ações Táticas"
-          className="pointer-events-auto absolute right-[clamp(6px,1cqw,12px)] top-[clamp(34px,7.5cqh,50px)] bottom-[clamp(4px,1cqh,8px)] w-[clamp(146px,18cqw,202px)] max-w-[38%] box-border flex flex-col justify-center overflow-hidden"
+          aria-label="Menu de Comandos Táticos"
+          className="pointer-events-auto absolute left-[clamp(8px,1.2cqw,14px)] bottom-[clamp(8px,1.6cqh,14px)] flex flex-col items-start gap-1.5 max-w-[92%]"
         >
-          <div className="w-full max-h-full overflow-y-auto overflow-x-hidden rounded-xl bg-[#090D22]/86 border border-purple-400/40 p-[clamp(3px,0.6cqh,6px)] shadow-[0_10px_30px_rgba(0,0,0,0.72)] flex flex-col gap-[clamp(2px,0.5cqh,4px)] box-border backdrop-blur-sm">
-            <div className="px-1.5 py-0.5 border-b border-purple-300/20 flex items-center justify-between text-[clamp(7.5px,1.4cqh,9px)] font-display font-bold uppercase tracking-wider text-amber-200/90 shrink-0">
-              <span>Comandos</span>
-              <span className="text-slate-400 font-sans normal-case font-medium">
-                {selectedUnit.hasMoved ? 'Agir' : 'Mover/Agir'}
-              </span>
+          {/* Aviso curto apenas para modo mover */}
+          {actionMode === 'move' && targetHint && (
+            <div className="flex items-center gap-2 rounded-lg bg-[#0B102B]/92 border border-sky-300/70 px-2.5 py-1 shadow-lg text-[clamp(8.5px,1.55cqh,10.5px)] text-sky-100 font-semibold backdrop-blur-sm">
+              <span className="truncate">{targetHint}</span>
+              <button
+                type="button"
+                onClick={() => onSelectMode('select')}
+                className="text-[clamp(7.5px,1.35cqh,9.5px)] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500/60 text-slate-100 cursor-pointer shrink-0"
+              >
+                Cancelar
+              </button>
             </div>
+          )}
 
-            {/* 1) Botão Ataque Físico (0 MP | Alcance 1) */}
-            <button
-              type="button"
-              onClick={() => onSelectMode('melee')}
-              className={`w-full box-border min-h-[clamp(24px,5.2cqh,34px)] px-[clamp(6px,0.7cqw,9px)] py-[clamp(2px,0.4cqh,4px)] rounded-lg border text-left transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                actionMode === 'melee'
-                  ? 'bg-rose-600/95 border-rose-200 text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]'
-                  : 'bg-[#12183A]/92 hover:bg-[#1B2452] border-rose-400/40 text-slate-100'
-              }`}
-            >
-              <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-              <div className="min-w-0 flex-1 leading-[1.1]">
-                <div className="text-[clamp(8.5px,1.65cqh,11px)] font-bold truncate">
-                  {selectedUnit.templateId === 'sailor_moon'
-                    ? 'Golpe Lunar'
-                    : selectedUnit.templateId === 'stella_winx'
-                    ? 'Golpe do Cetro de Solaria'
-                    : 'Ataque Físico'}
-                </div>
-                <div className="text-[clamp(7.5px,1.35cqh,9px)] font-mono-nums text-rose-200/90 truncate">
-                  0 MP | Alcance 1
-                </div>
+          <div className="flex items-end gap-2">
+            {/* Janela 1: Menu Principal FFT (4 opções compactas) */}
+            <div className="w-[clamp(122px,14.5cqw,152px)] rounded-md bg-gradient-to-b from-[#111942]/95 to-[#090E29]/95 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
+              <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
+                <span>Comando</span>
+                <span className="text-[clamp(7px,1.25cqh,8.5px)] text-sky-200/85 font-sans normal-case font-semibold">
+                  {hideMove
+                    ? selectedUnit.hasActed
+                      ? 'Feito'
+                      : 'Agir'
+                    : selectedUnit.hasMoved && selectedUnit.hasActed
+                    ? 'Feito'
+                    : selectedUnit.hasMoved
+                    ? 'Agir'
+                    : selectedUnit.hasActed
+                    ? 'Mover'
+                    : 'Pronta'}
+                </span>
               </div>
-            </button>
 
-            {/* 2 a 5) 4 Skills — APENAS a 4ª (idx === 3) tem borda dourada brilhante e tag "SUPREMA" */}
-            {selectedUnit.skills.slice(0, 4).map((skill, idx) => {
-              const affordable = selectedUnit.mp >= skill.mpCost;
-              const isActive =
-                actionMode === 'skill' && activeSkillId === skill.id;
-              const isFourthSupreme = idx === 3;
+              <div className="flex flex-col gap-[2px]">
+                {/* 1. Mover (oculto durante o tutorial do Prólogo) */}
+                {!hideMove && (
+                  <button
+                    type="button"
+                    disabled={selectedUnit.hasMoved}
+                    onClick={() => {
+                      setMenuView('main');
+                      onSelectMode('move');
+                    }}
+                    className={`w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold flex items-center justify-between transition-colors ${
+                      selectedUnit.hasMoved
+                        ? 'text-slate-500 cursor-not-allowed'
+                        : actionMode === 'move'
+                        ? 'bg-[#2C4496] text-amber-100 ring-1 ring-amber-300/80 cursor-pointer'
+                        : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Footprints className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                      Mover
+                    </span>
+                    {selectedUnit.hasMoved ? (
+                      <Check className="w-3 h-3 text-emerald-400/80" />
+                    ) : actionMode === 'move' ? (
+                      <ChevronRight className="w-3.5 h-3.5 text-amber-300" />
+                    ) : null}
+                  </button>
+                )}
 
-              return (
+                {/* 2. Agir (abre submenu Atacar / Magias) */}
                 <button
-                  key={skill.id}
                   type="button"
-                  disabled={!affordable}
-                  onClick={() => onSelectMode('skill', skill)}
-                  title={skill.description}
-                  className={`w-full box-border min-h-[clamp(24px,5.2cqh,34px)] px-[clamp(6px,0.7cqw,9px)] py-[clamp(2px,0.4cqh,4px)] rounded-lg border text-left transition-all flex items-center gap-1.5 shrink-0 ${
-                    !affordable
-                      ? isFourthSupreme
-                        ? 'bg-[#141226]/92 border-amber-300/50 text-slate-400 cursor-not-allowed'
-                        : 'bg-[#0C1026]/92 border-slate-700/70 text-slate-400 cursor-not-allowed'
-                      : isActive
-                      ? 'bg-amber-400 border-white text-[#080B1A] shadow-[0_0_16px_rgba(250,204,21,0.65)] cursor-pointer'
-                      : isFourthSupreme
-                      ? 'bg-[#1A1530]/92 hover:bg-[#251E44] border-amber-300 text-amber-50 shadow-[0_0_12px_rgba(250,204,21,0.45)] cursor-pointer'
-                      : 'bg-[#12183A]/92 hover:bg-[#1B2452] border-purple-400/35 text-slate-100 cursor-pointer'
+                  disabled={selectedUnit.hasActed}
+                  onClick={() => {
+                    onSelectMode('select');
+                    setMenuView((v) => (v === 'act' || v === 'magic' ? 'main' : 'act'));
+                  }}
+                  className={`w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold flex items-center justify-between transition-colors ${
+                    selectedUnit.hasActed
+                      ? 'text-slate-500 cursor-not-allowed'
+                      : menuView === 'act' || menuView === 'magic'
+                      ? 'bg-[#2C4496] text-amber-100 ring-1 ring-amber-300/80 cursor-pointer'
+                      : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
                   }`}
                 >
-                  {renderSkillIcon(skill.iconKey, isActive)}
-                  <div className="min-w-0 flex-1 leading-[1.1]">
-                    <div className="text-[clamp(8.5px,1.65cqh,11px)] font-bold truncate">
-                      {skill.name}
-                    </div>
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={`text-[clamp(7.5px,1.35cqh,9px)] font-mono-nums truncate ${
-                          isActive ? 'text-[#080B1A]/85' : 'text-sky-200/90'
+                  <span className="flex items-center gap-1.5">
+                    <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                    Agir
+                  </span>
+                  {selectedUnit.hasActed ? (
+                    <Check className="w-3 h-3 text-emerald-400/80" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-amber-200/85" />
+                  )}
+                </button>
+
+                {/* 3. Item (inventário real) */}
+                <button
+                  type="button"
+                  disabled={selectedUnit.hasActed || usableItems.length === 0}
+                  onClick={() => {
+                    onSelectMode('select');
+                    setMenuView((v) => (v === 'item' ? 'main' : 'item'));
+                  }}
+                  className={`w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold flex items-center justify-between transition-colors ${
+                    selectedUnit.hasActed || usableItems.length === 0
+                      ? 'text-slate-500 cursor-not-allowed'
+                      : menuView === 'item'
+                      ? 'bg-[#2C4496] text-amber-100 ring-1 ring-amber-300/80 cursor-pointer'
+                      : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Backpack className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    Item
+                  </span>
+                  {usableItems.length > 0 && !selectedUnit.hasActed && (
+                    <span className="text-[clamp(8px,1.35cqh,9px)] font-mono-nums text-emerald-200/90">
+                      {usableItems.reduce((sum, it) => sum + it.quantity, 0)}
+                    </span>
+                  )}
+                </button>
+
+                {/* 4. Esperar (encerra turno da unidade) */}
+                <button
+                  type="button"
+                  onClick={onWaitUnit}
+                  className="w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold text-slate-100 hover:bg-[#1E2E68] flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  Esperar
+                </button>
+              </div>
+            </div>
+
+            {/* Janela 2A: Submenu de Ação (Atacar / Magias) */}
+            {menuView === 'act' && !selectedUnit.hasActed && (
+              <div className="w-[clamp(142px,16.5cqw,178px)] rounded-md bg-gradient-to-b from-[#131C4A]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
+                <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
+                  <span>Agir</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectMode('select');
+                      setMenuView('main');
+                    }}
+                    className="flex items-center text-[clamp(7.5px,1.3cqh,9px)] text-slate-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                    Voltar
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-[2px]">
+                  <button
+                    type="button"
+                    onClick={() => onSelectMode('melee')}
+                    className="w-full px-2 py-1.5 rounded text-left text-[clamp(9px,1.65cqh,11px)] font-bold flex items-center justify-between gap-1 transition-colors cursor-pointer text-slate-100 hover:bg-[#1E2E68]"
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                      Atacar
+                    </span>
+                    <span className="text-[clamp(7.5px,1.3cqh,9px)] font-mono-nums text-rose-200/90 shrink-0">
+                      0 MP
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectMode('select');
+                      setMenuView('magic');
+                    }}
+                    className="w-full px-2 py-1.5 rounded text-left text-[clamp(9px,1.65cqh,11px)] font-bold text-slate-100 hover:bg-[#1E2E68] flex items-center justify-between gap-1 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <Sparkles className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+                      Magias
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-amber-200/85 shrink-0" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Janela 2B: Submenu de Magias (as 4 skills mágicas da unidade) */}
+            {menuView === 'magic' && !selectedUnit.hasActed && (
+              <div className="w-[clamp(204px,24cqw,258px)] rounded-md bg-gradient-to-b from-[#131C4A]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
+                <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
+                  <span>Magias</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectMode('select');
+                      setMenuView('act');
+                    }}
+                    className="flex items-center text-[clamp(7.5px,1.3cqh,9px)] text-slate-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                    Voltar
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-[3px]">
+                  {selectedUnit.skills.slice(0, 4).map((skill, idx) => {
+                    const affordable = selectedUnit.mp >= skill.mpCost;
+                    const isActive = false;
+                    const isSupreme = idx === 3;
+
+                    return (
+                      <button
+                        key={skill.id}
+                        type="button"
+                        disabled={!affordable}
+                        onClick={() => onSelectMode('skill', skill)}
+                        title={skill.description}
+                        className={`w-full px-2 py-1 rounded border text-left transition-all flex items-center gap-1.5 ${
+                          !affordable
+                            ? isSupreme
+                              ? 'bg-[#14122A]/85 border-amber-300/45 text-slate-500 cursor-not-allowed'
+                              : 'bg-[#0C1026]/85 border-slate-700/50 text-slate-500 cursor-not-allowed'
+                            : isSupreme
+                            ? 'bg-[#1F1838]/95 hover:bg-[#2B2050] border-amber-300 text-amber-50 shadow-[0_0_10px_rgba(250,204,21,0.32)] cursor-pointer'
+                            : 'bg-[#121B42]/92 hover:bg-[#1E2E68] border-purple-400/35 text-slate-100 cursor-pointer'
                         }`}
                       >
-                        {skill.mpCost} MP |{' '}
-                        {skill.minRange <= 1
-                          ? `Alcance ${skill.maxRange}`
-                          : `Alc ${skill.minRange}-${skill.maxRange}`}
-                        {skill.aoeRadius
-                          ? ` (${skill.aoeRadius * 2 + 1}x${skill.aoeRadius * 2 + 1})`
-                          : ''}
-                      </span>
-                      {isFourthSupreme && (
-                        <span
-                          className={`text-[clamp(6.5px,1.15cqh,7.5px)] font-extrabold tracking-wider px-1 py-[1px] rounded shrink-0 leading-none ${
-                            isActive
-                              ? 'bg-[#080B1A]/20 text-[#080B1A]'
-                              : 'bg-amber-400/25 text-amber-300 border border-amber-300/60'
-                          }`}
-                        >
-                          SUPREMA
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+                        {renderSkillIcon(skill.iconKey, isActive)}
+                        <div className="min-w-0 flex-1 leading-[1.15]">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[clamp(8.5px,1.6cqh,10.5px)] font-bold truncate">
+                              {skill.name}
+                            </span>
+                            {isSupreme && (
+                              <span className="text-[clamp(6.5px,1.15cqh,7.5px)] font-extrabold tracking-wider px-1 py-[1px] rounded shrink-0 leading-none bg-amber-400/25 text-amber-300 border border-amber-300/60">
+                                SUPREMA
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[clamp(7.5px,1.3cqh,9px)] font-mono-nums truncate text-sky-200/90">
+                            {skill.mpCost} MP · Alc{' '}
+                            {skill.minRange <= 1
+                              ? skill.maxRange
+                              : `${skill.minRange}-${skill.maxRange}`}
+                            {skill.aoeRadius
+                              ? ` (${skill.aoeRadius * 2 + 1}x${skill.aoeRadius * 2 + 1})`
+                              : ''}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
-            {/* 6) Botão Esperar */}
-            <button
-              type="button"
-              onClick={onWaitUnit}
-              className="w-full box-border min-h-[clamp(22px,4.8cqh,32px)] px-[clamp(6px,0.7cqw,9px)] py-[clamp(2px,0.35cqh,4px)] rounded-lg bg-[#101630]/92 hover:bg-[#1A2248] border border-slate-500/45 text-slate-100 text-[clamp(8.5px,1.65cqh,11px)] font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <span>Esperar</span>
-            </button>
+            {/* Janela 2C: Submenu de Itens do Inventário */}
+            {menuView === 'item' && !selectedUnit.hasActed && (
+              <div className="w-[clamp(178px,21cqw,220px)] rounded-md bg-gradient-to-b from-[#131C4A]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
+                <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
+                  <span>Itens</span>
+                  <button
+                    type="button"
+                    onClick={() => setMenuView('main')}
+                    className="flex items-center text-[clamp(7.5px,1.3cqh,9px)] text-slate-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                    Voltar
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-[2px]">
+                  {usableItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onUseItem(item.id);
+                        setMenuView('main');
+                      }}
+                      title={item.description}
+                      className="w-full px-2 py-1.5 rounded text-left text-slate-100 hover:bg-[#1E2E68] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[clamp(8.5px,1.6cqh,10.5px)] font-bold truncate">
+                          {item.name}
+                        </div>
+                        <div className="text-[clamp(7.5px,1.3cqh,9px)] text-emerald-300 font-mono-nums">
+                          +{item.healHp} HP
+                        </div>
+                      </div>
+                      <span className="text-[clamp(8.5px,1.5cqh,10px)] font-mono-nums text-amber-200 shrink-0">
+                        x{item.quantity}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </aside>
       )}

@@ -38,14 +38,27 @@ export function getUnitAt(
 }
 
 export function getEffectiveStats(unit: Unit) {
-  return {
-    atk: unit.atk,
-    mag: unit.mag,
-    def: unit.def,
-    res: unit.res,
-    mov: unit.mov,
-    spd: unit.spd,
-  };
+  let atk = unit.atk;
+  let mag = unit.mag;
+  let def = unit.def;
+  let res = unit.res;
+  let mov = unit.mov;
+  let spd = unit.spd;
+
+  for (const eff of unit.statusEffects ?? []) {
+    if (eff.id === 'cosmic_shield') {
+      def += 5;
+      res += 5;
+    } else if (eff.id === 'frozen_slow') {
+      mov = Math.max(1, mov - 1);
+      spd = Math.max(1, spd - 4);
+    } else if (eff.id === 'armor_break') {
+      def = Math.max(0, def - 4);
+      res = Math.max(0, res - 4);
+    }
+  }
+
+  return { atk, mag, def, res, mov, spd };
 }
 
 /**
@@ -323,13 +336,20 @@ function getTerrainDefenseBonus(terrain: TerrainType | undefined): number {
 export function calculateMeleeDamage(
   attacker: Unit,
   defender: Unit,
-  map: MapConfig
+  map: MapConfig,
+  options?: { rng?: () => number; useRng?: boolean }
 ): { damage: number; isCrit: boolean } {
   const aStats = getEffectiveStats(attacker);
   const dStats = getEffectiveStats(defender);
   const terrainBonus = getTerrainDefenseBonus(map.terrain[defender.y]?.[defender.x]);
-  const raw = Math.max(4, aStats.atk - (dStats.def + terrainBonus));
-  const isCrit = aStats.spd - dStats.spd >= 6;
+  const baseRaw = Math.max(4, aStats.atk - (dStats.def + terrainBonus));
+  const useRng = Boolean(options?.useRng);
+  const roll = options?.rng ?? Math.random;
+  const variance = useRng ? 0.88 + roll() * 0.26 : 1;
+  const raw = Math.max(4, Math.round(baseRaw * variance));
+  const isCrit = useRng
+    ? roll() < Math.min(0.45, 0.12 + Math.max(0, aStats.spd - dStats.spd) * 0.035)
+    : aStats.spd - dStats.spd >= 6;
   return {
     damage: isCrit ? Math.round(raw * 1.4) : raw,
     isCrit,
@@ -340,7 +360,8 @@ export function calculateSkillDamage(
   caster: Unit,
   target: Unit,
   skill: Skill,
-  map: MapConfig
+  map: MapConfig,
+  options?: { rng?: () => number; useRng?: boolean }
 ): { amount: number; isCrit: boolean } {
   const cStats = getEffectiveStats(caster);
   if (skill.type === 'heal') {
@@ -350,8 +371,16 @@ export function calculateSkillDamage(
 
   const tStats = getEffectiveStats(target);
   const terrainBonus = getTerrainDefenseBonus(map.terrain[target.y]?.[target.x]);
-  const raw = Math.max(6, cStats.mag + skill.power - (tStats.res + terrainBonus));
-  const isCrit = skill.isSupreme || cStats.spd - tStats.spd >= 5;
+  const baseRaw = Math.max(6, cStats.mag + skill.power - (tStats.res + terrainBonus));
+  const useRng = Boolean(options?.useRng);
+  const roll = options?.rng ?? Math.random;
+  const variance = useRng ? 0.9 + roll() * 0.24 : 1;
+  const raw = Math.max(6, Math.round(baseRaw * variance));
+  const isCrit =
+    skill.isSupreme ||
+    (useRng
+      ? roll() < Math.min(0.42, 0.14 + Math.max(0, cStats.spd - tStats.spd) * 0.035)
+      : cStats.spd - tStats.spd >= 5);
   return {
     amount: isCrit && !skill.isSupreme ? Math.round(raw * 1.35) : raw,
     isCrit: skill.isSupreme || isCrit,
@@ -381,9 +410,14 @@ export function startFactionTurn(
       regenEvents.push({ unitId: u.id, x: u.x, y: u.y, amount: gained });
     }
 
+    const nextStatuses = (u.statusEffects ?? [])
+      .map((eff) => ({ ...eff, turnsRemaining: eff.turnsRemaining - 1 }))
+      .filter((eff) => eff.turnsRemaining > 0);
+
     return {
       ...u,
       mp: nextMp,
+      statusEffects: nextStatuses,
       hasMoved: false,
       hasActed: false,
       animState: 'idle' as const,

@@ -49,6 +49,7 @@ export interface CharacterSheetBundleConfig {
   sheet3Url?: string;
   smooth?: boolean;
   supersample?: number;
+  preserveWhiteClothing?: boolean;
 }
 
 export interface EffectSheetConfig {
@@ -840,7 +841,7 @@ async function processBunny4DirSheet(
     floodMinWhite: isSmooth ? 236 : 232,
     floodMaxChroma: isSmooth ? 20 : 22,
   });
-  if (isSmooth) {
+  if (isSmooth && !bundle.preserveWhiteClothing) {
     // Limpa bolsões puros #FFFFFF presos entre as maria-chiquinhas e os braços/ombros sem afetar a blusa azulada
     removeCoolNeutralEnclosedPockets(clean1, 60);
   }
@@ -1206,11 +1207,13 @@ async function processHero3x3Sheet(
   const clean = stripWhiteBackground(imageToCanvas(img), {
     cleanEnclosedPockets: false,
     edgeInset: 0,
-    floodMinWhite: 238,
-    floodMaxChroma: 18,
+    floodMinWhite: 236,
+    floodMaxChroma: 20,
   });
-  // Preserve Sailor Moon's bright white gloves/collar & Stella's highlights while clearing trapped neutral gaps
-  removeCoolNeutralEnclosedPockets(clean, 110);
+  // Only clean enclosed neutral pockets on dark shadow enemies; heroines have solid white gloves/blouses
+  if (templateId === 'shadow_fiend') {
+    removeCoolNeutralEnclosedPockets(clean, 110);
+  }
 
   const cellW = Math.floor(clean.width / 3);
   const cellH = Math.floor(clean.height / 3);
@@ -1228,14 +1231,36 @@ async function processHero3x3Sheet(
   const defeatRaw = slice(2, 2);
 
   // Use idle height as reference scale so shields/auras don't shrink the character body
-  const baseTargetH = templateId === 'shadow_fiend' ? 96 : 86;
+  const baseTargetH = templateId === 'shadow_fiend' ? 100 : 92;
   const scale = (baseTargetH * ss) / Math.max(1, idleRaw.height);
 
-  const idleRight = normalizeCharacterFrame(idleRaw, scale, 0, normOpts);
+  const orientRight = (src: HTMLCanvasElement, facesLeft: boolean) =>
+    facesLeft ? mirrorCanvasHorizontal(src) : src;
+
+  const isMoon = templateId === 'sailor_moon';
+  const isStella = templateId === 'stella_winx';
+
+  // Verified per-sheet raw orientations so ALL normalized frames face RIGHT by default:
+  // - sailor_moon (image_4206a66a): idle/walk/dash/damage/defeat face LEFT; melee/cast/shield/guard face RIGHT
+  // - stella_winx (image_8c9fad52): idle/melee/walk/dash/damage/guard/defeat face LEFT; cast/shield face RIGHT
+  // - shadow_fiend (image_4633ffb6): all 9 frames already face RIGHT
+  const idleRight = orientRight(
+    normalizeCharacterFrame(idleRaw, scale, 0, normOpts),
+    isMoon || isStella
+  );
   const idleLeft = mirrorCanvasHorizontal(idleRight);
-  const melee = normalizeCharacterFrame(meleeRaw, scale, 0, normOpts);
-  const walk1 = normalizeCharacterFrame(walkRaw, scale, 0, normOpts);
-  const dash = normalizeCharacterFrame(dashRaw, scale, 4 * ss, normOpts);
+  const melee = orientRight(
+    normalizeCharacterFrame(meleeRaw, scale, 0, normOpts),
+    isStella
+  );
+  const walk1 = orientRight(
+    normalizeCharacterFrame(walkRaw, scale, 0, normOpts),
+    isMoon || isStella
+  );
+  const dash = orientRight(
+    normalizeCharacterFrame(dashRaw, scale, 4 * ss, normOpts),
+    isMoon || isStella
+  );
   const cast = normalizeCharacterFrame(castRaw, scale, 0, normOpts);
   const shield = normalizeCharacterFrame(
     shieldRaw,
@@ -1243,9 +1268,18 @@ async function processHero3x3Sheet(
     0,
     normOpts
   );
-  const damage = normalizeCharacterFrame(damageRaw, scale, 0, normOpts);
-  const guard = normalizeCharacterFrame(guardRaw, scale, 0, normOpts);
-  const defeat = normalizeCharacterFrame(defeatRaw, scale, 0, normOpts);
+  const damage = orientRight(
+    normalizeCharacterFrame(damageRaw, scale, 0, normOpts),
+    isMoon || isStella
+  );
+  const guard = orientRight(
+    normalizeCharacterFrame(guardRaw, scale, 0, normOpts),
+    isStella
+  );
+  const defeat = orientRight(
+    normalizeCharacterFrame(defeatRaw, scale, 0, normOpts),
+    isMoon || isStella
+  );
 
   const processed: ProcessedCharacterAssets = {
     idle: {
@@ -1259,8 +1293,8 @@ async function processHero3x3Sheet(
       right: [idleRight, walk1, dash],
       up: [idleRight, walk1, dash],
     },
-    melee: [idleRight, melee, melee],
-    cast: [idleRight, cast, cast],
+    melee: [melee, melee, idleRight],
+    cast: [cast, cast, cast],
     damage: [damage],
     guard: [guard],
     defeat: [defeat],
@@ -2178,6 +2212,291 @@ export function getProcessedPortalCrashFrames(
   if (url && !transformFramesLoading.has(key)) {
     transformFramesLoading.add(key);
     void processPortalCrashSheet(key, url);
+  }
+  return null;
+}
+
+async function processFloatingWardrobeSheet(key: string, url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripWhiteBackground(imageToCanvas(img), {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 240,
+      floodMaxChroma: 18,
+    });
+
+    const w = clean.width;
+    const h = clean.height;
+    const split1 = findVerticalAlphaValley(clean, w / 3, Math.round(w * 0.08));
+    const split2 = findVerticalAlphaValley(clean, (w * 2) / 3, Math.round(w * 0.08));
+
+    const ranges: Array<[number, number]> = [
+      [0, split1],
+      [split1, split2],
+      [split2, w],
+    ];
+    const frames = ranges.map(([x0, x1]) =>
+      cropTightNonEmptyCell(clean, x0, 0, Math.max(1, x1 - x0), h)
+    );
+
+    transformFramesCache.set(key, frames);
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn(`Falha ao processar sprite sheet do guarda-roupa mágico (${key}):`, err);
+  } finally {
+    transformFramesLoading.delete(key);
+  }
+}
+
+/**
+ * Slices the 1x3 Floating Magical Wardrobe sprite sheet into 3 tightly cropped frames:
+ * [0] Closed ornate pink-gold fairy wardrobe
+ * [1] Doors opening with golden light burst
+ * [2] Wide open revealing the hanging sailor school uniform
+ */
+export function getProcessedFloatingWardrobeFrames(
+  key: string,
+  url?: string | null
+): HTMLCanvasElement[] | null {
+  const cached = transformFramesCache.get(key);
+  if (cached) return cached;
+  if (url && !transformFramesLoading.has(key)) {
+    transformFramesLoading.add(key);
+    void processFloatingWardrobeSheet(key, url);
+  }
+  return null;
+}
+
+// ============================================================================
+// Title Screen Logo Emblem & 3x3 Animated Mascots Sheet
+// ============================================================================
+
+export interface ProcessedMascotsSheet {
+  /** Row 0: Luna & Artemis perched together (3 idle frames, bottom-center anchored) */
+  cats: HTMLCanvasElement[];
+  /** Row 1: Kiko the Blue Bunny (3 joyful frames, bottom-center anchored) */
+  kiko: HTMLCanvasElement[];
+  /** Row 2: Mini Pixies Lockette & Amore together (3 fluttering frames) */
+  pixies: HTMLCanvasElement[];
+  /** Optional split of Row 2 into Lockette (left) & Amore (right) flanking the logo */
+  lockette?: HTMLCanvasElement[];
+  amore?: HTMLCanvasElement[];
+}
+
+const titleLogoCache = new Map<string, HTMLCanvasElement>();
+const titleLogoLoading = new Set<string>();
+const mascotsCache = new Map<string, ProcessedMascotsSheet>();
+const mascotsLoading = new Set<string>();
+
+/** Removes large trapped pure-white background holes (e.g. inside crescent/banner gaps) without eating tiny white sparkle highlights */
+function removeLargePureWhiteHoles(
+  canvas: HTMLCanvasElement,
+  minArea = 380
+): void {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+
+  for (let start = 0; start < total; start++) {
+    if (visited[start]) continue;
+    const sp = start * 4;
+    if (d[sp + 3] < 10) continue;
+    const sr = d[sp];
+    const sg = d[sp + 1];
+    const sb = d[sp + 2];
+    const sMax = Math.max(sr, sg, sb);
+    const sMin = Math.min(sr, sg, sb);
+    if (sMin < 246 || sMax - sMin > 8) continue;
+
+    let head = 0;
+    let tail = 0;
+    visited[start] = 1;
+    queue[tail++] = start;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % w;
+      const cy = (cur - cx) / w;
+      const neighbors = [
+        cx > 0 ? cur - 1 : -1,
+        cx < w - 1 ? cur + 1 : -1,
+        cy > 0 ? cur - w : -1,
+        cy < h - 1 ? cur + w : -1,
+      ];
+      for (const n of neighbors) {
+        if (n < 0 || visited[n]) continue;
+        const np = n * 4;
+        if (d[np + 3] < 10) continue;
+        const nr = d[np];
+        const ng = d[np + 1];
+        const nb = d[np + 2];
+        const nMax = Math.max(nr, ng, nb);
+        const nMin = Math.min(nr, ng, nb);
+        if (nMin >= 244 && nMax - nMin <= 10) {
+          visited[n] = 1;
+          queue[tail++] = n;
+        }
+      }
+    }
+
+    if (tail >= minArea) {
+      for (let i = 0; i < tail; i++) {
+        d[queue[i] * 4 + 3] = 0;
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+async function processTitleLogo(url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripWhiteBackground(imageToCanvas(img), {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 234,
+      floodMaxChroma: 22,
+    });
+    removeLargePureWhiteHoles(clean, 380);
+    const tight = cropTightNonEmptyCell(clean, 0, 0, clean.width, clean.height);
+    titleLogoCache.set(url, tight);
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao processar logo da tela inicial:', err);
+  } finally {
+    titleLogoLoading.delete(url);
+  }
+}
+
+export function getProcessedTitleLogo(url?: string | null): HTMLCanvasElement | null {
+  if (!url) return null;
+  const cached = titleLogoCache.get(url);
+  if (cached) return cached;
+  if (!titleLogoLoading.has(url)) {
+    titleLogoLoading.add(url);
+    void processTitleLogo(url);
+  }
+  return null;
+}
+
+/** Normalizes a row of 3 cropped mascot frames onto a shared canvas size anchored at bottom-center */
+function normalizeMascotRow(frames: HTMLCanvasElement[]): HTMLCanvasElement[] {
+  let maxW = 1;
+  let maxH = 1;
+  for (const f of frames) {
+    maxW = Math.max(maxW, f.width);
+    maxH = Math.max(maxH, f.height);
+  }
+  const padX = 4;
+  const padBottom = 2;
+  const targetW = maxW + padX * 2;
+  const targetH = maxH + 4 + padBottom;
+  return frames.map((f) => {
+    const out = document.createElement('canvas');
+    out.width = targetW;
+    out.height = targetH;
+    const octx = out.getContext('2d')!;
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    const dx = Math.round((targetW - f.width) / 2);
+    const dy = Math.round(targetH - padBottom - f.height);
+    octx.drawImage(f, dx, dy);
+    return out;
+  });
+}
+
+/** Finds a clean vertical gap near the horizontal center of a pair sprite (Lockette | Amore) */
+function findPairSplitColumn(canvas: HTMLCanvasElement): number | null {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const startX = Math.floor(w * 0.38);
+  const endX = Math.floor(w * 0.62);
+  let bestX = -1;
+  let bestCount = Infinity;
+  for (let x = startX; x <= endX; x++) {
+    let opaque = 0;
+    for (let y = 0; y < h; y++) {
+      if (d[(y * w + x) * 4 + 3] > 28) opaque += 1;
+    }
+    if (opaque < bestCount) {
+      bestCount = opaque;
+      bestX = x;
+    }
+  }
+  return bestX > 0 && bestCount <= Math.max(4, Math.floor(h * 0.03)) ? bestX : null;
+}
+
+async function processMascotsSheet(url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    // Preserve Artemis's white fur & Kiko's white tummy/tail by flood-filling only outer edges
+    const clean = stripWhiteBackground(imageToCanvas(img), {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 234,
+      floodMaxChroma: 22,
+    });
+
+    const cellW = Math.floor(clean.width / 3);
+    const cellH = Math.floor(clean.height / 3);
+    const sliceRow = (rowIdx: number) =>
+      [0, 1, 2].map((colIdx) =>
+        cropTightNonEmptyCell(clean, colIdx * cellW, rowIdx * cellH, cellW, cellH)
+      );
+
+    const catsRaw = sliceRow(0);
+    const kikoRaw = sliceRow(1);
+    const pixiesRaw = sliceRow(2);
+
+    const locketteRaw: HTMLCanvasElement[] = [];
+    const amoreRaw: HTMLCanvasElement[] = [];
+    let splitValid = true;
+    for (const p of pixiesRaw) {
+      const splitX = findPairSplitColumn(p);
+      if (splitX === null) {
+        splitValid = false;
+        break;
+      }
+      locketteRaw.push(cropTightNonEmptyCell(p, 0, 0, splitX, p.height));
+      amoreRaw.push(
+        cropTightNonEmptyCell(p, splitX, 0, Math.max(1, p.width - splitX), p.height)
+      );
+    }
+
+    const result: ProcessedMascotsSheet = {
+      cats: normalizeMascotRow(catsRaw),
+      kiko: normalizeMascotRow(kikoRaw),
+      pixies: normalizeMascotRow(pixiesRaw),
+      lockette: splitValid ? normalizeMascotRow(locketteRaw) : undefined,
+      amore: splitValid ? normalizeMascotRow(amoreRaw) : undefined,
+    };
+
+    mascotsCache.set(url, result);
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao processar sprite sheet de mascotes:', err);
+  } finally {
+    mascotsLoading.delete(url);
+  }
+}
+
+export function getProcessedMascotsSheet(
+  url?: string | null
+): ProcessedMascotsSheet | null {
+  if (!url) return null;
+  const cached = mascotsCache.get(url);
+  if (cached) return cached;
+  if (!mascotsLoading.has(url)) {
+    mascotsLoading.add(url);
+    void processMascotsSheet(url);
   }
   return null;
 }

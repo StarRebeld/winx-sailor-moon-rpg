@@ -40,6 +40,7 @@ import {
   computeReachableTiles,
   findExplorationPath,
   findPath,
+  getEffectiveStats,
   isPassableTerrain,
   startFactionTurn,
 } from './tacticalLogic';
@@ -102,27 +103,30 @@ test('Golden Hall blocks throne, lateral winged pillars, and outer voids while k
 });
 
 test('computeReachableTiles respects throne/pillars and enemy blockers for Galática vs Trix', () => {
-  const galaxia = createGalaxiaUnit(); // (8,3), mov 4
-  const enemies = createPrologueBattleEnemies(); // Icy (9,5), Darcy (8,6), Stormy (10,6)
+  const galaxia = createGalaxiaUnit(); // (9,4), mov 4, centered directly in front of Galaxy Sphere (9,3)
+  const enemies = createPrologueBattleEnemies(); // Icy (9,8), Darcy (7,7), Stormy (11,7)
   const units = [galaxia, ...enemies];
+
+  assert.equal(galaxia.x, 9);
+  assert.equal(galaxia.y, 4);
 
   const tiles = computeReachableTiles(galaxia, units, GOLDEN_HALL_MAP);
   assert.equal(
     tiles.some((t) => t.x === 4 && t.y === 5),
     false
   );
-  // Icy occupies (9,5) -> cannot stop on (9,5)
+  // Icy occupies (9,8) -> cannot stop on (9,8)
   assert.equal(
-    tiles.some((t) => t.x === 9 && t.y === 5),
+    tiles.some((t) => t.x === 9 && t.y === 8),
     false
   );
-  // Can step onto Esfera Galáxia (9,3) or advance toward Darcy/Icy at (8,5)
+  // Can step onto Esfera Galáxia (9,3) or advance toward the hall center (9,6)
   assert.equal(
     tiles.some((t) => t.x === 9 && t.y === 3),
     true
   );
   assert.equal(
-    tiles.some((t) => t.x === 8 && t.y === 5),
+    tiles.some((t) => t.x === 9 && t.y === 6),
     true
   );
 });
@@ -233,10 +237,10 @@ test('Galaxia has all 4 magic skills and Chuva de Meteoros covers all 3 Trix in 
   assert.deepEqual(
     galaxia.skills.map((s) => [s.name, s.mpCost, s.maxRange]),
     [
-      ['Feixe Estelar', 15, 3],
-      ['Esfera Cósmica', 25, 2],
-      ['Chuva de Meteoros', 35, 3],
-      ['Supernova Galáctica', 50, 4],
+      ['Feixe Estelar', 15, 5],
+      ['Esfera Cósmica', 25, 5],
+      ['Chuva de Meteoros', 35, 5],
+      ['Supernova Galáctica', 50, 6],
     ]
   );
 
@@ -710,4 +714,59 @@ test('Scene 2B Tokyo Battle: 10x6 grid, Sailor Moon & Fairy Stella movesets, 3 S
   const battleLighting = getLightingProfile('rua_toquio_battle');
   assert.ok(battleLighting.vignetteStrength >= 0 && battleLighting.vignetteStrength <= 1);
   assert.ok(battleLighting.aoAlpha > 0);
+});
+
+test('Prologue status effects alter effective stats, expire per turn, and combat RNG varies damage', () => {
+  const base = createGalaxiaUnit();
+  const shielded = {
+    ...base,
+    statusEffects: [
+      { id: 'cosmic_shield' as const, label: 'Escudo Cósmico', kind: 'buff' as const, turnsRemaining: 2 },
+    ],
+  };
+  const chilledAndBroken = {
+    ...base,
+    statusEffects: [
+      { id: 'frozen_slow' as const, label: 'Congelado', kind: 'debuff' as const, turnsRemaining: 1 },
+      { id: 'armor_break' as const, label: 'Defesa Reduzida', kind: 'debuff' as const, turnsRemaining: 2 },
+    ],
+  };
+
+  assert.equal(getEffectiveStats(shielded).def, base.def + 5);
+  assert.equal(getEffectiveStats(shielded).res, base.res + 5);
+  assert.equal(getEffectiveStats(chilledAndBroken).mov, Math.max(1, base.mov - 1));
+  assert.equal(getEffectiveStats(chilledAndBroken).spd, Math.max(1, base.spd - 4));
+  assert.equal(getEffectiveStats(chilledAndBroken).def, Math.max(0, base.def - 4));
+
+  const nextTurn = startFactionTurn([chilledAndBroken], 'ally');
+  assert.equal(
+    nextTurn.units[0].statusEffects?.some((st) => st.id === 'frozen_slow'),
+    false
+  );
+  assert.equal(
+    nextTurn.units[0].statusEffects?.find((st) => st.id === 'armor_break')?.turnsRemaining,
+    1
+  );
+
+  const enemies = createPrologueBattleEnemies();
+  const lowSeq = [0.0, 0.99];
+  const highSeq = [0.99, 0.99];
+  const critSeq = [0.5, 0.01];
+  const lowRoll = calculateMeleeDamage(base, enemies[0], GOLDEN_HALL_MAP, {
+    useRng: true,
+    rng: () => lowSeq.shift() ?? 0.99,
+  });
+  const highRoll = calculateMeleeDamage(base, enemies[0], GOLDEN_HALL_MAP, {
+    useRng: true,
+    rng: () => highSeq.shift() ?? 0.99,
+  });
+  const critRoll = calculateMeleeDamage(base, enemies[0], GOLDEN_HALL_MAP, {
+    useRng: true,
+    rng: () => critSeq.shift() ?? 0.01,
+  });
+  assert.equal(lowRoll.isCrit, false);
+  assert.equal(highRoll.isCrit, false);
+  assert.equal(critRoll.isCrit, true);
+  assert.ok(highRoll.damage > lowRoll.damage);
+  assert.ok(critRoll.damage > lowRoll.damage);
 });
