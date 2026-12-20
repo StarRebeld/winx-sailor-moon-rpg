@@ -42,6 +42,10 @@ interface ExplorationHudProps {
   bgmEnabled: boolean;
   dialogueSpeed: GameSettings['dialogueSpeed'];
   hideObjectives?: boolean;
+  isCutscene?: boolean;
+  cutsceneSpeed?: 1 | 2;
+  onToggleCutsceneSpeed?: () => void;
+  onSkipCutscene?: () => void;
   onOpenInventory: () => void;
   onWakeUp: () => void;
   onDirectionDown: (dir: Direction) => void;
@@ -63,6 +67,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   bgmEnabled,
   dialogueSpeed,
   hideObjectives = false,
+  isCutscene = false,
+  cutsceneSpeed = 1,
+  onToggleCutsceneSpeed,
+  onSkipCutscene,
   onOpenInventory,
   onWakeUp,
   onDirectionDown,
@@ -115,6 +123,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   const is2E = exploration.scene === '2e_escola';
   const is3A = exploration.scene === '3a_sala';
   const is4A = exploration.scene === '4a_zenite';
+  const is4B = exploration.scene === '4b_zenite';
   const is2C = is2A && Boolean(exploration.scene2CMode);
   const canSwitchDuo = (is2C || is2D || is2E) && Boolean(onSwitchLeader);
   const activeLeader = exploration.activeLeader === 'stella' ? 'stella' : 'bunny';
@@ -168,6 +177,26 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 },
               ]
             : []),
+        ];
+      })()
+    : is4B
+    ? (() => {
+        const done = exploration.zenithInspectedIds ?? [];
+        const turretDone = done.includes('turret');
+        const tecnaDone = done.includes('tecna');
+        return [
+          {
+            label: 'Escanear a Torreta de Energia',
+            done: turretDone,
+          },
+          {
+            label: 'Falar com Tecna',
+            done: tecnaDone,
+          },
+          {
+            label: 'Examinar a Fenda Dimensional',
+            done: done.includes('portal'),
+          },
         ];
       })()
     : is2E
@@ -241,6 +270,8 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 ? 'Cena 2D · Praça Comercial'
                 : is3A
                 ? 'Cena 3A · Sala de Aula Juuban'
+                : is4B
+                ? 'Cena 4B · Plataforma de Zênite'
                 : is4A
                 ? 'Cena 4A · Plataforma de Zênite'
                 : is2E
@@ -357,12 +388,36 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
           {!hideObjectives && (
           <span className="hidden lg:inline-flex px-[clamp(7px,0.9cqw,10px)] py-[clamp(4px,0.7cqh,6px)] rounded-lg bg-[#0B0F26]/68 border border-purple-300/30 text-[clamp(9px,1.7cqh,11px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
-            {is4A
+            {is4A || is4B
               ? 'Capítulo 2 · Parte 1'
               : is2A || is2D || is2E
               ? 'Capítulo 1 · Parte 2'
               : 'Capítulo 1 · Parte 1'}
           </span>
+          )}
+          {isCutscene && onToggleCutsceneSpeed && (
+            <button
+              type="button"
+              onClick={onToggleCutsceneSpeed}
+              aria-label={`Velocidade da cena: ${cutsceneSpeed}x`}
+              className={`h-[clamp(28px,5.2cqh,38px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg border font-mono-nums text-[clamp(9px,1.7cqh,11.5px)] font-extrabold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                cutsceneSpeed === 2
+                  ? 'bg-amber-400 text-[#090B1A] border-amber-200'
+                  : 'bg-[#0B0F26]/78 hover:bg-[#1A2454] text-amber-200 border-amber-300/45'
+              }`}
+            >
+              {cutsceneSpeed}×
+            </button>
+          )}
+          {isCutscene && onSkipCutscene && (
+            <button
+              type="button"
+              onClick={onSkipCutscene}
+              aria-label="Pular cena"
+              className="h-[clamp(28px,5.2cqh,38px)] px-[clamp(8px,1cqw,12px)] rounded-lg bg-[#0B0F26]/82 hover:bg-amber-400/20 border border-amber-300/55 text-amber-100 text-[clamp(8.5px,1.65cqh,11px)] font-bold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              Pular
+            </button>
           )}
           <button
             type="button"

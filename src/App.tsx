@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { synthAudio } from './audio/synthAudio';
-import { getSkillCastSfx, resolveBgmMode } from './audio/audioProfiles';
+import { getSkillCastSfx, getSkillSpecificSfx, resolveBgmMode } from './audio/audioProfiles';
 import {
   TacticalBattleCanvas,
   type CanvasRenderState,
@@ -25,6 +25,7 @@ import {
   PrologueEndModal,
 } from './components/GameStatusModals';
 import { InventoryModal } from './components/InventoryModal';
+import { LunaLetterOverlay } from './components/LunaLetterOverlay';
 import { CombatForecastModal } from './components/CombatForecastModal';
 import { PrologueTutorialModal } from './components/PrologueTutorialModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -70,6 +71,7 @@ import {
   loadSavedGame,
   loadSavedInventory,
   loadSavedSettings,
+  setCutsceneSpeedMultiplier,
   sleep,
   tileToWorld,
 } from './game/appHelpers';
@@ -184,6 +186,7 @@ import {
   TOKYO_2C_EXITS,
   TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
+  ZENITH_4B_COORDS,
   findPath25D,
   getClassroom3ASolidBoxes,
   getFootHitbox25D,
@@ -197,10 +200,10 @@ import {
 import {
   checkBattleOutcome,
   chooseEnemyAction,
-  computeAoeTiles,
   computeAttackThreatTiles,
   computeRangeTiles,
   computeReachableTiles,
+  computeSkillAoeTiles,
   findPath,
   getUnitAt,
   isPassableTerrain,
@@ -267,7 +270,10 @@ type ExplorationInteractKind =
   | 'classroom_haruna'
   | 'classroom_naru'
   | 'classroom_umino'
-  | 'classroom_stella';
+  | 'classroom_stella'
+  | 'zenith_turret'
+  | 'zenith_tecna'
+  | 'zenith_portal';
 
 /** Diálogos iniciais da Cena 3A — substitua aqui pelas falas finais do seu roteiro */
 const CLASSROOM_3A_DIALOGUES: Record<
@@ -550,6 +556,24 @@ export default function App() {
   const bunnyInKitchenRef = useRef(false);
   const lastPromptRef = useRef<string | null>(null);
   const dialogueResolverRef = useRef<(() => void) | null>(null);
+  const startChapter2Scene4ARef = useRef<() => void>(() => {});
+  const startChapter2Scene4BRef = useRef<() => void>(() => {});
+  const zenithInspectedRef = useRef<Set<'turret' | 'tecna' | 'portal'>>(new Set());
+  const skipCutsceneActionRef = useRef<(() => void) | null>(null);
+  const [cutsceneSpeed, setCutsceneSpeed] = useState<1 | 2>(1);
+  const [showLunaLetter, setShowLunaLetter] = useState(false);
+  const resetCutsceneSpeed = useCallback(() => {
+    setCutsceneSpeed(1);
+    setCutsceneSpeedMultiplier(1);
+  }, []);
+  const toggleCutsceneSpeed = useCallback(() => {
+    setCutsceneSpeed((prev) => {
+      const next: 1 | 2 = prev === 1 ? 2 : 1;
+      setCutsceneSpeedMultiplier(next);
+      synthAudio.playSfx('select');
+      return next;
+    });
+  }, []);
   const tokyoStudentRef = useRef<{
     x: number;
     y: number;
@@ -999,10 +1023,10 @@ export default function App() {
         hoveredTile &&
         rangeTiles.some((t) => t.x === hoveredTile.x && t.y === hoveredTile.y)
       ) {
-        aoePreviewTiles = computeAoeTiles(
-          hoveredTile.x,
-          hoveredTile.y,
-          activeSkill.aoeRadius ?? 1,
+        aoePreviewTiles = computeSkillAoeTiles(
+          selectedUnit,
+          hoveredTile,
+          activeSkill,
           activeBattleMap
         );
       }
@@ -1054,7 +1078,6 @@ export default function App() {
     isPlazaBattle,
     isTokyoBattle,
     isZenithBattle,
-    isZenithBattle,
     selectedUnit,
     units,
   ]);
@@ -1086,7 +1109,7 @@ export default function App() {
         ? SCHOOL_GATE_MAP
         : battlePhase === 'chapter1_3a'
         ? CLASSROOM_3A_MAP
-        : battlePhase === 'chapter2_4a'
+        : battlePhase === 'chapter2_4a' || battlePhase === 'chapter2_4b'
         ? ZENITH_PLATFORM_MAP
         : isZenithBattle
         ? ZENITH_BATTLE_MAP
@@ -1103,7 +1126,9 @@ export default function App() {
     renderStateRef.current.map = nextMap;
     if (explorationState.active && explorationState.stage === 'free_roam') {
       const leaderTemplate =
-        explorationState.scene2CMode && activeLeaderRef.current === 'stella'
+        explorationState.scene === '4b_zenite'
+          ? 'sailor_mercury'
+          : explorationState.scene2CMode && activeLeaderRef.current === 'stella'
           ? 'stella_civil'
           : 'bunny_civil';
       const followerTemplate =
@@ -1176,6 +1201,7 @@ export default function App() {
     hoveredTile,
     isPlazaBattle,
     isTokyoBattle,
+    isZenithBattle,
     prologueIndex,
     settings.cameraZoomEnabled,
     settings.gridOpacity,
@@ -1193,7 +1219,8 @@ export default function App() {
       battlePhase === 'chapter1_end' ||
       battlePhase === 'chapter1_2b_ambush' ||
       battlePhase === 'chapter1_2b_victory' ||
-      battlePhase === 'chapter2_4a'
+      battlePhase === 'chapter2_4a' ||
+      battlePhase === 'chapter2_4b'
     ) {
       renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
     } else if (battlePhase === 'player') {
@@ -1219,6 +1246,23 @@ export default function App() {
       );
     }
   }, [battlePhase, isPlazaBattle, isPrologueBattle, isTokyoBattle, isZenithBattle, screenState, selectedUnit]);
+
+  useEffect(() => {
+    if (battlePhase !== 'chapter1_3a') {
+      setShowLunaLetter(false);
+    }
+  }, [battlePhase]);
+
+  useEffect(() => {
+    const inZenithCutscene =
+      (battlePhase === 'chapter2_4a' || battlePhase === 'chapter2_4b') &&
+      explorationState.stage === 'cutscene';
+    if (!inZenithCutscene) {
+      setCutsceneSpeedMultiplier(1);
+      setCutsceneSpeed(1);
+      skipCutsceneActionRef.current = null;
+    }
+  }, [battlePhase, explorationState.stage]);
 
   const updatePrologueVisuals = useCallback(
     (patch: Partial<PrologueVisualState>) => {
@@ -1872,6 +1916,32 @@ export default function App() {
         if (picked === 'stella') return 'Falar com Stella';
         return null;
       }
+      if (exp.scene === '4b_zenite') {
+        const dTurret = Math.hypot(
+          fx - ZENITH_4B_COORDS.turretPos.x,
+          fy - ZENITH_4B_COORDS.turretPos.y
+        );
+        const dTecna = Math.hypot(
+          fx - ZENITH_4B_COORDS.tecnaPos.x,
+          fy - ZENITH_4B_COORDS.tecnaPos.y
+        );
+        const dPortal = Math.hypot(
+          fx - ZENITH_4B_COORDS.portalPos.x,
+          fy - ZENITH_4B_COORDS.portalPos.y
+        );
+        if (dTurret < ZENITH_4B_COORDS.turretPos.interactRadius) {
+          return zenithInspectedRef.current.has('turret')
+            ? 'Rever Torreta Purificada'
+            : 'Escanear Torreta de Energia';
+        }
+        if (dTecna < ZENITH_4B_COORDS.tecnaPos.interactRadius) {
+          return 'Falar com Tecna';
+        }
+        if (dPortal < ZENITH_4B_COORDS.portalPos.interactRadius) {
+          return 'Examinar Fenda Dimensional';
+        }
+        return null;
+      }
       if (exp.scene === '2a_tokyo') {
         if (exp.scene2CMode) {
           if (pointInRect(fx, fy, TOKYO_2C_EXITS.schoolBridge)) {
@@ -1962,6 +2032,8 @@ export default function App() {
     clearEnemyPhaseTimer();
     setPrologueBattleMode(false);
     setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(false);
     setScene2BVictory(false);
     setCutInData(null);
     setShowInventoryModal(false);
@@ -2097,6 +2169,8 @@ export default function App() {
     const runId = activeRunIdRef.current + 1;
     setPrologueBattleMode(false);
     setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(false);
     setScene2BVictory(false);
     activeRunIdRef.current = runId;
     clearEnemyPhaseTimer();
@@ -2325,6 +2399,8 @@ export default function App() {
     setCutInData(null);
     setHoveredTile(null);
     setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(false);
     setWhiteFlashKey((k) => k + 1);
     activeLeaderRef.current = 'bunny';
     leaderTrailRef.current = [];
@@ -2756,6 +2832,7 @@ export default function App() {
       setHoveredTile(null);
       setTokyoBattleMode(false);
       setPlazaBattleMode(false);
+      setZenithBattleMode(false);
       setPrologueBattleMode(false);
       heldDirsRef.current.clear();
       walkGoalRef.current = null;
@@ -2944,6 +3021,7 @@ export default function App() {
       setHoveredTile(null);
       setTokyoBattleMode(false);
       setPlazaBattleMode(false);
+      setZenithBattleMode(false);
       setPrologueBattleMode(false);
       setScene2BVictory(false);
       heldDirsRef.current.clear();
@@ -3088,6 +3166,7 @@ export default function App() {
       setHoveredTile(null);
       setTokyoBattleMode(false);
       setPlazaBattleMode(false);
+      setZenithBattleMode(false);
       setPrologueBattleMode(false);
       setScene2BVictory(false);
       heldDirsRef.current.clear();
@@ -3229,12 +3308,14 @@ export default function App() {
       heldDirsRef.current.clear();
       walkGoalRef.current = null;
       setExplorationDialogue(null);
+      setShowLunaLetter(false);
       setCutInData(null);
       setShowShopModal(false);
       setShowInventoryModal(false);
       setPrologueBattleMode(false);
       setTokyoBattleMode(false);
       setPlazaBattleMode(false);
+      setZenithBattleMode(false);
       setScene2BVictory(false);
       setFinalWhiteFade(false);
       activeTokyoNpcRef.current = null;
@@ -3279,7 +3360,7 @@ export default function App() {
         renderX: sSpot.x,
         renderY: sSpot.y,
         animState: 'idle',
-        direction: isResume ? 'left' : 'down',
+        direction: isResume ? 'right' : 'down',
       };
 
       const initialHarunaPose: HarunaPose = isResume ? 'explaining' : 'angry';
@@ -3291,13 +3372,13 @@ export default function App() {
       unitsRef.current = nextCast;
       renderStateRef.current.units = nextCast;
       renderStateRef.current.map = CLASSROOM_3A_MAP;
-      renderStateRef.current.cameraTarget = { x: 640, y: 380, zoom: 1.06 };
+      renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1.0 };
 
-      bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: 'down', animState: 'idle' };
+      bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: isResume ? 'right' : 'down', animState: 'idle' };
       followerPosRef.current = {
         x: sSpot.x,
         y: sSpot.y,
-        dir: isResume ? 'left' : 'down',
+        dir: isResume ? 'right' : 'down',
         animState: 'idle',
       };
       activeLeaderRef.current = 'bunny';
@@ -3556,7 +3637,7 @@ export default function App() {
         });
         if (!l6) return;
 
-        // Stella caminha automaticamente pelo corredor até a carteira vazia ao lado da Bunny;
+        // Stella caminha até a sua própria carteira vazia logo ao lado da Bunny na fila do meio;
         // Professora Haruna muda para pose explicando / dando aula (Linha 1, Coluna 2)
         setHarunaPose('explaining');
         harunaDefaultPoseRef.current = 'explaining';
@@ -3565,17 +3646,22 @@ export default function App() {
           CLASSROOM_3A_COORDS.stellaFrontSpot,
           CLASSROOM_3A_COORDS.stellaEmptyDeskSpot,
           155,
-          'left'
+          'right'
         );
         if (!okStella || activeRunIdRef.current !== runId) return;
 
-        updateExploration({ stage: 'free_roam', harunaPose: 'explaining' });
-        saveUnifiedExplorationState('3a_sala', CLASSROOM_3A_COORDS.bunnyWindowSpot, 'right', {
-          scene2CMode: false,
-          bunnyOutfit: 'uniform',
-          stellaOutfit: 'uniform',
-          activeLeader: 'bunny',
+        // Pausa breve após sentar -> exibe animação da carta da Luna sobre a ilustração 16:9 (sem HUD/legendas/caixas de diálogo)
+        await sleep(360);
+        if (activeRunIdRef.current !== runId) return;
+
+        setExplorationDialogue(null);
+        updateExploration({
+          stage: 'cutscene',
+          harunaPose: 'explaining',
+          toastNotification: null,
+          nearbyPrompt: null,
         });
+        setShowLunaLetter(true);
       })();
     },
     [
@@ -3612,6 +3698,7 @@ export default function App() {
       setPrologueBattleMode(false);
       setShowPrologueTutorial(false);
       setTokyoBattleMode(false);
+      setZenithBattleMode(false);
       setPlazaBattleMode(true);
       setScene2BVictory(false);
       setWhiteFlashKey((k) => k + 1);
@@ -3711,6 +3798,8 @@ export default function App() {
     setHoveredTile(null);
     setCutInData(null);
     setPrologueBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(false);
     setTokyoBattleMode(true);
     setScene2BVictory(false);
     // Snapshot coins at start of Battle 2B so defeat/retry rolls back provisional drops
@@ -4171,6 +4260,8 @@ export default function App() {
     dialogueResolverRef.current = null;
     clearEnemyPhaseTimer();
     setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(false);
     setScene2BVictory(false);
     prologueVisualsRef.current = { ...DEFAULT_PROLOGUE_VISUALS };
     renderStateRef.current.prologueVisuals = { ...DEFAULT_PROLOGUE_VISUALS };
@@ -5175,10 +5266,81 @@ export default function App() {
             : line.text,
           choices: isRecessWrap
             ? [
-                { id: 'scene3a_conclude', label: 'Concluir Cena 3A', accent: 'primary' },
+                { id: 'scene3a_conclude', label: 'Avançar para Capítulo 2 — Zênite', accent: 'primary' },
                 { id: 'scene3a_stay', label: 'Continuar na sala', accent: 'secondary' },
               ]
             : undefined,
+        });
+        return;
+      }
+
+      if (
+        kind === 'zenith_turret' ||
+        kind === 'zenith_tecna' ||
+        kind === 'zenith_portal'
+      ) {
+        const markInspected = (id: 'turret' | 'tecna' | 'portal') => {
+          zenithInspectedRef.current.add(id);
+          const list = Array.from(zenithInspectedRef.current);
+          updateExploration((prev) => ({ ...prev, zenithInspectedIds: list }));
+        };
+
+        if (kind === 'zenith_turret') {
+          const already = zenithInspectedRef.current.has('turret');
+          markInspected('turret');
+          synthAudio.playSfx(already ? 'select' : 'tecna_skill');
+          const turretUnitPos = footPxToUnit(
+            ZENITH_4B_COORDS.turretPos.x,
+            ZENITH_4B_COORDS.turretPos.y
+          );
+          emitBurst(turretUnitPos.x, turretUnitPos.y, '#38BDF8', already ? 10 : 20);
+          setExplorationDialogue({
+            speakerId: 'sailor_mercury',
+            speakerName: 'Sailor Mercury',
+            speakerTitle: 'Minicomputador · Análise de Energia',
+            portraitMood: 'neutral',
+            text: already
+              ? 'A Torreta de Energia já está estabilizada em frequência azul-ciano. Não detecto mais resquícios do vírus mágico.'
+              : 'Consegui isolar o sinal da torreta! O código malicioso foi reescrito com uma assinatura dimensional desconhecida — agora ela voltou ao modo defensivo seguro!',
+          });
+          return;
+        }
+
+        if (kind === 'zenith_tecna') {
+          markInspected('tecna');
+          synthAudio.playSfx('select');
+          setExplorationDialogue({
+            speakerId: 'tecna_winx',
+            speakerName: 'Tecna',
+            speakerTitle: 'Fada da Tecnologia · Zênite',
+            portraitMood: 'battle',
+            text: 'Os logs dos robôs mostram um pico de energia idêntico ao da fenda azul que trouxe você e a Luna. Se conectarmos meu scanner à fenda, podemos rastrear para onde as outras dimensões estão se cruzando!',
+          });
+          return;
+        }
+
+        markInspected('portal');
+        synthAudio.playSfx('mercury_skill');
+        const portalUnitPos = footPxToUnit(
+          ZENITH_4B_COORDS.portalPos.x,
+          ZENITH_4B_COORDS.portalPos.y
+        );
+        emitBurst(portalUnitPos.x, portalUnitPos.y, '#7DD3FC', 22);
+        const allReady =
+          zenithInspectedRef.current.has('turret') &&
+          zenithInspectedRef.current.has('tecna');
+        setExplorationDialogue({
+          speakerId: 'luna_clean',
+          speakerName: 'Luna',
+          speakerTitle: 'Guia Mística',
+          portraitMood: 'battle',
+          text: allReady
+            ? 'Sinto a presença de outra guardiã e de uma energia calorosa pulsando através desta fenda… Estamos prontas para concluir o Capítulo 2 — Parte 1?'
+            : 'A fenda azul ainda está vibrando com energia de outra dimensão! Podemos encerrar esta etapa agora ou terminar de checar a torreta e conversar com a Tecna antes.',
+          choices: [
+            { id: 'scene4b_conclude', label: 'Concluir Capítulo 2 (Parte 1)', accent: 'primary' },
+            { id: 'scene4b_stay', label: 'Continuar explorando Zênite', accent: 'secondary' },
+          ],
         });
         return;
       }
@@ -5475,9 +5637,11 @@ export default function App() {
       }
 
       if (choiceId === 'scene3a_conclude') {
+        synthAudio.playSfx('select');
         activeClassroomNpcRef.current = null;
         harunaPoseRef.current = harunaDefaultPoseRef.current;
-        openChapter1EndModal();
+        setExplorationDialogue(null);
+        startChapter2Scene4ARef.current();
         return;
       }
 
@@ -5491,6 +5655,21 @@ export default function App() {
           activeClassroomNpcId: null,
           harunaPose: harunaDefaultPoseRef.current,
         }));
+        return;
+      }
+
+      if (choiceId === 'scene4b_conclude') {
+        synthAudio.playSfx('victory');
+        setExplorationDialogue(null);
+        setBattleOutcome('victory');
+        updateBattlePhase('victory');
+        setScreenState('gameover');
+        return;
+      }
+
+      if (choiceId === 'scene4b_stay') {
+        synthAudio.playSfx('select');
+        setExplorationDialogue(null);
         return;
       }
 
@@ -5512,7 +5691,7 @@ export default function App() {
           : prev.tokyoNpcState,
       }));
     },
-    [addPopup, emitBurst, openChapter1EndModal, showExplorationToast, updateExploration]
+    [addPopup, emitBurst, showExplorationToast, updateExploration]
   );
 
   const dismissExplorationDialogue = useCallback(() => {
@@ -5831,6 +6010,29 @@ export default function App() {
       return;
     }
 
+    if (exp.scene === '4b_zenite') {
+      const dTurret = Math.hypot(
+        f.x - ZENITH_4B_COORDS.turretPos.x,
+        f.y - ZENITH_4B_COORDS.turretPos.y
+      );
+      const dTecna = Math.hypot(
+        f.x - ZENITH_4B_COORDS.tecnaPos.x,
+        f.y - ZENITH_4B_COORDS.tecnaPos.y
+      );
+      const dPortal = Math.hypot(
+        f.x - ZENITH_4B_COORDS.portalPos.x,
+        f.y - ZENITH_4B_COORDS.portalPos.y
+      );
+      if (dTurret < ZENITH_4B_COORDS.turretPos.interactRadius) {
+        triggerExplorationInteractionAt('zenith_turret');
+      } else if (dTecna < ZENITH_4B_COORDS.tecnaPos.interactRadius) {
+        triggerExplorationInteractionAt('zenith_tecna');
+      } else if (dPortal < ZENITH_4B_COORDS.portalPos.interactRadius) {
+        triggerExplorationInteractionAt('zenith_portal');
+      }
+      return;
+    }
+
     if (exp.scene === '2a_tokyo') {
       if (exp.scene2CMode) {
         if (pointInRect(f.x, f.y, TOKYO_2C_EXITS.schoolBridge)) {
@@ -6124,6 +6326,47 @@ export default function App() {
         return;
       }
 
+      if (exp.scene === '4b_zenite') {
+        if (
+          Math.hypot(
+            wx - ZENITH_4B_COORDS.turretPos.x,
+            wy - (ZENITH_4B_COORDS.turretPos.y - 52)
+          ) < 86
+        ) {
+          walkBunnyToWorldPoint(
+            { x: ZENITH_4B_COORDS.turretPos.x - 86, y: ZENITH_4B_COORDS.turretPos.y + 18 },
+            'zenith_turret'
+          );
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - ZENITH_4B_COORDS.tecnaPos.x,
+            wy - (ZENITH_4B_COORDS.tecnaPos.y - 48)
+          ) < 76
+        ) {
+          walkBunnyToWorldPoint(
+            { x: ZENITH_4B_COORDS.tecnaPos.x - 72, y: ZENITH_4B_COORDS.tecnaPos.y + 24 },
+            'zenith_tecna'
+          );
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - ZENITH_4B_COORDS.portalPos.x,
+            wy - (ZENITH_4B_COORDS.portalPos.y - 48)
+          ) < 92
+        ) {
+          walkBunnyToWorldPoint(
+            { x: ZENITH_4B_COORDS.portalPos.x + 84, y: ZENITH_4B_COORDS.portalPos.y + 22 },
+            'zenith_portal'
+          );
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+
       if (exp.scene === '2a_tokyo') {
         if (exp.scene2CMode) {
           const sceneCfg = getScene25DConfig('2a_tokyo');
@@ -6320,7 +6563,8 @@ export default function App() {
         battlePhase !== 'chapter1_2c' &&
         battlePhase !== 'chapter1_2d' &&
         battlePhase !== 'chapter1_2e' &&
-        battlePhase !== 'chapter1_3a')
+        battlePhase !== 'chapter1_3a' &&
+        battlePhase !== 'chapter2_4b')
     ) {
       return;
     }
@@ -6337,7 +6581,9 @@ export default function App() {
     ) => {
       const exp = explorationRef.current;
       const leaderTemplate =
-        exp.scene2CMode && activeLeaderRef.current === 'stella'
+        exp.scene === '4b_zenite'
+          ? 'sailor_mercury'
+          : exp.scene2CMode && activeLeaderRef.current === 'stella'
           ? 'stella_civil'
           : 'bunny_civil';
       const followerTemplate =
@@ -6987,7 +7233,8 @@ export default function App() {
       resumeMetrics?: BattleMetrics,
       preservePrologueMode = false,
       preserveTokyoMode = false,
-      preservePlazaMode = false
+      preservePlazaMode = false,
+      preserveZenithMode = false
     ) => {
       clearChapterBanner();
       activeRunIdRef.current += 1;
@@ -6999,8 +7246,11 @@ export default function App() {
       setShowPrologueTutorial(false);
       setTokyoBattleMode(preserveTokyoMode);
       setPlazaBattleMode(preservePlazaMode);
+      setZenithBattleMode(preserveZenithMode);
       setScene2BVictory(false);
-      const activeMap = preservePlazaMode
+      const activeMap = preserveZenithMode
+        ? ZENITH_BATTLE_MAP
+        : preservePlazaMode
         ? PLAZA_BATTLE_MAP
         : preserveTokyoMode
         ? TOKYO_BATTLE_MAP
@@ -7042,13 +7292,14 @@ export default function App() {
       setScreenState('playing');
       renderStateRef.current.cameraTarget = getTacticalCameraTarget(
         firstAlly,
-        preserveTokyoMode || preservePlazaMode ? 1.1 : 1.28,
+        preserveZenithMode || preserveTokyoMode || preservePlazaMode ? 1.06 : 1.28,
         activeMap.id,
         preservePrologueMode
       );
       saveProgress(alliesAndEnemies, resumeTurn, initMetrics, {
         isTokyoBattle: preserveTokyoMode,
         isPlazaBattle: preservePlazaMode,
+        isZenithBattle: preserveZenithMode,
       });
       synthAudio.unlock();
       synthAudio.startBgm('battle');
@@ -7059,10 +7310,724 @@ export default function App() {
       setPlazaBattleMode,
       setPrologueBattleMode,
       setTokyoBattleMode,
+      setZenithBattleMode,
       updateBattlePhase,
       updateExploration,
     ]
   );
+
+  const startChapter2Scene4A = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    clearChapterBanner();
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
+    dialogueResolverRef.current = null;
+    clearEnemyPhaseTimer();
+    explorationMovingRef.current = false;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    setExplorationDialogue(null);
+    setHoveredTile(null);
+    setCombatForecast(null);
+    setUndoMoveSnapshot(null);
+    setCutInData(null);
+    setShowShopModal(false);
+    setShowInventoryModal(false);
+    setShowPrologueTutorial(false);
+    setFinalWhiteFade(false);
+    setPrologueBattleMode(false);
+    setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(true);
+    setScene2BVictory(false);
+    activeClassroomNpcRef.current = null;
+    nearbyClassroomNpcRef.current = null;
+    activeTokyoNpcRef.current = null;
+    nearbyTokyoNpcRef.current = null;
+
+    if (battleStartCoinsRef.current === null) {
+      battleStartCoinsRef.current = coinsRef.current;
+    } else {
+      const restored = restoreCoinsAfterRetry(battleStartCoinsRef.current, coinsRef.current);
+      coinsRef.current = restored;
+      setCoins(restored);
+    }
+
+    setTurnNumber(1);
+    const initMetrics: BattleMetrics = {
+      turns: 1,
+      damageDealt: 0,
+      skillsCast: 0,
+      enemiesDefeated: 0,
+      coinsEarned: 0,
+    };
+    metricsRef.current = initMetrics;
+    setMetrics(initMetrics);
+    setSelectedUnitId(null);
+    setActionMode('select');
+    setActiveSkill(null);
+    setBattleOutcome('victory');
+
+    // Posições na grade 10×6 de Zênite (Cena 4A)
+    const amiSpot = { x: 2, y: 3 };
+    const lunaSpot = { x: 1.25, y: 3.35 };
+    const tecnaEnterStart = { x: 10.1, y: 1.35 };
+    const tecnaSpot = { x: 2.35, y: 1.4 };
+    const drone1Target = { x: 7, y: 1 };
+    const drone2Target = { x: 8, y: 3 };
+    const robotTarget = { x: 8, y: 2 };
+
+    const amiUnit: Unit = {
+      ...createAmiCivilUnit(amiSpot.x, amiSpot.y),
+      renderX: amiSpot.x,
+      renderY: amiSpot.y,
+      direction: 'right',
+      animState: 'idle',
+    };
+    // Luna surge pela fenda junto com Ami, sem Band-Aid e ainda sem revelar seu nome
+    const lunaCleanUnit: Unit = {
+      ...createLunaUnit(Math.round(lunaSpot.x), Math.round(lunaSpot.y)),
+      name: 'Gatinha',
+      templateId: 'luna_clean',
+      renderX: lunaSpot.x,
+      renderY: lunaSpot.y,
+      direction: 'right',
+      animState: 'idle',
+    };
+    const initialUnits: Unit[] = [amiUnit, lunaCleanUnit];
+    setUnits(initialUnits);
+    unitsRef.current = initialUnits;
+    renderStateRef.current.units = initialUnits;
+    renderStateRef.current.map = ZENITH_PLATFORM_MAP;
+    renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
+
+    updateExploration({
+      ...INACTIVE_EXPLORATION,
+      active: true,
+      scene: '4a_zenite',
+      stage: 'cutscene',
+      transformOverlay: null,
+      nearbyPrompt: null,
+    });
+    updateBattlePhase('chapter2_4a');
+    setScreenState('playing');
+    synthAudio.unlock();
+    synthAudio.setBgmMode('exploration');
+
+    const enterZenithTacticalBattle = () => {
+      if (activeRunIdRef.current !== runId) return;
+      activeRunIdRef.current = runId + 1;
+      dialogueResolverRef.current = null;
+      skipCutsceneActionRef.current = null;
+      resetCutsceneSpeed();
+      clearChapterBanner();
+      setExplorationDialogue(null);
+      setWhiteFlashKey((k) => k + 1);
+      synthAudio.playSfx('flash');
+      synthAudio.startBgm('battle');
+
+      const mercuryBattleUnit = hydrateFreshHeroFromProgress(
+        createSailorMercuryUnit(amiSpot.x, amiSpot.y),
+        heroProgressRef.current
+      );
+      const tecnaBattleUnit = hydrateFreshHeroFromProgress(
+        createTecnaWinxUnit(tecnaSpot.x, tecnaSpot.y),
+        heroProgressRef.current
+      );
+      const droneBattle1 = createZenithDroneUnit(1, drone1Target.x, drone1Target.y);
+      const droneBattle2 = createZenithDroneUnit(2, drone2Target.x, drone2Target.y);
+      const robotBattle = createZenithRobotUnit(1, robotTarget.x, robotTarget.y);
+
+      const battleRoster: Unit[] = [
+        mercuryBattleUnit,
+        tecnaBattleUnit,
+        droneBattle1,
+        droneBattle2,
+        robotBattle,
+      ];
+      setUnits(battleRoster);
+      unitsRef.current = battleRoster;
+      renderStateRef.current.units = battleRoster;
+      renderStateRef.current.map = ZENITH_BATTLE_MAP;
+      renderStateRef.current.cameraTarget = getTacticalCameraTarget(
+        mercuryBattleUnit,
+        1.04,
+        ZENITH_BATTLE_MAP.id
+      );
+
+      updateExploration({
+        ...INACTIVE_EXPLORATION,
+        active: false,
+      });
+      setSelectedUnitId(mercuryBattleUnit.id);
+      setActionMode('select');
+      setActiveSkill(null);
+      updateBattlePhase('player');
+      saveProgress(battleRoster, 1, initMetrics, {
+        isZenithBattle: true,
+        isTokyoBattle: false,
+        isPlazaBattle: false,
+      });
+      synthAudio.playSfx('select');
+    };
+    skipCutsceneActionRef.current = enterZenithTacticalBattle;
+
+    const showLine = (line: ExplorationDialogue): Promise<boolean> => {
+      if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        dialogueResolverRef.current = () => {
+          dialogueResolverRef.current = null;
+          resolve(activeRunIdRef.current === runId);
+        };
+        setExplorationDialogue(line);
+      });
+    };
+
+    const amiPortrait = (
+      mood: 'neutral' | 'computer' | 'startled' | 'worried' | 'pen'
+    ): string | undefined => {
+      const sheet = getProcessedAmiCivilSheet(CHAPTER2_ASSETS.amiCivilSheetUrl);
+      return sheet?.portraits[mood];
+    };
+
+    const patchUnit = (templateId: string, patch: Partial<Unit>) => {
+      const next = unitsRef.current.map((u) =>
+        u.templateId === templateId ? { ...u, ...patch } : u
+      );
+      setUnits(next);
+      unitsRef.current = next;
+      renderStateRef.current.units = next;
+    };
+
+    const playMercuryTransformSequence = async (): Promise<boolean> => {
+      // Animação sequencial de 9 quadros (3×3) da Sailor Mercury com bolhas cristalinas e spotlight azul-ciano
+      const centerPx = { x: 640, y: 545 };
+      renderStateRef.current.cameraTarget = {
+        x: 640,
+        y: 385,
+        zoom: 1.12,
+      };
+      const frames: Array<{
+        frameIndex: number;
+        duration: number;
+        hasWave: boolean;
+      }> = [
+        { frameIndex: 0, duration: 360, hasWave: true },
+        { frameIndex: 1, duration: 340, hasWave: false },
+        { frameIndex: 2, duration: 360, hasWave: false },
+        { frameIndex: 3, duration: 380, hasWave: true },
+        { frameIndex: 4, duration: 340, hasWave: false },
+        { frameIndex: 5, duration: 360, hasWave: false },
+        { frameIndex: 6, duration: 400, hasWave: true },
+        { frameIndex: 7, duration: 420, hasWave: false },
+        { frameIndex: 8, duration: 760, hasWave: true },
+      ];
+
+      for (const step of frames) {
+        if (activeRunIdRef.current !== runId) return false;
+        if (step.frameIndex === 0) {
+          setWhiteFlashKey((k) => k + 1);
+          synthAudio.playSfx('flash');
+          renderStateRef.current.shakeTrauma = 0.22;
+        } else if (step.frameIndex === 3) {
+          synthAudio.playSfx('cutin');
+          emitBurst(4.5, 2.2, '#38BDF8', 24);
+          renderStateRef.current.shakeTrauma = 0.28;
+        } else if (step.frameIndex === 6) {
+          setWhiteFlashKey((k) => k + 1);
+          synthAudio.playSfx('heal');
+          emitBurst(4.5, 2.2, '#BAE6FD', 22);
+          renderStateRef.current.shakeTrauma = 0.3;
+        } else if (step.frameIndex === 8) {
+          setWhiteFlashKey((k) => k + 1);
+          synthAudio.playSfx('flash');
+          renderStateRef.current.shakeTrauma = 0.42;
+          emitBurst(4.5, 2.2, '#FFFFFF', 28);
+          emitBurst(4.5, 2.2, '#38BDF8', 26);
+        }
+
+        const ok = await animateDeltaTime(
+          step.duration,
+          (t) => {
+            updateExploration({
+              transformOverlay: {
+                active: true,
+                targetTemplateId: 'ami_civil',
+                sheetId: 'sailor_mercury_transform',
+                vfxId: null,
+                frameIndex: step.frameIndex,
+                totalFrames: 9,
+                vfxIndex: 2,
+                vfxScale: 1 + 0.14 * Math.sin(t * Math.PI),
+                vfxRotation: t * Math.PI * 0.8,
+                vfxAlpha: 0.72,
+                x: centerPx.x,
+                y: centerPx.y,
+                scale: 1.54,
+                glowColor: '#38BDF8',
+                vignetteColor: '#0C4A6E',
+                shockwaveProgress: step.hasWave ? t : 0,
+              },
+            });
+          },
+          () => activeRunIdRef.current !== runId
+        );
+        if (!ok) return false;
+      }
+      return true;
+    };
+
+    void (async () => {
+      // 1. Banner cinematográfico do Capítulo 2
+      await mostrarBannerCapitulo(
+        '1ª TEMPORADA',
+        'CAPÍTULO 2',
+        'Lógica e Cristal: O Encontro em Zênite!'
+      );
+      if (activeRunIdRef.current !== runId) return;
+
+      // 2. Ami e Luna (sem Band-Aid) surgem juntas pela fenda luminosa azul
+      setWhiteFlashKey((k) => k + 1);
+      synthAudio.playSfx('flash');
+      emitBurst(amiSpot.x, amiSpot.y, '#38BDF8', 22);
+      emitBurst(lunaSpot.x, lunaSpot.y, '#BAE6FD', 14);
+      patchUnit('ami_civil', { animState: 'surprised' });
+      patchUnit('luna_clean', { animState: 'surprised' });
+      await sleep(420);
+      if (activeRunIdRef.current !== runId) return;
+
+      const l1 = await showLine({
+        speakerId: 'ami_civil',
+        speakerName: 'Ami Mizuno',
+        speakerTitle: 'Estudante · Tóquio',
+        portraitMood: 'damage',
+        portraitDataUrl: amiPortrait('startled'),
+        text: 'Onde eu vim parar?! A luz azul engoliu a calçada perto do curso preparatório… Isso não se parece com nenhum lugar da Terra!',
+      });
+      if (!l1) return;
+
+      // Ami analisa o ambiente no minicomputador
+      patchUnit('luna_clean', { animState: 'idle' });
+      patchUnit('ami_civil', { animState: 'talk' });
+      const l2 = await showLine({
+        speakerId: 'ami_civil',
+        speakerName: 'Ami Mizuno',
+        speakerTitle: 'Analisando no Minicomputador',
+        portraitMood: 'neutral',
+        portraitDataUrl: amiPortrait('computer'),
+        text: 'As leituras de energia aqui são completamente fora do padrão… circuitos flutuantes, cristal puro e um campo gravitacional artificial.',
+      });
+      if (!l2) return;
+
+      // Ami se agacha para cuidar da gatinha (Luna ainda não fala)
+      patchUnit('ami_civil', { animState: 'sit', direction: 'left' });
+      const l2b = await showLine({
+        speakerId: 'ami_civil',
+        speakerName: 'Ami Mizuno',
+        speakerTitle: 'Cuidando da Gatinha',
+        portraitMood: 'neutral',
+        portraitDataUrl: amiPortrait('worried'),
+        text: 'Ei, pequena… você também atravessou aquela fenda comigo? Que alívio ver que não tem nenhum machucado na sua testa. Fique pertinho de mim.',
+      });
+      if (!l2b) return;
+
+      patchUnit('luna_clean', { animState: 'perch' });
+      const l2c = await showLine({
+        speakerId: 'luna_clean',
+        speakerName: 'Gatinha',
+        speakerTitle: 'Gata Misteriosa',
+        portraitMood: 'neutral',
+        text: 'Miau…',
+      });
+      if (!l2c) return;
+
+      // 3. Tecna entra perseguida por 2 Drones Voadores e 1 Robô Guarda Pesado!
+      patchUnit('ami_civil', { animState: 'surprised', direction: 'right' });
+      patchUnit('luna_clean', { animState: 'surprised', direction: 'right' });
+      synthAudio.startBgm('battle');
+      synthAudio.playSfx('cutin');
+      renderStateRef.current.shakeTrauma = 0.44;
+
+      const tecnaUnit: Unit = {
+        ...createTecnaWinxUnit(tecnaSpot.x, tecnaSpot.y),
+        renderX: tecnaEnterStart.x,
+        renderY: tecnaEnterStart.y,
+        direction: 'left',
+        animState: 'walk',
+      };
+      const drone1: Unit = {
+        ...createZenithDroneUnit(1, drone1Target.x, drone1Target.y),
+        renderX: 11.1,
+        renderY: drone1Target.y,
+        direction: 'left',
+        animState: 'walk',
+      };
+      const drone2: Unit = {
+        ...createZenithDroneUnit(2, drone2Target.x, drone2Target.y),
+        renderX: 11.6,
+        renderY: drone2Target.y,
+        direction: 'left',
+        animState: 'walk',
+      };
+      const robot: Unit = {
+        ...createZenithRobotUnit(1, robotTarget.x, robotTarget.y),
+        renderX: 11.9,
+        renderY: robotTarget.y,
+        direction: 'left',
+        animState: 'walk',
+      };
+
+      const withChase = [...unitsRef.current, tecnaUnit, drone1, drone2, robot];
+      setUnits(withChase);
+      unitsRef.current = withChase;
+      renderStateRef.current.units = withChase;
+
+      const chaseEntered = await animateDeltaTime(
+        980,
+        (t) => {
+          const easeTecna = 1 - Math.pow(1 - Math.min(1, t * 1.15), 3);
+          const easeEnemy = 1 - Math.pow(1 - t, 3);
+          const next = unitsRef.current.map((u) => {
+            if (u.id === tecnaUnit.id) {
+              return {
+                ...u,
+                renderX: tecnaEnterStart.x + (tecnaSpot.x - tecnaEnterStart.x) * easeTecna,
+                renderY: tecnaEnterStart.y + (tecnaSpot.y - tecnaEnterStart.y) * easeTecna,
+                direction: (t < 0.88 ? 'left' : 'right') as Unit['direction'],
+                animState: (t < 0.88 ? 'walk' : 'idle') as Unit['animState'],
+              };
+            }
+            if (u.id === drone1.id) {
+              return {
+                ...u,
+                renderX: 11.1 + (drone1Target.x - 11.1) * easeEnemy,
+                renderY: drone1Target.y,
+                animState: (t < 0.96 ? 'walk' : 'idle') as Unit['animState'],
+              };
+            }
+            if (u.id === drone2.id) {
+              return {
+                ...u,
+                renderX: 11.6 + (drone2Target.x - 11.6) * easeEnemy,
+                renderY: drone2Target.y,
+                animState: (t < 0.96 ? 'walk' : 'idle') as Unit['animState'],
+              };
+            }
+            if (u.id === robot.id) {
+              return {
+                ...u,
+                renderX: 11.9 + (robotTarget.x - 11.9) * easeEnemy,
+                renderY: robotTarget.y,
+                animState: (t < 0.96 ? 'walk' : 'idle') as Unit['animState'],
+              };
+            }
+            return u;
+          });
+          setUnits(next);
+          unitsRef.current = next;
+          renderStateRef.current.units = next;
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!chaseEntered) return;
+
+      emitBurst(tecnaSpot.x, tecnaSpot.y, '#4ADE80', 18);
+      patchUnit('ami_civil', { animState: 'angry' });
+      const l3 = await showLine({
+        speakerId: 'tecna_winx',
+        speakerName: 'Tecna',
+        speakerTitle: 'Fada da Tecnologia · Zênite',
+        portraitMood: 'battle',
+        text: 'Cuidado, saiam da linha de fogo! Eu sou Tecna, Fada da Tecnologia de Zênite. Um vírus mágico corrompeu os drones de segurança e o robô guarda!',
+      });
+      if (!l3) return;
+
+      // 4. Luna fala pela PRIMEIRA vez, revela seu nome e entrega a Caneta de Transformação!
+      patchUnit('luna_clean', { name: 'Luna', animState: 'jump' });
+      synthAudio.playSfx('select');
+      emitBurst(lunaSpot.x, lunaSpot.y, '#38BDF8', 16);
+      const l4 = await showLine({
+        speakerId: 'luna_clean',
+        speakerName: 'Luna',
+        speakerTitle: 'Guia Mística',
+        portraitMood: 'battle',
+        text: 'Ami, não há mais tempo para guardar segredo! Meu nome é Luna — e você é uma das guerreiras escolhidas!',
+      });
+      if (!l4) return;
+
+      patchUnit('ami_civil', { animState: 'surprised', direction: 'left' });
+      const l5 = await showLine({
+        speakerId: 'ami_civil',
+        speakerName: 'Ami Mizuno',
+        speakerTitle: 'Estudante · Tóquio',
+        portraitMood: 'damage',
+        portraitDataUrl: amiPortrait('startled'),
+        text: 'A-a gatinha… está falando comigo?!',
+      });
+      if (!l5) return;
+
+      patchUnit('luna_clean', { animState: 'talk' });
+      emitBurst((amiSpot.x + lunaSpot.x) / 2, amiSpot.y, '#7DD3FC', 20);
+      synthAudio.playSfx('heal');
+      const l6 = await showLine({
+        speakerId: 'luna_clean',
+        speakerName: 'Luna',
+        speakerTitle: 'Guia Mística',
+        portraitMood: 'battle',
+        text: 'Pegue esta Caneta de Transformação! Erga-a bem alto e grite: Pelo poder de Mercury, Make UP!',
+      });
+      if (!l6) return;
+
+      patchUnit('ami_civil', { animState: 'cheer', direction: 'right' });
+      const l7 = await showLine({
+        speakerId: 'ami_civil',
+        speakerName: 'Ami Mizuno',
+        speakerTitle: 'Caneta de Transformação',
+        portraitMood: 'battle',
+        portraitDataUrl: amiPortrait('pen'),
+        text: 'Entendido! Vou proteger todos aqui… Pelo poder de Mercury, Make UP!',
+      });
+      if (!l7) return;
+
+      // 5. Animação de transformação de 9 quadros da Ami -> Sailor Mercury
+      const transformed = await playMercuryTransformSequence();
+      if (!transformed) return;
+
+      const mercuryOnPlatform: Unit = hydrateFreshHeroFromProgress(
+        {
+          ...createSailorMercuryUnit(amiSpot.x, amiSpot.y),
+          renderX: amiSpot.x,
+          renderY: amiSpot.y,
+          direction: 'right',
+        },
+        heroProgressRef.current
+      );
+      const afterMercury = unitsRef.current.map((u) =>
+        u.templateId === 'ami_civil' ? mercuryOnPlatform : u
+      );
+      setUnits(afterMercury);
+      unitsRef.current = afterMercury;
+      renderStateRef.current.units = afterMercury;
+      renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
+      updateExploration({ transformOverlay: null });
+
+      const l8 = await showLine({
+        speakerId: 'sailor_mercury',
+        speakerName: 'Sailor Mercury',
+        speakerTitle: 'Guerreira da Água e Lógica',
+        portraitMood: 'battle',
+        text: 'Sou a guerreira do amor e da inteligência, Sailor Mercury! Esfrie sua cabeça e reflita sobre seus atos!',
+      });
+      if (!l8) return;
+
+      const l9 = await showLine({
+        speakerId: 'tecna_winx',
+        speakerName: 'Tecna',
+        speakerTitle: 'Fada da Tecnologia · Zênite',
+        portraitMood: 'battle',
+        text: 'Cálculos concluídos: juntas temos 98,4% de chance de neutralizar as unidades corrompidas. Vamos começar!',
+      });
+      if (!l9) return;
+
+      // 7. Clarão branco -> início imediato da Batalha Tática 2.5D em Zênite (10×6)
+      await sleep(220);
+      if (activeRunIdRef.current !== runId) return;
+      enterZenithTacticalBattle();
+    })();
+  }, [
+    clearEnemyPhaseTimer,
+    emitBurst,
+    resetCutsceneSpeed,
+    saveProgress,
+    setPlazaBattleMode,
+    setPrologueBattleMode,
+    setTokyoBattleMode,
+    setZenithBattleMode,
+    updateBattlePhase,
+    updateExploration,
+  ]);
+  startChapter2Scene4ARef.current = startChapter2Scene4A;
+
+  const startChapter2Scene4B = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    clearChapterBanner();
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
+    dialogueResolverRef.current = null;
+    clearEnemyPhaseTimer();
+    explorationMovingRef.current = false;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    resetCutsceneSpeed();
+    zenithInspectedRef.current = new Set();
+    setExplorationDialogue(null);
+    setHoveredTile(null);
+    setCombatForecast(null);
+    setUndoMoveSnapshot(null);
+    setCutInData(null);
+    setPrologueBattleMode(false);
+    setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(true);
+    setScene2BVictory(false);
+
+    const startUnit = footPxToUnit(
+      ZENITH_4B_COORDS.startSpot.x,
+      ZENITH_4B_COORDS.startSpot.y
+    );
+    const tecnaUnitPos = footPxToUnit(
+      ZENITH_4B_COORDS.tecnaPos.x,
+      ZENITH_4B_COORDS.tecnaPos.y
+    );
+    const lunaUnitPos = footPxToUnit(
+      ZENITH_4B_COORDS.lunaPos.x,
+      ZENITH_4B_COORDS.lunaPos.y
+    );
+
+    const mercuryUnit = hydrateFreshHeroFromProgress(
+      {
+        ...createSailorMercuryUnit(startUnit.x, startUnit.y),
+        renderX: startUnit.x,
+        renderY: startUnit.y,
+        direction: 'right',
+        animState: 'idle',
+      },
+      heroProgressRef.current
+    );
+    const tecnaUnit = hydrateFreshHeroFromProgress(
+      {
+        ...createTecnaWinxUnit(tecnaUnitPos.x, tecnaUnitPos.y),
+        renderX: tecnaUnitPos.x,
+        renderY: tecnaUnitPos.y,
+        direction: 'left',
+        animState: 'idle',
+      },
+      heroProgressRef.current
+    );
+    const lunaCleanUnit: Unit = {
+      ...createLunaUnit(Math.round(lunaUnitPos.x), Math.round(lunaUnitPos.y)),
+      name: 'Luna',
+      templateId: 'luna_clean',
+      renderX: lunaUnitPos.x,
+      renderY: lunaUnitPos.y,
+      direction: 'right',
+      animState: 'idle',
+    };
+
+    const scene4BRoster: Unit[] = [mercuryUnit, tecnaUnit, lunaCleanUnit];
+    setUnits(scene4BRoster);
+    unitsRef.current = scene4BRoster;
+    renderStateRef.current.units = scene4BRoster;
+    renderStateRef.current.map = ZENITH_PLATFORM_MAP;
+    renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
+    bunnyPosRef.current = {
+      x: startUnit.x,
+      y: startUnit.y,
+      dir: 'right',
+      animState: 'idle',
+    };
+
+    updateExploration({
+      ...INACTIVE_EXPLORATION,
+      active: true,
+      scene: '4b_zenite',
+      stage: 'cutscene',
+      zenithInspectedIds: [],
+      nearbyPrompt: null,
+      transformOverlay: null,
+    });
+    updateBattlePhase('chapter2_4b');
+    setScreenState('playing');
+    synthAudio.unlock();
+    synthAudio.setBgmMode('exploration');
+
+    const enterScene4BFreeRoam = () => {
+      if (activeRunIdRef.current !== runId) return;
+      activeRunIdRef.current = runId + 1;
+      dialogueResolverRef.current = null;
+      skipCutsceneActionRef.current = null;
+      resetCutsceneSpeed();
+      setExplorationDialogue(null);
+      updateExploration((prev) => ({
+        ...prev,
+        active: true,
+        scene: '4b_zenite',
+        stage: 'free_roam',
+        zenithInspectedIds: Array.from(zenithInspectedRef.current),
+        nearbyPrompt: computeNearbyPromptPx(
+          ZENITH_4B_COORDS.startSpot.x,
+          ZENITH_4B_COORDS.startSpot.y,
+          { ...prev, active: true, scene: '4b_zenite', stage: 'free_roam' }
+        ),
+      }));
+      showExplorationToast(
+        'Cena 4B livre! Explore a Torreta, converse com Tecna ou examine a Fenda.',
+        3000
+      );
+    };
+    skipCutsceneActionRef.current = enterScene4BFreeRoam;
+
+    const showLine = (line: ExplorationDialogue): Promise<boolean> => {
+      if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        dialogueResolverRef.current = () => {
+          dialogueResolverRef.current = null;
+          resolve(activeRunIdRef.current === runId);
+        };
+        setExplorationDialogue(line);
+      });
+    };
+
+    void (async () => {
+      await sleep(320);
+      if (activeRunIdRef.current !== runId) return;
+
+      emitBurst(startUnit.x, startUnit.y, '#38BDF8', 16);
+      emitBurst(tecnaUnitPos.x, tecnaUnitPos.y, '#4ADE80', 16);
+
+      const b1 = await showLine({
+        speakerId: 'tecna_winx',
+        speakerName: 'Tecna',
+        speakerTitle: 'Fada da Tecnologia · Zênite',
+        portraitMood: 'battle',
+        text: 'Missão cumprida! A lógica da sua magia de água junto ao meu Firewall Digital neutralizou todos os robôs sem danificar o núcleo da plataforma.',
+      });
+      if (!b1) return;
+
+      const b2 = await showLine({
+        speakerId: 'sailor_mercury',
+        speakerName: 'Sailor Mercury',
+        speakerTitle: 'Guerreira da Água e Lógica',
+        portraitMood: 'neutral',
+        text: 'Ainda estou me acostumando com tudo isso… mas a energia da plataforma ainda oscila. Preciso checar a torreta ao leste e a fenda azul antes de partirmos.',
+      });
+      if (!b2) return;
+
+      const b3 = await showLine({
+        speakerId: 'luna_clean',
+        speakerName: 'Luna',
+        speakerTitle: 'Guia Mística',
+        portraitMood: 'neutral',
+        text: 'Excelente ideia, Ami! A fenda está pulsando com um eco muito familiar. Explore a plataforma livremente e me avise quando estiver pronta para o próximo salto!',
+      });
+      if (!b3) return;
+
+      enterScene4BFreeRoam();
+    })();
+  }, [
+    clearEnemyPhaseTimer,
+    computeNearbyPromptPx,
+    emitBurst,
+    resetCutsceneSpeed,
+    setPlazaBattleMode,
+    setPrologueBattleMode,
+    setTokyoBattleMode,
+    setZenithBattleMode,
+    showExplorationToast,
+    updateBattlePhase,
+    updateExploration,
+  ]);
+  startChapter2Scene4BRef.current = startChapter2Scene4B;
 
   const startPrologue = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -7076,6 +8041,8 @@ export default function App() {
     setShowPrologueTutorial(false);
     cosmicWaveRunningRef.current = false;
     setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(false);
     setScene2BVictory(false);
     setCutInData(null);
     const runId = activeRunIdRef.current;
@@ -7134,14 +8101,19 @@ export default function App() {
     heroProgressRef.current = restoredProgress;
     setHeroProgress(restoredProgress);
 
+    const resumeZenith = Boolean(
+      savedGame.isZenithBattle || savedGame.mapId === 'plataforma_zenite_battle'
+    );
     const resumePlaza = Boolean(
-      savedGame.isPlazaBattle || savedGame.mapId === 'praca_comercial_battle'
+      !resumeZenith && (savedGame.isPlazaBattle || savedGame.mapId === 'praca_comercial_battle')
     );
     const resumeTokyo = Boolean(
-      !resumePlaza && (savedGame.isTokyoBattle || savedGame.mapId === 'rua_toquio_battle')
+      !resumeZenith &&
+        !resumePlaza &&
+        (savedGame.isTokyoBattle || savedGame.mapId === 'rua_toquio_battle')
     );
 
-    if (savedGame.exploration && !resumePlaza && !resumeTokyo) {
+    if (savedGame.exploration && !resumeZenith && !resumePlaza && !resumeTokyo) {
       const snap = savedGame.exploration;
       setUnits(savedGame.units);
       unitsRef.current = savedGame.units;
@@ -7176,7 +8148,10 @@ export default function App() {
     }
 
     const resumePrologue = Boolean(
-      !resumeTokyo && !resumePlaza && (savedGame.isPrologueBattle ?? !savedGame.prologueCompleted)
+      !resumeZenith &&
+        !resumeTokyo &&
+        !resumePlaza &&
+        (savedGame.isPrologueBattle ?? !savedGame.prologueCompleted)
     );
     startBattleDirect(
       savedGame.units,
@@ -7184,7 +8159,8 @@ export default function App() {
       savedGame.metrics,
       resumePrologue,
       resumeTokyo,
-      resumePlaza
+      resumePlaza,
+      resumeZenith
     );
   }, [
     savedGame,
@@ -7357,6 +8333,8 @@ export default function App() {
     setExplorationDialogue(null);
     updateExploration(INACTIVE_EXPLORATION);
     setTokyoBattleMode(false);
+    setPlazaBattleMode(false);
+    setZenithBattleMode(false);
     setScene2BVictory(false);
     setCutInData(null);
     setShowInventoryModal(false);
@@ -7672,6 +8650,13 @@ export default function App() {
           return;
         }
 
+        if (isZenithBattleRef.current) {
+          battleStartCoinsRef.current = null;
+          synthAudio.playSfx('victory');
+          startChapter2Scene4BRef.current();
+          return;
+        }
+
         synthAudio.playSfx('victory');
         setBattleOutcome('victory');
         updateBattlePhase('victory');
@@ -7687,7 +8672,7 @@ export default function App() {
 
       // Somente quando as aliadas ficam com HP <= 0 e ainda há inimigos vivos fora do Prólogo
       if (
-        (isTokyoBattleRef.current || isPlazaBattleRef.current) &&
+        (isTokyoBattleRef.current || isPlazaBattleRef.current || isZenithBattleRef.current) &&
         battleStartCoinsRef.current !== null
       ) {
         const restored = restoreCoinsAfterRetry(battleStartCoinsRef.current, coinsRef.current);
@@ -7732,7 +8717,9 @@ export default function App() {
         if (!target) return;
       }
 
-      const activeMap = isPlazaBattleRef.current
+      const activeMap = isZenithBattleRef.current
+        ? ZENITH_BATTLE_MAP
+        : isPlazaBattleRef.current
         ? PLAZA_BATTLE_MAP
         : isTokyoBattleRef.current
         ? TOKYO_BATTLE_MAP
@@ -7749,7 +8736,9 @@ export default function App() {
       };
       const wMid = tileToWorld(midPoint, activeMap.id);
       const isCompactArena =
-        activeMap.id === 'rua_toquio_battle' || activeMap.id === 'praca_comercial_battle';
+        activeMap.id === 'rua_toquio_battle' ||
+        activeMap.id === 'praca_comercial_battle' ||
+        activeMap.id === 'plataforma_zenite_battle';
       renderStateRef.current.cameraTarget = {
         x: isCompactArena ? 640 + (wMid.x - 640) * 0.25 : wMid.x,
         y: isCompactArena ? 410 + (wMid.y - 410) * 0.22 : wMid.y,
@@ -7759,9 +8748,16 @@ export default function App() {
       const faceDir = getFaceDirection(attacker, centerTile, attacker.direction);
       const speedMode = attacker.faction === 'enemy' ? settingsRef.current.enemySpeed ?? 1 : 1;
 
-      // Cut-in cinematográfico para habilidades supremas
-      if (kind === 'skill' && skill?.isSupreme) {
-        synthAudio.playSfx('cutin');
+      // Cut-in cinematográfico para habilidades supremas e técnicas assinatura de Zênite
+      const isZenithSignatureCutIn =
+        kind === 'skill' &&
+        skill &&
+        !skill.isSupreme &&
+        (attacker.templateId === 'sailor_mercury' ||
+          attacker.templateId === 'tecna_winx' ||
+          attacker.templateId === 'zenith_robot');
+      if (kind === 'skill' && skill && (skill.isSupreme || isZenithSignatureCutIn)) {
+        synthAudio.playSfx(isZenithSignatureCutIn ? 'cutin_zenith' : 'cutin');
         setCutInData({
           unitTemplateId: attacker.templateId,
           unitName: attacker.name,
@@ -7771,13 +8767,22 @@ export default function App() {
           quote: skill.quote,
           accentColor: getCutInAccentColor(attacker.templateId),
         });
-        await sleep(scaleEnemyDelay(1450, speedMode));
+        await sleep(
+          scaleEnemyDelay(isZenithSignatureCutIn ? 920 : 1450, speedMode)
+        );
         if (activeRunIdRef.current !== runId) return;
         setCutInData(null);
       }
 
       // Animação de golpe / conjuração sincronizada imediatamente no canvas
-      const animPose = kind === 'melee' ? ('melee' as const) : ('cast' as const);
+      const animPose =
+        kind === 'melee'
+          ? ('melee' as const)
+          : skill?.castPose === 'shield'
+          ? ('cheer' as const)
+          : skill?.castPose === 'dash'
+          ? ('jump' as const)
+          : ('cast' as const);
       const castingUnits = unitsRef.current.map((u) =>
         u.id === attacker.id
           ? {
@@ -7800,6 +8805,17 @@ export default function App() {
             : null
           : null;
       if (eligibleComboPartner) {
+        const partnerUnit = unitsRef.current.find((u) => u.id === eligibleComboPartner.unitId);
+        if (partnerUnit) {
+          renderStateRef.current.comboLinkSignal = {
+            id: Date.now(),
+            fromX: attacker.x,
+            fromY: attacker.y,
+            toX: partnerUnit.x,
+            toY: partnerUnit.y,
+            until: performance.now() + 1400,
+          };
+        }
         synthAudio.playSfx('combo_chord');
         await sleep(scaleEnemyDelay(150, speedMode));
         if (activeRunIdRef.current !== runId) return;
@@ -7809,9 +8825,13 @@ export default function App() {
         synthAudio.playSfx('melee');
         await sleep(scaleEnemyDelay(360, speedMode));
       } else if (skill) {
-        synthAudio.playSfx(
-          skill.type === 'heal' ? 'cast' : getSkillCastSfx(attacker.templateId)
-        );
+        const sfxToPlay =
+          attacker.templateId === 'sailor_mercury' || attacker.templateId === 'tecna_winx'
+            ? getSkillSpecificSfx(attacker.templateId, skill.id)
+            : skill.type === 'heal'
+            ? 'cast'
+            : getSkillCastSfx(attacker.templateId);
+        synthAudio.playSfx(sfxToPlay);
         const projSpec =
           PROJECTILE_ASSETS[skill.projectileId] ??
           PROJECTILE_ASSETS.galaxia_feixe_estelar;
@@ -7885,11 +8905,26 @@ export default function App() {
 
       if (!result) return;
 
-      // Efeito visual extra quando uma aliada entra em Combo em Dupla!
+      // Efeito visual extra + elo luminoso quando uma aliada entra em Combo em Dupla!
       if (result.comboAllyUsed) {
         const partner = unitsRef.current.find((u) => u.id === result!.comboAllyUsed!.unitId);
         if (partner) {
-          emitBurst(partner.x, partner.y, '#FDE047', 14);
+          renderStateRef.current.comboLinkSignal = {
+            id: Date.now(),
+            fromX: latestAttacker.x,
+            fromY: latestAttacker.y,
+            toX: partner.x,
+            toY: partner.y,
+            until: performance.now() + 950,
+          };
+          emitBurst(latestAttacker.x, latestAttacker.y, '#7DD3FC', 12);
+          emitBurst(partner.x, partner.y, '#FDE047', 16);
+          addPopup(
+            partner.x,
+            partner.y,
+            `COMBO +${result.comboAllyUsed.bonusDamage}!`,
+            'crit'
+          );
         }
       }
 
@@ -7921,6 +8956,10 @@ export default function App() {
                 ? prevProg.bunny
                 : u.templateId === 'stella_winx' || u.templateId === 'stella_civil'
                 ? prevProg.stella
+                : u.templateId === 'sailor_mercury' || u.templateId === 'ami_civil'
+                ? prevProg.ami
+                : u.templateId === 'tecna_winx'
+                ? prevProg.tecna
                 : undefined;
             return syncUnitWithHeroProgress(u, xpRes.progress, {
               restoreFullOnLevelUp: true,
@@ -7934,7 +8973,10 @@ export default function App() {
               if (
                 hero.faction === 'ally' &&
                 hero.hp > 0 &&
-                (hero.templateId === 'sailor_moon' || hero.templateId === 'stella_winx')
+                (hero.templateId === 'sailor_moon' ||
+                  hero.templateId === 'stella_winx' ||
+                  hero.templateId === 'sailor_mercury' ||
+                  hero.templateId === 'tecna_winx')
               ) {
                 emitBurst(hero.x, hero.y, '#FACC15', 22);
                 addPopup(hero.x, hero.y, 'LEVEL UP!', 'crit');
@@ -8022,7 +9064,9 @@ export default function App() {
       .filter((u) => u.faction === 'enemy' && u.hp > 0)
       .map((u) => u.id);
 
-    const activeMap = isPlazaBattleRef.current
+    const activeMap = isZenithBattleRef.current
+      ? ZENITH_BATTLE_MAP
+      : isPlazaBattleRef.current
       ? PLAZA_BATTLE_MAP
       : isTokyoBattleRef.current
       ? TOKYO_BATTLE_MAP
@@ -8120,6 +9164,7 @@ export default function App() {
     saveProgress(playerStart.units, nextTurn, updatedMetrics, {
       isTokyoBattle: isTokyoBattleRef.current,
       isPlazaBattle: isPlazaBattleRef.current,
+      isZenithBattle: isZenithBattleRef.current,
     });
 
     if (playerStart.regenEvents.length > 0) {
@@ -8266,7 +9311,9 @@ export default function App() {
 
   const openForecastForAction = useCallback(
     (pending: PendingCombatAction) => {
-      const activeMap = isPlazaBattleRef.current
+      const activeMap = isZenithBattleRef.current
+        ? ZENITH_BATTLE_MAP
+        : isPlazaBattleRef.current
         ? PLAZA_BATTLE_MAP
         : isTokyoBattleRef.current
         ? TOKYO_BATTLE_MAP
@@ -8414,13 +9461,16 @@ export default function App() {
         battlePhase === 'chapter1_2c' ||
         battlePhase === 'chapter1_2d' ||
         battlePhase === 'chapter1_2e' ||
-        battlePhase === 'chapter1_3a'
+        battlePhase === 'chapter1_3a' ||
+        battlePhase === 'chapter2_4a'
       ) {
         return;
       }
 
       if (battlePhase !== 'player') return;
-      const activeMap = isPlazaBattleRef.current
+      const activeMap = isZenithBattleRef.current
+        ? ZENITH_BATTLE_MAP
+        : isPlazaBattleRef.current
         ? PLAZA_BATTLE_MAP
         : isTokyoBattleRef.current
         ? TOKYO_BATTLE_MAP
@@ -8456,10 +9506,10 @@ export default function App() {
         const inRange = validTiles.some((t) => t.x === tile.x && t.y === tile.y);
 
         if (inRange && activeSkill.type === 'aoe') {
-          const aoeTiles = computeAoeTiles(
-            tile.x,
-            tile.y,
-            activeSkill.aoeRadius ?? 1,
+          const aoeTiles = computeSkillAoeTiles(
+            selectedUnit,
+            tile,
+            activeSkill,
             activeMap
           );
           const aoeSet = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
@@ -8476,7 +9526,13 @@ export default function App() {
             });
             return;
           }
-          addPopup(tile.x, tile.y, 'Sem inimigos na área 3x3', 'system');
+          const emptyMsg =
+            activeSkill.aoeShape === 'line'
+              ? 'Sem inimigos na linha'
+              : activeSkill.aoeShape === 'cross'
+              ? 'Sem inimigos na cruz'
+              : 'Sem inimigos na área 3x3';
+          addPopup(tile.x, tile.y, emptyMsg, 'system');
           return;
         }
 
@@ -8646,13 +9702,15 @@ export default function App() {
 
   const hoveredTerrain = useMemo(() => {
     if (!hoveredTile) return null;
-    const activeMap = isPlazaBattle
+    const activeMap = isZenithBattle
+      ? ZENITH_BATTLE_MAP
+      : isPlazaBattle
       ? PLAZA_BATTLE_MAP
       : isTokyoBattle
       ? TOKYO_BATTLE_MAP
       : GOLDEN_HALL_MAP;
     return activeMap.terrain[hoveredTile.y]?.[hoveredTile.x] ?? null;
-  }, [hoveredTile, isPlazaBattle, isTokyoBattle]);
+  }, [hoveredTile, isPlazaBattle, isTokyoBattle, isZenithBattle]);
 
   const turnOrderEntries = useMemo(
     () => computeTurnOrderEntries(units, battlePhase),
@@ -8761,6 +9819,13 @@ export default function App() {
                 kind: 'story',
                 onSelect: () => startChapter1Scene3A(),
               },
+              {
+                id: 'scene_4a',
+                label: 'Cap. 4A · Plataforma de Zênite',
+                subtitle: 'Ami, Luna, Tecna e batalha 10×6',
+                kind: 'battle',
+                onSelect: startChapter2Scene4A,
+              },
             ]}
           />
         ) : (
@@ -8785,7 +9850,8 @@ export default function App() {
               battlePhase !== 'chapter1_2d' &&
               battlePhase !== 'chapter1_2e' &&
               battlePhase !== 'chapter1_3a' &&
-              battlePhase !== 'chapter1_end' && (
+              battlePhase !== 'chapter1_end' &&
+              battlePhase !== 'chapter2_4a' && (
               <TacticalHud
                 turnNumber={turnNumber}
                 phase={battlePhase}
@@ -8869,8 +9935,9 @@ export default function App() {
                 />
               )}
 
-            {/* HUD de Exploração Livre & Cutscenes do Capítulo 1 */}
-            {(battlePhase === 'chapter1_1a' ||
+            {/* HUD de Exploração Livre & Cutscenes dos Capítulos 1 e 2 */}
+            {!showLunaLetter &&
+              (battlePhase === 'chapter1_1a' ||
               battlePhase === 'chapter1_1b' ||
               battlePhase === 'chapter1_2a' ||
               battlePhase === 'chapter1_2b_ambush' ||
@@ -8878,7 +9945,9 @@ export default function App() {
               battlePhase === 'chapter1_2c' ||
               battlePhase === 'chapter1_2d' ||
               battlePhase === 'chapter1_2e' ||
-              battlePhase === 'chapter1_3a') && (
+              battlePhase === 'chapter1_3a' ||
+              battlePhase === 'chapter2_4a' ||
+              battlePhase === 'chapter2_4b') && (
               <ExplorationHud
                 exploration={{
                   ...explorationState,
@@ -8893,8 +9962,23 @@ export default function App() {
                 dialogueSpeed={settings.dialogueSpeed}
                 hideObjectives={
                   battlePhase === 'chapter1_2b_ambush' ||
-                  battlePhase === 'chapter1_2b_victory'
+                  battlePhase === 'chapter1_2b_victory' ||
+                  battlePhase === 'chapter2_4a' ||
+                  (battlePhase === 'chapter2_4b' && explorationState.stage === 'cutscene')
                 }
+                isCutscene={
+                  (battlePhase === 'chapter2_4a' || battlePhase === 'chapter2_4b') &&
+                  explorationState.stage === 'cutscene'
+                }
+                cutsceneSpeed={cutsceneSpeed}
+                onToggleCutsceneSpeed={toggleCutsceneSpeed}
+                onSkipCutscene={() => {
+                  const fn = skipCutsceneActionRef.current;
+                  if (fn) {
+                    synthAudio.playSfx('select');
+                    fn();
+                  }
+                }}
                 onOpenInventory={() => {
                   synthAudio.playSfx('select');
                   heldDirsRef.current.clear();
@@ -8957,6 +10041,7 @@ export default function App() {
                 coinsEarned={metrics.coinsEarned ?? 0}
                 onReplayTokyoBattle={startChapter1Scene2BAmbush}
                 onReplayScene3A={() => startChapter1Scene3A()}
+                onStartChapter2={startChapter2Scene4A}
                 onReplayChapter1={startChapter1Scene1A}
                 onReplayPrologue={startPrologue}
                 onEnterTacticalArena={() => startBattleDirect()}
@@ -8969,6 +10054,16 @@ export default function App() {
 
             {/* Faixa de Corte Cinematográfico (Cut-In) antes de Golpes Supremos */}
             <CutInBanner cutIn={cutInData} />
+
+            {/* Animação da carta da Luna (Cena 3A — sem legenda nem caixa de diálogo) */}
+            {showLunaLetter && (
+              <LunaLetterOverlay
+                onDismiss={() => {
+                  setShowLunaLetter(false);
+                  startChapter2Scene4ARef.current();
+                }}
+              />
+            )}
 
             {/* Banner Cinematográfico de Transição de Capítulo */}
             <ChapterBanner banner={chapterBanner} onSkip={skipChapterBanner} />
@@ -8991,27 +10086,71 @@ export default function App() {
         )}
 
         {/* Modais de Pausa, Resultado, Galeria e Configurações */}
-        {screenState === 'paused' && !showSettings && (
-          <PauseModal
-            onResume={() => setScreenState('playing')}
-            onRestart={startPrologue}
-            onOpenSettings={() => setShowSettings(true)}
-            onReturnTitle={() => {
-              setScreenState('title');
-              synthAudio.setBgmMode('title_prologue');
-            }}
-          />
-        )}
+        {screenState === 'paused' && !showSettings && (() => {
+          let restartLabel = 'Reiniciar Prólogo';
+          let handlePauseRestart = startPrologue;
+          if (battlePhase === 'chapter2_4b') {
+            restartLabel = 'Reiniciar Cena 4B (Zênite)';
+            handlePauseRestart = startChapter2Scene4B;
+          } else if (battlePhase === 'chapter2_4a' || isZenithBattle) {
+            restartLabel = 'Reiniciar Cena 4A (Zênite)';
+            handlePauseRestart = startChapter2Scene4A;
+          } else if (battlePhase === 'chapter1_3a') {
+            restartLabel = 'Reiniciar Sala de Aula (3A)';
+            handlePauseRestart = () => startChapter1Scene3A();
+          } else if (battlePhase === 'chapter1_2e') {
+            restartLabel = 'Reiniciar Portão da Escola (2E)';
+            handlePauseRestart = startChapter1Scene2E;
+          } else if (battlePhase === 'chapter1_2d' || isPlazaBattle) {
+            restartLabel = isPlazaBattle
+              ? 'Reiniciar Batalha da Praça'
+              : 'Reiniciar Praça (2D)';
+            handlePauseRestart = isPlazaBattle
+              ? () => startPlazaQuickBattle(activePlazaMonsterIdRef.current ?? 'plaza_mob_1')
+              : () => startChapter1Scene2D();
+          } else if (
+            battlePhase === 'chapter1_2b_ambush' ||
+            battlePhase === 'chapter1_2b_victory' ||
+            isTokyoBattle
+          ) {
+            restartLabel = 'Reiniciar Batalha de Tóquio (2B)';
+            handlePauseRestart = startChapter1Scene2BAmbush;
+          } else if (battlePhase === 'chapter1_2a' || battlePhase === 'chapter1_2c') {
+            restartLabel = 'Reiniciar Rua de Tóquio';
+            handlePauseRestart = startChapter1Scene2A;
+          } else if (battlePhase === 'chapter1_1b') {
+            restartLabel = 'Reiniciar Térreo (1B)';
+            handlePauseRestart = startChapter1Scene1B;
+          } else if (battlePhase === 'chapter1_1a') {
+            restartLabel = 'Reiniciar Quarto (1A)';
+            handlePauseRestart = startChapter1Scene1A;
+          }
+          return (
+            <PauseModal
+              restartLabel={restartLabel}
+              onResume={() => setScreenState('playing')}
+              onRestart={handlePauseRestart}
+              onOpenSettings={() => setShowSettings(true)}
+              onReturnTitle={() => {
+                setScreenState('title');
+                synthAudio.setBgmMode('title_prologue');
+              }}
+            />
+          );
+        })()}
 
         {screenState === 'gameover' &&
           !(battleOutcome === 'victory' && isPrologueBattle) && (
           <OutcomeModal
             outcome={battleOutcome}
             metrics={metrics}
-            isTokyoBattle={isTokyoBattle || isPlazaBattle}
+            isTokyoBattle={!isZenithBattle && (isTokyoBattle || isPlazaBattle)}
+            isZenithBattle={isZenithBattle}
             hideRewards={isPrologueBattle}
             onReplay={() => {
-              if (isPlazaBattle) {
+              if (isZenithBattle) {
+                startChapter2Scene4A();
+              } else if (isPlazaBattle) {
                 startPlazaQuickBattle(activePlazaMonsterIdRef.current ?? 'plaza_mob_1');
               } else if (isTokyoBattle) {
                 startChapter1Scene2BAmbush();

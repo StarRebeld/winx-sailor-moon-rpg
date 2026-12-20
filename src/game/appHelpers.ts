@@ -81,8 +81,19 @@ export const INACTIVE_EXPLORATION: ExplorationRenderState = {
   nearbyPrompt: null,
 };
 
+let cutsceneSpeedMultiplier: 1 | 2 = 1;
+
+export function setCutsceneSpeedMultiplier(mult: 1 | 2): void {
+  cutsceneSpeedMultiplier = mult;
+}
+
+export function getCutsceneSpeedMultiplier(): 1 | 2 {
+  return cutsceneSpeedMultiplier;
+}
+
 export function sleep(ms: number): Promise<void> {
-  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+  const scaled = Math.max(16, Math.round(ms / cutsceneSpeedMultiplier));
+  return new Promise<void>((resolve) => window.setTimeout(resolve, scaled));
 }
 
 export function animateDeltaTime(
@@ -100,7 +111,7 @@ export function animateDeltaTime(
       }
       const dt = Math.min(50, Math.max(0, now - last));
       last = now;
-      elapsed += dt;
+      elapsed += dt * cutsceneSpeedMultiplier;
       const t = Math.min(1, elapsed / Math.max(1, durationMs));
       onTick(t);
       if (t >= 1) {
@@ -220,6 +231,15 @@ export function getCutInAccentColor(templateId: string): string {
       return '#F472B6';
     case 'stella_winx':
       return '#FB923C';
+    case 'sailor_mercury':
+    case 'ami_civil':
+      return '#38BDF8';
+    case 'tecna_winx':
+      return '#4ADE80';
+    case 'zenith_drone':
+      return '#FB7185';
+    case 'zenith_robot':
+      return '#F43F5E';
     default:
       return '#FACC15';
   }

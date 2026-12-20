@@ -53,7 +53,14 @@ export type SkillIconKey =
   | 'heal'
   | 'slash';
 
-export type StatusEffectId = 'cosmic_shield' | 'frozen_slow' | 'armor_break' | 'bubble_mist';
+export type StatusEffectId =
+  | 'cosmic_shield'
+  | 'frozen_slow'
+  | 'armor_break'
+  | 'bubble_mist'
+  | 'water_barrier'
+  | 'firewall_hex'
+  | 'system_overload';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -79,7 +86,11 @@ export interface Skill {
   minRange: number;
   maxRange: number;
   aoeRadius?: number;
+  aoeShape?: 'square' | 'line' | 'cross';
+  aoeLength?: number;
+  aoeTargetAllies?: boolean;
   power: number;
+  flatHeal?: number;
   type: 'damage' | 'heal' | 'aoe';
   isSupreme: boolean;
   projectileId: string;
@@ -87,6 +98,10 @@ export interface Skill {
   quote: string;
   stunChance?: number;
   barrierAmount?: number;
+  knockbackTiles?: number;
+  guaranteedHit?: boolean;
+  ignoreResPct?: number;
+  castPose?: 'cast' | 'shield' | 'dash';
   statusEffect?: SkillStatusEffectConfig;
 }
 
@@ -212,6 +227,7 @@ export type BattlePhase =
   | 'chapter1_3a'
   | 'chapter1_end'
   | 'chapter2_4a'
+  | 'chapter2_4b'
   | 'player'
   | 'animating'
   | 'enemy'
@@ -345,6 +361,7 @@ export interface ExplorationRenderState {
   classroomTalkedIds?: ClassroomNpcId[];
   classroomBellRung?: boolean;
   amiPose?: AmiCivilPose;
+  zenithInspectedIds?: Array<'turret' | 'tecna' | 'portal'>;
   nearbyPrompt: string | null;
 }
 
@@ -498,6 +515,10 @@ export interface ForecastTargetPreview {
   stunChancePct?: number;
   statusLabel?: string;
   statusChancePct?: number;
+  knockbackTiles?: number;
+  guaranteedHit?: boolean;
+  ignoreResPct?: number;
+  damageReductionPct?: number;
 }
 
 export interface ForecastHealPreview {
@@ -510,6 +531,7 @@ export interface ForecastHealPreview {
   barrierAmount: number;
   projectedHp: number;
   statusLabel?: string;
+  affectsAdjacentAllies?: boolean;
 }
 
 export interface PendingCombatAction {
@@ -548,7 +570,8 @@ export type ExplorationSceneId =
   | '2d_praca'
   | '2e_escola'
   | '3a_sala'
-  | '4a_zenite';
+  | '4a_zenite'
+  | '4b_zenite';
 
 export interface PlazaMonsterPatrol {
   id: string;

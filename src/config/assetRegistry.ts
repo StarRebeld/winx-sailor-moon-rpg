@@ -257,6 +257,7 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
 };
 
 export const CLASSROOM_3A_SHEET_URL = '/assets/aistudio/image_960f43d6.png';
+export const STELLA_LETTER_BG_URL = '/assets/aistudio/image_a9044793.png';
 
 export const CHAPTER2_ASSETS = {
   zenithBgUrl:
@@ -493,6 +494,31 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
         '/assets/aistudio/image_bab29666-3594-4562-b9de-4b2dd9e30515_4d255797.jpg',
       smooth: true,
       supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#312E81',
+      secondary: '#1E1B4B',
+      hair: '#1E1B4B',
+      skin: '#312E81',
+      aura: '#A855F7',
+      accent: '#FDE047',
+    },
+    archetype: 'sentinel',
+  },
+  luna_clean: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/image_5a53c470-97de-48c5-bef4-7c010b6c619e_962576b2.jpg',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'luna_3x3',
+      sheet1Url:
+        '/assets/aistudio/image_bab29666-3594-4562-b9de-4b2dd9e30515_4d255797.jpg',
+      smooth: true,
+      supersample: 2,
+      removeBandAid: true,
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
@@ -800,7 +826,7 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   tecna_firewall_digital: {
     id: 'tecna_firewall_digital',
     sheetUrl: null,
-    renderMode: 'beam',
+    renderMode: 'area_impact',
     frameWidth: 48,
     frameHeight: 48,
     spacing: 2,
@@ -808,7 +834,59 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
     fps: 12,
     color: '#22C55E',
     glowColor: '#A78BFA',
+    style: 'orb',
+  },
+  mercury_ilusao_aquatica: {
+    id: 'mercury_ilusao_aquatica',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#0EA5E9',
+    glowColor: '#7DD3FC',
+    style: 'wave',
+  },
+  mercury_fulgor_aquatico: {
+    id: 'mercury_fulgor_aquatico',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 64,
+    frameHeight: 40,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#38BDF8',
+    glowColor: '#E0F2FE',
     style: 'lance',
+  },
+  tecna_sobrecarga_sistema: {
+    id: 'tecna_sobrecarga_sistema',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 40,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#A3E635',
+    glowColor: '#38BDF8',
+    style: 'bolt',
+  },
+  tecna_tempestade_dados: {
+    id: 'tecna_tempestade_dados',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#10B981',
+    glowColor: '#C084FC',
+    style: 'wave',
   },
   drone_laser: {
     id: 'drone_laser',

@@ -14,6 +14,7 @@ import { EconomyIcon } from './EconomyIcon';
 import { MenuMascot } from './MenuMascot';
 
 interface PauseModalProps {
+  restartLabel?: string;
   onResume: () => void;
   onRestart: () => void;
   onOpenSettings: () => void;
@@ -21,6 +22,7 @@ interface PauseModalProps {
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
+  restartLabel = 'Reiniciar Prólogo',
   onResume,
   onRestart,
   onOpenSettings,
@@ -77,7 +79,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 text-sky-300" />
-              <span>Reiniciar Prólogo</span>
+              <span>{restartLabel}</span>
             </button>
 
             <button

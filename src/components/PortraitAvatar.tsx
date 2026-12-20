@@ -58,6 +58,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
       templateId === 'bunny_civil' ||
       templateId === 'ikuko' ||
       templateId === 'luna' ||
+      templateId === 'luna_clean' ||
       templateId === 'stella_civil' ||
       templateId === 'sailor_moon';
     return (

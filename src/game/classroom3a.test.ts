@@ -13,7 +13,7 @@ import {
   pickClassroom3ANpcByDistance,
 } from './house25d';
 
-test('Scene 3A has 3 isometric rows of desks with exactly 1 empty desk beside Bunny', () => {
+test('Scene 3A has 3 isometric rows of desks with 2 side-by-side empty desks for Bunny and Stella', () => {
   assert.equal(CLASSROOM_3A_DESKS.length, 9);
 
   for (const row of [1, 2, 3] as const) {
@@ -25,15 +25,30 @@ test('Scene 3A has 3 isometric rows of desks with exactly 1 empty desk beside Bu
   }
 
   const emptyDesks = CLASSROOM_3A_DESKS.filter((d) => d.occupant === 'empty');
-  assert.equal(emptyDesks.length, 1, 'Classroom must have exactly 1 empty desk');
-  const emptyDesk = emptyDesks[0];
+  assert.equal(emptyDesks.length, 2, 'Classroom must have exactly 2 empty desks (Bunny + Stella)');
+  assert.ok(emptyDesks.every((d) => d.row === 2), 'Both empty desks must sit side-by-side in row 2');
 
-  // Empty desk must be right next to Bunny's window-side spot
-  const distToBunny = Math.hypot(
-    emptyDesk.x - CLASSROOM_3A_COORDS.bunnyWindowSpot.x,
-    emptyDesk.y - CLASSROOM_3A_COORDS.bunnyWindowSpot.y
+  const [bunnyDesk, stellaDesk] = emptyDesks;
+  const distBunnyToDesk = Math.hypot(
+    bunnyDesk.x - CLASSROOM_3A_COORDS.bunnyWindowSpot.x,
+    bunnyDesk.y - CLASSROOM_3A_COORDS.bunnyWindowSpot.y
   );
-  assert.ok(distToBunny > 45 && distToBunny < 130, `Unexpected distance: ${distToBunny}`);
+  assert.ok(distBunnyToDesk > 45 && distBunnyToDesk < 110, `Unexpected distance to Bunny desk: ${distBunnyToDesk}`);
+
+  const distStellaToDesk = Math.hypot(
+    stellaDesk.x - CLASSROOM_3A_COORDS.stellaEmptyDeskSpot.x,
+    stellaDesk.y - CLASSROOM_3A_COORDS.stellaEmptyDeskSpot.y
+  );
+  assert.ok(distStellaToDesk > 45 && distStellaToDesk < 110, `Unexpected distance to Stella desk: ${distStellaToDesk}`);
+
+  const distBunnyToStella = Math.hypot(
+    CLASSROOM_3A_COORDS.stellaEmptyDeskSpot.x - CLASSROOM_3A_COORDS.bunnyWindowSpot.x,
+    CLASSROOM_3A_COORDS.stellaEmptyDeskSpot.y - CLASSROOM_3A_COORDS.bunnyWindowSpot.y
+  );
+  assert.ok(
+    distBunnyToStella > 160 && distBunnyToStella < 270,
+    `Bunny and Stella must sit at two separate side-by-side desks (dist=${distBunnyToStella})`
+  );
 
   // Naru and Umino must be seated in the classroom
   assert.equal(CLASSROOM_3A_DESKS.filter((d) => d.occupant === 'naru').length, 1);

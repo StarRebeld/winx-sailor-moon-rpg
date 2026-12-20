@@ -12,6 +12,15 @@ export type SfxKind =
   | 'cast'
   | 'moon_skill'
   | 'stella_skill'
+  | 'mercury_skill'
+  | 'mercury_bubbles'
+  | 'mercury_wave'
+  | 'tecna_skill'
+  | 'tecna_laser'
+  | 'tecna_pulse'
+  | 'drone_laser'
+  | 'robot_slash'
+  | 'cutin_zenith'
   | 'combo_chord'
   | 'cutin'
   | 'flash'
@@ -62,6 +71,8 @@ const VOICE_LOW_SPEAKERS = new Set([
   'darcy',
   'stormy',
   'shadow_fiend',
+  'zenith_drone',
+  'zenith_robot',
 ]);
 
 export function normalizeBgmMode(mode: LegacyBgmMode): BgmMode {
@@ -114,14 +125,25 @@ export function getSpeakerVoiceProfile(speakerId?: string): SpeakerVoiceProfile 
     };
   }
 
-  // Mid voice: Naru, Luna, Ikuko, cidadãos, estudante, Galática, TV
+  // Mid voice: Naru, Luna, Ami, Tecna, Ikuko, cidadãos, estudante, Galática, TV
   return {
     pitchClass: 'mid',
-    baseFreqHz: id === 'luna' ? 492 : id === 'npc_naru' ? 462 : id === 'galaxia' ? 415 : 438,
-    waveType: 'sine',
+    baseFreqHz:
+      id === 'luna' || id === 'luna_clean'
+        ? 492
+        : id === 'ami_civil' || id === 'sailor_mercury'
+        ? 532
+        : id === 'tecna_winx'
+        ? 560
+        : id === 'npc_naru'
+        ? 462
+        : id === 'galaxia'
+        ? 415
+        : 438,
+    waveType: id === 'tecna_winx' ? 'triangle' : 'sine',
     gainScale: 0.68,
     minIntervalMs: 60,
-    pitchJitter: 34,
+    pitchJitter: id === 'tecna_winx' ? 22 : 34,
   };
 }
 
@@ -141,10 +163,34 @@ export function shouldPlayDialogueBlip(
 
 export function getSkillCastSfx(
   attackerTemplateId: string
-): 'moon_skill' | 'stella_skill' | 'cast' {
+): 'moon_skill' | 'stella_skill' | 'mercury_skill' | 'tecna_skill' | 'drone_laser' | 'robot_slash' | 'cast' {
   if (attackerTemplateId === 'sailor_moon') return 'moon_skill';
   if (attackerTemplateId === 'stella_winx') return 'stella_skill';
+  if (attackerTemplateId === 'sailor_mercury') return 'mercury_skill';
+  if (attackerTemplateId === 'tecna_winx') return 'tecna_skill';
+  if (attackerTemplateId === 'zenith_drone') return 'drone_laser';
+  if (attackerTemplateId === 'zenith_robot') return 'robot_slash';
   return 'cast';
+}
+
+export function getSkillSpecificSfx(
+  attackerTemplateId: string,
+  skillId?: string
+): SfxKind {
+  if (skillId === 'mercury_bolhas_sabao') return 'mercury_bubbles';
+  if (skillId === 'mercury_ilusao_aquatica' || skillId === 'mercury_fulgor_aquatico') {
+    return 'mercury_wave';
+  }
+  if (skillId === 'mercury_barreira_agua') return 'mercury_bubbles';
+  if (skillId === 'tecna_raio_tecnologico') return 'tecna_laser';
+  if (
+    skillId === 'tecna_firewall_digital' ||
+    skillId === 'tecna_sobrecarga_sistema' ||
+    skillId === 'tecna_tempestade_dados'
+  ) {
+    return 'tecna_pulse';
+  }
+  return getSkillCastSfx(attackerTemplateId);
 }
 
 // Note frequency helpers (A4 = 440 Hz equal temperament)

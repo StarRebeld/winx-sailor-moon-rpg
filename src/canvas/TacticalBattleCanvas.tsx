@@ -33,6 +33,7 @@ import {
   TOKYO_2C_EXITS,
   TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
+  ZENITH_4B_COORDS,
   getDepthScale2A,
 } from '../game/house25d';
 import { isPassableTerrain } from '../game/tacticalLogic';
@@ -61,6 +62,7 @@ import {
   getProcessedTokyoNpcSheets,
   getProcessedTransformFrames,
   getProcessedTransformVfxFrames,
+  getProcessedZenithEnemiesCache,
   resolveCharacterFrame,
 } from './spriteProcessor';
 import {
@@ -125,6 +127,14 @@ export interface CanvasRenderState {
   prologueVisuals: PrologueVisualState;
   exploration?: ExplorationRenderState | null;
   particleBurstSignal: { id: number; x: number; y: number; color: string; count: number } | null;
+  comboLinkSignal?: {
+    id: number;
+    fromX: number;
+    fromY: number;
+    toX: number;
+    toY: number;
+    until: number;
+  } | null;
 }
 
 interface TacticalBattleCanvasProps {
@@ -375,7 +385,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             rawTargetY =
               mapSlot.gridOffsetY + (bunnyUnit.renderY + 0.5) * mapSlot.tileSize - 10;
           }
-        } else if (state.exploration.scene === '4a_zenite') {
+        } else if (
+          state.exploration.scene === '4a_zenite' ||
+          state.exploration.scene === '4b_zenite'
+        ) {
           targetZoom = 1;
           boundsMinX = 0;
           boundsMaxX = WORLD_WIDTH;
@@ -2009,7 +2022,8 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           targetHeight: number,
           shadowRx: number,
           shadowRy: number,
-          bubbleNpcId?: 'haruna' | 'naru' | 'umino'
+          bubbleNpcId?: 'haruna' | 'naru' | 'umino',
+          flipX = false
         ) => {
           // Gentle isometric depth scale matched to the classroom floor perspective
           const tDepth = Math.max(0, Math.min(1, (y - 250) / 410));
@@ -2028,7 +2042,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.save();
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, x - w / 2, y - h, w, h);
+          ctx.translate(x, y);
+          if (flipX) ctx.scale(-1, 1);
+          ctx.drawImage(img, -w / 2, -h, w, h);
           ctx.restore();
 
           if (
@@ -2036,11 +2052,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             exp3A.nearbyClassroomNpcId === bubbleNpcId &&
             !exp3A.activeClassroomNpcId
           ) {
-            drawNpcSpeechBubble(x, y - h - 10, true);
+            drawNpcSpeechBubble(x, y - h - 12, true);
           }
         };
 
         // 1. Professora Haruna (Row 1: Col 1 idle, Col 2 explaining, Col 3 angry)
+        // O púlpito de madeira já existe no cenário de fundo, evitando sprite duplicado sobre o estrado.
         const harunaPose = exp3A.harunaPose ?? 'idle';
         const harunaFrame =
           harunaPose === 'angry'
@@ -2056,27 +2073,13 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               CLASSROOM_3A_NPCS.haruna.x,
               CLASSROOM_3A_NPCS.haruna.y,
               CLASSROOM_3A_NPCS.haruna.targetHeight,
-              22,
-              7,
+              32,
+              10,
               'haruna'
             ),
         });
 
-        // 2. Púlpito da professora sobreposto no estrado (Row 3, Col 3)
-        tokyoDrawQueue.push({
-          sortY: CLASSROOM_3A_COORDS.podium.y,
-          draw: () =>
-            drawClassroomSprite(
-              classroomSheet3A.podium,
-              CLASSROOM_3A_COORDS.podium.x,
-              CLASSROOM_3A_COORDS.podium.y,
-              CLASSROOM_3A_COORDS.podium.targetHeight,
-              44,
-              14
-            ),
-        });
-
-        // 3. As 3 fileiras de carteiras (com exatamente 1 carteira vazia ao lado da Bunny)
+        // 2. As 3 fileiras de carteiras (+45% escala e flipX=true voltadas para o quadro negro e Haruna)
         for (const desk of CLASSROOM_3A_DESKS) {
           const sprite =
             desk.occupant === 'empty'
@@ -2088,7 +2091,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               : desk.occupant === 'girl'
               ? classroomSheet3A.girl
               : classroomSheet3A.boy;
-          const baseH = desk.occupant === 'empty' ? 104 : 124;
+          const baseH = desk.occupant === 'empty' ? 151 : 180;
           const bubbleId =
             desk.occupant === 'naru'
               ? 'naru'
@@ -2098,13 +2101,176 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           tokyoDrawQueue.push({
             sortY: desk.y,
             draw: () =>
-              drawClassroomSprite(sprite, desk.x, desk.y, baseH, 36, 12, bubbleId),
+              drawClassroomSprite(sprite, desk.x, desk.y, baseH, 52, 17, bubbleId, true),
           });
         }
 
         tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
+      } else if (isExploration && state.exploration?.scene === '4b_zenite') {
+        const exp4B = state.exploration;
+        const turretCache = getProcessedZenithEnemiesCache();
+        const inspected = exp4B.zenithInspectedIds ?? [];
+
+        // Fenda Dimensional azul cintilante na borda esquerda da plataforma
+        tokyoDrawQueue.push({
+          sortY: ZENITH_4B_COORDS.portalPos.y - 6,
+          draw: () => {
+            const px = ZENITH_4B_COORDS.portalPos.x;
+            const py = ZENITH_4B_COORDS.portalPos.y - 64;
+            const pulse = 0.85 + 0.15 * Math.sin(now * 0.0045);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const outer = ctx.createRadialGradient(px, py, 8, px, py, 78 * pulse);
+            outer.addColorStop(0, 'rgba(224,242,254,0.92)');
+            outer.addColorStop(0.32, 'rgba(56,189,248,0.68)');
+            outer.addColorStop(0.68, 'rgba(37,99,235,0.28)');
+            outer.addColorStop(1, 'rgba(14,165,233,0)');
+            ctx.fillStyle = outer;
+            ctx.beginPath();
+            ctx.ellipse(px, py, 44 * pulse, 72 * pulse, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(186,230,253,0.85)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(px, py, 24 * pulse, 48 * pulse, 0.08 * Math.sin(now * 0.003), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            if (!inspected.includes('portal') && exp4B.stage === 'free_roam') {
+              drawNpcSpeechBubble(px, py - 84, true);
+            }
+          },
+        });
+
+        // Torreta de Energia (sprite extra Row 2 Col 2 da folha de inimigos de Zênite)
+        tokyoDrawQueue.push({
+          sortY: ZENITH_4B_COORDS.turretPos.y,
+          draw: () => {
+            const tx = ZENITH_4B_COORDS.turretPos.x;
+            const ty = ZENITH_4B_COORDS.turretPos.y;
+            const isScanned = inspected.includes('turret');
+            const pulse = 0.78 + 0.22 * Math.sin(now * 0.006);
+            drawUnitDepthShadow(ctx, state.map.id, tx, ty, 44, 14, true);
+
+            if (turretCache?.turret) {
+              const tImg = turretCache.turret;
+              const targetH = 116;
+              const targetW = (tImg.width / Math.max(1, tImg.height)) * targetH;
+              ctx.save();
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(tImg, tx - targetW / 2, ty - targetH, targetW, targetH);
+              ctx.restore();
+            }
+
+            // Brilho do núcleo (rosa-vermelho corrompido antes de escanear, azul-esmeralda após estabilizar)
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const glowColor = isScanned
+              ? 'rgba(56,189,248,0.55)'
+              : 'rgba(244,63,94,0.6)';
+            const g = ctx.createRadialGradient(tx, ty - 62, 4, tx, ty - 62, 34 * pulse);
+            g.addColorStop(0, '#FFFFFF');
+            g.addColorStop(0.35, glowColor);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(tx, ty - 62, 34 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            if (!isScanned && exp4B.stage === 'free_roam') {
+              drawNpcSpeechBubble(tx, ty - 128, true);
+            }
+          },
+        });
+
+        tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
       }
       let nextTokyoDrawIdx = 0;
+
+      // Link luminoso de Combo em Dupla entre aliadas adjacentes (ex: Sailor Mercury & Tecna)
+      if (!isExploration && !state.isPrologue) {
+        const livingAllies = state.units.filter(
+          (u) => u.faction === 'ally' && u.hp > 0
+        );
+        const activeLink =
+          state.comboLinkSignal && performance.now() < state.comboLinkSignal.until
+            ? state.comboLinkSignal
+            : null;
+        for (let i = 0; i < livingAllies.length; i++) {
+          for (let j = i + 1; j < livingAllies.length; j++) {
+            const a = livingAllies[i];
+            const b = livingAllies[j];
+            const dist = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+            if (dist !== 1) continue;
+
+            const isMercuryTecna =
+              (a.templateId === 'sailor_mercury' && b.templateId === 'tecna_winx') ||
+              (a.templateId === 'tecna_winx' && b.templateId === 'sailor_mercury');
+            const isSelectedPair =
+              state.selectedUnitId === a.id || state.selectedUnitId === b.id;
+            const isSignalPair =
+              Boolean(activeLink) &&
+              ((activeLink!.fromX === a.x &&
+                activeLink!.fromY === a.y &&
+                activeLink!.toX === b.x &&
+                activeLink!.toY === b.y) ||
+                (activeLink!.fromX === b.x &&
+                  activeLink!.fromY === b.y &&
+                  activeLink!.toX === a.x &&
+                  activeLink!.toY === a.y));
+
+            const pa = getUnitFeetPos(a.renderX, a.renderY);
+            const pb = getUnitFeetPos(b.renderX, b.renderY);
+            const ay = pa.y - 24;
+            const by = pb.y - 24;
+            const mx = (pa.x + pb.x) * 0.5;
+            const my = (ay + by) * 0.5 - 6;
+            const pulse = 0.55 + 0.45 * Math.sin(now * (isSignalPair ? 0.02 : 0.006));
+            const intensity = isSignalPair ? 1 : isSelectedPair ? 0.82 : isMercuryTecna ? 0.55 : 0.34;
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const linkGrad = ctx.createLinearGradient(pa.x, ay, pb.x, by);
+            if (isMercuryTecna) {
+              linkGrad.addColorStop(0, `rgba(56,189,248,${(0.75 * intensity * pulse).toFixed(3)})`);
+              linkGrad.addColorStop(0.5, `rgba(254,240,138,${(0.95 * intensity).toFixed(3)})`);
+              linkGrad.addColorStop(1, `rgba(74,222,128,${(0.75 * intensity * pulse).toFixed(3)})`);
+            } else {
+              linkGrad.addColorStop(0, `rgba(251,191,36,${(0.65 * intensity * pulse).toFixed(3)})`);
+              linkGrad.addColorStop(0.5, `rgba(254,249,195,${(0.88 * intensity).toFixed(3)})`);
+              linkGrad.addColorStop(1, `rgba(244,114,182,${(0.65 * intensity * pulse).toFixed(3)})`);
+            }
+            ctx.strokeStyle = linkGrad;
+            ctx.lineCap = 'round';
+            ctx.lineWidth = (isSignalPair ? 11 : isSelectedPair ? 6.5 : 4.2) * (0.8 + 0.3 * pulse);
+            ctx.beginPath();
+            ctx.moveTo(pa.x, ay);
+            ctx.quadraticCurveTo(mx, my, pb.x, by);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(255,255,255,${(0.9 * intensity).toFixed(3)})`;
+            ctx.lineWidth = isSignalPair ? 3.2 : 1.6;
+            ctx.stroke();
+
+            // Losango central brilhante do elo de dupla
+            const diamondR = isSignalPair ? 9 + pulse * 5 : isSelectedPair ? 6 : 4;
+            ctx.fillStyle = isSignalPair
+              ? `rgba(254,249,195,${(0.95 * pulse).toFixed(3)})`
+              : `rgba(253,224,71,${(0.78 * intensity).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(mx, my - diamondR);
+            ctx.lineTo(mx + diamondR, my);
+            ctx.lineTo(mx, my + diamondR);
+            ctx.lineTo(mx - diamondR, my);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
 
       for (const unit of sortedUnits) {
         const unitFeetPos = getUnitFeetPos(unit.renderX, unit.renderY);
@@ -2171,15 +2337,17 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               ? 1.56
               : unit.templateId === 'zenith_drone'
               ? 1.28
-              : unit.templateId === 'luna'
+              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
               ? 1.08
               : 1.42
-            : isExploration && state.exploration?.scene === '4a_zenite'
+            : isExploration &&
+              (state.exploration?.scene === '4a_zenite' ||
+                state.exploration?.scene === '4b_zenite')
             ? unit.templateId === 'zenith_robot'
               ? 1.52
               : unit.templateId === 'zenith_drone'
               ? 1.26
-              : unit.templateId === 'luna'
+              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
               ? 1.04
               : 1.42
             : isExploration &&
@@ -2188,11 +2356,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 state.exploration?.scene === '2e_escola')
             ? (unit.templateId === 'shadow_fiend'
                 ? 1.32
-                : unit.templateId === 'luna'
+                : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
                 ? 1.04
                 : 1.25) * depth2A
             : isExploration && state.exploration?.scene === '3a_sala'
-            ? 1.24 * (0.88 + Math.max(0, Math.min(1, (feetAnchorY - 250) / 410)) * 0.24)
+            ? 3.65 * (0.88 + Math.max(0, Math.min(1, (feetAnchorY - 250) / 410)) * 0.24)
             : isExploration &&
               (unit.templateId === 'bunny_civil' || unit.templateId === 'ikuko')
             ? state.exploration?.scene === '1b_terreo'
@@ -2738,6 +2906,65 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                   ctx.textBaseline = 'middle';
                   ctx.fillText('▼', ux + Math.cos(a) * (22 * shadowMult), feetAnchorY - 30);
                   ctx.fillText('▼', ux + Math.cos(a + Math.PI) * (22 * shadowMult), feetAnchorY - 18);
+                } else if (st.id === 'water_barrier') {
+                  // Esfera translúcida azul de Barreira de Água (DEF/RES↑)
+                  const bGrad = ctx.createRadialGradient(
+                    ux,
+                    feetAnchorY - 24 * spriteScale * 0.55,
+                    5,
+                    ux,
+                    feetAnchorY - 24 * spriteScale * 0.55,
+                    33 * shadowMult
+                  );
+                  bGrad.addColorStop(0, `rgba(224,242,254,${(0.14 + 0.08 * pulse).toFixed(3)})`);
+                  bGrad.addColorStop(0.7, `rgba(56,189,248,${(0.24 + 0.1 * pulse).toFixed(3)})`);
+                  bGrad.addColorStop(1, 'rgba(14,165,233,0)');
+                  ctx.fillStyle = bGrad;
+                  ctx.beginPath();
+                  ctx.arc(ux, feetAnchorY - 24 * spriteScale * 0.55, 33 * shadowMult, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.strokeStyle = `rgba(125,211,252,${(0.68 + 0.24 * pulse).toFixed(3)})`;
+                  ctx.lineWidth = 2.1;
+                  ctx.beginPath();
+                  ctx.ellipse(ux, feetAnchorY, 26 * shadowMult, 10.5 * shadowMult, 0, 0, Math.PI * 2);
+                  ctx.stroke();
+                } else if (st.id === 'firewall_hex') {
+                  // Hexágono verde neon de Firewall Hexagonal (-30% dano)
+                  const hexR = (25 + 3 * pulse) * shadowMult;
+                  ctx.strokeStyle = `rgba(74,222,128,${(0.72 + 0.22 * pulse).toFixed(3)})`;
+                  ctx.lineWidth = 2.2;
+                  ctx.beginPath();
+                  for (let s = 0; s <= 6; s++) {
+                    const ang = (s * Math.PI) / 3 + now * 0.0012;
+                    const hx = ux + Math.cos(ang) * hexR;
+                    const hy = feetAnchorY - 22 + Math.sin(ang) * hexR * 0.72;
+                    if (s === 0) ctx.moveTo(hx, hy);
+                    else ctx.lineTo(hx, hy);
+                  }
+                  ctx.stroke();
+                } else if (st.id === 'system_overload') {
+                  // Glitch elétrico verde/magenta de Sobrecarga de Sistema (DEF/VEL↓)
+                  ctx.strokeStyle = `rgba(163,230,53,${(0.7 + 0.25 * pulse).toFixed(3)})`;
+                  ctx.lineWidth = 2.2;
+                  ctx.setLineDash([4, 3]);
+                  ctx.beginPath();
+                  ctx.ellipse(ux, feetAnchorY, 26 * shadowMult, 10.5 * shadowMult, 0, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.setLineDash([]);
+                  ctx.fillStyle = '#BEF264';
+                  ctx.font = 'bold 11px sans-serif';
+                  ctx.textAlign = 'center';
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText('⚡', ux + Math.sin(now * 0.01) * 18 * shadowMult, feetAnchorY - 30);
+                } else if (st.id === 'bubble_mist') {
+                  ctx.strokeStyle = `rgba(186,230,253,${(0.65 + 0.25 * pulse).toFixed(3)})`;
+                  ctx.lineWidth = 1.6;
+                  for (let i = 0; i < 3; i++) {
+                    const ang = now * 0.0028 + (i * Math.PI * 2) / 3;
+                    ctx.beginPath();
+                    ctx.arc(ux + Math.cos(ang) * 20 * shadowMult, feetAnchorY - 18 - (i * 6), 4.5, 0, Math.PI * 2);
+                    ctx.stroke();
+                  }
                 }
                 ctx.restore();
               }
@@ -2754,18 +2981,42 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                     ? 'rgba(113, 63, 18, 0.94)'
                     : st.id === 'frozen_slow'
                     ? 'rgba(8, 51, 68, 0.94)'
+                    : st.id === 'water_barrier'
+                    ? 'rgba(12, 74, 110, 0.94)'
+                    : st.id === 'firewall_hex'
+                    ? 'rgba(20, 83, 45, 0.94)'
+                    : st.id === 'system_overload'
+                    ? 'rgba(54, 83, 20, 0.94)'
+                    : st.id === 'bubble_mist'
+                    ? 'rgba(14, 116, 144, 0.94)'
                     : 'rgba(136, 19, 55, 0.94)';
                 const stroke =
                   st.id === 'cosmic_shield'
                     ? '#FDE047'
                     : st.id === 'frozen_slow'
                     ? '#67E8F9'
+                    : st.id === 'water_barrier'
+                    ? '#7DD3FC'
+                    : st.id === 'firewall_hex'
+                    ? '#4ADE80'
+                    : st.id === 'system_overload'
+                    ? '#BEF264'
+                    : st.id === 'bubble_mist'
+                    ? '#BAE6FD'
                     : '#FDA4AF';
                 const symbol =
                   st.id === 'cosmic_shield'
                     ? '🛡'
                     : st.id === 'frozen_slow'
                     ? '❄'
+                    : st.id === 'water_barrier'
+                    ? '💧'
+                    : st.id === 'firewall_hex'
+                    ? '⬡'
+                    : st.id === 'system_overload'
+                    ? '⚡'
+                    : st.id === 'bubble_mist'
+                    ? '○'
                     : '↓';
                 ctx.fillStyle = bg;
                 ctx.strokeStyle = stroke;
@@ -3345,6 +3596,364 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       for (const proj of state.projectiles) {
         const spec =
           PROJECTILE_ASSETS[proj.projectileId] ?? PROJECTILE_ASSETS.galaxia_feixe_estelar;
+        // VFX exclusivos de alta definição para as 8 habilidades + inimigos do Capítulo 2 (Zênite)
+        if (
+          spec.id === 'mercury_bolhas_sabao' ||
+          spec.id === 'mercury_ilusao_aquatica' ||
+          spec.id === 'mercury_barreira_agua' ||
+          spec.id === 'mercury_fulgor_aquatico' ||
+          spec.id === 'tecna_raio_tecnologico' ||
+          spec.id === 'tecna_firewall_digital' ||
+          spec.id === 'tecna_sobrecarga_sistema' ||
+          spec.id === 'tecna_tempestade_dados' ||
+          spec.id === 'drone_laser' ||
+          spec.id === 'robot_plasma_slash'
+        ) {
+          const fromW = gridCenterToWorld({ x: proj.fromX, y: proj.fromY }, gridProj);
+          const toW = gridCenterToWorld({ x: proj.toX, y: proj.toY }, gridProj);
+          const p = Math.max(0, Math.min(1, proj.progress));
+          const fade = Math.sin(p * Math.PI);
+          const angle = Math.atan2(toW.y - fromW.y, toW.x - fromW.x);
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+
+          if (spec.id === 'mercury_bolhas_sabao') {
+            // Neblina cristalina + 14 bolhas iridescentes subindo na área 3x3
+            const rMist = (42 + p * 98);
+            const mist = ctx.createRadialGradient(toW.x, toW.y, 10, toW.x, toW.y, rMist);
+            mist.addColorStop(0, `rgba(186,230,253,${0.48 * fade})`);
+            mist.addColorStop(0.55, `rgba(56,189,248,${0.32 * fade})`);
+            mist.addColorStop(1, 'rgba(14,165,233,0)');
+            ctx.fillStyle = mist;
+            ctx.beginPath();
+            ctx.ellipse(toW.x, toW.y, rMist * 1.12, rMist * 0.68, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalCompositeOperation = 'source-over';
+            for (let i = 0; i < 14; i++) {
+              const seed = i * 2.39996;
+              const spread = (18 + (i % 4) * 26) * (0.55 + 0.65 * p);
+              const bx = toW.x + Math.cos(seed + p * 1.6) * spread;
+              const by = toW.y + Math.sin(seed) * spread * 0.48 - p * (36 + (i % 5) * 14);
+              const br = (6 + (i % 4) * 4.5) * (0.65 + 0.45 * Math.sin(p * Math.PI));
+              const bGrad = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.3, 1, bx, by, br);
+              bGrad.addColorStop(0, `rgba(255,255,255,${0.85 * fade})`);
+              bGrad.addColorStop(0.55, `rgba(125,211,252,${0.42 * fade})`);
+              bGrad.addColorStop(1, `rgba(14,165,233,${0.72 * fade})`);
+              ctx.fillStyle = bGrad;
+              ctx.beginPath();
+              ctx.arc(bx, by, br, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = `rgba(224,242,254,${0.92 * fade})`;
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+            }
+          } else if (spec.id === 'mercury_barreira_agua') {
+            // Anéis concêntricos de água girando + domo translúcido de escudo
+            const r = 34 + Math.sin(p * Math.PI) * 24;
+            const dome = ctx.createRadialGradient(toW.x, toW.y - 14, 6, toW.x, toW.y - 14, r * 1.25);
+            dome.addColorStop(0, `rgba(224,242,254,${0.45 * fade})`);
+            dome.addColorStop(0.65, `rgba(56,189,248,${0.36 * fade})`);
+            dome.addColorStop(1, 'rgba(14,165,233,0)');
+            ctx.fillStyle = dome;
+            ctx.beginPath();
+            ctx.arc(toW.x, toW.y - 14, r * 1.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            for (let k = 0; k < 3; k++) {
+              ctx.strokeStyle = k === 0 ? `rgba(255,255,255,${0.9 * fade})` : `rgba(56,189,248,${0.85 * fade})`;
+              ctx.lineWidth = k === 0 ? 3 : 2;
+              ctx.beginPath();
+              ctx.ellipse(
+                toW.x,
+                toW.y - 6 - k * 10,
+                r * (0.9 + k * 0.14),
+                r * 0.34,
+                Math.sin(p * Math.PI * 2 + k) * 0.35,
+                0,
+                Math.PI * 2
+              );
+              ctx.stroke();
+            }
+            for (let d = 0; d < 8; d++) {
+              const a = p * 5.2 + (d * Math.PI * 2) / 8;
+              ctx.fillStyle = `rgba(224,242,254,${0.95 * fade})`;
+              ctx.beginPath();
+              ctx.arc(toW.x + Math.cos(a) * r, toW.y - 12 + Math.sin(a) * r * 0.55, 3.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else if (spec.id === 'tecna_raio_tecnologico') {
+            // Feixe digital esmeralda-ciano com núcleo branco e losangos de dados
+            const endX = fromW.x + (toW.x - fromW.x) * Math.min(1, p * 1.35);
+            const endY = fromW.y + (toW.y - fromW.y) * Math.min(1, p * 1.35);
+            ctx.strokeStyle = `rgba(74,222,128,${0.52 * fade})`;
+            ctx.lineWidth = 18 * (0.5 + 0.5 * fade);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(fromW.x, fromW.y - 14);
+            ctx.lineTo(endX, endY - 14);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(34,211,238,${0.92 * fade})`;
+            ctx.lineWidth = 7;
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+
+            for (let i = 0; i < 7; i++) {
+              const tBit = ((p * 1.6 + i * 0.16) % 1);
+              const bx = fromW.x + (toW.x - fromW.x) * tBit;
+              const by = fromW.y - 14 + (toW.y - fromW.y) * tBit + Math.sin(tBit * 16 + i) * 12;
+              ctx.fillStyle = i % 2 === 0 ? `rgba(134,239,172,${0.92 * fade})` : `rgba(167,139,250,${0.88 * fade})`;
+              ctx.fillRect(bx - 4, by - 4, 8, 8);
+            }
+          } else if (spec.id === 'mercury_ilusao_aquatica') {
+            // Anéis aquáticos espiralados + onda de empurrão ciano-índigo
+            const vortexR = 24 + p * 44;
+            const orbGrad = ctx.createRadialGradient(toW.x, toW.y - 16, 4, toW.x, toW.y - 16, vortexR * 1.25);
+            orbGrad.addColorStop(0, `rgba(224,242,254,${0.85 * fade})`);
+            orbGrad.addColorStop(0.5, `rgba(56,189,248,${0.55 * fade})`);
+            orbGrad.addColorStop(1, 'rgba(30,64,175,0)');
+            ctx.fillStyle = orbGrad;
+            ctx.beginPath();
+            ctx.arc(toW.x, toW.y - 16, vortexR * 1.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            for (let k = 0; k < 3; k++) {
+              ctx.strokeStyle = k === 0 ? `rgba(255,255,255,${0.92 * fade})` : `rgba(125,211,252,${0.85 * fade})`;
+              ctx.lineWidth = k === 0 ? 3.2 : 2.1;
+              ctx.beginPath();
+              ctx.ellipse(
+                toW.x,
+                toW.y - 14,
+                vortexR * (0.72 + k * 0.2),
+                vortexR * 0.34,
+                angle + p * 3.8 + k * 0.9,
+                0,
+                Math.PI * 2
+              );
+              ctx.stroke();
+            }
+
+            // Seta de onda direcional reforçando o empurrão de 1 casa
+            const waveDist = 14 + p * 36;
+            const wx = toW.x + Math.cos(angle) * waveDist;
+            const wy = toW.y - 16 + Math.sin(angle) * waveDist;
+            ctx.strokeStyle = `rgba(186,230,253,${0.9 * fade})`;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(wx, wy, 18 + p * 12, angle - 0.85, angle + 0.85);
+            ctx.stroke();
+          } else if (spec.id === 'mercury_fulgor_aquatico') {
+            // Feixe congelante reto de 3 casas + cristais de gelo ao longo da linha
+            const dirX = proj.toX - proj.fromX;
+            const dirY = proj.toY - proj.fromY;
+            const stepX = Math.abs(dirX) >= Math.abs(dirY) ? Math.sign(dirX) : 0;
+            const stepY = Math.abs(dirX) >= Math.abs(dirY) ? 0 : Math.sign(dirY);
+            const farTile = {
+              x: proj.fromX + (stepX || 1) * 3,
+              y: proj.fromY + stepY * 3,
+            };
+            const farW = gridCenterToWorld(farTile, gridProj);
+            const reach = Math.min(1, p * 1.45);
+            const ex = fromW.x + (farW.x - fromW.x) * reach;
+            const ey = fromW.y - 16 + (farW.y - fromW.y) * reach;
+
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = `rgba(14,165,233,${0.55 * fade})`;
+            ctx.lineWidth = 28 * (0.45 + 0.55 * fade);
+            ctx.beginPath();
+            ctx.moveTo(fromW.x, fromW.y - 16);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(125,211,252,${0.92 * fade})`;
+            ctx.lineWidth = 11;
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(255,255,255,${0.98 * fade})`;
+            ctx.lineWidth = 3.5;
+            ctx.stroke();
+
+            for (let s = 1; s <= 3; s++) {
+              const sW = gridCenterToWorld(
+                { x: proj.fromX + (stepX || 1) * s, y: proj.fromY + stepY * s },
+                gridProj
+              );
+              const localFade = Math.max(0, Math.min(1, (p * 1.6 - (s - 1) * 0.25) * 1.4)) * fade;
+              if (localFade <= 0.02) continue;
+              ctx.save();
+              ctx.translate(sW.x, sW.y - 16);
+              ctx.rotate(p * 1.8 + s);
+              ctx.fillStyle = `rgba(224,242,254,${0.92 * localFade})`;
+              const cr = 10 + localFade * 10;
+              ctx.beginPath();
+              ctx.moveTo(0, -cr);
+              ctx.lineTo(cr * 0.58, 0);
+              ctx.lineTo(0, cr);
+              ctx.lineTo(-cr * 0.58, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          } else if (spec.id === 'tecna_firewall_digital') {
+            // Domo hexagonal verde neon cobrindo Tecna e aliadas adjacentes
+            const isSelfCast = proj.fromX === proj.toX && proj.fromY === proj.toY;
+            const hexR = (isSelfCast ? 58 : 26) + p * (isSelfCast ? 48 : 36);
+            ctx.strokeStyle = `rgba(74,222,128,${0.94 * fade})`;
+            ctx.lineWidth = isSelfCast ? 3.8 : 3;
+            ctx.beginPath();
+            for (let s = 0; s <= 6; s++) {
+              const a = (s * Math.PI) / 3 + p * 1.25;
+              const hx = toW.x + Math.cos(a) * hexR;
+              const hy = toW.y - 14 + Math.sin(a) * hexR * 0.72;
+              if (s === 0) ctx.moveTo(hx, hy);
+              else ctx.lineTo(hx, hy);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = `rgba(34,197,94,${0.18 * fade})`;
+            ctx.fill();
+
+            ctx.strokeStyle = `rgba(196,181,253,${0.86 * fade})`;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            for (let s = 0; s <= 6; s++) {
+              const a = (s * Math.PI) / 3 - p * 2.1;
+              const hx = toW.x + Math.cos(a) * hexR * 0.64;
+              const hy = toW.y - 14 + Math.sin(a) * hexR * 0.46;
+              if (s === 0) ctx.moveTo(hx, hy);
+              else ctx.lineTo(hx, hy);
+            }
+            ctx.stroke();
+
+            if (!isSelfCast) {
+              const beam = ctx.createLinearGradient(fromW.x, fromW.y - 16, toW.x, toW.y - 16);
+              beam.addColorStop(0, 'rgba(139,92,246,0)');
+              beam.addColorStop(0.6, `rgba(34,197,94,${0.62 * fade})`);
+              beam.addColorStop(1, `rgba(255,255,255,${0.92 * fade})`);
+              ctx.strokeStyle = beam;
+              ctx.lineWidth = 9 * fade;
+              ctx.beginPath();
+              ctx.moveTo(fromW.x, fromW.y - 16);
+              ctx.lineTo(toW.x, toW.y - 16);
+              ctx.stroke();
+            }
+          } else if (spec.id === 'tecna_sobrecarga_sistema') {
+            // Arco elétrico verde-limão/ciano com pacotes glitch fragmentados no impacto
+            const segs = 7;
+            ctx.strokeStyle = `rgba(163,230,53,${0.72 * fade})`;
+            ctx.lineWidth = 10;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(fromW.x, fromW.y - 16);
+            for (let s = 1; s < segs; s++) {
+              const t = s / segs;
+              const jx = fromW.x + (toW.x - fromW.x) * t + Math.sin(p * 32 + s * 4.2) * 18;
+              const jy = fromW.y - 16 + (toW.y - fromW.y) * t + Math.cos(p * 26 + s * 3.1) * 14;
+              ctx.lineTo(jx, jy);
+            }
+            ctx.lineTo(toW.x, toW.y - 16);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+
+            for (let b = 0; b < 10; b++) {
+              const ang = b * 0.628 + p * 2.4;
+              const dist = 12 + p * 48;
+              const gx = toW.x + Math.cos(ang) * dist;
+              const gy = toW.y - 16 + Math.sin(ang) * dist * 0.62;
+              ctx.fillStyle = b % 2 === 0 ? `rgba(190,242,100,${0.92 * fade})` : `rgba(192,132,252,${0.86 * fade})`;
+              ctx.fillRect(gx - 5, gy - 3, 10, 6);
+            }
+          } else if (spec.id === 'tecna_tempestade_dados') {
+            // Cruz (+) de 5 casas com colunas de energia digital esmeralda/violeta
+            const crossOffsets = [
+              { dx: 0, dy: 0 },
+              { dx: 1, dy: 0 },
+              { dx: -1, dy: 0 },
+              { dx: 0, dy: 1 },
+              { dx: 0, dy: -1 },
+            ];
+            for (const off of crossOffsets) {
+              const cW = gridCenterToWorld({ x: proj.toX + off.dx, y: proj.toY + off.dy }, gridProj);
+              const pillarH = 125 * (0.45 + 0.55 * fade);
+              const pillarW = off.dx === 0 && off.dy === 0 ? 44 : 30;
+              const pGrad = ctx.createLinearGradient(cW.x, cW.y - pillarH, cW.x, cW.y + 10);
+              pGrad.addColorStop(0, 'rgba(139,92,246,0)');
+              pGrad.addColorStop(0.55, `rgba(74,222,128,${0.62 * fade})`);
+              pGrad.addColorStop(1, `rgba(255,255,255,${0.94 * fade})`);
+              ctx.fillStyle = pGrad;
+              ctx.fillRect(cW.x - pillarW * 0.5, cW.y - pillarH, pillarW, pillarH + 8);
+
+              ctx.strokeStyle = `rgba(167,139,250,${0.88 * fade})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(cW.x, cW.y, pillarW * 0.72, pillarW * 0.34, 0, 0, Math.PI * 2);
+              ctx.stroke();
+
+              for (let q = 0; q < 4; q++) {
+                const qy = cW.y - ((p * 140 + q * 32) % 120);
+                const qx = cW.x + Math.sin(p * 14 + q * 2 + off.dx) * 14;
+                ctx.fillStyle = q % 2 === 0 ? `rgba(134,239,172,${0.92 * fade})` : `rgba(216,180,254,${0.88 * fade})`;
+                ctx.fillRect(qx - 3.5, qy - 3.5, 7, 7);
+              }
+            }
+          } else if (spec.id === 'drone_laser') {
+            // Laser duplo vermelho-rosa de precisão com explosão de faíscas
+            const perpX = -Math.sin(angle) * 5;
+            const perpY = Math.cos(angle) * 5;
+            for (const off of [-1, 1]) {
+              ctx.strokeStyle = `rgba(244,63,94,${0.78 * fade})`;
+              ctx.lineWidth = 7;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(fromW.x + perpX * off, fromW.y - 16 + perpY * off);
+              ctx.lineTo(toW.x + perpX * off * 0.35, toW.y - 16 + perpY * off * 0.35);
+              ctx.stroke();
+              ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+            const sparkR = 14 + p * 32;
+            const sp = ctx.createRadialGradient(toW.x, toW.y - 16, 2, toW.x, toW.y - 16, sparkR);
+            sp.addColorStop(0, `rgba(255,255,255,${0.95 * fade})`);
+            sp.addColorStop(0.45, `rgba(251,113,133,${0.7 * fade})`);
+            sp.addColorStop(1, 'rgba(244,63,94,0)');
+            ctx.fillStyle = sp;
+            ctx.beginPath();
+            ctx.arc(toW.x, toW.y - 16, sparkR, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (spec.id === 'robot_plasma_slash') {
+            // Arco cortante de plasma magenta/vermelho varrendo o alvo
+            const sweepStart = angle - 1.35 + p * 0.45;
+            const sweepEnd = sweepStart + 2.25;
+            ctx.save();
+            ctx.translate(toW.x, toW.y - 16);
+            ctx.strokeStyle = `rgba(225,29,72,${0.68 * fade})`;
+            ctx.lineWidth = 18 * (0.4 + 0.6 * fade);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(0, 0, 38 + p * 22, sweepStart, sweepEnd);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(244,114,182,${0.9 * fade})`;
+            ctx.lineWidth = 7;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.restore();
+          continue;
+        }
+
         const processedEffect = spec.processedEffectUrl
           ? getProcessedEffectAssets(spec.id, {
               sheetUrl: spec.processedEffectUrl,

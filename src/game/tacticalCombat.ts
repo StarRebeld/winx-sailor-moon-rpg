@@ -1,8 +1,10 @@
 import {
   calculateMeleeDamage,
   calculateSkillDamage,
-  computeAoeTiles,
+  computeKnockbackDestination,
+  computeSkillAoeTiles,
   getEffectiveStats,
+  hasFirewallHex,
   manhattanDistance,
 } from './tacticalLogic';
 import { getEnemyCoinReward } from './economy';
@@ -138,10 +140,16 @@ function buildTargetPreview(
   const dStats = getEffectiveStats(target);
   const terrainBonus = getTerrainDefenseValue(map.terrain[target.y]?.[target.x]);
 
+  const resMultiplier =
+    kind === 'skill' && skill?.ignoreResPct
+      ? Math.max(0, Math.min(1, 1 - skill.ignoreResPct))
+      : 1;
+  const effectiveRes = Math.round(dStats.res * resMultiplier);
+
   const baseRaw =
     kind === 'melee'
       ? Math.max(4, aStats.atk - (dStats.def + terrainBonus))
-      : Math.max(6, aStats.mag + (skill?.power ?? 0) - (dStats.res + terrainBonus));
+      : Math.max(6, aStats.mag + (skill?.power ?? 0) - (effectiveRes + terrainBonus));
 
   const minMult = kind === 'melee' ? 0.88 : 0.9;
   const maxMult = kind === 'melee' ? 1.14 : 1.14;
@@ -150,6 +158,7 @@ function buildTargetPreview(
   const rawMax = Math.max(minFloor, Math.round(baseRaw * maxMult));
   const rawAvg = Math.max(minFloor, baseRaw);
 
+  const hasFw = hasFirewallHex(target);
   const applyGuardAndCombo = (val: number) => {
     const guardedCheck =
       kind !== 'skill' || skill?.type !== 'aoe'
@@ -158,7 +167,8 @@ function buildTargetPreview(
           (target.templateId === 'galaxia' && val <= 12)
         : false;
     const afterGuard = guardedCheck ? Math.max(2, Math.round(val * 0.78)) : val;
-    return { total: afterGuard + comboBonus, guarded: guardedCheck };
+    const afterFw = hasFw ? Math.max(2, Math.round(afterGuard * 0.7)) : afterGuard;
+    return { total: afterFw + comboBonus, guarded: guardedCheck };
   };
 
   const minOut = applyGuardAndCombo(rawMin);
@@ -198,6 +208,10 @@ function buildTargetPreview(
         : undefined,
     statusLabel: statusCfg?.label,
     statusChancePct: statusCfg ? Math.round(statusCfg.chance * 100) : undefined,
+    knockbackTiles: kind === 'skill' ? skill?.knockbackTiles : undefined,
+    guaranteedHit: kind === 'skill' ? skill?.guaranteedHit : undefined,
+    ignoreResPct: kind === 'skill' ? skill?.ignoreResPct : undefined,
+    damageReductionPct: hasFw ? 30 : undefined,
   };
 }
 
@@ -218,7 +232,10 @@ export function buildCombatForecast(
     const target = units.find((u) => u.id === pending.targetId && u.hp > 0);
     if (!target) return null;
     const cStats = getEffectiveStats(attacker);
-    const healAmount = Math.round(cStats.mag * 0.8 + skill.power);
+    const healAmount =
+      skill.flatHeal !== undefined
+        ? skill.flatHeal
+        : Math.round(cStats.mag * 0.8 + skill.power);
     return {
       pending,
       attackerName: attacker.name,
@@ -231,13 +248,14 @@ export function buildCombatForecast(
       healPreview: {
         unitId: target.id,
         templateId: target.templateId,
-        name: target.name,
+        name: skill.aoeTargetAllies ? 'Si mesma + Aliadas ao lado' : target.name,
         currentHp: target.hp,
         maxHp: target.maxHp,
         healAmount,
         barrierAmount: skill.barrierAmount ?? 0,
         projectedHp: Math.min(target.maxHp, target.hp + healAmount),
         statusLabel: skill.statusEffect?.label,
+        affectsAdjacentAllies: skill.aoeTargetAllies,
       },
       comboAlly: null,
     };
@@ -246,7 +264,7 @@ export function buildCombatForecast(
   if (kind === 'skill' && skill && skill.type === 'aoe') {
     const center = pending.targetTileOverride;
     if (!center) return null;
-    const aoeTiles = computeAoeTiles(center.x, center.y, skill.aoeRadius ?? 1, map);
+    const aoeTiles = computeSkillAoeTiles(attacker, center, skill, map);
     const aoeSet = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
     const targetFaction = attacker.faction === 'ally' ? 'enemy' : 'ally';
     const impacted = units.filter(
@@ -369,7 +387,7 @@ export function resolveAoeStrike(
   rng: () => number = Math.random,
   options: CombatResolutionOptions = {}
 ): CombatResolutionResult {
-  const aoeTiles = computeAoeTiles(centerTile.x, centerTile.y, skill.aoeRadius ?? 1, map);
+  const aoeTiles = computeSkillAoeTiles(attacker, centerTile, skill, map);
   const aoeKeys = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
   const targetFaction = attacker.faction === 'ally' ? 'enemy' : 'ally';
   const impactedEnemies = units.filter(
@@ -534,17 +552,76 @@ export function resolveHealAction(
       ? skill.statusEffect
       : null;
 
-  const popups: StrikePopupInstruction[] = [
-    {
-      x: target.x,
-      y: target.y,
-      text: barrierGain > 0 ? `+${amount} HP · Escudo +${barrierGain}` : `+${amount} HP`,
-      kind: 'heal',
-    },
-  ];
-  const bursts: StrikeBurstInstruction[] = [
-    { x: target.x, y: target.y, color: barrierGain > 0 ? '#FDE047' : '#34D399', count: 22 },
-  ];
+  const popups: StrikePopupInstruction[] = [];
+  const bursts: StrikeBurstInstruction[] = [];
+
+  if (skill.aoeTargetAllies) {
+    const radius = Math.max(1, skill.aoeRadius ?? 1);
+    const shieldedIds = new Set<string>();
+    for (const ally of units) {
+      if (ally.faction !== attacker.faction || ally.hp <= 0) continue;
+      if (manhattanDistance(attacker, ally) <= radius) {
+        shieldedIds.add(ally.id);
+        bursts.push({
+          x: ally.x,
+          y: ally.y,
+          color: '#4ADE80',
+          count: 18,
+        });
+        popups.push({
+          x: ally.x,
+          y: ally.y,
+          text: targetBuffCfg ? `${targetBuffCfg.label.toUpperCase()}!` : 'ESCUDO!',
+          kind: 'heal',
+        });
+      }
+    }
+
+    const nextUnits = units.map((u) => {
+      const isCaster = u.id === attacker.id;
+      const isShielded = shieldedIds.has(u.id);
+      if (!isCaster && !isShielded) return u;
+      return {
+        ...u,
+        mp: isCaster ? Math.max(0, u.mp - skill.mpCost) : u.mp,
+        hp: isShielded ? Math.min(u.maxHp, u.hp + amount) : u.hp,
+        barrierHp: isShielded ? (u.barrierHp ?? 0) + barrierGain : u.barrierHp,
+        statusEffects:
+          isShielded && targetBuffCfg
+            ? upsertStatusEffect(u.statusEffects, targetBuffCfg)
+            : isCaster && selfBuffCfg
+            ? upsertStatusEffect(u.statusEffects, selfBuffCfg)
+            : u.statusEffects,
+        hasActed: isCaster ? true : u.hasActed,
+        animState: isCaster ? ('idle' as const) : u.animState,
+      };
+    });
+
+    return {
+      nextUnits,
+      popups,
+      bursts,
+      shakeTrauma: 0,
+      totalDamage: 0,
+      defeatedCount: 0,
+      coinsGained: 0,
+      xpGained: 0,
+      comboAllyUsed: null,
+    };
+  }
+
+  popups.push({
+    x: target.x,
+    y: target.y,
+    text: barrierGain > 0 ? `+${amount} HP · Escudo +${barrierGain}` : `+${amount} HP`,
+    kind: 'heal',
+  });
+  bursts.push({
+    x: target.x,
+    y: target.y,
+    color: skill.id === 'mercury_barreira_agua' ? '#38BDF8' : barrierGain > 0 ? '#FDE047' : '#34D399',
+    count: 22,
+  });
 
   if (selfBuffCfg) {
     popups.push({
@@ -772,6 +849,20 @@ export function resolveSingleTargetStrike(
     bursts.push({ x: attacker.x, y: attacker.y, color: '#4ADE80', count: 14 });
   }
 
+  const knockDest =
+    !defeated && kind === 'skill' && skill?.knockbackTiles
+      ? computeKnockbackDestination(attacker, target, skill.knockbackTiles, units, map)
+      : null;
+  if (knockDest) {
+    popups.push({
+      x: knockDest.x,
+      y: knockDest.y - 0.5,
+      text: 'EMPURRÃO!',
+      kind: 'system',
+    });
+    bursts.push({ x: knockDest.x, y: knockDest.y, color: '#38BDF8', count: 14 });
+  }
+
   const nextUnits = units.map((u) => {
     if (u.id === attacker.id) {
       return {
@@ -788,6 +879,10 @@ export function resolveSingleTargetStrike(
     if (u.id === target.id) {
       return {
         ...u,
+        x: knockDest ? knockDest.x : u.x,
+        y: knockDest ? knockDest.y : u.y,
+        renderX: knockDest ? knockDest.x : u.renderX,
+        renderY: knockDest ? knockDest.y : u.renderY,
         hp: newHp,
         barrierHp: nextBarrier,
         stunned: appliedStun ? true : u.stunned,

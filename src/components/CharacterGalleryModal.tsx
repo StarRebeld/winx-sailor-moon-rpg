@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { CHARACTER_ASSETS } from '../config/assetRegistry';
 import {
+  createAmiCivilUnit,
   createBerylUnit,
   createBunnyCivilUnit,
   createGalaxiaUnit,
@@ -9,6 +10,10 @@ import {
   createLunaUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
+  createSailorMercuryUnit,
+  createTecnaWinxUnit,
+  createZenithDroneUnit,
+  createZenithRobotUnit,
 } from '../game/scenarios';
 import type { PortraitMood, SpriteAnimState, Unit } from '../game/types';
 import { getCharacterSpriteSheet } from '../canvas/spriteGenerator';
@@ -139,6 +144,11 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createBunnyCivilUnit(),
     createLunaUnit(),
     createIkukoUnit(),
+    createAmiCivilUnit(),
+    createSailorMercuryUnit(),
+    createTecnaWinxUnit(),
+    createZenithDroneUnit(1, 7, 1),
+    createZenithRobotUnit(1, 8, 2),
   ];
 
   const [selectedId, setSelectedId] = useState(allCharacters[0].id);
@@ -146,9 +156,15 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
   const [previewMood, setPreviewMood] = useState<PortraitMood>('neutral');
   const current =
     allCharacters.find((c) => c.id === selectedId) ?? allCharacters[0];
-  const hasPortraitGrid = Boolean(
-    (CHARACTER_ASSETS[current.templateId] ?? CHARACTER_ASSETS.galaxia).portraitGridUrl
-  );
+  const hasPortraitGrid =
+    Boolean(
+      (CHARACTER_ASSETS[current.templateId] ?? CHARACTER_ASSETS.galaxia).portraitGridUrl
+    ) ||
+    current.templateId === 'ami_civil' ||
+    current.templateId === 'sailor_mercury' ||
+    current.templateId === 'tecna_winx' ||
+    current.templateId === 'zenith_drone' ||
+    current.templateId === 'zenith_robot';
 
   return (
     <div
@@ -334,6 +350,15 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                         { state: 'cheer' as const, label: 'Feliz' },
                         { state: 'surprised' as const, label: 'Susto' },
                         { state: 'talk' as const, label: 'Falando' },
+                      ]
+                    : current.templateId === 'ami_civil'
+                    ? [
+                        { state: 'idle' as const, label: 'Idle' },
+                        { state: 'walk' as const, label: 'Andar' },
+                        { state: 'talk' as const, label: 'Computador' },
+                        { state: 'surprised' as const, label: 'Susto' },
+                        { state: 'cheer' as const, label: 'Caneta' },
+                        { state: 'sit' as const, label: 'Agachar' },
                       ]
                     : current.templateId === 'ikuko'
                     ? [

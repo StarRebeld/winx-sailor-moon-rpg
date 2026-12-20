@@ -14,6 +14,10 @@ export const CutInBanner: React.FC<CutInBannerProps> = ({ cutIn }) => {
   const isStormy = cutIn.unitTemplateId === 'stormy';
   const isSailorMoon = cutIn.unitTemplateId === 'sailor_moon';
   const isStellaWinx = cutIn.unitTemplateId === 'stella_winx';
+  const isSailorMercury = cutIn.unitTemplateId === 'sailor_mercury';
+  const isTecnaWinx = cutIn.unitTemplateId === 'tecna_winx';
+  const isZenithEnemy =
+    cutIn.unitTemplateId === 'zenith_drone' || cutIn.unitTemplateId === 'zenith_robot';
 
   return (
     <div
@@ -31,6 +35,12 @@ export const CutInBanner: React.FC<CutInBannerProps> = ({ cutIn }) => {
             ? 'border-pink-200 shadow-[0_0_55px_rgba(244,114,182,0.75)]'
             : isStellaWinx
             ? 'border-yellow-200 shadow-[0_0_55px_rgba(250,204,21,0.8)]'
+            : isSailorMercury
+            ? 'border-cyan-200 shadow-[0_0_58px_rgba(56,189,248,0.85)]'
+            : isTecnaWinx
+            ? 'border-emerald-300 shadow-[0_0_58px_rgba(74,222,128,0.8)]'
+            : isZenithEnemy
+            ? 'border-rose-400 shadow-[0_0_52px_rgba(244,63,94,0.82)]'
             : 'border-amber-300 shadow-[0_0_50px_rgba(250,204,21,0.55)]'
         }`}
         style={{
@@ -42,6 +52,12 @@ export const CutInBanner: React.FC<CutInBannerProps> = ({ cutIn }) => {
             ? 'linear-gradient(90deg, #171E54 0%, #BE185D 50%, #FACC15 100%)'
             : isStellaWinx
             ? 'linear-gradient(90deg, #431407 0%, #EA580C 48%, #FACC15 100%)'
+            : isSailorMercury
+            ? 'linear-gradient(90deg, #061A3A 0%, #0369A1 46%, #38BDF8 85%, #BAE6FD 100%)'
+            : isTecnaWinx
+            ? 'linear-gradient(90deg, #1E1042 0%, #6D28D9 42%, #10B981 82%, #6EE7B7 100%)'
+            : isZenithEnemy
+            ? 'linear-gradient(90deg, #110F29 0%, #3730A3 42%, #E11D48 92%)'
             : isEnemy
             ? 'linear-gradient(90deg, #1E0B36 0%, #7E22CE 45%, #BE185D 100%)'
             : 'linear-gradient(90deg, #0E173B 0%, #2563EB 45%, #D97706 100%)',

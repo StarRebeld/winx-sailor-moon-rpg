@@ -298,6 +298,149 @@
   will-change: transform, filter;
 }
 
+@keyframes letterBgFade {
+  0% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes letterEnvelopeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(36px) scale(0.76) rotate(-2deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.03) rotate(0.6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes letterFlapOpen {
+  0% {
+    transform: rotateX(0deg);
+  }
+  100% {
+    transform: rotateX(176deg);
+  }
+}
+
+@keyframes letterPaperRise {
+  0% {
+    opacity: 0;
+    z-index: 20;
+    transform: translateY(24px) scaleY(0.28) scaleX(0.86);
+  }
+  42% {
+    opacity: 1;
+    z-index: 20;
+    transform: translateY(-72px) scaleY(0.76) scaleX(0.95);
+  }
+  60% {
+    opacity: 1;
+    z-index: 40;
+    transform: translateY(-102px) scaleY(1.03) scaleX(1.01);
+  }
+  100% {
+    opacity: 1;
+    z-index: 40;
+    transform: translateY(-76px) scaleY(1) scaleX(1);
+  }
+}
+
+@keyframes letterContentReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes letterStampPop {
+  0% {
+    opacity: 0;
+    transform: scale(1.65) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.92) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+}
+
+@keyframes lunaEyeBlink {
+  0%, 44%, 50%, 88%, 94%, 100% {
+    transform: scaleY(1);
+  }
+  47%, 91% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes letterSparkleTwinkle {
+  0%, 100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(22deg);
+  }
+}
+
+.animate-letter-bg {
+  animation: letterBgFade 0.65s ease-out forwards;
+}
+
+.animate-letter-envelope {
+  animation: letterEnvelopeIn 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-letter-flap {
+  transform-origin: top center;
+  transform-style: preserve-3d;
+  animation: letterFlapOpen 0.72s cubic-bezier(0.34, 1.28, 0.64, 1) 0.42s forwards;
+}
+
+.animate-letter-paper {
+  transform-origin: bottom center;
+  animation: letterPaperRise 0.88s cubic-bezier(0.22, 1, 0.36, 1) 0.84s forwards;
+}
+
+.animate-letter-content {
+  animation: letterContentReveal 0.55s ease-out 1.48s forwards;
+}
+
+.animate-letter-stamp {
+  animation: letterStampPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1.72s forwards;
+}
+
+.animate-luna-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lunaEyeBlink 3.1s ease-in-out 2.0s infinite;
+}
+
+.animate-letter-sparkle {
+  animation-name: letterSparkleTwinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-cutin-band,
   .animate-cutin-portrait,
@@ -312,8 +455,17 @@
   .animate-pixie-flutter,
   .animate-chapter-star,
   .animate-hud-hp-icon,
-  .animate-hud-mp-icon {
+  .animate-hud-mp-icon,
+  .animate-letter-bg,
+  .animate-letter-envelope,
+  .animate-letter-flap,
+  .animate-letter-paper,
+  .animate-letter-content,
+  .animate-letter-stamp,
+  .animate-luna-eye-blink,
+  .animate-letter-sparkle {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
   }
 }

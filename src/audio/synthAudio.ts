@@ -794,6 +794,73 @@ class SynthAudioEngine {
           playTone(f, f * 1.08, 0.38, 'triangle', 0.07 + idx * 0.03, 0.42, 0.35);
         });
         break;
+      case 'mercury_skill':
+        // Sailor Mercury: crystalline water bubble chimes + cool mist sweep
+        playNoiseBurst(0.34, 'bandpass', 1200, 2600, 0, 0.42, 0.36);
+        [587.33, 739.99, 880.0, 1174.66, 1479.98, 1760.0].forEach((f, idx) => {
+          playTone(f * 0.92, f * 1.08, 0.22, 'sine', idx * 0.048, 0.46, 0.44);
+        });
+        playTone(440.0, 659.25, 0.42, 'triangle', 0.05, 0.24, 0.36);
+        break;
+      case 'mercury_bubbles':
+        // Crystalline rising soap bubbles pop cascade + misty shimmer
+        playNoiseBurst(0.28, 'bandpass', 1600, 3200, 0, 0.28, 0.34);
+        [523.25, 659.25, 880.0, 1046.5, 1318.51, 1567.98, 1975.53].forEach((f, idx) => {
+          playTone(f * 0.78, f * 1.32, 0.14, 'sine', idx * 0.042, 0.38, 0.46);
+        });
+        break;
+      case 'mercury_wave':
+        // Surging glacial ocean wave sweep + crystalline harmonic crest
+        playNoiseBurst(0.46, 'bandpass', 420, 2200, 0, 0.62, 0.3);
+        playTone(220, 440, 0.34, 'sine', 0, 0.38, 0.28);
+        playTone(440, 1174.66, 0.38, 'triangle', 0.08, 0.36, 0.34);
+        [1046.5, 1396.91, 1760.0].forEach((f, idx) => {
+          playTone(f, f * 1.05, 0.28, 'sine', 0.14 + idx * 0.05, 0.36, 0.46);
+        });
+        break;
+      case 'tecna_skill':
+        // Tecna: digital emerald laser arpeggio + hex shield resonance
+        [523.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, idx) => {
+          playTone(f, f * 1.01, 0.09, 'square', idx * 0.032, 0.22, 0.28);
+        });
+        playTone(1046.5, 420, 0.28, 'sawtooth', 0.08, 0.28, 0.24);
+        playTone(1567.98, 1567.98, 0.26, 'sine', 0.14, 0.36, 0.38);
+        break;
+      case 'tecna_laser':
+        // Precision emerald digital laser beam (100% accuracy lock-on chirp + sweep)
+        playTone(1318.51, 1760.0, 0.07, 'square', 0, 0.24, 0.36);
+        playTone(2093.0, 420.0, 0.24, 'sawtooth', 0.06, 0.38, 0.24);
+        playTone(1567.98, 620.0, 0.22, 'triangle', 0.07, 0.32, 0.3);
+        playNoiseBurst(0.11, 'highpass', 3600, 1800, 0.05, 0.24, 0.16);
+        break;
+      case 'tecna_pulse':
+        // Electronic binary pulse + harmonic data storm resonance
+        [440, 659.25, 880, 1318.51, 1174.66, 1760].forEach((f, idx) => {
+          playTone(f, f * 1.02, 0.085, 'square', idx * 0.036, 0.24, 0.26);
+        });
+        playTone(329.63, 659.25, 0.32, 'sawtooth', 0.1, 0.28, 0.24);
+        playTone(987.77, 1975.53, 0.28, 'sine', 0.16, 0.34, 0.4);
+        playNoiseBurst(0.22, 'bandpass', 2800, 1200, 0.08, 0.36, 0.22);
+        break;
+      case 'drone_laser':
+        // Zenith Drone: crisp high-tech crimson laser zap
+        playTone(1680, 280, 0.19, 'sawtooth', 0, 0.44, 0.18);
+        playTone(1120, 190, 0.17, 'square', 0.02, 0.24, 0.14);
+        playNoiseBurst(0.1, 'highpass', 3200, 1400, 0, 0.32, 0.12);
+        break;
+      case 'robot_slash':
+        // Heavy Guard Robot: metallic plasma claw slash
+        playTone(320, 88, 0.24, 'sawtooth', 0, 0.62, 0.14);
+        playTone(920, 240, 0.2, 'square', 0.03, 0.26, 0.22);
+        playNoiseBurst(0.22, 'bandpass', 2200, 380, 0.01, 0.66, 0.16);
+        break;
+      case 'cutin_zenith':
+        // Crisp crystalline cyber chime for Mercury / Tecna / Zenith Boss cut-ins
+        playTone(523.25, 783.99, 0.18, 'triangle', 0, 0.54, 0.32);
+        playTone(783.99, 1046.5, 0.24, 'sine', 0.06, 0.58, 0.38);
+        playTone(1046.5, 1567.98, 0.32, 'sine', 0.12, 0.52, 0.44);
+        playTone(659.25, 1318.51, 0.26, 'triangle', 0.1, 0.26, 0.34);
+        break;
       case 'combo_chord':
         // Harmonized magic chord before combined team-up strike
         [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, idx) => {

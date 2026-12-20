@@ -134,9 +134,15 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
               </div>
             </div>
             <div className="text-right font-mono-nums shrink-0 leading-tight">
-              <div className="flex items-center justify-end gap-1 text-[clamp(9.5px,1.7cqh,12px)] font-extrabold text-emerald-300">
-                <Heart className="w-3.5 h-3.5 fill-current" />+{forecast.healPreview.healAmount}
-              </div>
+              {forecast.healPreview.healAmount > 0 ? (
+                <div className="flex items-center justify-end gap-1 text-[clamp(9.5px,1.7cqh,12px)] font-extrabold text-emerald-300">
+                  <Heart className="w-3.5 h-3.5 fill-current" />+{forecast.healPreview.healAmount}
+                </div>
+              ) : (
+                <div className="flex items-center justify-end gap-1 text-[clamp(9px,1.6cqh,11px)] font-extrabold text-emerald-300">
+                  <Shield className="w-3.5 h-3.5" />-30% Dano
+                </div>
+              )}
               {forecast.healPreview.barrierAmount > 0 && (
                 <div className="flex items-center justify-end gap-1 text-[clamp(8px,1.4cqh,10px)] font-bold text-amber-200">
                   <Shield className="w-3 h-3" />+{forecast.healPreview.barrierAmount} Escudo
@@ -144,6 +150,11 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
               )}
             </div>
           </div>
+          {forecast.healPreview.affectsAdjacentAllies && (
+            <div className="mt-1 text-[clamp(8px,1.35cqh,9.5px)] text-emerald-200 font-semibold">
+              Área: conjuradora e aliadas adjacentes (2 turnos)
+            </div>
+          )}
           {forecast.healPreview.statusLabel && (
             <div className="mt-1 text-[clamp(8px,1.35cqh,9.5px)] text-amber-200 font-semibold">
               Bônus: {forecast.healPreview.statusLabel}
@@ -225,7 +236,14 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                   />
                 </div>
 
-                {(t.terrainBonus > 0 || t.guarded || t.stunChancePct || t.statusLabel) && (
+                {(t.terrainBonus > 0 ||
+                  t.guarded ||
+                  t.stunChancePct ||
+                  t.statusLabel ||
+                  t.knockbackTiles ||
+                  t.guaranteedHit ||
+                  t.ignoreResPct ||
+                  t.damageReductionPct) && (
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[clamp(7.5px,1.3cqh,9px)] text-slate-200/90">
                     {t.terrainBonus > 0 && (
                       <span className="text-sky-200">
@@ -233,6 +251,24 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                       </span>
                     )}
                     {t.guarded && <span className="text-amber-200">Guarda (-22%)</span>}
+                    {t.damageReductionPct ? (
+                      <span className="text-emerald-200">
+                        Firewall -{t.damageReductionPct}%
+                      </span>
+                    ) : null}
+                    {t.guaranteedHit && (
+                      <span className="text-emerald-300 font-bold">100% Acerto</span>
+                    )}
+                    {t.ignoreResPct ? (
+                      <span className="text-violet-200 font-bold">
+                        Ignora {Math.round(t.ignoreResPct * 100)}% RES
+                      </span>
+                    ) : null}
+                    {t.knockbackTiles ? (
+                      <span className="text-sky-300 font-bold">
+                        Empurra +{t.knockbackTiles}
+                      </span>
+                    ) : null}
                     {t.stunChancePct && (
                       <span className="text-yellow-200">
                         Atordoar {t.stunChancePct}%

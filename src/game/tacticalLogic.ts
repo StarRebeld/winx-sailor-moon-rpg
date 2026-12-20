@@ -37,6 +37,10 @@ export function getUnitAt(
   );
 }
 
+export function hasFirewallHex(unit: Pick<Unit, 'statusEffects'>): boolean {
+  return Boolean(unit.statusEffects?.some((eff) => eff.id === 'firewall_hex'));
+}
+
 export function getEffectiveStats(unit: Unit) {
   let atk = unit.atk;
   let mag = unit.mag;
@@ -46,7 +50,7 @@ export function getEffectiveStats(unit: Unit) {
   let spd = unit.spd;
 
   for (const eff of unit.statusEffects ?? []) {
-    if (eff.id === 'cosmic_shield') {
+    if (eff.id === 'cosmic_shield' || eff.id === 'water_barrier') {
       def += 5;
       res += 5;
     } else if (eff.id === 'frozen_slow') {
@@ -55,6 +59,9 @@ export function getEffectiveStats(unit: Unit) {
     } else if (eff.id === 'armor_break') {
       def = Math.max(0, def - 4);
       res = Math.max(0, res - 4);
+    } else if (eff.id === 'system_overload') {
+      def = Math.max(0, def - 4);
+      spd = Math.max(1, spd - 4);
     } else if (eff.id === 'bubble_mist') {
       atk = Math.max(4, Math.round(atk * 0.75));
       mag = Math.max(4, Math.round(mag * 0.78));
@@ -296,6 +303,99 @@ export function computeAoeTiles(
 }
 
 /**
+ * Computes AoE tiles honoring each skill's declared shape:
+ * - 'square' (default): (2r+1)x(2r+1) box centered on target tile (e.g. Bolhas de Sabão)
+ * - 'cross': 5-tile '+' cross centered on target tile (e.g. Tempestade de Dados)
+ * - 'line': straight line of `aoeLength` tiles fired from caster toward target tile (e.g. Fulgor Aquático)
+ */
+export function computeSkillAoeTiles(
+  caster: GridPoint,
+  target: GridPoint,
+  skill: Pick<Skill, 'aoeRadius' | 'aoeShape' | 'aoeLength'>,
+  map: MapConfig
+): GridPoint[] {
+  const shape = skill.aoeShape ?? 'square';
+  if (shape === 'cross') {
+    const r = Math.max(1, skill.aoeRadius ?? 1);
+    const tiles: GridPoint[] = [];
+    for (let d = -r; d <= r; d++) {
+      const x = target.x + d;
+      if (inBounds(x, target.y, map) && isPassableTerrain(map.terrain[target.y][x])) {
+        tiles.push({ x, y: target.y });
+      }
+    }
+    for (let d = -r; d <= r; d++) {
+      if (d === 0) continue;
+      const y = target.y + d;
+      if (inBounds(target.x, y, map) && isPassableTerrain(map.terrain[y][target.x])) {
+        tiles.push({ x: target.x, y });
+      }
+    }
+    return tiles;
+  }
+
+  if (shape === 'line') {
+    const len = Math.max(1, skill.aoeLength ?? 3);
+    const dxRaw = target.x - caster.x;
+    const dyRaw = target.y - caster.y;
+    let stepX = 1;
+    let stepY = 0;
+    if (Math.abs(dyRaw) > Math.abs(dxRaw)) {
+      stepX = 0;
+      stepY = dyRaw >= 0 ? 1 : -1;
+    } else if (dxRaw !== 0) {
+      stepX = dxRaw > 0 ? 1 : -1;
+      stepY = 0;
+    }
+    const tiles: GridPoint[] = [];
+    for (let i = 1; i <= len; i++) {
+      const nx = caster.x + stepX * i;
+      const ny = caster.y + stepY * i;
+      if (!inBounds(nx, ny, map)) break;
+      if (!isPassableTerrain(map.terrain[ny][nx])) break;
+      tiles.push({ x: nx, y: ny });
+    }
+    return tiles;
+  }
+
+  return computeAoeTiles(target.x, target.y, skill.aoeRadius ?? 1, map);
+}
+
+/**
+ * Computes the pushed destination tile when a knockback skill shoves `target`
+ * away from `attacker`. Returns null if blocked by map edge, obstacle, or unit.
+ */
+export function computeKnockbackDestination(
+  attacker: GridPoint,
+  target: Unit,
+  steps: number,
+  units: Unit[],
+  map: MapConfig
+): GridPoint | null {
+  if (steps <= 0) return null;
+  const dxRaw = target.x - attacker.x;
+  const dyRaw = target.y - attacker.y;
+  let stepX = 0;
+  let stepY = 0;
+  if (Math.abs(dxRaw) >= Math.abs(dyRaw)) {
+    stepX = dxRaw >= 0 ? 1 : -1;
+  } else {
+    stepY = dyRaw >= 0 ? 1 : -1;
+  }
+
+  let dest: GridPoint | null = null;
+  for (let i = 1; i <= steps; i++) {
+    const nx = target.x + stepX * i;
+    const ny = target.y + stepY * i;
+    if (!inBounds(nx, ny, map)) break;
+    if (!isPassableTerrain(map.terrain[ny][nx])) break;
+    if (getUnitAt(units, nx, ny, target.id)) break;
+    dest = { x: nx, y: ny };
+  }
+  return dest;
+}
+
+/**
  * Zona de ameaça vermelha combinada ao redor do alcance de movimento (estilo Fire Emblem).
  */
 export function computeAttackThreatTiles(
@@ -354,8 +454,12 @@ export function calculateMeleeDamage(
   const isCrit = useRng
     ? roll() < Math.min(0.45, 0.12 + Math.max(0, aStats.spd - dStats.spd) * 0.035)
     : aStats.spd - dStats.spd >= 6;
+  const critDamage = isCrit ? Math.round(raw * 1.4) : raw;
+  const mitigated = hasFirewallHex(defender)
+    ? Math.max(2, Math.round(critDamage * 0.7))
+    : critDamage;
   return {
-    damage: isCrit ? Math.round(raw * 1.4) : raw,
+    damage: mitigated,
     isCrit,
   };
 }
@@ -369,13 +473,20 @@ export function calculateSkillDamage(
 ): { amount: number; isCrit: boolean } {
   const cStats = getEffectiveStats(caster);
   if (skill.type === 'heal') {
-    const healAmount = Math.round(cStats.mag * 0.8 + skill.power);
+    const healAmount =
+      skill.flatHeal !== undefined
+        ? skill.flatHeal
+        : Math.round(cStats.mag * 0.8 + skill.power);
     return { amount: healAmount, isCrit: false };
   }
 
   const tStats = getEffectiveStats(target);
   const terrainBonus = getTerrainDefenseBonus(map.terrain[target.y]?.[target.x]);
-  const baseRaw = Math.max(6, cStats.mag + skill.power - (tStats.res + terrainBonus));
+  const resMultiplier = skill.ignoreResPct
+    ? Math.max(0, Math.min(1, 1 - skill.ignoreResPct))
+    : 1;
+  const effectiveRes = Math.round(tStats.res * resMultiplier);
+  const baseRaw = Math.max(6, cStats.mag + skill.power - (effectiveRes + terrainBonus));
   const useRng = Boolean(options?.useRng);
   const roll = options?.rng ?? Math.random;
   const variance = useRng ? 0.9 + roll() * 0.24 : 1;
@@ -385,8 +496,12 @@ export function calculateSkillDamage(
     (useRng
       ? roll() < Math.min(0.42, 0.14 + Math.max(0, cStats.spd - tStats.spd) * 0.035)
       : cStats.spd - tStats.spd >= 5);
+  const afterCrit = isCrit && !skill.isSupreme ? Math.round(raw * 1.35) : raw;
+  const mitigated = hasFirewallHex(target)
+    ? Math.max(3, Math.round(afterCrit * 0.7))
+    : afterCrit;
   return {
-    amount: isCrit && !skill.isSupreme ? Math.round(raw * 1.35) : raw,
+    amount: mitigated,
     isCrit: skill.isSupreme || isCrit,
   };
 }

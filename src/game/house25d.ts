@@ -1,4 +1,5 @@
 import type { SolidFootBox, FootHitbox } from './explorationPhysics';
+import type { ExplorationSceneId } from './types';
 
 export interface Vec2 {
   x: number;
@@ -20,7 +21,7 @@ export interface InteractZoneRect {
 }
 
 export interface Scene25DConfig {
-  id: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola' | '3a_sala';
+  id: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola' | '3a_sala' | '4b_zenite';
   walkablePolygons: PolygonCollider[];
   solidPolygons: PolygonCollider[];
   cameraBounds: { minX: number; maxX: number; minY: number; maxY: number };
@@ -956,7 +957,7 @@ export const SCHOOL_2E_STUDENT_DEFS = [
 export const SCENE_3A_25D: Scene25DConfig = {
   id: '3a_sala',
   cameraBounds: { minX: 12, maxX: 1268, minY: 10, maxY: 710 },
-  cameraZoom: 1.06,
+  cameraZoom: 1.0,
   navCellPx: 20,
   walkablePolygons: [
     {
@@ -1001,16 +1002,18 @@ export interface ClassroomDeskDef {
 
 function makeDeskSolidBox(x: number, y: number): SolidFootBox {
   return {
-    minX: x - 34,
-    maxX: x + 34,
-    minY: y - 24,
+    minX: x - 42,
+    maxX: x + 42,
+    minY: y - 28,
     maxY: y - 2,
   };
 }
 
 /**
- * 3 isometric rows of desks aligned to the chalkboard/stage slope (+0.33).
- * Rule: EXACTLY 1 empty desk ('empty', sprite sheet Row 2 Col 1) sits beside Bunny's window-side spot.
+ * 3 isometric rows of desks spread across the center floor aligned to the chalkboard slope (+0.32),
+ * with wider corridors and +45% scaled footprints.
+ * Rule: EXACTLY 2 side-by-side empty desks ('empty') in row 2 (Bunny near the window + Stella beside her),
+ * 1 Naru Osaka, and 1 Umino.
  */
 export const CLASSROOM_3A_DESKS: readonly ClassroomDeskDef[] = [
   // Fileira 1 (frente — perto do quadro e da porta)
@@ -1018,28 +1021,28 @@ export const CLASSROOM_3A_DESKS: readonly ClassroomDeskDef[] = [
     id: 'desk_naru',
     row: 1,
     col: 1,
-    x: 570,
-    y: 369,
+    x: 590,
+    y: 378,
     occupant: 'naru',
-    solidBox: makeDeskSolidBox(570, 369),
+    solidBox: makeDeskSolidBox(590, 378),
   },
   {
     id: 'desk_umino',
     row: 1,
     col: 2,
-    x: 735,
-    y: 423,
+    x: 795,
+    y: 444,
     occupant: 'umino',
-    solidBox: makeDeskSolidBox(735, 423),
+    solidBox: makeDeskSolidBox(795, 444),
   },
   {
     id: 'desk_r1c3',
     row: 1,
     col: 3,
-    x: 900,
-    y: 477,
+    x: 1000,
+    y: 510,
     occupant: 'girl',
-    solidBox: makeDeskSolidBox(900, 477),
+    solidBox: makeDeskSolidBox(1000, 510),
   },
   // Fileira 2 (meio — perto da janela com cerejeiras)
   {
@@ -1047,55 +1050,55 @@ export const CLASSROOM_3A_DESKS: readonly ClassroomDeskDef[] = [
     row: 2,
     col: 1,
     x: 415,
-    y: 446,
+    y: 466,
     occupant: 'empty',
-    solidBox: makeDeskSolidBox(415, 446),
+    solidBox: makeDeskSolidBox(415, 466),
   },
   {
     id: 'desk_r2c2',
     row: 2,
     col: 2,
-    x: 580,
-    y: 500,
-    occupant: 'girl',
-    solidBox: makeDeskSolidBox(580, 500),
+    x: 620,
+    y: 532,
+    occupant: 'empty',
+    solidBox: makeDeskSolidBox(620, 532),
   },
   {
     id: 'desk_r2c3',
     row: 2,
     col: 3,
-    x: 745,
-    y: 554,
+    x: 825,
+    y: 598,
     occupant: 'boy',
-    solidBox: makeDeskSolidBox(745, 554),
+    solidBox: makeDeskSolidBox(825, 598),
   },
   // Fileira 3 (fundo — mais perto da câmera)
   {
     id: 'desk_r3c1',
     row: 3,
     col: 1,
-    x: 260,
-    y: 523,
+    x: 240,
+    y: 554,
     occupant: 'boy',
-    solidBox: makeDeskSolidBox(260, 523),
+    solidBox: makeDeskSolidBox(240, 554),
   },
   {
     id: 'desk_r3c2',
     row: 3,
     col: 2,
-    x: 425,
-    y: 577,
+    x: 445,
+    y: 620,
     occupant: 'girl',
-    solidBox: makeDeskSolidBox(425, 577),
+    solidBox: makeDeskSolidBox(445, 620),
   },
   {
     id: 'desk_r3c3',
     row: 3,
     col: 3,
-    x: 590,
-    y: 631,
+    x: 650,
+    y: 686,
     occupant: 'boy',
-    solidBox: makeDeskSolidBox(590, 631),
+    solidBox: makeDeskSolidBox(650, 686),
   },
 ] as const;
 
@@ -1105,44 +1108,44 @@ export const CLASSROOM_3A_COORDS = {
   /** Stella enters right behind Bunny at the sliding wooden door */
   stellaDoorEntry: { x: 724, y: 280 },
   /** Front spot near Professora Haruna where Stella waits and introduces herself */
-  stellaFrontSpot: { x: 794, y: 318 },
-  /** Bunny's window-side spot directly next to the single empty desk awaiting Stella */
-  bunnyWindowSpot: { x: 322, y: 446 },
-  /** Spot right at the single empty desk beside Bunny where Stella takes her seat */
-  stellaEmptyDeskSpot: { x: 415, y: 472 },
-  /** Overlaid sprite-sheet wooden podium on top of the raised stage */
-  podium: { x: 1008, y: 334, targetHeight: 118 },
+  stellaFrontSpot: { x: 796, y: 326 },
+  /** Bunny's window-side spot at her own empty desk (415, 466) */
+  bunnyWindowSpot: { x: 352, y: 448 },
+  /** Stella sits/stands at her own separate empty desk (620, 532) right beside Bunny */
+  stellaEmptyDeskSpot: { x: 557, y: 514 },
+  /** Reference coordinate for the built-in background wooden podium on the raised stage */
+  podium: { x: 1008, y: 334, targetHeight: 171 },
 } as const;
 
 export const CLASSROOM_3A_NPCS = {
   haruna: {
     id: 'haruna' as const,
-    x: 904,
+    x: 912,
     y: 298,
-    targetHeight: 146,
-    interactRadius: 112,
-    standSpot: { x: 856, y: 326 },
+    targetHeight: 212,
+    interactRadius: 128,
+    standSpot: { x: 848, y: 342 },
   },
   naru: {
     id: 'naru' as const,
-    x: 570,
-    y: 369,
-    interactRadius: 96,
-    standSpot: { x: 570, y: 316 },
+    x: 590,
+    y: 378,
+    interactRadius: 104,
+    standSpot: { x: 590, y: 318 },
   },
   umino: {
     id: 'umino' as const,
-    x: 735,
-    y: 423,
-    interactRadius: 96,
-    standSpot: { x: 735, y: 372 },
+    x: 795,
+    y: 444,
+    interactRadius: 104,
+    standSpot: { x: 795, y: 382 },
   },
   stella: {
     id: 'stella' as const,
     x: CLASSROOM_3A_COORDS.stellaEmptyDeskSpot.x,
     y: CLASSROOM_3A_COORDS.stellaEmptyDeskSpot.y,
-    interactRadius: 88,
-    standSpot: { x: 468, y: 472 },
+    interactRadius: 96,
+    standSpot: { x: 500, y: 522 },
   },
 } as const;
 
@@ -1162,26 +1165,56 @@ export function pickClassroom3ANpcByDistance(
   return best ? best.id : null;
 }
 
+export const ZENITH_4B_COORDS = {
+  startSpot: { x: 460, y: 495 },
+  portalPos: { x: 205, y: 445, interactRadius: 112 },
+  tecnaPos: { x: 645, y: 455, interactRadius: 108 },
+  turretPos: { x: 930, y: 468, interactRadius: 120 },
+  lunaPos: { x: 350, y: 505 },
+} as const;
+
+export const SCENE_4B_25D: Scene25DConfig = {
+  id: '4b_zenite',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 24,
+  walkablePolygons: [
+    {
+      id: 'zenith_platform_floor',
+      points: [
+        { x: 110, y: 342 },
+        { x: 1170, y: 342 },
+        { x: 1220, y: 650 },
+        { x: 60, y: 650 },
+      ],
+    },
+  ],
+  solidPolygons: [],
+};
+
 export function getScene25DConfig(
-  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola' | '3a_sala'
+  scene: ExplorationSceneId
 ): Scene25DConfig {
   if (scene === '1a_quarto') return SCENE_1A_25D;
   if (scene === '1b_terreo') return SCENE_1B_25D;
   if (scene === '2d_praca') return SCENE_2D_25D;
   if (scene === '2e_escola') return SCENE_2E_25D;
   if (scene === '3a_sala') return SCENE_3A_25D;
+  if (scene === '4b_zenite') return SCENE_4B_25D;
   return SCENE_2A_25D;
 }
 
 export function getFootHitbox25D(
-  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola' | '3a_sala'
+  scene: ExplorationSceneId
 ): FootHitbox {
   if (scene === '1a_quarto') return { halfW: 11, height: 14 };
   if (
     scene === '2a_tokyo' ||
     scene === '2d_praca' ||
     scene === '2e_escola' ||
-    scene === '3a_sala'
+    scene === '3a_sala' ||
+    scene === '4a_zenite' ||
+    scene === '4b_zenite'
   ) {
     return { halfW: 9, height: 11 };
   }

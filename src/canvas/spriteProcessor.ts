@@ -53,6 +53,7 @@ export interface CharacterSheetBundleConfig {
   smooth?: boolean;
   supersample?: number;
   preserveWhiteClothing?: boolean;
+  removeBandAid?: boolean;
 }
 
 export interface EffectSheetConfig {
@@ -548,16 +549,6 @@ async function processMegaTrixSheets(
   };
 
   characterAssetCache.set(templateId, processed);
-
-  // Auto-populate square dialogue/HUD portraits for Chapter 2 heroes directly from their uploaded 3x3 sheet
-  if (templateId === 'sailor_mercury' || templateId === 'tecna_winx') {
-    portraitAssetCache.set(templateId, {
-      neutral: cropSquarePortraitDataUrl(idleRaw),
-      battle: cropSquarePortraitDataUrl(castRaw),
-      damage: cropSquarePortraitDataUrl(damageRaw),
-      cutin: cropSquarePortraitDataUrl(shieldRaw),
-    });
-  }
   notifyAssetListeners();
 }
 
@@ -1024,6 +1015,243 @@ async function processLunaSheet(
   notifyAssetListeners();
 }
 
+function stripLunaBandAid(source: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = source.width;
+  out.height = source.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return source;
+  ctx.drawImage(source, 0, 0);
+
+  const w = out.width;
+  const h = out.height;
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const total = w * h;
+
+  const isCoolDarkFur = (idx: number): boolean => {
+    const o = idx * 4;
+    const a = d[o + 3];
+    if (a < 180) return false;
+    const r = d[o];
+    const g = d[o + 1];
+    const b = d[o + 2];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    return lum >= 18 && lum <= 122 && b >= r - 8 && r - b <= 10;
+  };
+
+  const isBeigeCore = (idx: number): boolean => {
+    const o = idx * 4;
+    if (d[o + 3] < 190) return false;
+    const r = d[o];
+    const g = d[o + 1];
+    const b = d[o + 2];
+    return r >= 150 && g >= 110 && b >= 70 && r - g >= 13 && g - b >= 12 && r - b >= 32;
+  };
+
+  const visited = new Uint8Array(total);
+  const finalMask = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let patchedAny = false;
+
+  for (let start = 0; start < total; start++) {
+    if (visited[start] || !isBeigeCore(start)) continue;
+    let qh = 0;
+    let qt = 0;
+    queue[qt++] = start;
+    visited[start] = 1;
+    let minX = w;
+    let maxX = 0;
+    let minY = h;
+    let maxY = 0;
+
+    while (qh < qt) {
+      const cur = queue[qh++];
+      const cx = cur % w;
+      const cy = (cur - cx) / w;
+      if (cx < minX) minX = cx;
+      if (cx > maxX) maxX = cx;
+      if (cy < minY) minY = cy;
+      if (cy > maxY) maxY = cy;
+
+      if (cx > 0) {
+        const n = cur - 1;
+        if (!visited[n] && isBeigeCore(n)) {
+          visited[n] = 1;
+          queue[qt++] = n;
+        }
+      }
+      if (cx + 1 < w) {
+        const n = cur + 1;
+        if (!visited[n] && isBeigeCore(n)) {
+          visited[n] = 1;
+          queue[qt++] = n;
+        }
+      }
+      if (cy > 0) {
+        const n = cur - w;
+        if (!visited[n] && isBeigeCore(n)) {
+          visited[n] = 1;
+          queue[qt++] = n;
+        }
+      }
+      if (cy + 1 < h) {
+        const n = cur + w;
+        if (!visited[n] && isBeigeCore(n)) {
+          visited[n] = 1;
+          queue[qt++] = n;
+        }
+      }
+    }
+
+    const area = qt;
+    if (area < 10) continue;
+
+    // Band-Aid sits surrounded by cool charcoal fur on the forehead
+    const pad = 4;
+    const x0 = Math.max(0, minX - pad);
+    const x1 = Math.min(w - 1, maxX + pad);
+    const y0 = Math.max(0, minY - pad);
+    const y1 = Math.min(h - 1, maxY + pad);
+    let borderChecked = 0;
+    let darkFurHits = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (x >= minX && x <= maxX && y >= minY && y <= maxY) continue;
+        borderChecked++;
+        if (isCoolDarkFur(y * w + x)) darkFurHits++;
+      }
+    }
+    if (borderChecked === 0 || darkFurHits / borderChecked < 0.35) continue;
+
+    patchedAny = true;
+    for (let i = 0; i < qt; i++) {
+      finalMask[queue[i]] = 1;
+    }
+  }
+
+  if (!patchedAny) return out;
+
+  // Dilate mask by 2px into thin warm/brown Band-Aid outline without eating cool dark fur
+  for (let pass = 0; pass < 2; pass++) {
+    const toAdd: number[] = [];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = y * w + x;
+        if (finalMask[idx]) continue;
+        const o = idx * 4;
+        if (d[o + 3] < 140) continue;
+        const hasNeighbor =
+          finalMask[idx - 1] ||
+          finalMask[idx + 1] ||
+          finalMask[idx - w] ||
+          finalMask[idx + w];
+        if (!hasNeighbor) continue;
+        const r = d[o];
+        const g = d[o + 1];
+        const b = d[o + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (r - b >= 12 || (r > b + 6 && lum > 80)) {
+          toAdd.push(idx);
+        }
+      }
+    }
+    for (const idx of toAdd) finalMask[idx] = 1;
+  }
+
+  // Fill each masked pixel by interpolating nearest unmasked cool fur above/below/left/right
+  let fallbackR = 60;
+  let fallbackG = 60;
+  let fallbackB = 74;
+  let fbCount = 0;
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  for (let i = 0; i < total; i++) {
+    if (finalMask[i]) continue;
+    if (!isCoolDarkFur(i)) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    if (
+      (x > 2 && finalMask[i - 3]) ||
+      (x + 3 < w && finalMask[i + 3]) ||
+      (y > 2 && finalMask[i - 3 * w]) ||
+      (y + 3 < h && finalMask[i + 3 * w])
+    ) {
+      const o = i * 4;
+      sumR += d[o];
+      sumG += d[o + 1];
+      sumB += d[o + 2];
+      fbCount++;
+    }
+  }
+  if (fbCount > 0) {
+    fallbackR = sumR / fbCount;
+    fallbackG = sumG / fbCount;
+    fallbackB = sumB / fbCount;
+  }
+
+  const copy = new Uint8ClampedArray(d);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      if (!finalMask[idx]) continue;
+
+      let accR = 0;
+      let accG = 0;
+      let accB = 0;
+      let accW = 0;
+      const dirs: ReadonlyArray<[number, number]> = [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ];
+      for (const [dx, dy] of dirs) {
+        let nx = x + dx;
+        let ny = y + dy;
+        let dist = 1;
+        while (nx >= 0 && nx < w && ny >= 0 && ny < h && dist < 160) {
+          const nIdx = ny * w + nx;
+          if (!finalMask[nIdx] && copy[nIdx * 4 + 3] >= 180) {
+            const no = nIdx * 4;
+            const nr = copy[no];
+            const ng = copy[no + 1];
+            const nb = copy[no + 2];
+            const lum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+            if (lum >= 20 && lum <= 125 && nb >= nr - 8) {
+              const weight = 1 / dist;
+              accR += nr * weight;
+              accG += ng * weight;
+              accB += nb * weight;
+              accW += weight;
+              break;
+            }
+          }
+          nx += dx;
+          ny += dy;
+          dist++;
+        }
+      }
+
+      const o = idx * 4;
+      if (accW > 0) {
+        d[o] = Math.round(accR / accW);
+        d[o + 1] = Math.round(accG / accW);
+        d[o + 2] = Math.round(accB / accW);
+      } else {
+        d[o] = Math.round(fallbackR);
+        d[o + 1] = Math.round(fallbackG);
+        d[o + 2] = Math.round(fallbackB);
+      }
+      d[o + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
 async function processLuna3x3Sheet(
   templateId: string,
   bundle: CharacterSheetBundleConfig
@@ -1047,7 +1275,7 @@ async function processLuna3x3Sheet(
     removeCoolNeutralEnclosedPockets(clean, 60);
   }
 
-  // Folha 3x3 da Luna (com curativo na testa):
+  // Folha 3x3 da Luna (com curativo na testa; removido quando bundle.removeBandAid === true):
   // Linha 0: Sentada neutra (0,0), Andando esquerda (0,1), Andando direita (0,2)
   // Linha 1: Brava/soprando (1,0), Arranhão com arco vermelho (1,1), Pulo no ar (1,2)
   // Linha 2: Sentada empoleirada observando (2,0), Assustada (2,1), Feliz acenando (2,2)
@@ -1055,6 +1283,9 @@ async function processLuna3x3Sheet(
   const r0 = rows[0] ?? [];
   const r1 = rows[1] ?? [];
   const r2 = rows[2] ?? [];
+
+  const maybeClean = (c: HTMLCanvasElement): HTMLCanvasElement =>
+    bundle.removeBandAid ? stripLunaBandAid(c) : c;
 
   const sitRaw = r0[0];
   const walkLeftRaw = r0[1] ?? sitRaw;
@@ -1067,15 +1298,15 @@ async function processLuna3x3Sheet(
   const happyRaw = r2[2] ?? sitRaw;
 
   const scale = (62 * ss) / Math.max(1, sitRaw.canvas.height);
-  const sit = normalizeCharacterFrame(sitRaw.canvas, scale, 0, normOpts);
-  const walkLeft = normalizeCharacterFrame(walkLeftRaw.canvas, scale, 0, normOpts);
-  const walkRight = normalizeCharacterFrame(walkRightRaw.canvas, scale, 0, normOpts);
-  const angry = normalizeCharacterFrame(angryRaw.canvas, scale, 0, normOpts);
-  const scratch = normalizeCharacterFrame(scratchRaw.canvas, scale, 0, normOpts);
-  const jump = normalizeCharacterFrame(jumpRaw.canvas, scale, 8 * ss, normOpts);
-  const perch = normalizeCharacterFrame(perchRaw.canvas, scale, 0, normOpts);
-  const shock = normalizeCharacterFrame(shockRaw.canvas, scale, 0, normOpts);
-  const happy = normalizeCharacterFrame(happyRaw.canvas, scale, 0, normOpts);
+  const sit = normalizeCharacterFrame(maybeClean(sitRaw.canvas), scale, 0, normOpts);
+  const walkLeft = normalizeCharacterFrame(maybeClean(walkLeftRaw.canvas), scale, 0, normOpts);
+  const walkRight = normalizeCharacterFrame(maybeClean(walkRightRaw.canvas), scale, 0, normOpts);
+  const angry = normalizeCharacterFrame(maybeClean(angryRaw.canvas), scale, 0, normOpts);
+  const scratch = normalizeCharacterFrame(maybeClean(scratchRaw.canvas), scale, 0, normOpts);
+  const jump = normalizeCharacterFrame(maybeClean(jumpRaw.canvas), scale, 8 * ss, normOpts);
+  const perch = normalizeCharacterFrame(maybeClean(perchRaw.canvas), scale, 0, normOpts);
+  const shock = normalizeCharacterFrame(maybeClean(shockRaw.canvas), scale, 0, normOpts);
+  const happy = normalizeCharacterFrame(maybeClean(happyRaw.canvas), scale, 0, normOpts);
 
   const processed: ProcessedCharacterAssets = {
     idle: {
@@ -1314,6 +1545,7 @@ async function processHero3x3Sheet(
     defeat: [defeat],
     extraPoses: {
       cheer: [shield],
+      jump: [dash],
       talk: [cast],
       angry: [melee],
     },
@@ -1326,6 +1558,16 @@ async function processHero3x3Sheet(
   };
 
   characterAssetCache.set(templateId, processed);
+
+  // Auto-populate square dialogue/HUD portraits for Chapter 2 heroes directly from their uploaded 3x3 sheet
+  if (templateId === 'sailor_mercury' || templateId === 'tecna_winx') {
+    portraitAssetCache.set(templateId, {
+      neutral: cropSquarePortraitDataUrl(idleRaw),
+      battle: cropSquarePortraitDataUrl(castRaw),
+      damage: cropSquarePortraitDataUrl(damageRaw),
+      cutin: cropSquarePortraitDataUrl(shieldRaw),
+    });
+  }
   notifyAssetListeners();
 }
 
@@ -1843,6 +2085,7 @@ async function processPortraitGrid(
       templateId === 'bunny_civil' ||
       templateId === 'ikuko' ||
       templateId === 'luna' ||
+      templateId === 'luna_clean' ||
       templateId === 'stella_civil';
     const shouldTrimCutInWhite =
       templateId === 'sailor_moon' || templateId === 'stella_winx';
@@ -1877,11 +2120,14 @@ async function processPortraitGrid(
       cutinClean = brRaw;
     }
 
+    const maybeCleanPortrait = (c: HTMLCanvasElement): HTMLCanvasElement =>
+      templateId === 'luna_clean' ? stripLunaBandAid(c) : c;
+
     const set: ProcessedPortraitSet = {
-      neutral: neutralClean.toDataURL('image/png'),
-      battle: battleClean.toDataURL('image/png'),
-      damage: damageClean.toDataURL('image/png'),
-      cutin: cutinClean.toDataURL('image/png'),
+      neutral: maybeCleanPortrait(neutralClean).toDataURL('image/png'),
+      battle: maybeCleanPortrait(battleClean).toDataURL('image/png'),
+      damage: maybeCleanPortrait(damageClean).toDataURL('image/png'),
+      cutin: maybeCleanPortrait(cutinClean).toDataURL('image/png'),
     };
 
     portraitAssetCache.set(templateId, set);
@@ -2953,6 +3199,112 @@ export interface ProcessedClassroom3ASheet {
 let classroom3ACache: ProcessedClassroom3ASheet | null = null;
 let classroom3ALoading = false;
 
+/**
+ * Removes enclosed near-white background pockets ONLY below `startRatio` of the sprite height
+ * so metal desk legs, chair frames, and leg gaps become cleanly transparent without ever
+ * erasing white sailor shirts, collars, socks, or eyes on the upper body.
+ */
+function cleanLowerEnclosedWhitePockets(
+  canvas: HTMLCanvasElement,
+  startRatio: number,
+  options?: { minArea?: number; minWhite?: number; maxChroma?: number }
+): HTMLCanvasElement {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || w < 3 || h < 3) return canvas;
+
+  const startY = Math.max(0, Math.min(h - 1, Math.floor(h * startRatio)));
+  const minArea = options?.minArea ?? 12;
+  const minWhite = options?.minWhite ?? 224;
+  const maxChroma = options?.maxChroma ?? 26;
+
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const compQueue = new Int32Array(total);
+  const removed = new Uint8Array(total);
+
+  for (let y = startY; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const start = y * w + x;
+      if (visited[start]) continue;
+      const sp = start * 4;
+      if (d[sp + 3] < 24 || !isNearWhite(d[sp], d[sp + 1], d[sp + 2], minWhite, maxChroma)) {
+        continue;
+      }
+
+      let cHead = 0;
+      let cTail = 0;
+      visited[start] = 1;
+      compQueue[cTail++] = start;
+      let touchesBoundary = false;
+
+      while (cHead < cTail) {
+        const cur = compQueue[cHead++];
+        const cx = cur % w;
+        const cy = (cur - cx) / w;
+
+        const neighbors = [
+          cx > 0 ? cur - 1 : -1,
+          cx < w - 1 ? cur + 1 : -1,
+          cy > startY ? cur - w : -1,
+          cy < h - 1 ? cur + w : -1,
+        ];
+
+        for (const n of neighbors) {
+          if (n < 0) continue;
+          const np = n * 4;
+          if (d[np + 3] < 24) {
+            touchesBoundary = true;
+            continue;
+          }
+          if (!visited[n] && isNearWhite(d[np], d[np + 1], d[np + 2], minWhite - 4, maxChroma + 4)) {
+            visited[n] = 1;
+            compQueue[cTail++] = n;
+          } else if ((d[np] + d[np + 1] + d[np + 2]) / 3 < 150) {
+            touchesBoundary = true;
+          }
+        }
+      }
+
+      if (cTail >= minArea && touchesBoundary) {
+        for (let i = 0; i < cTail; i++) {
+          const idx = compQueue[i];
+          d[idx * 4 + 3] = 0;
+          removed[idx] = 1;
+        }
+      }
+    }
+  }
+
+  // Anti-halo softening pass right along the newly punched desk-leg openings
+  for (let y = startY; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      if (removed[idx]) continue;
+      const p = idx * 4;
+      if (d[p + 3] < 24) continue;
+      const hasRemovedNeighbor =
+        (x > 0 && removed[idx - 1]) ||
+        (x < w - 1 && removed[idx + 1]) ||
+        (y > 0 && removed[idx - w]) ||
+        (y < h - 1 && removed[idx + w]);
+      if (!hasRemovedNeighbor) continue;
+      const minCh = Math.min(d[p], d[p + 1], d[p + 2]);
+      const chroma = Math.max(d[p], d[p + 1], d[p + 2]) - minCh;
+      if (minCh >= 198 && chroma <= 36) {
+        const faded = Math.max(0, Math.min(255, Math.round((244 - minCh) * 4.6)));
+        d[p + 3] = Math.min(d[p + 3], faded);
+      }
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
 async function processClassroom3ASheet(sheetUrl: string): Promise<void> {
   try {
     const img = await loadRawImage(sheetUrl);
@@ -2962,8 +3314,8 @@ async function processClassroom3ASheet(sheetUrl: string): Promise<void> {
     const cleanChars = stripWhiteBackground(rawCanvas, {
       cleanEnclosedPockets: false,
       edgeInset: 0,
-      floodMinWhite: 235,
-      floodMaxChroma: 22,
+      floodMinWhite: 232,
+      floodMaxChroma: 26,
     });
     const grid = sliceStrict3x3Sheet(cleanChars);
 
@@ -2971,16 +3323,48 @@ async function processClassroom3ASheet(sheetUrl: string): Promise<void> {
     const harunaAll = normalizeNpcFrameGroup(
       [grid[0][0], grid[0][1], grid[0][2]],
       grid[0][0]
+    ).map((pose) =>
+      defringeLightEdgeHalo(
+        cleanLowerEnclosedWhitePockets(pose, 0.72, { minArea: 14, minWhite: 228, maxChroma: 24 }),
+        220,
+        30
+      )
     );
 
-    // Clean enclosed white gaps specifically inside the empty desk's metal leg frame
+    // Clean ALL enclosed white gaps inside the empty desk's metal leg frame + double anti-halo
     const emptyDeskCell = stripWhiteBackground(grid[1][0], {
       cleanEnclosedPockets: true,
-      minEnclosedArea: 28,
+      minEnclosedArea: 14,
       edgeInset: 0,
-      floodMinWhite: 232,
-      floodMaxChroma: 26,
+      floodMinWhite: 226,
+      floodMaxChroma: 30,
     });
+    const cleanEmptyDesk = defringeLightEdgeHalo(
+      defringeLightEdgeHalo(
+        cleanLowerEnclosedWhitePockets(emptyDeskCell, 0.25, { minArea: 10, minWhite: 222, maxChroma: 30 }),
+        214,
+        34
+      ),
+      224,
+      28
+    );
+
+    // Occupied student desks: remove enclosed white gaps ONLY below the desk top (legs & chair frame)
+    // so white sailor collars, blouses, eyes, and socks above the desk remain intact.
+    const cleanOccupiedDesk = (cell: HTMLCanvasElement): HTMLCanvasElement =>
+      defringeLightEdgeHalo(
+        defringeLightEdgeHalo(
+          cleanLowerEnclosedWhitePockets(cell, 0.46, {
+            minArea: 12,
+            minWhite: 222,
+            maxChroma: 28,
+          }),
+          216,
+          32
+        ),
+        226,
+        26
+      );
 
     classroom3ACache = {
       haruna: {
@@ -2988,11 +3372,11 @@ async function processClassroom3ASheet(sheetUrl: string): Promise<void> {
         explaining: harunaAll[1],
         angry: harunaAll[2],
       },
-      emptyDesk: defringeLightEdgeHalo(emptyDeskCell),
-      naru: defringeLightEdgeHalo(grid[1][1]),
-      umino: defringeLightEdgeHalo(grid[1][2]),
-      girl: defringeLightEdgeHalo(grid[2][0]),
-      boy: defringeLightEdgeHalo(grid[2][1]),
+      emptyDesk: cleanEmptyDesk,
+      naru: cleanOccupiedDesk(grid[1][1]),
+      umino: cleanOccupiedDesk(grid[1][2]),
+      girl: cleanOccupiedDesk(grid[2][0]),
+      boy: cleanOccupiedDesk(grid[2][1]),
       podium: defringeLightEdgeHalo(grid[2][2]),
       portraits: {
         harunaIdle: cropSquarePortraitDataUrl(grid[0][0]),
@@ -3261,9 +3645,9 @@ async function processZenithEnemyBundle(
         up: idleRight,
       },
       walk: {
-        down: [idleRight, laser, idleRight],
-        right: [idleRight, laser, idleRight],
-        up: [idleRight, laser, idleRight],
+        down: [idleRight, idleRight, idleRight],
+        right: [idleRight, idleRight, idleRight],
+        up: [idleRight, idleRight, idleRight],
       },
       melee: [laser, laser, idleRight],
       cast: [laser, laser, idleRight],
@@ -3303,9 +3687,9 @@ async function processZenithEnemyBundle(
         up: idleRight,
       },
       walk: {
-        down: [idleRight, slash, idleRight],
-        right: [idleRight, slash, idleRight],
-        up: [idleRight, slash, idleRight],
+        down: [idleRight, idleRight, idleRight],
+        right: [idleRight, idleRight, idleRight],
+        up: [idleRight, idleRight, idleRight],
       },
       melee: [slash, slash, idleRight],
       cast: [slash, slash, idleRight],
