@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { Backpack, ChevronLeft, X } from 'lucide-react';
 import { formatItemEffectLabel } from '../game/economy';
-import { XP_PER_LEVEL, templateToHeroId } from '../game/progression';
+import {
+  MAX_LEVEL,
+  XP_PER_LEVEL,
+  formatLevelLabel,
+  templateToHeroId,
+} from '../game/progression';
 import type { HeroProgressMap, InventoryItem, Unit } from '../game/types';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
@@ -110,7 +115,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 ] as const
               ).map((hero) => {
                 const entry = heroProgress[hero.id];
-                const xpPct = Math.max(0, Math.min(100, (entry.xp / XP_PER_LEVEL) * 100));
+                const isMax = entry.level >= MAX_LEVEL;
+                const xpPct = isMax
+                  ? 100
+                  : Math.max(0, Math.min(100, (entry.xp / XP_PER_LEVEL) * 100));
                 return (
                   <div
                     key={hero.id}
@@ -121,7 +129,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         {hero.label}
                       </span>
                       <span className="font-mono-nums text-[10px] font-extrabold text-amber-300 shrink-0">
-                        Nv.{entry.level}
+                        {formatLevelLabel(entry.level)}
                       </span>
                     </div>
                     <div className="mt-1 flex items-center gap-1 font-mono-nums text-[9px]">
@@ -132,9 +140,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                           style={{ width: `${xpPct}%` }}
                         />
                       </div>
-                      <span className="text-slate-200 shrink-0">
-                        {entry.xp}/{XP_PER_LEVEL}
-                      </span>
+                      {!isMax && (
+                        <span className="text-slate-200 shrink-0">
+                          {entry.xp}/{XP_PER_LEVEL}
+                        </span>
+                      )}
                     </div>
                     {hero.unit && (
                       <div className="mt-0.5 font-mono-nums text-[8.5px] text-slate-300/90 flex items-center justify-between">
@@ -232,9 +242,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                           if (!entry && !ally.level) return null;
                           const lvl = entry?.level ?? ally.level ?? 1;
                           const xp = entry?.xp ?? ally.xp ?? 0;
+                          const isMax = lvl >= MAX_LEVEL;
                           return (
                             <span className="font-mono-nums text-[9.5px] font-bold text-amber-300 shrink-0">
-                              Nv.{lvl} · {xp}/{XP_PER_LEVEL} XP
+                              {isMax
+                                ? formatLevelLabel(lvl)
+                                : `${formatLevelLabel(lvl)} · ${xp}/${XP_PER_LEVEL} XP`}
                             </span>
                           );
                         })()}

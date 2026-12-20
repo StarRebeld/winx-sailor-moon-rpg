@@ -76,6 +76,18 @@ const PERSPECTIVE_SPECS: Record<
     backSpriteScale: 0.9,
     frontSpriteScale: 1.06,
   },
+  plataforma_zenite_battle: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    topY: 318,
+    bottomY: 632,
+    topWidth: 860,
+    bottomWidth: 1120,
+    depthGamma: 1.18,
+    backSpriteScale: 0.9,
+    frontSpriteScale: 1.08,
+  },
 };
 
 export function getTacticalGridProjection(
@@ -92,7 +104,10 @@ export function getTacticalGridProjection(
   const enablePerspective =
     Boolean(spec) &&
     !isExploration &&
-    (mapId === 'rua_toquio_battle' || mapId === 'praca_comercial_battle' || !isPrologue);
+    (mapId === 'rua_toquio_battle' ||
+      mapId === 'praca_comercial_battle' ||
+      mapId === 'plataforma_zenite_battle' ||
+      !isPrologue);
 
   if (enablePerspective && spec) {
     return {

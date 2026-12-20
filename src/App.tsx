@@ -6,6 +6,14 @@ import {
   TacticalBattleCanvas,
   type CanvasRenderState,
 } from './canvas/TacticalBattleCanvas';
+import {
+  ChapterBanner,
+  clearChapterBanner,
+  mostrarBannerCapitulo,
+  skipChapterBanner,
+  subscribeChapterBanner,
+  type ChapterBannerData,
+} from './components/ChapterBanner';
 import { CutInBanner } from './components/CutInBanner';
 import { DialogueBox } from './components/DialogueBox';
 import { ExplorationHud } from './components/ExplorationHud';
@@ -26,7 +34,9 @@ import { TitleScreen } from './components/TitleScreen';
 import {
   BERYL_ORB_SHEET_URL,
   BUNNY_SLEEPING_HEAD_URL,
+  CHAPTER2_ASSETS,
   CHARACTER_ASSETS,
+  CLASSROOM_3A_SHEET_URL,
   FLOATING_WARDROBE_SHEET_URL,
   GALAXY_SPHERE_SHEET_URL,
   HANGING_UNIFORM_URL,
@@ -75,16 +85,21 @@ import {
   scaleEnemyDelay,
 } from './game/tacticalCombat';
 import {
+  PLAZA_EXIT_COOLDOWN_MS,
   findNearestWalkableSpot25D,
   pickTokyo2CNpcByDistance,
   resolveTopModalEscape,
   restoreCoinsAfterRetry,
   stepPatrolWithCollision,
   transferBattleVitalsToCivil,
+  updateExitTriggerGuard,
   UNIFIED_SAVE_VERSION,
+  type ExitTriggerGuard,
 } from './game/saveAndNpc';
 import {
+  getProcessedAmiCivilSheet,
   getProcessedCharacterAssets,
+  getProcessedClassroom3ASheet,
   getProcessedEffectAssets,
   getProcessedFloatingWardrobeFrames,
   getProcessedMascotsSheet,
@@ -115,9 +130,13 @@ import {
   TERREO_TV_TILES,
   PLAZA_BATTLE_MAP,
   PLAZA_EXPLORE_MAP,
+  CLASSROOM_3A_MAP,
   SCHOOL_GATE_MAP,
   TOKYO_BATTLE_MAP,
   TOKYO_STREET_MAP,
+  ZENITH_BATTLE_MAP,
+  ZENITH_PLATFORM_MAP,
+  createAmiCivilUnit,
   createBerylUnit,
   createBunnyCivilUnit,
   createFairyStellaUnit,
@@ -126,9 +145,13 @@ import {
   createLunaUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
+  createSailorMercuryUnit,
   createSailorMoonUnit,
   createShadowFiendUnit,
   createStellaCivilUnit,
+  createTecnaWinxUnit,
+  createZenithDroneUnit,
+  createZenithRobotUnit,
 } from './game/scenarios';
 import {
   createDefaultHeroProgress,
@@ -147,6 +170,8 @@ import {
   unitToFootPx,
 } from './game/explorationPhysics';
 import {
+  CLASSROOM_3A_COORDS,
+  CLASSROOM_3A_NPCS,
   HOUSE_1A_COORDS,
   HOUSE_1B_COORDS,
   PLAZA_2D_COORDS,
@@ -160,9 +185,11 @@ import {
   TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
   findPath25D,
+  getClassroom3ASolidBoxes,
   getFootHitbox25D,
   getScene25DConfig,
   getTokyo2CSolidBoxes,
+  pickClassroom3ANpcByDistance,
   pointInRect,
   resolveAxisSeparatedMove25D,
   type Vec2,
@@ -184,6 +211,7 @@ import type {
   ActiveProjectile,
   BattleMetrics,
   BattlePhase,
+  ClassroomNpcId,
   CombatForecast,
   CutInData,
   Direction,
@@ -193,8 +221,12 @@ import type {
   GameScreenState,
   GameSettings,
   GridPoint,
+  HarunaPose,
+  HeroId,
   HeroProgressMap,
   InventoryItem,
+  LevelUpBannerData,
+  LevelUpBannerEntry,
   PendingCombatAction,
   PlazaMonsterPatrol,
   PrologueBeat,
@@ -230,7 +262,50 @@ type ExplorationInteractKind =
   | 'npc_naru'
   | 'npc_vendor'
   | 'npc_student'
-  | 'npc_citizen';
+  | 'npc_citizen'
+  | 'classroom_door'
+  | 'classroom_haruna'
+  | 'classroom_naru'
+  | 'classroom_umino'
+  | 'classroom_stella';
+
+/** Diálogos iniciais da Cena 3A — substitua aqui pelas falas finais do seu roteiro */
+const CLASSROOM_3A_DIALOGUES: Record<
+  ClassroomNpcId,
+  {
+    speakerName: string;
+    speakerTitle: string;
+    portraitMood: 'neutral' | 'battle' | 'damage';
+    text: string;
+    harunaPoseDuring?: HarunaPose;
+  }
+> = {
+  haruna: {
+    speakerName: 'Professora Haruna',
+    speakerTitle: 'Sala de Aula · Escola Juuban',
+    portraitMood: 'neutral',
+    harunaPoseDuring: 'explaining',
+    text: 'Bom dia, Bunny! Que bom que chegou a tempo hoje. Pode ir até o seu lugar perto da janela — já vamos começar a aula.',
+  },
+  naru: {
+    speakerName: 'Naru Osaka',
+    speakerTitle: 'Melhor Amiga · Colega de Classe',
+    portraitMood: 'neutral',
+    text: 'Ei, Bunny! Guardei a carteira perto da janela pra você... e olha, ainda tem uma carteira vazia logo ao lado!',
+  },
+  umino: {
+    speakerName: 'Umino',
+    speakerTitle: 'Colega de Classe',
+    portraitMood: 'neutral',
+    text: 'Ouvi dizer que pode chegar alguém novo na nossa turma hoje! Será que vai sentar naquela carteira vazia ali?',
+  },
+  stella: {
+    speakerName: 'Stella',
+    speakerTitle: 'Aluna Nova · Princesa de Solaria',
+    portraitMood: 'neutral',
+    text: 'Ufa, acho que quase entreguei o disfarce de "aluna de Gardênia"... Mas essa escola cheia de cerejeiras é tão tranquila! Obrigada por deixar eu sentar aqui, Bunny.',
+  },
+};
 
 interface ExplorationWalkGoal {
   waypoints: Vec2[];
@@ -362,16 +437,35 @@ export default function App() {
     isPlazaBattleRef.current = active;
     setIsPlazaBattle(active);
   }, []);
+  const isZenithBattleRef = useRef(false);
+  const [isZenithBattle, setIsZenithBattle] = useState(false);
+  const setZenithBattleMode = useCallback((active: boolean) => {
+    isZenithBattleRef.current = active;
+    setIsZenithBattle(active);
+  }, []);
   const [heroProgress, setHeroProgress] = useState<HeroProgressMap>(() =>
     normalizeHeroProgress(savedGame?.heroProgress ?? createDefaultHeroProgress())
   );
   const heroProgressRef = useRef<HeroProgressMap>(heroProgress);
   heroProgressRef.current = heroProgress;
-  const [levelUpBanner, setLevelUpBanner] = useState<{
-    names: string[];
-    newLevel: number;
-  } | null>(null);
+  const [levelUpBanner, setLevelUpBanner] = useState<LevelUpBannerData | null>(null);
+  const [chapterBanner, setChapterBanner] = useState<ChapterBannerData | null>(null);
+  const chapterBannerRef = useRef<ChapterBannerData | null>(null);
+  chapterBannerRef.current = chapterBanner;
   const levelUpBannerTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return subscribeChapterBanner((banner) => {
+      chapterBannerRef.current = banner;
+      setChapterBanner(banner);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (screenState === 'title') {
+      clearChapterBanner();
+    }
+  }, [screenState]);
   const activePlazaMonsterIdRef = useRef<string | null>(null);
   const defeatedPlazaMonsterIdsRef = useRef<string[]>([]);
   const plazaMonstersRef = useRef<PlazaMonsterPatrol[]>([]);
@@ -382,6 +476,10 @@ export default function App() {
   });
   const homeBlockCooldownUntilRef = useRef(0);
   const noReturnCooldownUntilRef = useRef(0);
+  const plazaExitGuardRef = useRef<ExitTriggerGuard>({
+    blockedUntilMs: 0,
+    mustLeaveZone: false,
+  });
   const [scene2BVictory, setScene2BVictory] = useState(false);
   const enemyPhaseTimerRef = useRef<number | null>(null);
   const projectilesRef = useRef<ActiveProjectile[]>([]);
@@ -470,6 +568,12 @@ export default function App() {
   const tokyoVendorMoodRef = useRef<'idle' | 'wave' | 'offer' | 'smile'>('idle');
   const activeTokyoNpcRef = useRef<TokyoNpcId | null>(null);
   const nearbyTokyoNpcRef = useRef<TokyoNpcId | null>(null);
+  const activeClassroomNpcRef = useRef<ClassroomNpcId | null>(null);
+  const nearbyClassroomNpcRef = useRef<ClassroomNpcId | null>(null);
+  const harunaPoseRef = useRef<HarunaPose>('idle');
+  const harunaDefaultPoseRef = useRef<HarunaPose>('idle');
+  const classroomTalkedIdsRef = useRef<Set<ClassroomNpcId>>(new Set());
+  const classroomBellRungRef = useRef<boolean>(false);
 
   const renderStateRef = useRef<CanvasRenderState>({
     map: GOLDEN_HALL_MAP,
@@ -705,13 +809,18 @@ export default function App() {
       options?: {
         isTokyoBattle?: boolean;
         isPlazaBattle?: boolean;
+        isZenithBattle?: boolean;
         exploration?: SavedExplorationSnapshot | null;
       }
     ) => {
       const inPrologue = isPrologueBattleRef.current;
-      const inPlaza = options?.isPlazaBattle ?? isPlazaBattleRef.current;
-      const inTokyo = options?.isTokyoBattle ?? (inPlaza ? false : isTokyoBattleRef.current);
-      const mapId = inPlaza
+      const inZenith = options?.isZenithBattle ?? isZenithBattleRef.current;
+      const inPlaza = options?.isPlazaBattle ?? (inZenith ? false : isPlazaBattleRef.current);
+      const inTokyo =
+        options?.isTokyoBattle ?? (inZenith || inPlaza ? false : isTokyoBattleRef.current);
+      const mapId = inZenith
+        ? 'plataforma_zenite_battle'
+        : inPlaza
         ? 'praca_comercial_battle'
         : inTokyo
         ? 'rua_toquio_battle'
@@ -725,6 +834,7 @@ export default function App() {
         isPrologueBattle: inPrologue,
         isTokyoBattle: inTokyo,
         isPlazaBattle: inPlaza,
+        isZenithBattle: inZenith,
         mapId,
         units: nextUnits,
         metrics: nextMetrics,
@@ -768,6 +878,7 @@ export default function App() {
       saveProgress(unitsRef.current, 1, metricsRef.current, {
         isTokyoBattle: false,
         isPlazaBattle: false,
+        isZenithBattle: false,
         exploration: snapshot,
       });
     },
@@ -797,12 +908,13 @@ export default function App() {
     }, durationMs);
   }, []);
 
-  const showLevelUpBanner = useCallback((names: string[], newLevel: number) => {
+  const showLevelUpBanner = useCallback((entries: LevelUpBannerEntry[]) => {
     if (levelUpBannerTimerRef.current !== null) {
       window.clearTimeout(levelUpBannerTimerRef.current);
       levelUpBannerTimerRef.current = null;
     }
-    const banner = { names, newLevel };
+    const newLevel = Math.max(...entries.map((entry) => entry.newLevel));
+    const banner: LevelUpBannerData = { entries, newLevel };
     setLevelUpBanner(banner);
     setExplorationState((prev) => {
       const next = { ...prev, levelUpBanner: banner };
@@ -819,7 +931,7 @@ export default function App() {
         renderStateRef.current.exploration = next;
         return next;
       });
-    }, 3000);
+    }, 4500);
   }, []);
 
   const selectedUnit = useMemo(
@@ -849,7 +961,9 @@ export default function App() {
       };
     }
 
-    const activeBattleMap = isPlazaBattle
+    const activeBattleMap = isZenithBattle
+      ? ZENITH_BATTLE_MAP
+      : isPlazaBattle
       ? PLAZA_BATTLE_MAP
       : isTokyoBattle
       ? TOKYO_BATTLE_MAP
@@ -939,6 +1053,8 @@ export default function App() {
     hoveredTile,
     isPlazaBattle,
     isTokyoBattle,
+    isZenithBattle,
+    isZenithBattle,
     selectedUnit,
     units,
   ]);
@@ -968,6 +1084,12 @@ export default function App() {
         ? PLAZA_EXPLORE_MAP
         : battlePhase === 'chapter1_2e'
         ? SCHOOL_GATE_MAP
+        : battlePhase === 'chapter1_3a'
+        ? CLASSROOM_3A_MAP
+        : battlePhase === 'chapter2_4a'
+        ? ZENITH_PLATFORM_MAP
+        : isZenithBattle
+        ? ZENITH_BATTLE_MAP
         : isPlazaBattle
         ? PLAZA_BATTLE_MAP
         : battlePhase === 'chapter1_2b_ambush' || isTokyoBattle
@@ -1070,7 +1192,8 @@ export default function App() {
       battlePhase === 'prologue_end' ||
       battlePhase === 'chapter1_end' ||
       battlePhase === 'chapter1_2b_ambush' ||
-      battlePhase === 'chapter1_2b_victory'
+      battlePhase === 'chapter1_2b_victory' ||
+      battlePhase === 'chapter2_4a'
     ) {
       renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
     } else if (battlePhase === 'player') {
@@ -1081,7 +1204,9 @@ export default function App() {
         ) ??
         unitsRef.current.find((u) => u.faction === 'ally' && u.hp > 0) ??
         null;
-      const mapId = isPlazaBattle
+      const mapId = isZenithBattle
+        ? ZENITH_BATTLE_MAP.id
+        : isPlazaBattle
         ? PLAZA_BATTLE_MAP.id
         : isTokyoBattle
         ? TOKYO_BATTLE_MAP.id
@@ -1093,7 +1218,7 @@ export default function App() {
         isPrologueBattle
       );
     }
-  }, [battlePhase, isPlazaBattle, isPrologueBattle, isTokyoBattle, screenState, selectedUnit]);
+  }, [battlePhase, isPlazaBattle, isPrologueBattle, isTokyoBattle, isZenithBattle, screenState, selectedUnit]);
 
   const updatePrologueVisuals = useCallback(
     (patch: Partial<PrologueVisualState>) => {
@@ -1707,6 +1832,44 @@ export default function App() {
         return null;
       }
       if (exp.scene === '2e_escola') {
+        if (
+          Math.hypot(fx - SCHOOL_2E_COORDS.doorPos.x, fy - SCHOOL_2E_COORDS.doorPos.y) < 88
+        ) {
+          return '↑ Entrar na Escola';
+        }
+        return null;
+      }
+      if (exp.scene === '3a_sala') {
+        const picked = pickClassroom3ANpcByDistance([
+          {
+            id: 'haruna',
+            dist: Math.hypot(fx - CLASSROOM_3A_NPCS.haruna.x, fy - CLASSROOM_3A_NPCS.haruna.y),
+            radius: CLASSROOM_3A_NPCS.haruna.interactRadius,
+          },
+          {
+            id: 'naru',
+            dist: Math.hypot(fx - CLASSROOM_3A_NPCS.naru.x, fy - CLASSROOM_3A_NPCS.naru.y),
+            radius: CLASSROOM_3A_NPCS.naru.interactRadius,
+          },
+          {
+            id: 'umino',
+            dist: Math.hypot(fx - CLASSROOM_3A_NPCS.umino.x, fy - CLASSROOM_3A_NPCS.umino.y),
+            radius: CLASSROOM_3A_NPCS.umino.interactRadius,
+          },
+          {
+            id: 'stella',
+            dist: Math.hypot(fx - CLASSROOM_3A_NPCS.stella.x, fy - CLASSROOM_3A_NPCS.stella.y),
+            radius: CLASSROOM_3A_NPCS.stella.interactRadius,
+          },
+        ]);
+        if (picked === 'haruna') {
+          return classroomBellRungRef.current
+            ? 'Concluir Cena 3A · Professora Haruna'
+            : 'Falar com Professora Haruna';
+        }
+        if (picked === 'naru') return 'Falar com Naru';
+        if (picked === 'umino') return 'Falar com Umino';
+        if (picked === 'stella') return 'Falar com Stella';
         return null;
       }
       if (exp.scene === '2a_tokyo') {
@@ -1793,12 +1956,44 @@ export default function App() {
   const startChapter1Scene1A = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     activeRunIdRef.current += 1;
+    const runId = activeRunIdRef.current;
     dialogueResolverRef.current = null;
+    setExplorationDialogue(null);
     clearEnemyPhaseTimer();
     setPrologueBattleMode(false);
     setTokyoBattleMode(false);
     setScene2BVictory(false);
     setCutInData(null);
+    setShowInventoryModal(false);
+    if (levelUpBannerTimerRef.current !== null) {
+      window.clearTimeout(levelUpBannerTimerRef.current);
+      levelUpBannerTimerRef.current = null;
+    }
+    setLevelUpBanner(null);
+
+    const freshProgress = createDefaultHeroProgress();
+    const freshInv = getDefaultInventory();
+    battleStartCoinsRef.current = null;
+    heroProgressRef.current = freshProgress;
+    setHeroProgress(freshProgress);
+    coinsRef.current = INITIAL_COINS;
+    setCoins(INITIAL_COINS);
+    battleInventoryRef.current = freshInv;
+    setBattleInventory(freshInv);
+    try {
+      localStorage.setItem(COINS_STORAGE_KEY, String(INITIAL_COINS));
+      localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(freshInv));
+    } catch {
+      // ignore storage failure
+    }
+    setMetrics({
+      turns: 1,
+      damageDealt: 0,
+      skillsCast: 0,
+      enemiesDefeated: 0,
+      coinsEarned: 0,
+    });
+
     prologueVisualsRef.current = { ...DEFAULT_PROLOGUE_VISUALS };
     renderStateRef.current.prologueVisuals = { ...DEFAULT_PROLOGUE_VISUALS };
     explorationMovingRef.current = false;
@@ -1816,7 +2011,6 @@ export default function App() {
       animState: 'idle',
     };
     setFinalWhiteFade(false);
-    setWhiteFlashKey((k) => k + 1);
     setSelectedUnitId(null);
     setActionMode('select');
     setActiveSkill(null);
@@ -1870,24 +2064,36 @@ export default function App() {
       floatingWardrobe: null,
       stellaSparkleProgress: 0,
       nearbyPrompt: null,
+      heroProgress: freshProgress,
+      levelUpBanner: null,
     };
     updateExploration(nextExp);
-    setExplorationDialogue({
-      speakerId: 'ikuko',
-      speakerName: 'Mãe da Bunny',
-      speakerTitle: 'Ikuko Tsukino · Andar de baixo',
-      portraitMood: 'battle',
-      text: 'Bunnyyyyy, acooooorda, que já estás atrasada para a escola!',
-      offScreen: true,
-    });
     updateBattlePhase('chapter1_1a');
     setScreenState('playing');
     synthAudio.unlock();
     synthAudio.setBgmMode('exploration');
-    synthAudio.playSfx('regen');
+
+    void mostrarBannerCapitulo(
+      '1ª TEMPORADA',
+      'CAPÍTULO 1',
+      'Uma Sailor Senshi nasce!'
+    ).then(() => {
+      if (activeRunIdRef.current !== runId) return;
+      setWhiteFlashKey((k) => k + 1);
+      synthAudio.playSfx('regen');
+      setExplorationDialogue({
+        speakerId: 'ikuko',
+        speakerName: 'Mãe da Bunny',
+        speakerTitle: 'Ikuko Tsukino · Andar de baixo',
+        portraitMood: 'battle',
+        text: 'Bunnyyyyy, acooooorda, que já estás atrasada para a escola!',
+        offScreen: true,
+      });
+    });
   }, [clearEnemyPhaseTimer, setPrologueBattleMode, updateBattlePhase, updateExploration]);
 
   const startChapter1Scene1B = useCallback(() => {
+    clearChapterBanner();
     const runId = activeRunIdRef.current + 1;
     setPrologueBattleMode(false);
     setTokyoBattleMode(false);
@@ -2541,7 +2747,7 @@ export default function App() {
   }, [clearEnemyPhaseTimer, saveUnifiedExplorationState, setTokyoBattleMode, updateBattlePhase, updateExploration]);
 
   const startChapter1Scene2CFromReturn = useCallback(
-    (spawnFoot: Vec2 = { x: 960, y: 425 }) => {
+    (spawnFoot: Vec2 = TOKYO_2C_EXITS.plazaRight.returnPos) => {
       const runId = activeRunIdRef.current + 1;
       activeRunIdRef.current = runId;
       dialogueResolverRef.current = null;
@@ -2558,6 +2764,53 @@ export default function App() {
       defeatedPlazaMonsterIdsRef.current = [];
       plazaMonstersRef.current = [];
 
+      // Validate requested spawn against walkable mesh, walls, NPC boxes, and exit zone
+      const hb2A = getFootHitbox25D('2a_tokyo');
+      const solidBoxes2C = getTokyo2CSolidBoxes({
+        x: tokyoStudentRef.current.x,
+        y: tokyoStudentRef.current.y,
+      });
+      const candidateBunny: Vec2 = pointInRect(
+        spawnFoot.x,
+        spawnFoot.y,
+        TOKYO_2C_EXITS.plazaRight
+      )
+        ? TOKYO_2C_EXITS.plazaRight.returnPos
+        : spawnFoot;
+      const safeBunnyFoot = findNearestWalkableSpot25D(
+        candidateBunny,
+        hb2A,
+        SCENE_2A_25D,
+        solidBoxes2C,
+        120
+      );
+      const safeStellaFoot = findNearestWalkableSpot25D(
+        {
+          x: safeBunnyFoot.x + TOKYO_2C_EXITS.plazaRight.returnOffsets.stella.x,
+          y: safeBunnyFoot.y + TOKYO_2C_EXITS.plazaRight.returnOffsets.stella.y,
+        },
+        hb2A,
+        SCENE_2A_25D,
+        solidBoxes2C,
+        120
+      );
+      const safeLunaFoot = findNearestWalkableSpot25D(
+        {
+          x: safeBunnyFoot.x + TOKYO_2C_EXITS.plazaRight.returnOffsets.luna.x,
+          y: safeBunnyFoot.y + TOKYO_2C_EXITS.plazaRight.returnOffsets.luna.y,
+        },
+        hb2A,
+        SCENE_2A_25D,
+        solidBoxes2C,
+        120
+      );
+
+      // Guard against instant re-triggering of the Plaza exit (0.8s + leave zone)
+      plazaExitGuardRef.current = {
+        blockedUntilMs: performance.now() + PLAZA_EXIT_COOLDOWN_MS,
+        mustLeaveZone: true,
+      };
+
       const prevUnits = unitsRef.current;
       const prevBunny = prevUnits.find(
         (u) => u.templateId === 'bunny_civil' || u.templateId === 'sailor_moon'
@@ -2568,9 +2821,9 @@ export default function App() {
           u.templateId === 'stella_winx' ||
           u.templateId === 'fairy_stella'
       );
-      const bSpot = footPxToUnit(spawnFoot.x, spawnFoot.y);
-      const sSpot = footPxToUnit(spawnFoot.x - 36, spawnFoot.y + 18);
-      const lSpot = footPxToUnit(spawnFoot.x - 68, spawnFoot.y + 24);
+      const bSpot = footPxToUnit(safeBunnyFoot.x, safeBunnyFoot.y);
+      const sSpot = footPxToUnit(safeStellaFoot.x, safeStellaFoot.y);
+      const lSpot = footPxToUnit(safeLunaFoot.x, safeLunaFoot.y);
 
       const bunnyUnit = transferBattleVitalsToCivil(
         hydrateFreshHeroFromProgress(
@@ -2611,13 +2864,17 @@ export default function App() {
       unitsRef.current = nextCast;
       renderStateRef.current.units = nextCast;
       renderStateRef.current.map = TOKYO_STREET_MAP;
-      renderStateRef.current.cameraTarget = { x: spawnFoot.x, y: spawnFoot.y, zoom: 1.38 };
+      renderStateRef.current.cameraTarget = {
+        x: safeBunnyFoot.x,
+        y: safeBunnyFoot.y,
+        zoom: 1.38,
+      };
 
       bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: 'left', animState: 'idle' };
       followerPosRef.current = { x: sSpot.x, y: sSpot.y, dir: 'left', animState: 'idle' };
       lunaFollowPosRef.current = { x: lSpot.x, y: lSpot.y, dir: 'left', animState: 'idle' };
       activeLeaderRef.current = 'bunny';
-      leaderTrailRef.current = [spawnFoot];
+      leaderTrailRef.current = [safeBunnyFoot];
       lastPromptRef.current = null;
       getProcessedTokyoNpcSheets(TOKYO_NPC_ASSETS.sheet1Url, TOKYO_NPC_ASSETS.sheet2Url);
 
@@ -2654,7 +2911,7 @@ export default function App() {
       updateBattlePhase('chapter1_2c');
       setScreenState('playing');
       synthAudio.setBgmMode('exploration');
-      saveUnifiedExplorationState('2a_tokyo', spawnFoot, 'left', {
+      saveUnifiedExplorationState('2a_tokyo', safeBunnyFoot, 'left', {
         scene2CMode: true,
         bunnyOutfit: 'uniform',
         stellaOutfit: 'uniform',
@@ -2963,6 +3220,376 @@ export default function App() {
     ]
   );
 
+  const startChapter1Scene3A = useCallback(
+    (entryOverride?: Vec2) => {
+      const runId = activeRunIdRef.current + 1;
+      activeRunIdRef.current = runId;
+      clearEnemyPhaseTimer();
+      dialogueResolverRef.current = null;
+      heldDirsRef.current.clear();
+      walkGoalRef.current = null;
+      setExplorationDialogue(null);
+      setCutInData(null);
+      setShowShopModal(false);
+      setShowInventoryModal(false);
+      setPrologueBattleMode(false);
+      setTokyoBattleMode(false);
+      setPlazaBattleMode(false);
+      setScene2BVictory(false);
+      setFinalWhiteFade(false);
+      activeTokyoNpcRef.current = null;
+      nearbyTokyoNpcRef.current = null;
+      activeClassroomNpcRef.current = null;
+      nearbyClassroomNpcRef.current = null;
+      classroomTalkedIdsRef.current.clear();
+      classroomBellRungRef.current = false;
+
+      getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
+
+      const isResume = Boolean(entryOverride);
+      const sceneCfg = getScene25DConfig('3a_sala');
+      const hb = getFootHitbox25D('3a_sala');
+      const deskBoxes = getClassroom3ASolidBoxes();
+      const startFoot = findNearestWalkableSpot25D(
+        entryOverride ?? CLASSROOM_3A_COORDS.doorEntry,
+        hb,
+        sceneCfg,
+        deskBoxes
+      );
+      const stellaStartFoot = findNearestWalkableSpot25D(
+        isResume
+          ? CLASSROOM_3A_COORDS.stellaEmptyDeskSpot
+          : CLASSROOM_3A_COORDS.stellaDoorEntry,
+        hb,
+        sceneCfg,
+        deskBoxes
+      );
+      const bSpot = footPxToUnit(startFoot.x, startFoot.y);
+      const sSpot = footPxToUnit(stellaStartFoot.x, stellaStartFoot.y);
+
+      const bunnyUnit: Unit = {
+        ...createBunnyCivilUnit(bSpot.x, bSpot.y),
+        renderX: bSpot.x,
+        renderY: bSpot.y,
+        animState: 'idle',
+        direction: 'down',
+      };
+      const stellaUnit: Unit = {
+        ...createStellaCivilUnit(sSpot.x, sSpot.y),
+        renderX: sSpot.x,
+        renderY: sSpot.y,
+        animState: 'idle',
+        direction: isResume ? 'left' : 'down',
+      };
+
+      const initialHarunaPose: HarunaPose = isResume ? 'explaining' : 'angry';
+      harunaPoseRef.current = initialHarunaPose;
+      harunaDefaultPoseRef.current = isResume ? 'explaining' : 'idle';
+
+      const nextCast = [bunnyUnit, stellaUnit];
+      setUnits(nextCast);
+      unitsRef.current = nextCast;
+      renderStateRef.current.units = nextCast;
+      renderStateRef.current.map = CLASSROOM_3A_MAP;
+      renderStateRef.current.cameraTarget = { x: 640, y: 380, zoom: 1.06 };
+
+      bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: 'down', animState: 'idle' };
+      followerPosRef.current = {
+        x: sSpot.x,
+        y: sSpot.y,
+        dir: isResume ? 'left' : 'down',
+        animState: 'idle',
+      };
+      activeLeaderRef.current = 'bunny';
+      leaderTrailRef.current = [startFoot];
+      lastPromptRef.current = null;
+
+      updateExploration((prev) => ({
+        ...prev,
+        active: true,
+        scene: '3a_sala',
+        stage: isResume ? 'free_roam' : 'cutscene',
+        bunnyOutfit: 'uniform',
+        stellaOutfit: 'uniform',
+        activeLeader: 'bunny',
+        scene2CMode: false,
+        tokyoNpcState: null,
+        plazaMonsters: [],
+        schoolStudents: [],
+        harunaPose: initialHarunaPose,
+        nearbyClassroomNpcId: null,
+        activeClassroomNpcId: null,
+        classroomTalkedIds: [],
+        classroomBellRung: false,
+        heroProgress: heroProgressRef.current,
+        nearbyPrompt: null,
+        floatingWardrobe: null,
+        transformOverlay: null,
+        bunnyBrooch: null,
+        portalCrashBeat: null,
+      }));
+      updateBattlePhase('chapter1_3a');
+      setScreenState('playing');
+      synthAudio.playSfx('select');
+      synthAudio.setBgmMode('exploration');
+      showExplorationToast('Sala de Aula da Escola Juuban!', 2400);
+      saveUnifiedExplorationState('3a_sala', startFoot, 'down', {
+        scene2CMode: false,
+        bunnyOutfit: 'uniform',
+        stellaOutfit: 'uniform',
+        activeLeader: 'bunny',
+      });
+
+      if (isResume) return;
+
+      const setHarunaPose = (pose: HarunaPose) => {
+        harunaPoseRef.current = pose;
+        updateExploration({ harunaPose: pose });
+      };
+
+      const syncUnitWalk = (
+        templateId: 'bunny_civil' | 'stella_civil',
+        footPt: Vec2,
+        dir: Direction,
+        animState: 'idle' | 'walk'
+      ) => {
+        const uPt = footPxToUnit(footPt.x, footPt.y);
+        if (templateId === 'bunny_civil') {
+          bunnyPosRef.current = { x: uPt.x, y: uPt.y, dir, animState };
+        } else {
+          followerPosRef.current = { x: uPt.x, y: uPt.y, dir, animState };
+        }
+        const updated = unitsRef.current.map((u) =>
+          u.templateId === templateId
+            ? {
+                ...u,
+                x: Math.round(uPt.x),
+                y: Math.round(uPt.y),
+                renderX: uPt.x,
+                renderY: uPt.y,
+                direction: dir,
+                animState,
+              }
+            : u
+        );
+        unitsRef.current = updated;
+        renderStateRef.current.units = updated;
+        setUnits(updated);
+      };
+
+      const walkCharacterAlongPath = (
+        templateId: 'bunny_civil' | 'stella_civil',
+        fromPt: Vec2,
+        toPt: Vec2,
+        speedPxPerSec: number,
+        finalDir: Direction
+      ): Promise<boolean> => {
+        if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+        const safeGoal = findNearestWalkableSpot25D(toPt, hb, sceneCfg, deskBoxes);
+        const path = findPath25D(
+          fromPt.x,
+          fromPt.y,
+          safeGoal.x,
+          safeGoal.y,
+          hb,
+          sceneCfg,
+          deskBoxes
+        );
+        const waypoints = path.length > 0 ? path : [safeGoal];
+        let wpIdx = 0;
+        let cur = { ...fromPt };
+        let lastTs = performance.now();
+
+        return new Promise((resolve) => {
+          const stepFrame = (now: number) => {
+            if (activeRunIdRef.current !== runId) {
+              resolve(false);
+              return;
+            }
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+            lastTs = now;
+            let remaining = speedPxPerSec * dt;
+            let dir: Direction = finalDir;
+
+            while (remaining > 0 && wpIdx < waypoints.length) {
+              const target = waypoints[wpIdx];
+              const dx = target.x - cur.x;
+              const dy = target.y - cur.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist <= 1) {
+                cur = { ...target };
+                wpIdx += 1;
+                continue;
+              }
+              dir = getDirectionFromVector(dx, dy, dir);
+              if (remaining >= dist) {
+                cur = { ...target };
+                remaining -= dist;
+                wpIdx += 1;
+              } else {
+                cur = {
+                  x: cur.x + (dx / dist) * remaining,
+                  y: cur.y + (dy / dist) * remaining,
+                };
+                remaining = 0;
+              }
+            }
+
+            if (wpIdx >= waypoints.length) {
+              syncUnitWalk(templateId, safeGoal, finalDir, 'idle');
+              resolve(true);
+              return;
+            }
+
+            syncUnitWalk(templateId, cur, dir, 'walk');
+            requestAnimationFrame(stepFrame);
+          };
+          requestAnimationFrame(stepFrame);
+        });
+      };
+
+      const showLine = (line: ExplorationDialogue): Promise<boolean> => {
+        if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+        return new Promise((resolve) => {
+          dialogueResolverRef.current = () => {
+            dialogueResolverRef.current = null;
+            resolve(activeRunIdRef.current === runId);
+          };
+          setExplorationDialogue(line);
+        });
+      };
+
+      const harunaPortrait = (pose: HarunaPose) => {
+        const s = getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
+        if (!s) return undefined;
+        if (pose === 'angry') return s.portraits.harunaAngry;
+        if (pose === 'explaining') return s.portraits.harunaExplaining;
+        return s.portraits.harunaIdle;
+      };
+
+      void (async () => {
+        await sleep(320);
+        if (activeRunIdRef.current !== runId) return;
+
+        // 1. Professora Haruna (brava - Linha 1, Coluna 3)
+        setHarunaPose('angry');
+        const l1 = await showLine({
+          speakerId: 'classroom_haruna',
+          speakerName: 'Professora Haruna',
+          speakerTitle: 'Sala de Aula · Escola Juuban',
+          portraitMood: 'battle',
+          portraitDataUrl: harunaPortrait('angry'),
+          text: 'Bunny de novo atrasada? Depois tens as notas que tens! Vai já sentar na sua mesa!',
+        });
+        if (!l1) return;
+
+        // Bunny caminha automaticamente até sua carteira perto da janela enquanto Stella aguarda na frente perto de Haruna
+        const [okBunny] = await Promise.all([
+          walkCharacterAlongPath(
+            'bunny_civil',
+            startFoot,
+            CLASSROOM_3A_COORDS.bunnyWindowSpot,
+            165,
+            'right'
+          ),
+          walkCharacterAlongPath(
+            'stella_civil',
+            stellaStartFoot,
+            CLASSROOM_3A_COORDS.stellaFrontSpot,
+            120,
+            'right'
+          ),
+        ]);
+        if (!okBunny || activeRunIdRef.current !== runId) return;
+
+        // 2. Professora Haruna (normal - Linha 1, Coluna 1)
+        setHarunaPose('idle');
+        const l2 = await showLine({
+          speakerId: 'classroom_haruna',
+          speakerName: 'Professora Haruna',
+          speakerTitle: 'Sala de Aula · Escola Juuban',
+          portraitMood: 'neutral',
+          portraitDataUrl: harunaPortrait('idle'),
+          text: 'Agora Stella não é?',
+        });
+        if (!l2) return;
+
+        // 3. Stella
+        const l3 = await showLine({
+          speakerId: 'stella_civil',
+          speakerName: 'Stella',
+          speakerTitle: 'Aluna Nova',
+          portraitMood: 'neutral',
+          text: 'Sim professora!',
+        });
+        if (!l3) return;
+
+        // 4. Professora Haruna
+        const l4 = await showLine({
+          speakerId: 'classroom_haruna',
+          speakerName: 'Professora Haruna',
+          speakerTitle: 'Sala de Aula · Escola Juuban',
+          portraitMood: 'neutral',
+          portraitDataUrl: harunaPortrait('idle'),
+          text: 'Como é seu primeiro dia eu não vou lhe repreender, deve ser difícil saber onde é as coisas! Mas se apresente brevemente!',
+        });
+        if (!l4) return;
+
+        // 5. Stella
+        const l5 = await showLine({
+          speakerId: 'stella_civil',
+          speakerName: 'Stella',
+          speakerTitle: 'Aluna Nova',
+          portraitMood: 'damage',
+          text: 'Oi, Eu sou Stella a fa.... Uma aluna estrangeira da Dimen.... Ahm de Gardênia isso!',
+        });
+        if (!l5) return;
+
+        // 6. Professora Haruna
+        const l6 = await showLine({
+          speakerId: 'classroom_haruna',
+          speakerName: 'Professora Haruna',
+          speakerTitle: 'Sala de Aula · Escola Juuban',
+          portraitMood: 'neutral',
+          portraitDataUrl: harunaPortrait('idle'),
+          text: 'Pronto menina pode sentar aí lado da menina que você chegou junto!',
+        });
+        if (!l6) return;
+
+        // Stella caminha automaticamente pelo corredor até a carteira vazia ao lado da Bunny;
+        // Professora Haruna muda para pose explicando / dando aula (Linha 1, Coluna 2)
+        setHarunaPose('explaining');
+        harunaDefaultPoseRef.current = 'explaining';
+        const okStella = await walkCharacterAlongPath(
+          'stella_civil',
+          CLASSROOM_3A_COORDS.stellaFrontSpot,
+          CLASSROOM_3A_COORDS.stellaEmptyDeskSpot,
+          155,
+          'left'
+        );
+        if (!okStella || activeRunIdRef.current !== runId) return;
+
+        updateExploration({ stage: 'free_roam', harunaPose: 'explaining' });
+        saveUnifiedExplorationState('3a_sala', CLASSROOM_3A_COORDS.bunnyWindowSpot, 'right', {
+          scene2CMode: false,
+          bunnyOutfit: 'uniform',
+          stellaOutfit: 'uniform',
+          activeLeader: 'bunny',
+        });
+      })();
+    },
+    [
+      clearEnemyPhaseTimer,
+      saveUnifiedExplorationState,
+      setPlazaBattleMode,
+      setPrologueBattleMode,
+      setTokyoBattleMode,
+      showExplorationToast,
+      updateBattlePhase,
+      updateExploration,
+    ]
+  );
+
   const startPlazaQuickBattle = useCallback(
     (monsterId: string) => {
       const runId = activeRunIdRef.current + 1;
@@ -3072,6 +3699,7 @@ export default function App() {
   );
 
   const startChapter1Scene2BAmbush = useCallback(() => {
+    clearChapterBanner();
     const runId = activeRunIdRef.current + 1;
     activeRunIdRef.current = runId;
     dialogueResolverRef.current = null;
@@ -3537,6 +4165,7 @@ export default function App() {
   ]);
 
   const startChapter1Scene2A = useCallback(() => {
+    clearChapterBanner();
     const runId = activeRunIdRef.current + 1;
     activeRunIdRef.current = runId;
     dialogueResolverRef.current = null;
@@ -4469,17 +5098,88 @@ export default function App() {
       }
 
       if (kind === 'plaza_right') {
+        const res = updateExitTriggerGuard(plazaExitGuardRef.current, true, performance.now());
+        plazaExitGuardRef.current = res.guard;
+        if (!res.canTrigger) return;
         startChapter1Scene2D();
         return;
       }
 
       if (kind === 'plaza_return') {
-        startChapter1Scene2CFromReturn({ x: 960, y: 425 });
+        startChapter1Scene2CFromReturn(TOKYO_2C_EXITS.plazaRight.returnPos);
         return;
       }
 
       if (kind === 'school_bridge' || kind === 'school_exit') {
         startChapter1Scene2E();
+        return;
+      }
+
+      if (kind === 'classroom_door') {
+        startChapter1Scene3A();
+        return;
+      }
+
+      if (
+        kind === 'classroom_haruna' ||
+        kind === 'classroom_naru' ||
+        kind === 'classroom_umino' ||
+        kind === 'classroom_stella'
+      ) {
+        const sheets = getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
+        const npcId: ClassroomNpcId =
+          kind === 'classroom_haruna'
+            ? 'haruna'
+            : kind === 'classroom_naru'
+            ? 'naru'
+            : kind === 'classroom_umino'
+            ? 'umino'
+            : 'stella';
+        const line = CLASSROOM_3A_DIALOGUES[npcId];
+        activeClassroomNpcRef.current = npcId;
+        classroomTalkedIdsRef.current.add(npcId);
+        const talkedSnapshot = Array.from(classroomTalkedIdsRef.current);
+        if (npcId === 'haruna') {
+          harunaPoseRef.current = classroomBellRungRef.current
+            ? 'idle'
+            : line.harunaPoseDuring ?? 'explaining';
+        }
+        updateExploration((prev) => ({
+          ...prev,
+          activeClassroomNpcId: npcId,
+          classroomTalkedIds: talkedSnapshot,
+          harunaPose: npcId === 'haruna' ? harunaPoseRef.current : prev.harunaPose ?? 'idle',
+        }));
+        synthAudio.playSfx('select');
+        const portraitDataUrl =
+          npcId === 'haruna'
+            ? harunaPoseRef.current === 'angry'
+              ? sheets?.portraits.harunaAngry
+              : harunaPoseRef.current === 'explaining'
+              ? sheets?.portraits.harunaExplaining
+              : sheets?.portraits.harunaIdle
+            : npcId === 'naru'
+            ? sheets?.portraits.naru
+            : npcId === 'umino'
+            ? sheets?.portraits.umino
+            : undefined;
+        const isRecessWrap = npcId === 'haruna' && classroomBellRungRef.current;
+        setExplorationDialogue({
+          speakerId: npcId === 'stella' ? 'stella_civil' : `classroom_${npcId}`,
+          speakerName: line.speakerName,
+          speakerTitle: line.speakerTitle,
+          portraitMood: line.portraitMood,
+          portraitDataUrl,
+          text: isRecessWrap
+            ? 'Tocou o sinal do intervalo! Todos podem descansar um pouco — e Bunny, já se acostume com as notas antes da próxima aula!'
+            : line.text,
+          choices: isRecessWrap
+            ? [
+                { id: 'scene3a_conclude', label: 'Concluir Cena 3A', accent: 'primary' },
+                { id: 'scene3a_stay', label: 'Continuar na sala', accent: 'secondary' },
+              ]
+            : undefined,
+        });
         return;
       }
 
@@ -4693,6 +5393,7 @@ export default function App() {
       startChapter1Scene2CFromReturn,
       startChapter1Scene2D,
       startChapter1Scene2E,
+      startChapter1Scene3A,
       updateExploration,
     ]
   );
@@ -4773,6 +5474,26 @@ export default function App() {
         return;
       }
 
+      if (choiceId === 'scene3a_conclude') {
+        activeClassroomNpcRef.current = null;
+        harunaPoseRef.current = harunaDefaultPoseRef.current;
+        openChapter1EndModal();
+        return;
+      }
+
+      if (choiceId === 'scene3a_stay') {
+        synthAudio.playSfx('select');
+        activeClassroomNpcRef.current = null;
+        harunaPoseRef.current = harunaDefaultPoseRef.current;
+        setExplorationDialogue(null);
+        updateExploration((prev) => ({
+          ...prev,
+          activeClassroomNpcId: null,
+          harunaPose: harunaDefaultPoseRef.current,
+        }));
+        return;
+      }
+
       // choiceId === 'exit_vendor' or 'heal_no'
       synthAudio.playSfx('select');
       activeTokyoNpcRef.current = null;
@@ -4791,7 +5512,7 @@ export default function App() {
           : prev.tokyoNpcState,
       }));
     },
-    [addPopup, emitBurst, showExplorationToast, updateExploration]
+    [addPopup, emitBurst, openChapter1EndModal, showExplorationToast, updateExploration]
   );
 
   const dismissExplorationDialogue = useCallback(() => {
@@ -4825,13 +5546,34 @@ export default function App() {
       tokyoVendorMoodRef.current = nextVendorMood;
     }
 
-    synthAudio.playSfx('select');
+    const closingClassroomNpc = activeClassroomNpcRef.current !== null;
+    activeClassroomNpcRef.current = null;
+    if (closingClassroomNpc) {
+      harunaPoseRef.current = harunaDefaultPoseRef.current;
+    }
+
+    const allClassroomMet =
+      closingClassroomNpc &&
+      !classroomBellRungRef.current &&
+      (['haruna', 'naru', 'umino', 'stella'] as const).every((id) =>
+        classroomTalkedIdsRef.current.has(id)
+      );
+    if (allClassroomMet) {
+      classroomBellRungRef.current = true;
+      synthAudio.playSfx('school_bell');
+      showExplorationToast('♪ Kin-kon-kan-kon! Sinal do intervalo — fale com Haruna!', 4200);
+    } else {
+      synthAudio.playSfx('select');
+    }
     setExplorationDialogue(null);
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
     updateExploration((prev) => ({
       ...prev,
       tvNewsOpen: false,
+      activeClassroomNpcId: closingClassroomNpc ? null : prev.activeClassroomNpcId,
+      classroomBellRung: allClassroomMet ? true : prev.classroomBellRung,
+      harunaPose: closingClassroomNpc ? harunaDefaultPoseRef.current : prev.harunaPose,
       tokyoNpcState:
         closingNpc && prev.tokyoNpcState
           ? {
@@ -5006,7 +5748,7 @@ export default function App() {
         );
       }
     }
-  }, [computeNearbyPromptPx, updateExploration]);
+  }, [computeNearbyPromptPx, showExplorationToast, updateExploration]);
 
   const handleExplorationInteract = useCallback(() => {
     const exp = explorationRef.current;
@@ -5051,6 +5793,41 @@ export default function App() {
     }
 
     if (exp.scene === '2e_escola') {
+      if (
+        Math.hypot(f.x - SCHOOL_2E_COORDS.doorPos.x, f.y - SCHOOL_2E_COORDS.doorPos.y) < 88
+      ) {
+        triggerExplorationInteractionAt('classroom_door');
+      }
+      return;
+    }
+
+    if (exp.scene === '3a_sala') {
+      const picked = pickClassroom3ANpcByDistance([
+        {
+          id: 'haruna',
+          dist: Math.hypot(f.x - CLASSROOM_3A_NPCS.haruna.x, f.y - CLASSROOM_3A_NPCS.haruna.y),
+          radius: CLASSROOM_3A_NPCS.haruna.interactRadius,
+        },
+        {
+          id: 'naru',
+          dist: Math.hypot(f.x - CLASSROOM_3A_NPCS.naru.x, f.y - CLASSROOM_3A_NPCS.naru.y),
+          radius: CLASSROOM_3A_NPCS.naru.interactRadius,
+        },
+        {
+          id: 'umino',
+          dist: Math.hypot(f.x - CLASSROOM_3A_NPCS.umino.x, f.y - CLASSROOM_3A_NPCS.umino.y),
+          radius: CLASSROOM_3A_NPCS.umino.interactRadius,
+        },
+        {
+          id: 'stella',
+          dist: Math.hypot(f.x - CLASSROOM_3A_NPCS.stella.x, f.y - CLASSROOM_3A_NPCS.stella.y),
+          radius: CLASSROOM_3A_NPCS.stella.interactRadius,
+        },
+      ]);
+      if (picked === 'haruna') triggerExplorationInteractionAt('classroom_haruna');
+      else if (picked === 'naru') triggerExplorationInteractionAt('classroom_naru');
+      else if (picked === 'umino') triggerExplorationInteractionAt('classroom_umino');
+      else if (picked === 'stella') triggerExplorationInteractionAt('classroom_stella');
       return;
     }
 
@@ -5061,6 +5838,9 @@ export default function App() {
           return;
         }
         if (pointInRect(f.x, f.y, TOKYO_2C_EXITS.plazaRight)) {
+          const res = updateExitTriggerGuard(plazaExitGuardRef.current, true, performance.now());
+          plazaExitGuardRef.current = res.guard;
+          if (!res.canTrigger) return;
           triggerExplorationInteractionAt('plaza_right');
           return;
         }
@@ -5168,6 +5948,8 @@ export default function App() {
               })
           : exp.scene === '2a_tokyo' && exp.scene2CMode
           ? getTokyo2CSolidBoxes(tokyoStudentRef.current)
+          : exp.scene === '3a_sala'
+          ? getClassroom3ASolidBoxes()
           : [];
 
       const waypoints = findPath25D(
@@ -5264,6 +6046,80 @@ export default function App() {
       }
 
       if (exp.scene === '2e_escola') {
+        if (
+          Math.hypot(wx - SCHOOL_2E_COORDS.doorPos.x, wy - (SCHOOL_2E_COORDS.doorPos.y - 26)) < 76
+        ) {
+          walkBunnyToWorldPoint(SCHOOL_2E_COORDS.doorPos, 'classroom_door');
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+
+      if (exp.scene === '3a_sala') {
+        const sceneCfg = getScene25DConfig('3a_sala');
+        const hb = getFootHitbox25D('3a_sala');
+        const deskBoxes = getClassroom3ASolidBoxes();
+        if (
+          Math.hypot(
+            wx - CLASSROOM_3A_NPCS.haruna.x,
+            wy - (CLASSROOM_3A_NPCS.haruna.y - 68)
+          ) < 62
+        ) {
+          const spot = findNearestWalkableSpot25D(
+            CLASSROOM_3A_NPCS.haruna.standSpot,
+            hb,
+            sceneCfg,
+            deskBoxes
+          );
+          walkBunnyToWorldPoint(spot, 'classroom_haruna');
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - CLASSROOM_3A_NPCS.naru.x,
+            wy - (CLASSROOM_3A_NPCS.naru.y - 44)
+          ) < 52
+        ) {
+          const spot = findNearestWalkableSpot25D(
+            CLASSROOM_3A_NPCS.naru.standSpot,
+            hb,
+            sceneCfg,
+            deskBoxes
+          );
+          walkBunnyToWorldPoint(spot, 'classroom_naru');
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - CLASSROOM_3A_NPCS.umino.x,
+            wy - (CLASSROOM_3A_NPCS.umino.y - 44)
+          ) < 52
+        ) {
+          const spot = findNearestWalkableSpot25D(
+            CLASSROOM_3A_NPCS.umino.standSpot,
+            hb,
+            sceneCfg,
+            deskBoxes
+          );
+          walkBunnyToWorldPoint(spot, 'classroom_umino');
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - CLASSROOM_3A_NPCS.stella.x,
+            wy - (CLASSROOM_3A_NPCS.stella.y - 46)
+          ) < 50
+        ) {
+          const spot = findNearestWalkableSpot25D(
+            CLASSROOM_3A_NPCS.stella.standSpot,
+            hb,
+            sceneCfg,
+            deskBoxes
+          );
+          walkBunnyToWorldPoint(spot, 'classroom_stella');
+          return;
+        }
         walkBunnyToWorldPoint({ x: wx, y: wy });
         return;
       }
@@ -5463,7 +6319,8 @@ export default function App() {
         battlePhase !== 'chapter1_2a' &&
         battlePhase !== 'chapter1_2c' &&
         battlePhase !== 'chapter1_2d' &&
-        battlePhase !== 'chapter1_2e')
+        battlePhase !== 'chapter1_2e' &&
+        battlePhase !== 'chapter1_3a')
     ) {
       return;
     }
@@ -5814,6 +6671,8 @@ export default function App() {
               })
           : exp.scene === '2a_tokyo' && exp.scene2CMode
           ? getTokyo2CSolidBoxes(tokyoStudentRef.current)
+          : exp.scene === '3a_sala'
+          ? getClassroom3ASolidBoxes()
           : [];
 
       let vx = 0;
@@ -5995,7 +6854,14 @@ export default function App() {
             rafId = requestAnimationFrame(tick);
             return;
           }
-          if (pointInRect(resolved.x, resolved.y, TOKYO_2C_EXITS.plazaRight)) {
+          const inPlazaExit = pointInRect(resolved.x, resolved.y, TOKYO_2C_EXITS.plazaRight);
+          const guardRes = updateExitTriggerGuard(
+            plazaExitGuardRef.current,
+            inPlazaExit,
+            performance.now()
+          );
+          plazaExitGuardRef.current = guardRes.guard;
+          if (guardRes.canTrigger) {
             heldDirsRef.current.clear();
             walkGoalRef.current = null;
             startChapter1Scene2D();
@@ -6017,7 +6883,7 @@ export default function App() {
         ) {
           heldDirsRef.current.clear();
           walkGoalRef.current = null;
-          startChapter1Scene2CFromReturn({ x: 960, y: 425 });
+          startChapter1Scene2CFromReturn(TOKYO_2C_EXITS.plazaRight.returnPos);
           rafId = requestAnimationFrame(tick);
           return;
         }
@@ -6040,6 +6906,46 @@ export default function App() {
               'Luna: Já estamos no portão da escola! Não dá mais para voltar.',
               2400
             );
+          }
+        }
+
+        if (
+          exp.scene === '2e_escola' &&
+          Math.hypot(resolved.x - SCHOOL_2E_COORDS.doorPos.x, resolved.y - SCHOOL_2E_COORDS.doorPos.y) < 52
+        ) {
+          walkGoalRef.current = null;
+          heldDirsRef.current.clear();
+          startChapter1Scene3A();
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        if (exp.scene === '3a_sala') {
+          const nextNearby = pickClassroom3ANpcByDistance([
+            {
+              id: 'haruna',
+              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.haruna.x, resolved.y - CLASSROOM_3A_NPCS.haruna.y),
+              radius: CLASSROOM_3A_NPCS.haruna.interactRadius,
+            },
+            {
+              id: 'naru',
+              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.naru.x, resolved.y - CLASSROOM_3A_NPCS.naru.y),
+              radius: CLASSROOM_3A_NPCS.naru.interactRadius,
+            },
+            {
+              id: 'umino',
+              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.umino.x, resolved.y - CLASSROOM_3A_NPCS.umino.y),
+              radius: CLASSROOM_3A_NPCS.umino.interactRadius,
+            },
+            {
+              id: 'stella',
+              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.stella.x, resolved.y - CLASSROOM_3A_NPCS.stella.y),
+              radius: CLASSROOM_3A_NPCS.stella.interactRadius,
+            },
+          ]);
+          if (nextNearby !== nearbyClassroomNpcRef.current) {
+            nearbyClassroomNpcRef.current = nextNearby;
+            updateExploration({ nearbyClassroomNpcId: nextNearby });
           }
         }
 
@@ -6068,6 +6974,7 @@ export default function App() {
     startChapter1Scene2CFromReturn,
     startChapter1Scene2D,
     startChapter1Scene2E,
+    startChapter1Scene3A,
     startPlazaQuickBattle,
     triggerExplorationInteractionAt,
     updateExploration,
@@ -6082,6 +6989,7 @@ export default function App() {
       preserveTokyoMode = false,
       preservePlazaMode = false
     ) => {
+      clearChapterBanner();
       activeRunIdRef.current += 1;
       clearEnemyPhaseTimer();
       explorationMovingRef.current = false;
@@ -6196,9 +7104,15 @@ export default function App() {
     setScreenState('playing');
     renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
     synthAudio.unlock();
-    synthAudio.playSfx('select');
     synthAudio.setBgmMode('title_prologue');
-    triggerPrologueBeatEffects(PROLOGUE_SCRIPT[0], runId);
+    void mostrarBannerCapitulo(
+      '1ª TEMPORADA',
+      'PRÓLOGO',
+      'Quando Duas Dimensões Colidem!'
+    ).then(() => {
+      if (activeRunIdRef.current !== runId) return;
+      triggerPrologueBeatEffects(PROLOGUE_SCRIPT[0], runId);
+    });
   }, [clearEnemyPhaseTimer, setPrologueBattleMode, setTokyoBattleMode, triggerPrologueBeatEffects, updateBattlePhase, updateExploration]);
 
   const handleContinueSaved = useCallback(() => {
@@ -6241,6 +7155,10 @@ export default function App() {
       }
       if (snap.scene === '2e_escola') {
         startChapter1Scene2E({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
+        return;
+      }
+      if (snap.scene === '3a_sala') {
+        startChapter1Scene3A({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
         return;
       }
       if (snap.scene === '2a_tokyo' && snap.scene2CMode) {
@@ -6345,6 +7263,15 @@ export default function App() {
         // Block background exploration keys whenever a modal overlay is open
         if (modalOpen) return;
 
+        // While chapter banner is visible, Enter/Space skips it without triggering scene input
+        if (chapterBannerRef.current) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            skipChapterBanner();
+          }
+          return;
+        }
+
         const exp = explorationRef.current;
         if (exp.active) {
           if (exp.stage === 'sleeping' && (e.key === 'Enter' || e.key === ' ')) {
@@ -6432,6 +7359,12 @@ export default function App() {
     setTokyoBattleMode(false);
     setScene2BVictory(false);
     setCutInData(null);
+    setShowInventoryModal(false);
+    if (levelUpBannerTimerRef.current !== null) {
+      window.clearTimeout(levelUpBannerTimerRef.current);
+      levelUpBannerTimerRef.current = null;
+    }
+    setLevelUpBanner(null);
     setPrologueBattleMode(true);
     setFinalWhiteFade(false);
     updatePrologueVisuals({
@@ -6916,6 +7849,7 @@ export default function App() {
       const latestAttacker =
         unitsRef.current.find((u) => u.id === attackerId) ?? attacker;
 
+      const tutorialNoRewards = isPrologueBattleRef.current;
       let result = null;
       if (kind === 'skill' && skill && skill.type === 'aoe') {
         const aoeSpec = PROJECTILE_ASSETS[skill.projectileId];
@@ -6925,7 +7859,9 @@ export default function App() {
           centerTile,
           skill,
           activeMap,
-          aoeSpec?.color ?? '#FACC15'
+          aoeSpec?.color ?? '#FACC15',
+          Math.random,
+          { disableRewards: tutorialNoRewards }
         );
         synthAudio.playSfx(result.defeatedCount > 0 ? 'enemy_defeat' : 'hit');
       } else if (kind === 'skill' && skill && skill.type === 'heal' && target) {
@@ -6940,7 +7876,9 @@ export default function App() {
           latestTarget,
           kind,
           activeMap,
-          skill
+          skill,
+          Math.random,
+          { disableRewards: tutorialNoRewards }
         );
         synthAudio.playSfx(result.defeatedCount > 0 ? 'enemy_defeat' : 'hit');
       }
@@ -6967,33 +7905,31 @@ export default function App() {
 
       let nextUnits = result.nextUnits;
       if (latestAttacker.faction === 'ally' && !(kind === 'skill' && skill?.type === 'heal')) {
-        if (result.coinsGained > 0) {
+        if (!tutorialNoRewards && result.coinsGained > 0) {
           setCoins((c) => c + result!.coinsGained);
           window.setTimeout(() => synthAudio.playSfx('coin'), 170);
         }
-        if (result.xpGained > 0) {
+        if (!tutorialNoRewards && result.xpGained > 0) {
           const prevProg = heroProgressRef.current;
           const xpRes = grantPartyXp(prevProg, result.xpGained);
           heroProgressRef.current = xpRes.progress;
           setHeroProgress(xpRes.progress);
           nextUnits = nextUnits.map((u) => {
             if (u.faction !== 'ally') return u;
-            const prevLvl =
+            const prevEntry =
               u.templateId === 'sailor_moon' || u.templateId === 'bunny_civil'
-                ? prevProg.bunny.level
+                ? prevProg.bunny
                 : u.templateId === 'stella_winx' || u.templateId === 'stella_civil'
-                ? prevProg.stella.level
-                : u.level ?? 1;
+                ? prevProg.stella
+                : undefined;
             return syncUnitWithHeroProgress(u, xpRes.progress, {
               restoreFullOnLevelUp: true,
-              previousLevel: prevLvl,
+              previousEntry: prevEntry,
             });
           });
           if (xpRes.levelUps.length > 0) {
             window.setTimeout(() => synthAudio.playSfx('level_up'), 260);
-            const names = xpRes.levelUps.map((lv) => lv.displayName);
-            const topLvl = Math.max(...xpRes.levelUps.map((lv) => lv.newLevel));
-            showLevelUpBanner(names, topLvl);
+            showLevelUpBanner(xpRes.levelUps);
             for (const hero of nextUnits) {
               if (
                 hero.faction === 'ally' &&
@@ -7011,7 +7947,9 @@ export default function App() {
           damageDealt: m.damageDealt + result!.totalDamage,
           skillsCast: m.skillsCast + (kind === 'skill' ? 1 : 0),
           enemiesDefeated: m.enemiesDefeated + result!.defeatedCount,
-          coinsEarned: (m.coinsEarned ?? 0) + result!.coinsGained,
+          coinsEarned: tutorialNoRewards
+            ? m.coinsEarned ?? 0
+            : (m.coinsEarned ?? 0) + result!.coinsGained,
         }));
       }
 
@@ -7146,6 +8084,7 @@ export default function App() {
           latestPhase === 'chapter1_2c' ||
           latestPhase === 'chapter1_2d' ||
           latestPhase === 'chapter1_2e' ||
+          latestPhase === 'chapter1_3a' ||
           latestPhase === 'prologue' ||
           latestPhase === 'prologue_end'
         ) {
@@ -7474,7 +8413,8 @@ export default function App() {
         battlePhase === 'chapter1_2b_victory' ||
         battlePhase === 'chapter1_2c' ||
         battlePhase === 'chapter1_2d' ||
-        battlePhase === 'chapter1_2e'
+        battlePhase === 'chapter1_2e' ||
+        battlePhase === 'chapter1_3a'
       ) {
         return;
       }
@@ -7814,6 +8754,13 @@ export default function App() {
                 kind: 'story',
                 onSelect: () => startChapter1Scene2E(),
               },
+              {
+                id: 'scene_3a',
+                label: 'Cap. 3A · Sala de Aula',
+                subtitle: 'Haruna, Naru, Umino e Stella',
+                kind: 'story',
+                onSelect: () => startChapter1Scene3A(),
+              },
             ]}
           />
         ) : (
@@ -7837,6 +8784,7 @@ export default function App() {
               battlePhase !== 'chapter1_2c' &&
               battlePhase !== 'chapter1_2d' &&
               battlePhase !== 'chapter1_2e' &&
+              battlePhase !== 'chapter1_3a' &&
               battlePhase !== 'chapter1_end' && (
               <TacticalHud
                 turnNumber={turnNumber}
@@ -7861,6 +8809,7 @@ export default function App() {
                 onSelectUnitFromStrip={handleSelectUnitFromStrip}
                 onToggleEnemySpeed={handleToggleEnemySpeed}
                 hideTurnStrip={Boolean(combatForecast)}
+                isTutorialBattle={isPrologueBattle}
                 onSelectMode={(mode, skill) => {
                   synthAudio.playSfx('select');
                   setCombatForecast(null);
@@ -7879,6 +8828,7 @@ export default function App() {
                   }
                 }}
                 onOpenInventory={() => {
+                  if (isPrologueBattleRef.current) return;
                   synthAudio.playSfx('select');
                   setCombatForecast(null);
                   setShowInventoryModal(true);
@@ -7927,7 +8877,8 @@ export default function App() {
               battlePhase === 'chapter1_2b_victory' ||
               battlePhase === 'chapter1_2c' ||
               battlePhase === 'chapter1_2d' ||
-              battlePhase === 'chapter1_2e') && (
+              battlePhase === 'chapter1_2e' ||
+              battlePhase === 'chapter1_3a') && (
               <ExplorationHud
                 exploration={{
                   ...explorationState,
@@ -7967,7 +8918,7 @@ export default function App() {
             )}
 
             {/* Caixa de Diálogo JRPG do Prólogo */}
-            {battlePhase === 'prologue' && (
+            {battlePhase === 'prologue' && !chapterBanner && (
               <DialogueBox
                 beat={PROLOGUE_SCRIPT[prologueIndex]}
                 stepIndex={prologueIndex}
@@ -8002,8 +8953,10 @@ export default function App() {
               <Chapter1Part1EndModal
                 hasToast={explorationState.bunnyHasToast}
                 is2BVictory={scene2BVictory}
+                is3AConclusion={explorationState.scene === '3a_sala'}
                 coinsEarned={metrics.coinsEarned ?? 0}
                 onReplayTokyoBattle={startChapter1Scene2BAmbush}
+                onReplayScene3A={() => startChapter1Scene3A()}
                 onReplayChapter1={startChapter1Scene1A}
                 onReplayPrologue={startPrologue}
                 onEnterTacticalArena={() => startBattleDirect()}
@@ -8016,6 +8969,9 @@ export default function App() {
 
             {/* Faixa de Corte Cinematográfico (Cut-In) antes de Golpes Supremos */}
             <CutInBanner cutIn={cutInData} />
+
+            {/* Banner Cinematográfico de Transição de Capítulo */}
+            <ChapterBanner banner={chapterBanner} onSkip={skipChapterBanner} />
 
             {/* Clarão Branco de Transição */}
             {whiteFlashKey > 0 && (
@@ -8053,6 +9009,7 @@ export default function App() {
             outcome={battleOutcome}
             metrics={metrics}
             isTokyoBattle={isTokyoBattle || isPlazaBattle}
+            hideRewards={isPrologueBattle}
             onReplay={() => {
               if (isPlazaBattle) {
                 startPlazaQuickBattle(activePlazaMonsterIdRef.current ?? 'plaza_mob_1');
@@ -8099,7 +9056,7 @@ export default function App() {
           />
         )}
 
-        {showInventoryModal && (
+        {showInventoryModal && !(isPrologueBattle && !explorationState.active) && (
           <InventoryModal
             coins={coins}
             inventory={battleInventory}

@@ -145,6 +145,15 @@ export function getTacticalCameraTarget(
       zoom: 1.06,
     };
   }
+  if (mapId === 'plataforma_zenite_battle') {
+    const focusTile = focusUnit ? { x: focusUnit.x, y: focusUnit.y } : { x: 4.5, y: 2.5 };
+    const w = tileToWorld(focusTile, mapId);
+    return {
+      x: 640 + (w.x - 640) * 0.16,
+      y: 425 + (w.y - 425) * 0.14,
+      zoom: 1.04,
+    };
+  }
   if (isPrologueTutorial && mapId === 'salao_dourado') {
     return { x: 639, y: 400, zoom: 1.04 };
   }

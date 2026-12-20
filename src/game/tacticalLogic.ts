@@ -55,6 +55,10 @@ export function getEffectiveStats(unit: Unit) {
     } else if (eff.id === 'armor_break') {
       def = Math.max(0, def - 4);
       res = Math.max(0, res - 4);
+    } else if (eff.id === 'bubble_mist') {
+      atk = Math.max(4, Math.round(atk * 0.75));
+      mag = Math.max(4, Math.round(mag * 0.78));
+      spd = Math.max(1, spd - 3);
     }
   }
 

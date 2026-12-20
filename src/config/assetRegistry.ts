@@ -221,7 +221,57 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     gridOffsetY: 0,
     tileSize: 64,
   },
+  sala_aula_juuban: {
+    id: 'sala_aula_juuban',
+    name: 'Sala de Aula — Escola Juuban',
+    backgroundUrl: '/assets/aistudio/image_fa466926.png',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  plataforma_zenite: {
+    id: 'plataforma_zenite',
+    name: 'Plataforma Tecnológica de Zênite',
+    backgroundUrl:
+      '/assets/aistudio/235ed61ef171c69003053ce6caf2ff231a135f314fa872e0eea5a70f6c4c15d8_de265c43.png',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  plataforma_zenite_battle: {
+    id: 'plataforma_zenite_battle',
+    name: 'Plataforma de Zênite · Arena Tática',
+    backgroundUrl:
+      '/assets/aistudio/235ed61ef171c69003053ce6caf2ff231a135f314fa872e0eea5a70f6c4c15d8_de265c43.png',
+    gridCols: 10,
+    gridRows: 6,
+    gridOffsetX: 130,
+    gridOffsetY: 318,
+    tileSize: 100,
+    tileHeight: 52,
+  },
 };
+
+export const CLASSROOM_3A_SHEET_URL = '/assets/aistudio/image_960f43d6.png';
+
+export const CHAPTER2_ASSETS = {
+  zenithBgUrl:
+    '/assets/aistudio/235ed61ef171c69003053ce6caf2ff231a135f314fa872e0eea5a70f6c4c15d8_de265c43.png',
+  amiCivilSheetUrl:
+    '/assets/aistudio/cf4e732b2d082a03a72a0596fdd5957495f65228c80ce4dc7b3aec4cbc09824c_28c3ca9a.png',
+  amiTransformSheetUrl:
+    '/assets/aistudio/5e90e41939c5f62fb68dc9ce4ecc66cbba9dd07b9726a2856af7222cb3ea3c6b_a27648d9.png',
+  sailorMercurySheetUrl:
+    '/assets/aistudio/ea9e4c6e0db8db1b03f2888dce4bf92619da78945812633083172ff82d0b329d_4a89b37b.png',
+  tecnaWinxSheetUrl:
+    '/assets/aistudio/9a64dd3e4ff15edee8278c3990a26b754c71088d5826bbf2434171087a6849a5_d389125a.png',
+  zenithEnemiesSheetUrl:
+    '/assets/aistudio/45d1b673f591242519537a4d363529ddb85cedcf6f8fe71f0520cb9de4afdfc7_25fa981a.png',
+} as const;
 
 export const GALAXY_SPHERE_SHEET_URL =
   '/assets/aistudio/image_8de77452-ce0c-4f1e-a0b7-0f3bafb00cd7_de11bc16.jpg';
@@ -242,6 +292,8 @@ export const TRANSFORM_ASSETS = {
   sailor_moon_vfx: '/assets/aistudio/image_8b677729.png',
   stella_winx_transform: '/assets/aistudio/image_609f8418.png',
   stella_winx_vfx: '/assets/aistudio/image_6ba5967b.png',
+  sailor_mercury_transform:
+    '/assets/aistudio/5e90e41939c5f62fb68dc9ce4ecc66cbba9dd07b9726a2856af7222cb3ea3c6b_a27648d9.png',
 } as const;
 
 export const PORTAL_CRASH_SHEET_URL = '/assets/aistudio/image_3f5a23b1.png';
@@ -588,9 +640,202 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     },
     archetype: 'sentinel',
   },
+  ami_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'ami_3x3',
+      sheet1Url:
+        '/assets/aistudio/cf4e732b2d082a03a72a0596fdd5957495f65228c80ce4dc7b3aec4cbc09824c_28c3ca9a.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#1D4ED8',
+      secondary: '#0EA5E9',
+      hair: '#1E40AF',
+      skin: '#FDE4D2',
+      aura: '#38BDF8',
+      accent: '#BAE6FD',
+    },
+    archetype: 'guardian',
+  },
+  sailor_mercury: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'hero_3x3',
+      sheet1Url:
+        '/assets/aistudio/ea9e4c6e0db8db1b03f2888dce4bf92619da78945812633083172ff82d0b329d_4a89b37b.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#0284C7',
+      secondary: '#1E3A8A',
+      hair: '#1D4ED8',
+      skin: '#FDE4D2',
+      aura: '#38BDF8',
+      accent: '#7DD3FC',
+    },
+    archetype: 'guardian',
+  },
+  tecna_winx: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'hero_3x3',
+      sheet1Url:
+        '/assets/aistudio/9a64dd3e4ff15edee8278c3990a26b754c71088d5826bbf2434171087a6849a5_d389125a.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#7C3AED',
+      secondary: '#4C1D95',
+      hair: '#DB2777',
+      skin: '#FDE4D2',
+      aura: '#4ADE80',
+      accent: '#A7F3D0',
+    },
+    archetype: 'fairy',
+  },
+  zenith_drone: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'zenith_drone_3x3',
+      sheet1Url:
+        '/assets/aistudio/45d1b673f591242519537a4d363529ddb85cedcf6f8fe71f0520cb9de4afdfc7_25fa981a.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#4338CA',
+      secondary: '#1E1B4B',
+      hair: '#312E81',
+      skin: '#6366F1',
+      aura: '#FB7185',
+      accent: '#F43F5E',
+    },
+    archetype: 'sentinel',
+  },
+  zenith_robot: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'zenith_robot_3x3',
+      sheet1Url:
+        '/assets/aistudio/45d1b673f591242519537a4d363529ddb85cedcf6f8fe71f0520cb9de4afdfc7_25fa981a.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#3730A3',
+      secondary: '#0F172A',
+      hair: '#312E81',
+      skin: '#6366F1',
+      aura: '#F43F5E',
+      accent: '#FDA4AF',
+    },
+    archetype: 'sentinel',
+  },
 };
 
 export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
+  mercury_bolhas_sabao: {
+    id: 'mercury_bolhas_sabao',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 10,
+    color: '#38BDF8',
+    glowColor: '#BAE6FD',
+    style: 'wave',
+  },
+  mercury_barreira_agua: {
+    id: 'mercury_barreira_agua',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 10,
+    color: '#0EA5E9',
+    glowColor: '#E0F2FE',
+    style: 'orb',
+  },
+  tecna_raio_tecnologico: {
+    id: 'tecna_raio_tecnologico',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 32,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#4ADE80',
+    glowColor: '#22D3EE',
+    style: 'bolt',
+  },
+  tecna_firewall_digital: {
+    id: 'tecna_firewall_digital',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#22C55E',
+    glowColor: '#A78BFA',
+    style: 'lance',
+  },
+  drone_laser: {
+    id: 'drone_laser',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 28,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#F43F5E',
+    glowColor: '#FDA4AF',
+    style: 'bolt',
+  },
+  robot_plasma_slash: {
+    id: 'robot_plasma_slash',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#E11D48',
+    glowColor: '#F472B6',
+    style: 'crescent',
+  },
   ice_lance: {
     id: 'ice_lance',
     sheetUrl: null,

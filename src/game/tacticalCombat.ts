@@ -355,6 +355,10 @@ export interface CombatResolutionResult {
   comboAllyUsed: ComboAllyInfo | null;
 }
 
+export interface CombatResolutionOptions {
+  disableRewards?: boolean;
+}
+
 export function resolveAoeStrike(
   units: Unit[],
   attacker: Unit,
@@ -362,7 +366,8 @@ export function resolveAoeStrike(
   skill: Skill,
   map: MapConfig,
   effectColor: string,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  options: CombatResolutionOptions = {}
 ): CombatResolutionResult {
   const aoeTiles = computeAoeTiles(centerTile.x, centerTile.y, skill.aoeRadius ?? 1, map);
   const aoeKeys = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
@@ -412,7 +417,7 @@ export function resolveAoeStrike(
     totalDamage += s.amount;
     if (defeated) {
       defeatedCount += 1;
-      if (attacker.faction === 'ally' && enemy.faction === 'enemy') {
+      if (attacker.faction === 'ally' && enemy.faction === 'enemy' && !options.disableRewards) {
         const reward = getEnemyCoinReward(enemy);
         const xpReward = getEnemyXpReward(enemy);
         coinsGained += reward;
@@ -617,7 +622,8 @@ export function resolveSingleTargetStrike(
   kind: 'melee' | 'skill',
   map: MapConfig,
   skill?: Skill,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  options: CombatResolutionOptions = {}
 ): CombatResolutionResult {
   const res =
     kind === 'melee'
@@ -735,7 +741,12 @@ export function resolveSingleTargetStrike(
 
   let coinsGained = 0;
   let xpGained = 0;
-  if (attacker.faction === 'ally' && defeated && target.faction === 'enemy') {
+  if (
+    attacker.faction === 'ally' &&
+    defeated &&
+    target.faction === 'enemy' &&
+    !options.disableRewards
+  ) {
     coinsGained = getEnemyCoinReward(target);
     xpGained = getEnemyXpReward(target);
     popups.push({
@@ -750,11 +761,23 @@ export function resolveSingleTargetStrike(
   const defenderDir: Direction =
     attacker.x < target.x ? 'left' : attacker.x > target.x ? 'right' : target.direction;
 
+  const selfBarrierGain = kind === 'skill' && skill?.barrierAmount ? skill.barrierAmount : 0;
+  if (selfBarrierGain > 0) {
+    popups.push({
+      x: attacker.x,
+      y: attacker.y - 0.62,
+      text: `ESCUDO +${selfBarrierGain}`,
+      kind: 'heal',
+    });
+    bursts.push({ x: attacker.x, y: attacker.y, color: '#4ADE80', count: 14 });
+  }
+
   const nextUnits = units.map((u) => {
     if (u.id === attacker.id) {
       return {
         ...u,
         mp: Math.max(0, u.mp - mpSpent),
+        barrierHp: (u.barrierHp ?? 0) + selfBarrierGain,
         statusEffects: appliedSelfStatus
           ? upsertStatusEffect(u.statusEffects, appliedSelfStatus)
           : u.statusEffects,

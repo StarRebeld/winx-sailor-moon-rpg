@@ -23,7 +23,12 @@ import type {
   GameSettings,
 } from '../game/types';
 import { EconomyIcon } from './EconomyIcon';
-import { XP_PER_LEVEL } from '../game/progression';
+import {
+  MAX_LEVEL,
+  XP_PER_LEVEL,
+  formatLevelLabel,
+  formatLevelUpGains,
+} from '../game/progression';
 import { shouldPlayDialogueBlip } from '../audio/audioProfiles';
 import { synthAudio } from '../audio/synthAudio';
 import { PortraitAvatar } from './PortraitAvatar';
@@ -108,6 +113,8 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   const is2A = exploration.scene === '2a_tokyo';
   const is2D = exploration.scene === '2d_praca';
   const is2E = exploration.scene === '2e_escola';
+  const is3A = exploration.scene === '3a_sala';
+  const is4A = exploration.scene === '4a_zenite';
   const is2C = is2A && Boolean(exploration.scene2CMode);
   const canSwitchDuo = (is2C || is2D || is2E) && Boolean(onSwitchLeader);
   const activeLeader = exploration.activeLeader === 'stella' ? 'stella' : 'bunny';
@@ -135,10 +142,38 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
           done: false,
         },
       ]
+    : is3A
+    ? (() => {
+        const talked = exploration.classroomTalkedIds ?? [];
+        const harunaDone = talked.includes('haruna');
+        const classmatesCount = (['naru', 'umino', 'stella'] as const).filter((id) =>
+          talked.includes(id)
+        ).length;
+        const classmatesDone = classmatesCount === 3;
+        const bellRung = Boolean(exploration.classroomBellRung);
+        return [
+          {
+            label: 'Falar com a Professora Haruna',
+            done: harunaDone,
+          },
+          {
+            label: `Conversar com Naru, Umino e Stella (${classmatesCount}/3)`,
+            done: classmatesDone,
+          },
+          ...(bellRung
+            ? [
+                {
+                  label: 'Intervalo! Fale com Haruna para concluir',
+                  done: false,
+                },
+              ]
+            : []),
+        ];
+      })()
     : is2E
     ? [
         {
-          label: 'Explorar o Portão da Escola Juuban',
+          label: 'Entrar pela porta da Escola Juuban',
           done: false,
         },
         {
@@ -204,6 +239,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 ? 'Cena 1A · Quarto da Bunny'
                 : is2D
                 ? 'Cena 2D · Praça Comercial'
+                : is3A
+                ? 'Cena 3A · Sala de Aula Juuban'
+                : is4A
+                ? 'Cena 4A · Plataforma de Zênite'
                 : is2E
                 ? 'Cena 2E · Portão da Escola Juuban'
                 : is2C
@@ -251,7 +290,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 ] as const
               ).map((hero) => {
                 const entry = exploration.heroProgress![hero.id];
-                const pct = Math.max(0, Math.min(100, (entry.xp / XP_PER_LEVEL) * 100));
+                const isMax = entry.level >= MAX_LEVEL;
+                const pct = isMax
+                  ? 100
+                  : Math.max(0, Math.min(100, (entry.xp / XP_PER_LEVEL) * 100));
                 return (
                   <div
                     key={hero.id}
@@ -260,16 +302,20 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                     <span className={`${hero.text} font-bold w-10 truncate shrink-0`}>
                       {hero.label}
                     </span>
-                    <span className="text-amber-300 font-bold shrink-0">Nv.{entry.level}</span>
+                    <span className="text-amber-300 font-bold shrink-0">
+                      {formatLevelLabel(entry.level)}
+                    </span>
                     <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
                       <div
                         className={`h-full ${hero.accent} transition-all`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="text-slate-200/90 shrink-0 w-9 text-right">
-                      {entry.xp}/{XP_PER_LEVEL}
-                    </span>
+                    {!isMax && (
+                      <span className="text-slate-200/90 shrink-0 w-9 text-right">
+                        {entry.xp}/{XP_PER_LEVEL}
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -311,7 +357,11 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
           {!hideObjectives && (
           <span className="hidden lg:inline-flex px-[clamp(7px,0.9cqw,10px)] py-[clamp(4px,0.7cqh,6px)] rounded-lg bg-[#0B0F26]/68 border border-purple-300/30 text-[clamp(9px,1.7cqh,11px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
-            {is2A || is2D || is2E ? 'Capítulo 1 · Parte 2' : 'Capítulo 1 · Parte 1'}
+            {is4A
+              ? 'Capítulo 2 · Parte 1'
+              : is2A || is2D || is2E
+              ? 'Capítulo 1 · Parte 2'
+              : 'Capítulo 1 · Parte 1'}
           </span>
           )}
           <button
@@ -348,13 +398,20 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
       {/* Destaque de Level Up */}
       {exploration.levelUpBanner && (
-        <div className="absolute top-[clamp(44px,8.5cqh,72px)] left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3">
+        <div className="absolute top-[clamp(44px,8.5cqh,72px)] left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3 max-w-[96%]">
           <div className="rounded-xl bg-[#1A1335]/95 border-2 border-amber-300 px-4 py-1.5 shadow-[0_0_28px_rgba(250,204,21,0.65)] text-center">
             <div className="font-display text-[clamp(11px,2.2cqh,15px)] font-extrabold tracking-wide text-amber-300 leading-tight">
-              LEVEL UP! · Nv. {exploration.levelUpBanner.newLevel}
+              LEVEL UP! · {formatLevelLabel(exploration.levelUpBanner.newLevel)}
             </div>
-            <div className="text-[clamp(8.5px,1.5cqh,10.5px)] font-semibold text-amber-100 leading-tight">
-              {exploration.levelUpBanner.names.join(' & ')} · +15 HP · +10 MP · +3 Poder
+            <div className="mt-0.5 space-y-0.5">
+              {exploration.levelUpBanner.entries.map((lv) => (
+                <div
+                  key={lv.heroId}
+                  className="text-[clamp(8.5px,1.5cqh,10.5px)] font-semibold text-amber-100 leading-tight whitespace-nowrap"
+                >
+                  {lv.displayName} ({formatLevelLabel(lv.newLevel)}): {formatLevelUpGains(lv.gains)}
+                </div>
+              ))}
             </div>
           </div>
         </div>

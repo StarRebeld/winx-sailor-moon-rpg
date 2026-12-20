@@ -53,7 +53,7 @@ export type SkillIconKey =
   | 'heal'
   | 'slash';
 
-export type StatusEffectId = 'cosmic_shield' | 'frozen_slow' | 'armor_break';
+export type StatusEffectId = 'cosmic_shield' | 'frozen_slow' | 'armor_break' | 'bubble_mist';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -140,7 +140,29 @@ export interface Unit {
   lore: string;
 }
 
-export type HeroId = 'bunny' | 'stella';
+export type HeroId = 'bunny' | 'stella' | 'ami' | 'tecna';
+
+export interface LevelUpStatGains {
+  maxHp: number;
+  maxMp: number;
+  power: number;
+  def: number;
+  res: number;
+  spd: number;
+}
+
+export interface LevelUpBannerEntry {
+  heroId: HeroId;
+  displayName: string;
+  newLevel: number;
+  levelsGained: number;
+  gains: LevelUpStatGains;
+}
+
+export interface LevelUpBannerData {
+  entries: LevelUpBannerEntry[];
+  newLevel: number;
+}
 
 export interface HeroProgressEntry {
   level: number;
@@ -148,16 +170,20 @@ export interface HeroProgressEntry {
   bonusMaxHp: number;
   bonusMaxMp: number;
   bonusPower: number;
+  bonusDef: number;
+  bonusRes: number;
+  bonusSpd: number;
 }
 
 export type HeroProgressMap = Record<HeroId, HeroProgressEntry>;
 
 export interface TransformationOverlayState {
   active: boolean;
-  targetTemplateId: 'bunny_civil' | 'stella_civil';
-  sheetId: 'sailor_moon_transform' | 'stella_winx_transform';
-  vfxId: 'sailor_moon_vfx' | 'stella_winx_vfx';
-  frameIndex: number; // 0..5
+  targetTemplateId: 'bunny_civil' | 'stella_civil' | 'ami_civil';
+  sheetId: 'sailor_moon_transform' | 'stella_winx_transform' | 'sailor_mercury_transform';
+  vfxId: 'sailor_moon_vfx' | 'stella_winx_vfx' | null;
+  frameIndex: number; // 0..5 (or 0..8 for 3x3)
+  totalFrames?: number; // 6 for 2x3, 9 for 3x3
   vfxIndex: number; // 0 = ribbons (Effect 1), 1 = starburst (Effect 2), 2 = halo/ring (Effect 3)
   vfxScale: number;
   vfxRotation: number;
@@ -183,7 +209,9 @@ export type BattlePhase =
   | 'chapter1_2c'
   | 'chapter1_2d'
   | 'chapter1_2e'
+  | 'chapter1_3a'
   | 'chapter1_end'
+  | 'chapter2_4a'
   | 'player'
   | 'animating'
   | 'enemy'
@@ -197,6 +225,21 @@ export type ActionMode =
   | 'skill';
 
 export type TokyoNpcId = 'naru' | 'vendor' | 'student' | 'citizen';
+
+export type ClassroomNpcId = 'haruna' | 'naru' | 'umino' | 'stella';
+
+export type HarunaPose = 'idle' | 'explaining' | 'angry';
+
+export type AmiCivilPose =
+  | 'idle'
+  | 'walk_front'
+  | 'walk_back'
+  | 'computer'
+  | 'startled'
+  | 'worried'
+  | 'run'
+  | 'pen'
+  | 'crouch';
 
 export interface TokyoNpcDialogueChoice {
   id: string;
@@ -253,7 +296,7 @@ export interface ExplorationRenderState {
   plazaMonsters?: PlazaMonsterPatrol[] | null;
   schoolStudents?: SchoolStudentWalker[] | null;
   heroProgress?: HeroProgressMap;
-  levelUpBanner?: { names: string[]; newLevel: number } | null;
+  levelUpBanner?: LevelUpBannerData | null;
   floatingWardrobe?: {
     x: number;
     y: number;
@@ -296,6 +339,12 @@ export interface ExplorationRenderState {
   bedTiles?: GridPoint[];
   deskTiles?: GridPoint[];
   tvTiles?: GridPoint[];
+  harunaPose?: HarunaPose;
+  nearbyClassroomNpcId?: ClassroomNpcId | null;
+  activeClassroomNpcId?: ClassroomNpcId | null;
+  classroomTalkedIds?: ClassroomNpcId[];
+  classroomBellRung?: boolean;
+  amiPose?: AmiCivilPose;
   nearbyPrompt: string | null;
 }
 
@@ -497,7 +546,9 @@ export type ExplorationSceneId =
   | '1b_terreo'
   | '2a_tokyo'
   | '2d_praca'
-  | '2e_escola';
+  | '2e_escola'
+  | '3a_sala'
+  | '4a_zenite';
 
 export interface PlazaMonsterPatrol {
   id: string;
@@ -544,7 +595,12 @@ export interface SavedGameState {
   isPrologueBattle?: boolean;
   isTokyoBattle?: boolean;
   isPlazaBattle?: boolean;
-  mapId?: 'salao_dourado' | 'rua_toquio_battle' | 'praca_comercial_battle';
+  isZenithBattle?: boolean;
+  mapId?:
+    | 'salao_dourado'
+    | 'rua_toquio_battle'
+    | 'praca_comercial_battle'
+    | 'plataforma_zenite_battle';
   coins?: number;
   inventory?: InventoryItem[];
   heroProgress?: HeroProgressMap;

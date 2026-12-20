@@ -60,14 +60,28 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
   const isPrologueBattle = Boolean(
     obj.isPrologueBattle ?? (obj.prologueCompleted === false)
   );
-  const isPlazaBattle = Boolean(obj.isPlazaBattle || obj.mapId === 'praca_comercial_battle');
-  const isTokyoBattle = Boolean(!isPlazaBattle && (obj.isTokyoBattle || obj.mapId === 'rua_toquio_battle'));
-  const mapId: 'salao_dourado' | 'rua_toquio_battle' | 'praca_comercial_battle' =
-    isPlazaBattle
-      ? 'praca_comercial_battle'
-      : isTokyoBattle
-      ? 'rua_toquio_battle'
-      : 'salao_dourado';
+  const isZenithBattle = Boolean(
+    obj.isZenithBattle || obj.mapId === 'plataforma_zenite_battle'
+  );
+  const isPlazaBattle = Boolean(
+    !isZenithBattle && (obj.isPlazaBattle || obj.mapId === 'praca_comercial_battle')
+  );
+  const isTokyoBattle = Boolean(
+    !isZenithBattle &&
+      !isPlazaBattle &&
+      (obj.isTokyoBattle || obj.mapId === 'rua_toquio_battle')
+  );
+  const mapId:
+    | 'salao_dourado'
+    | 'rua_toquio_battle'
+    | 'praca_comercial_battle'
+    | 'plataforma_zenite_battle' = isZenithBattle
+    ? 'plataforma_zenite_battle'
+    : isPlazaBattle
+    ? 'praca_comercial_battle'
+    : isTokyoBattle
+    ? 'rua_toquio_battle'
+    : 'salao_dourado';
 
   const coins =
     typeof obj.coins === 'number' && Number.isFinite(obj.coins) && obj.coins >= 0
@@ -95,6 +109,7 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     isPrologueBattle,
     isTokyoBattle,
     isPlazaBattle,
+    isZenithBattle,
     mapId,
     coins,
     inventory,
@@ -167,6 +182,32 @@ export function findNearestWalkableSpot25D(
     if (best) return best;
   }
   return desired;
+}
+
+export const PLAZA_EXIT_COOLDOWN_MS = 800;
+
+export interface ExitTriggerGuard {
+  blockedUntilMs: number;
+  mustLeaveZone: boolean;
+}
+
+/**
+ * Prevents instant re-triggering of an exit zone immediately after spawning:
+ * requires BOTH that the cooldown has elapsed AND that the player has stood
+ * outside the exit rectangle at least once.
+ */
+export function updateExitTriggerGuard(
+  guard: ExitTriggerGuard,
+  inExitZone: boolean,
+  nowMs: number
+): { guard: ExitTriggerGuard; canTrigger: boolean } {
+  const nextMustLeave = guard.mustLeaveZone && inExitZone;
+  const nextGuard: ExitTriggerGuard = {
+    blockedUntilMs: guard.blockedUntilMs,
+    mustLeaveZone: nextMustLeave,
+  };
+  const canTrigger = inExitZone && !nextMustLeave && nowMs >= guard.blockedUntilMs;
+  return { guard: nextGuard, canTrigger };
 }
 
 export interface OpenModalFlags {

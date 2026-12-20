@@ -29,13 +29,20 @@ import type {
   BattlePhase,
   HeroProgressMap,
   InventoryItem,
+  LevelUpBannerData,
   Skill,
   SkillIconKey,
   TerrainType,
   TurnOrderEntry,
   Unit,
 } from '../game/types';
-import { XP_PER_LEVEL, templateToHeroId } from '../game/progression';
+import {
+  MAX_LEVEL,
+  XP_PER_LEVEL,
+  formatLevelLabel,
+  formatLevelUpGains,
+  templateToHeroId,
+} from '../game/progression';
 import { getEffectiveStats } from '../game/tacticalLogic';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
@@ -68,7 +75,8 @@ interface TacticalHudProps {
   onToggleEnemySpeed?: () => void;
   hideTurnStrip?: boolean;
   heroProgress?: HeroProgressMap;
-  levelUpBanner?: { names: string[]; newLevel: number } | null;
+  levelUpBanner?: LevelUpBannerData | null;
+  isTutorialBattle?: boolean;
 }
 
 function renderSkillIcon(iconKey: SkillIconKey, active = false) {
@@ -127,6 +135,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   hideTurnStrip = false,
   heroProgress,
   levelUpBanner = null,
+  isTutorialBattle = false,
 }) => {
   const [menuView, setMenuView] = useState<FftMenuView>('main');
 
@@ -167,13 +176,20 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   return (
     <div className="absolute inset-0 z-20 w-full max-w-full box-border overflow-hidden pointer-events-none">
       {levelUpBanner && (
-        <div className="pointer-events-none absolute top-[clamp(42px,8cqh,66px)] left-1/2 -translate-x-1/2 z-40 px-3">
+        <div className="pointer-events-none absolute top-[clamp(42px,8cqh,66px)] left-1/2 -translate-x-1/2 z-40 px-3 max-w-[96%]">
           <div className="rounded-xl bg-[#1A1335]/95 border-2 border-amber-300 px-4 py-1.5 shadow-[0_0_28px_rgba(250,204,21,0.65)] text-center">
             <div className="font-display text-[clamp(11px,2.2cqh,15px)] font-extrabold tracking-wide text-amber-300 leading-tight">
-              LEVEL UP! · Nv. {levelUpBanner.newLevel}
+              LEVEL UP! · {formatLevelLabel(levelUpBanner.newLevel)}
             </div>
-            <div className="text-[clamp(8.5px,1.5cqh,10.5px)] font-semibold text-amber-100 leading-tight">
-              {levelUpBanner.names.join(' & ')} · +15 HP · +10 MP · +3 Poder
+            <div className="mt-0.5 space-y-0.5">
+              {levelUpBanner.entries.map((lv) => (
+                <div
+                  key={lv.heroId}
+                  className="text-[clamp(8.5px,1.5cqh,10.5px)] font-semibold text-amber-100 leading-tight whitespace-nowrap"
+                >
+                  {lv.displayName} ({formatLevelLabel(lv.newLevel)}): {formatLevelUpGains(lv.gains)}
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -244,7 +260,24 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
                 <div className="mt-0.5 space-y-[2px]">
                   <div className="flex items-center gap-1 text-[clamp(8px,1.4cqh,9.5px)] font-mono-nums leading-none">
-                    <span className="text-emerald-300 w-3.5 shrink-0">HP</span>
+                    <span className="inline-flex items-center gap-[3px] text-emerald-300 shrink-0 w-[26px]">
+                      <span className="relative inline-flex items-center justify-center w-2.5 h-2.5 shrink-0">
+                        <Heart
+                          aria-hidden="true"
+                          className="animate-hud-hp-icon w-2.5 h-2.5 text-emerald-300 fill-emerald-400/80"
+                        />
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 12 12"
+                          className="animate-chapter-star pointer-events-none absolute -top-0.5 -right-1 w-1.5 h-1.5 text-amber-200"
+                          style={{ animationDuration: '2.4s', animationDelay: '0.2s' }}
+                          fill="currentColor"
+                        >
+                          <path d="M6 0c.3 2.7 1.2 4.1 6 6-4.8 1.9-5.7 3.3-6 6-.3-2.7-1.2-4.1-6-6 4.8-1.9 5.7-3.3 6-6Z" />
+                        </svg>
+                      </span>
+                      <span>HP</span>
+                    </span>
                     <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
                       <div
                         className="h-full bg-emerald-400 transition-all"
@@ -265,7 +298,24 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1 text-[clamp(8px,1.4cqh,9.5px)] font-mono-nums leading-none">
-                    <span className="text-sky-300 w-3.5 shrink-0">MP</span>
+                    <span className="inline-flex items-center gap-[3px] text-sky-300 shrink-0 w-[26px]">
+                      <span className="relative inline-flex items-center justify-center w-2.5 h-2.5 shrink-0">
+                        <Sparkles
+                          aria-hidden="true"
+                          className="animate-hud-mp-icon w-2.5 h-2.5 text-sky-300"
+                        />
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 12 12"
+                          className="animate-chapter-star pointer-events-none absolute -top-0.5 -right-1 w-1.5 h-1.5 text-amber-200"
+                          style={{ animationDuration: '2.2s', animationDelay: '1.1s' }}
+                          fill="currentColor"
+                        >
+                          <path d="M6 0c.3 2.7 1.2 4.1 6 6-4.8 1.9-5.7 3.3-6 6-.3-2.7-1.2-4.1-6-6 4.8-1.9 5.7-3.3 6-6Z" />
+                        </svg>
+                      </span>
+                      <span>MP</span>
+                    </span>
                     <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
                       <div
                         className="h-full bg-sky-400 transition-all"
@@ -301,6 +351,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 </div>
 
                 {(() => {
+                  if (isTutorialBattle) return null;
                   const heroId =
                     selectedUnit.faction === 'ally'
                       ? templateToHeroId(selectedUnit.templateId)
@@ -309,19 +360,24 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   const entry = heroProgress?.[heroId];
                   const lvl = entry?.level ?? selectedUnit.level ?? 1;
                   const xp = entry?.xp ?? selectedUnit.xp ?? 0;
-                  const xpPct = Math.max(0, Math.min(100, (xp / XP_PER_LEVEL) * 100));
+                  const isMax = lvl >= MAX_LEVEL;
+                  const xpPct = isMax ? 100 : Math.max(0, Math.min(100, (xp / XP_PER_LEVEL) * 100));
                   return (
                     <div className="mt-0.5 flex items-center gap-1 text-[clamp(7.5px,1.3cqh,8.5px)] font-mono-nums leading-none">
-                      <span className="text-amber-300 font-bold shrink-0">Nv.{lvl}</span>
+                      <span className="text-amber-300 font-bold shrink-0">
+                        {formatLevelLabel(lvl)}
+                      </span>
                       <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
                         <div
                           className="h-full bg-amber-300 transition-all"
                           style={{ width: `${xpPct}%` }}
                         />
                       </div>
-                      <span className="text-amber-100/90 shrink-0">
-                        {xp}/{XP_PER_LEVEL}
-                      </span>
+                      {!isMax && (
+                        <span className="text-amber-100/90 shrink-0">
+                          {xp}/{XP_PER_LEVEL}
+                        </span>
+                      )}
                     </div>
                   );
                 })()}
@@ -388,17 +444,19 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
         {/* Canto Superior Direito: Moedas + Indicador de Turno + Encerrar Turno + Áudio + Pausa */}
         <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.5cqw,6px)] min-w-0 shrink-0 box-border">
-          <div
-            aria-label={`Saldo: ${coins} Moedas`}
-            className="h-[clamp(24px,4.5cqh,32px)] px-[clamp(6px,0.8cqw,10px)] rounded-lg bg-[#0B0F26]/90 border border-amber-300/65 text-amber-200 font-mono-nums text-[clamp(8.5px,1.65cqh,11.5px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
-          >
-            <EconomyIcon
-              id="coin"
-              className="w-[clamp(13px,2.2cqh,17px)] h-[clamp(13px,2.2cqh,17px)]"
-              alt="Moedas"
-            />
-            <span>{coins}</span>
-          </div>
+          {!isTutorialBattle && (
+            <div
+              aria-label={`Saldo: ${coins} Moedas`}
+              className="h-[clamp(24px,4.5cqh,32px)] px-[clamp(6px,0.8cqw,10px)] rounded-lg bg-[#0B0F26]/90 border border-amber-300/65 text-amber-200 font-mono-nums text-[clamp(8.5px,1.65cqh,11.5px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
+            >
+              <EconomyIcon
+                id="coin"
+                className="w-[clamp(13px,2.2cqh,17px)] h-[clamp(13px,2.2cqh,17px)]"
+                alt="Moedas"
+              />
+              <span>{coins}</span>
+            </div>
+          )}
 
           <div
             className={`px-[clamp(6px,0.8cqw,9px)] py-[clamp(3px,0.6cqh,5px)] rounded-lg border text-[clamp(8.5px,1.65cqh,11px)] font-display font-bold tracking-wide shadow-lg whitespace-nowrap shrink-0 ${
@@ -573,30 +631,32 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 </button>
 
                 {/* 3. Itens / Mochila (abre o inventário compartilhado com escolha de aliada) */}
-                <button
-                  type="button"
-                  disabled={selectedUnit.hasActed || usableItems.length === 0}
-                  onClick={() => {
-                    onSelectMode('select');
-                    setMenuView('main');
-                    onOpenInventory();
-                  }}
-                  className={`w-full px-2 py-1 rounded text-left text-[clamp(9px,1.6cqh,11px)] font-bold flex items-center justify-between gap-1 transition-colors ${
-                    selectedUnit.hasActed || usableItems.length === 0
-                      ? 'text-slate-500 cursor-not-allowed'
-                      : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5 truncate">
-                    <Backpack className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                    <span className="truncate">Itens / Mochila</span>
-                  </span>
-                  {usableItems.length > 0 && !selectedUnit.hasActed && (
-                    <span className="text-[clamp(8px,1.35cqh,9px)] font-mono-nums text-emerald-200/90 shrink-0">
-                      {usableItems.reduce((sum, it) => sum + it.quantity, 0)}
+                {!isTutorialBattle && (
+                  <button
+                    type="button"
+                    disabled={selectedUnit.hasActed || usableItems.length === 0}
+                    onClick={() => {
+                      onSelectMode('select');
+                      setMenuView('main');
+                      onOpenInventory();
+                    }}
+                    className={`w-full px-2 py-1 rounded text-left text-[clamp(9px,1.6cqh,11px)] font-bold flex items-center justify-between gap-1 transition-colors ${
+                      selectedUnit.hasActed || usableItems.length === 0
+                        ? 'text-slate-500 cursor-not-allowed'
+                        : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <Backpack className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <span className="truncate">Itens / Mochila</span>
                     </span>
-                  )}
-                </button>
+                    {usableItems.length > 0 && !selectedUnit.hasActed && (
+                      <span className="text-[clamp(8px,1.35cqh,9px)] font-mono-nums text-emerald-200/90 shrink-0">
+                        {usableItems.reduce((sum, it) => sum + it.quantity, 0)}
+                      </span>
+                    )}
+                  </button>
+                )}
 
                 {/* 4. Esperar (encerra turno da unidade) */}
                 <button

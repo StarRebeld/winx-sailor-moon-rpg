@@ -22,6 +22,8 @@ export type SfxKind =
   | 'regen'
   | 'pair'
   | 'level_up'
+  | 'chapter_banner'
+  | 'school_bell'
   | 'victory'
   | 'defeat';
 

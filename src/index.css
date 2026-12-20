@@ -247,6 +247,57 @@
   animation: pixieFlutter 2.8s ease-in-out infinite;
 }
 
+@keyframes chapterStarGlint {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.82) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(12deg);
+  }
+}
+
+.animate-chapter-star {
+  animation-name: chapterStarGlint;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes hudStatFloatGlowHp {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 0 2px rgba(52, 211, 153, 0.55));
+  }
+  50% {
+    transform: translateY(-1.8px) scale(1.09);
+    filter: drop-shadow(0 0 6px rgba(110, 231, 183, 0.95))
+      drop-shadow(0 0 10px rgba(253, 224, 71, 0.45));
+  }
+}
+
+@keyframes hudStatFloatGlowMp {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.55));
+  }
+  50% {
+    transform: translateY(-1.8px) scale(1.09);
+    filter: drop-shadow(0 0 6px rgba(125, 211, 252, 0.95))
+      drop-shadow(0 0 10px rgba(253, 224, 71, 0.5));
+  }
+}
+
+.animate-hud-hp-icon {
+  animation: hudStatFloatGlowHp 2.8s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+.animate-hud-mp-icon {
+  animation: hudStatFloatGlowMp 2.8s ease-in-out 0.9s infinite;
+  will-change: transform, filter;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-cutin-band,
   .animate-cutin-portrait,
@@ -258,7 +309,10 @@
   .animate-light-rays,
   .animate-logo-glow,
   .animate-kiko-hop,
-  .animate-pixie-flutter {
+  .animate-pixie-flutter,
+  .animate-chapter-star,
+  .animate-hud-hp-icon,
+  .animate-hud-mp-icon {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }

@@ -179,3 +179,46 @@ test('resolveAoeStrike and resolveHealAction handle multi-target damage and barr
   assert.ok(healedSailor.hp > 40);
   assert.ok((healedSailor.barrierHp ?? 0) > 0);
 });
+
+test('disableRewards suppresses coins, XP, and reward popups for tutorial single-target and AoE strikes', () => {
+  const galaxia = createGalaxiaUnit();
+  const [icy, ...rest] = createPrologueBattleEnemies();
+  const weakenedIcy = { ...icy, x: galaxia.x + 1, y: galaxia.y, hp: 1, barrierHp: 0 };
+
+  const singleRes = resolveSingleTargetStrike(
+    [galaxia, weakenedIcy, ...rest],
+    galaxia,
+    weakenedIcy,
+    'melee',
+    GOLDEN_HALL_MAP,
+    undefined,
+    () => 0.99,
+    { disableRewards: true }
+  );
+  assert.equal(singleRes.defeatedCount, 1);
+  assert.equal(singleRes.coinsGained, 0);
+  assert.equal(singleRes.xpGained, 0);
+  assert.ok(!singleRes.popups.some((p) => p.text.includes('XP') || p.text.includes('Moedas')));
+
+  const aoeSkill = galaxia.skills[2];
+  const weakenedCluster = createPrologueBattleEnemies().map((enemy) => ({
+    ...enemy,
+    hp: 1,
+    barrierHp: 0,
+  }));
+  const aoeRes = resolveAoeStrike(
+    [galaxia, ...weakenedCluster],
+    galaxia,
+    { x: weakenedCluster[0].x, y: weakenedCluster[0].y },
+    aoeSkill,
+    GOLDEN_HALL_MAP,
+    '#FACC15',
+    () => 0.99,
+    { disableRewards: true }
+  );
+  assert.ok(aoeRes.defeatedCount >= 1);
+  assert.equal(aoeRes.coinsGained, 0);
+  assert.equal(aoeRes.xpGained, 0);
+  assert.ok(!aoeRes.popups.some((p) => p.text.includes('XP') || p.text.includes('Moedas')));
+});
+

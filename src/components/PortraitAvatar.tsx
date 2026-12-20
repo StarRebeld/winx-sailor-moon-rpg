@@ -30,16 +30,24 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
     setImgError(false);
   }, [templateId, resolvedMood]);
 
+  const hasAutoPortrait =
+    templateId === 'ami_civil' ||
+    templateId === 'sailor_mercury' ||
+    templateId === 'tecna_winx' ||
+    templateId === 'zenith_drone' ||
+    templateId === 'zenith_robot';
+
   useEffect(() => {
-    if (!asset.portraitGridUrl) return;
+    if (!asset.portraitGridUrl && !hasAutoPortrait) return;
     return subscribeProcessedAssets(() => {
       setAssetVersion((v) => v + 1);
     });
-  }, [asset.portraitGridUrl]);
+  }, [asset.portraitGridUrl, hasAutoPortrait]);
 
-  const processedGrid = asset.portraitGridUrl
-    ? getProcessedPortraitSet(templateId, asset.portraitGridUrl)
-    : null;
+  const processedGrid =
+    asset.portraitGridUrl || hasAutoPortrait
+      ? getProcessedPortraitSet(templateId, asset.portraitGridUrl)
+      : null;
 
   const p = asset.palette;
 

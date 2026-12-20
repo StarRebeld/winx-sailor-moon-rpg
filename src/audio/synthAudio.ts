@@ -849,6 +849,40 @@ class SynthAudioEngine {
         });
         playTone(1567.98, 1567.98, 0.46, 'sine', 0.32, 0.44, 0.42);
         break;
+      case 'chapter_banner': {
+        this.duckBgm(0.28, 2200);
+        // Acorde cristalino etéreo estilo Fire Emblem / anime clássico (Dó maior 9ª com brilho agudo)
+        const bellChord: ReadonlyArray<[number, number, number, OscillatorType, number]> = [
+          [261.63, 0.0, 1.5, 'sine', 0.24],
+          [392.0, 0.06, 1.45, 'triangle', 0.22],
+          [493.88, 0.14, 1.4, 'sine', 0.2],
+          [587.33, 0.22, 1.35, 'sine', 0.2],
+          [783.99, 0.32, 1.3, 'triangle', 0.18],
+          [1046.5, 0.42, 1.35, 'sine', 0.22],
+          [1318.51, 0.56, 1.25, 'sine', 0.16],
+          [1567.98, 0.72, 1.2, 'sine', 0.12],
+        ];
+        bellChord.forEach(([freq, delay, dur, type, scale]) => {
+          playTone(freq, freq, dur, type, delay, scale, 0.48);
+        });
+        break;
+      }
+      case 'school_bell': {
+        this.duckBgm(0.35, 3400);
+        // Sinal escolar japonês clássico (kin-kon-kan-kon: Mi4 → Sol#4 → Fá#4 → Si3)
+        const chimeNotes: ReadonlyArray<[number, number, number]> = [
+          [329.63, 0.0, 0.95], // E4
+          [415.3, 0.56, 0.95], // G#4
+          [369.99, 1.12, 0.95], // F#4
+          [246.94, 1.68, 1.45], // B3
+        ];
+        chimeNotes.forEach(([freq, delay, dur]) => {
+          playTone(freq, freq, dur, 'sine', delay, 0.42, 0.55);
+          playTone(freq * 2, freq * 2, dur * 0.72, 'triangle', delay, 0.14, 0.36);
+          playTone(freq * 3, freq * 3, dur * 0.45, 'sine', delay, 0.06, 0.2);
+        });
+        break;
+      }
       case 'victory': {
         this.duckBgm(0.18, 1700);
         const notes: Array<[number, number, number]> = [

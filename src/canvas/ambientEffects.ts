@@ -231,6 +231,49 @@ const QUARTO_SUN_DUST: AmbientMoteSeed[] = Array.from({ length: 20 }, (_, i) => 
   };
 });
 
+// Poeira dourada atravessando os feixes solares inclinados das janelas da Sala 3A
+const CLASSROOM_SUN_MOTES: AmbientMoteSeed[] = Array.from({ length: 24 }, (_, i) => {
+  const beam = i % 3;
+  return {
+    baseX: beam === 0 ? 110 + ((i * 31) % 210) : beam === 1 ? 290 + ((i * 43) % 260) : 480 + ((i * 37) % 260),
+    minY: beam === 0 ? 120 + ((i * 19) % 140) : beam === 1 ? 180 + ((i * 23) % 150) : 250 + ((i * 29) % 140),
+    spanY: 220,
+    speed: 6 + (i % 4) * 2.2,
+    phase: i * 1.49,
+    size: i % 3 === 0 ? 3.2 : 2.1,
+    isStar: i % 5 === 0,
+    driftAmp: 9 + (i % 3) * 4,
+    color: i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#FEF08A' : '#FDE68A',
+  };
+});
+
+// Pétalas suaves de cerejeira visíveis pelas janelas à esquerda da Sala 3A
+const CLASSROOM_WINDOW_PETALS = Array.from({ length: 14 }, (_, i) => ({
+  startX: (i * 53) % 440,
+  startY: (i * 37) % 290,
+  speedX: 22 + (i % 4) * 7,
+  speedY: 16 + (i % 3) * 6,
+  swayFreq: 1.4 + (i % 4) * 0.35,
+  swayAmp: 8 + (i % 3) * 4,
+  spinSpeed: (i % 2 === 0 ? 1 : -1) * (1.2 + (i % 3) * 0.5),
+  phase: i * 1.13,
+  size: 4.5 + (i % 3) * 1.4,
+  color: i % 3 === 0 ? '#FCE7F3' : i % 3 === 1 ? '#FBCFE8' : '#F9A8D4',
+}));
+
+// Partículas cristalinas e digitais flutuando sobre a Plataforma Tecnológica de Zênite (Cena 4A)
+const ZENITH_ENERGY_MOTES: AmbientMoteSeed[] = Array.from({ length: 28 }, (_, i) => ({
+  baseX: 90 + ((i * 67) % 1100),
+  minY: 95 + ((i * 31) % 320),
+  spanY: 260,
+  speed: 10 + (i % 5) * 3.5,
+  phase: i * 1.43,
+  size: i % 3 === 0 ? 3.2 : 2.1,
+  isStar: i % 4 === 0,
+  driftAmp: 10 + (i % 3) * 4,
+  color: i % 3 === 0 ? '#67E8F9' : i % 3 === 1 ? '#4ADE80' : '#C4B5FD',
+}));
+
 // Vapor pixelado saindo das duas panelas no fogão isométrico da cozinha (Cena 1B)
 const KITCHEN_STEAM_SEEDS = Array.from({ length: 12 }, (_, i) => ({
   baseX: i % 2 === 0 ? 496 : 526,
@@ -697,5 +740,83 @@ export function renderAmbientFloatingParticles(
       ctx.restore();
     }
     ctx.restore();
+    return;
+  }
+
+  if (mapId === 'sala_aula_juuban' && hasOfficialBg) {
+    // 1. Pétalas de cerejeira (sakura) passando pelas janelas abertas ao topo esquerdo
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, 505, 345);
+    ctx.clip();
+    for (const p of CLASSROOM_WINDOW_PETALS) {
+      const px =
+        ((p.startX + tSec * p.speedX) % 520) -
+        20 +
+        Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp;
+      const py = ((p.startY + tSec * p.speedY) % 340) - 10;
+      const rot = tSec * p.spinSpeed + p.phase;
+      const flutter = 0.55 + 0.45 * Math.abs(Math.cos(tSec * 2.0 + p.phase));
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rot);
+      ctx.globalAlpha = 0.68 * (0.65 + flutter * 0.35);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size, p.size * 0.52 * flutter, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 2. Poeira dourada flutuando nos feixes de sol diagonais da sala de aula
+    drawMotes(ctx, CLASSROOM_SUN_MOTES, tSec, true);
+
+    // 3. Algumas pétalas soltas atravessando suavemente a entrada de luz perto da janela
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const p = CLASSROOM_WINDOW_PETALS[i];
+      const px =
+        60 +
+        ((p.startX * 0.9 + tSec * (p.speedX * 0.65)) % 410) +
+        Math.sin(tSec * p.swayFreq + p.phase) * (p.swayAmp * 0.8);
+      const py = 120 + ((p.startY * 1.1 + tSec * (p.speedY * 0.72)) % 390);
+      const rot = tSec * (p.spinSpeed * 0.8) + p.phase;
+      const flutter = 0.5 + 0.5 * Math.abs(Math.cos(tSec * 1.8 + p.phase));
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rot);
+      ctx.globalAlpha = 0.48 * flutter;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size * 0.88, p.size * 0.48 * flutter, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (
+    (mapId === 'plataforma_zenite' || mapId === 'plataforma_zenite_battle') &&
+    hasOfficialBg
+  ) {
+    // Pulso energético suave no anel central de cristal
+    const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.2);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const ringGrad = ctx.createRadialGradient(640, 455, 18, 640, 455, 185);
+    ringGrad.addColorStop(0, `rgba(103, 232, 249, ${(0.08 + pulse * 0.08).toFixed(3)})`);
+    ringGrad.addColorStop(0.6, `rgba(74, 222, 128, ${(0.05 + pulse * 0.06).toFixed(3)})`);
+    ringGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = ringGrad;
+    ctx.beginPath();
+    ctx.ellipse(640, 455, 195, 78, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    drawMotes(ctx, ZENITH_ENERGY_MOTES, tSec, true);
   }
 }

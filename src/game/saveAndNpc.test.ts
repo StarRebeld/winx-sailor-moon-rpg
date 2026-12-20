@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PLAZA_EXIT_COOLDOWN_MS,
   UNIFIED_SAVE_VERSION,
   findNearestWalkableSpot25D,
   normalizeSavedGameState,
@@ -9,9 +10,18 @@ import {
   restoreCoinsAfterRetry,
   stepPatrolWithCollision,
   transferBattleVitalsToCivil,
+  updateExitTriggerGuard,
 } from './saveAndNpc';
 import { INITIAL_COINS } from './economy';
-import type { Scene25DConfig } from './house25d';
+import {
+  SCENE_2A_25D,
+  TOKYO_2C_EXITS,
+  getFootHitbox25D,
+  getTokyo2CSolidBoxes,
+  isFootBlocked25D,
+  pointInRect,
+  type Scene25DConfig,
+} from './house25d';
 import type { Unit } from './types';
 
 function makeUnit(overrides: Partial<Unit> = {}): Unit {
@@ -262,4 +272,65 @@ test('stepPatrolWithCollision advances, stops for player, and slides around obst
   );
   assert.equal(reached.reached, true);
   assert.equal(reached.blocked, false);
+});
+
+test('Scene 2D -> 2C return spawn for Bunny, Stella, and Luna is fully walkable and clear of exit/NPCs', () => {
+  const hb = getFootHitbox25D('2a_tokyo');
+  const solidBoxes = getTokyo2CSolidBoxes(null);
+  const ret = TOKYO_2C_EXITS.plazaRight.returnPos;
+  const stella = {
+    x: ret.x + TOKYO_2C_EXITS.plazaRight.returnOffsets.stella.x,
+    y: ret.y + TOKYO_2C_EXITS.plazaRight.returnOffsets.stella.y,
+  };
+  const luna = {
+    x: ret.x + TOKYO_2C_EXITS.plazaRight.returnOffsets.luna.x,
+    y: ret.y + TOKYO_2C_EXITS.plazaRight.returnOffsets.luna.y,
+  };
+
+  for (const [label, pos] of [
+    ['Bunny', ret],
+    ['Stella', stella],
+    ['Luna', luna],
+  ] as const) {
+    assert.equal(
+      isFootBlocked25D(pos.x, pos.y, hb, SCENE_2A_25D, solidBoxes),
+      false,
+      `${label} return spawn must not overlap walls or NPC hitboxes`
+    );
+    assert.equal(
+      pointInRect(pos.x, pos.y, TOKYO_2C_EXITS.plazaRight),
+      false,
+      `${label} return spawn must sit outside plazaRight trigger`
+    );
+  }
+
+  // Legacy stuck coordinate {960, 425} is escaped cleanly to a free walkable spot
+  const escaped = findNearestWalkableSpot25D({ x: 960, y: 425 }, hb, SCENE_2A_25D, solidBoxes, 120);
+  assert.equal(isFootBlocked25D(escaped.x, escaped.y, hb, SCENE_2A_25D, solidBoxes), false);
+});
+
+test('updateExitTriggerGuard blocks re-entry until player leaves zone and 0.8s cooldown elapses', () => {
+  const initial = { blockedUntilMs: 1000 + PLAZA_EXIT_COOLDOWN_MS, mustLeaveZone: true };
+
+  // Still inside zone before cooldown
+  const s1 = updateExitTriggerGuard(initial, true, 1200);
+  assert.equal(s1.canTrigger, false);
+  assert.equal(s1.guard.mustLeaveZone, true);
+
+  // Still inside zone AFTER cooldown -> still blocked because player never left
+  const s2 = updateExitTriggerGuard(s1.guard, true, 2500);
+  assert.equal(s2.canTrigger, false);
+  assert.equal(s2.guard.mustLeaveZone, true);
+
+  // Player leaves zone before cooldown expires -> mustLeaveZone clears, cooldown still blocks
+  const s3 = updateExitTriggerGuard(initial, false, 1100);
+  assert.equal(s3.canTrigger, false);
+  assert.equal(s3.guard.mustLeaveZone, false);
+
+  const s4 = updateExitTriggerGuard(s3.guard, true, 1500);
+  assert.equal(s4.canTrigger, false);
+
+  // After leaving zone AND after 0.8s cooldown -> allowed!
+  const s5 = updateExitTriggerGuard(s3.guard, true, 1000 + PLAZA_EXIT_COOLDOWN_MS);
+  assert.equal(s5.canTrigger, true);
 });

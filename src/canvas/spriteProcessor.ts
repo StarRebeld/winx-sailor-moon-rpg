@@ -43,7 +43,10 @@ export interface CharacterSheetBundleConfig {
     | 'luna_2x3'
     | 'luna_3x3'
     | 'ikuko_2x3'
-    | 'hero_3x3';
+    | 'hero_3x3'
+    | 'ami_3x3'
+    | 'zenith_drone_3x3'
+    | 'zenith_robot_3x3';
   sheet1Url: string;
   sheet2Url?: string;
   sheet3Url?: string;
@@ -545,6 +548,16 @@ async function processMegaTrixSheets(
   };
 
   characterAssetCache.set(templateId, processed);
+
+  // Auto-populate square dialogue/HUD portraits for Chapter 2 heroes directly from their uploaded 3x3 sheet
+  if (templateId === 'sailor_mercury' || templateId === 'tecna_winx') {
+    portraitAssetCache.set(templateId, {
+      neutral: cropSquarePortraitDataUrl(idleRaw),
+      battle: cropSquarePortraitDataUrl(castRaw),
+      damage: cropSquarePortraitDataUrl(damageRaw),
+      cutin: cropSquarePortraitDataUrl(shieldRaw),
+    });
+  }
   notifyAssetListeners();
 }
 
@@ -1365,6 +1378,18 @@ async function processCharacterSheets(
       await processHero3x3Sheet(templateId, bundle);
       return;
     }
+    if (bundle.layout === 'ami_3x3') {
+      await processAmiCivilBundle(templateId, bundle);
+      return;
+    }
+    if (bundle.layout === 'zenith_drone_3x3' || bundle.layout === 'zenith_robot_3x3') {
+      await processZenithEnemyBundle(
+        templateId,
+        bundle,
+        bundle.layout === 'zenith_drone_3x3' ? 'drone' : 'robot'
+      );
+      return;
+    }
 
     if (!bundle.sheet2Url || !bundle.sheet3Url) return;
     const [img1, img2, img3] = await Promise.all([
@@ -2100,16 +2125,18 @@ async function processTransformGrid(
   }
 }
 
-/** Slices a 2x3 transformation sprite sheet into 6 bottom-centered frames (Row 0 left->right, Row 1 left->right). */
+/** Slices a 2x3 (or 3x3) transformation sprite sheet into sequential bottom-centered frames (row by row, left->right). */
 export function getProcessedTransformFrames(
   key: string,
-  url?: string | null
+  url?: string | null,
+  rows = 2,
+  cols = 3
 ): HTMLCanvasElement[] | null {
   const cached = transformFramesCache.get(key);
   if (cached) return cached;
   if (url && !transformFramesLoading.has(key)) {
     transformFramesLoading.add(key);
-    void processTransformGrid(key, url, 2, 3, 'feet');
+    void processTransformGrid(key, url, rows, cols, 'feet');
   }
   return null;
 }
@@ -2893,6 +2920,412 @@ export function getProcessedEconomyIcons(url?: string | null): ProcessedEconomyI
     void processEconomyIconsSheet(url);
   }
   return null;
+}
+
+// ============================================================================
+// Scene 3A — Juuban Classroom 3x3 Sprite Sheet
+// Row 0: Haruna (idle w/ book), Haruna (explaining), Haruna (angry)
+// Row 1: Empty desk, Naru Osaka seated, Umino seated
+// Row 2: Female student seated, Male student seated, Teacher podium
+// ============================================================================
+
+export interface ProcessedClassroom3ASheet {
+  haruna: {
+    idle: HTMLCanvasElement;
+    explaining: HTMLCanvasElement;
+    angry: HTMLCanvasElement;
+  };
+  emptyDesk: HTMLCanvasElement;
+  naru: HTMLCanvasElement;
+  umino: HTMLCanvasElement;
+  girl: HTMLCanvasElement;
+  boy: HTMLCanvasElement;
+  podium: HTMLCanvasElement;
+  portraits: {
+    harunaIdle: string;
+    harunaExplaining: string;
+    harunaAngry: string;
+    naru: string;
+    umino: string;
+  };
+}
+
+let classroom3ACache: ProcessedClassroom3ASheet | null = null;
+let classroom3ALoading = false;
+
+async function processClassroom3ASheet(sheetUrl: string): Promise<void> {
+  try {
+    const img = await loadRawImage(sheetUrl);
+    const rawCanvas = imageToCanvas(img);
+
+    // Flood-fill outer #FFFFFF while preserving white shirts, collars, eyes, and sneakers on characters
+    const cleanChars = stripWhiteBackground(rawCanvas, {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 235,
+      floodMaxChroma: 22,
+    });
+    const grid = sliceStrict3x3Sheet(cleanChars);
+
+    // Normalize Haruna's 3 poses onto a shared baseline so switching expressions never shifts her feet
+    const harunaAll = normalizeNpcFrameGroup(
+      [grid[0][0], grid[0][1], grid[0][2]],
+      grid[0][0]
+    );
+
+    // Clean enclosed white gaps specifically inside the empty desk's metal leg frame
+    const emptyDeskCell = stripWhiteBackground(grid[1][0], {
+      cleanEnclosedPockets: true,
+      minEnclosedArea: 28,
+      edgeInset: 0,
+      floodMinWhite: 232,
+      floodMaxChroma: 26,
+    });
+
+    classroom3ACache = {
+      haruna: {
+        idle: harunaAll[0],
+        explaining: harunaAll[1],
+        angry: harunaAll[2],
+      },
+      emptyDesk: defringeLightEdgeHalo(emptyDeskCell),
+      naru: defringeLightEdgeHalo(grid[1][1]),
+      umino: defringeLightEdgeHalo(grid[1][2]),
+      girl: defringeLightEdgeHalo(grid[2][0]),
+      boy: defringeLightEdgeHalo(grid[2][1]),
+      podium: defringeLightEdgeHalo(grid[2][2]),
+      portraits: {
+        harunaIdle: cropSquarePortraitDataUrl(grid[0][0]),
+        harunaExplaining: cropSquarePortraitDataUrl(grid[0][1]),
+        harunaAngry: cropSquarePortraitDataUrl(grid[0][2]),
+        naru: cropSquarePortraitDataUrl(grid[1][1]),
+        umino: cropSquarePortraitDataUrl(grid[1][2]),
+      },
+    };
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao processar sprite sheet da Sala de Aula (Cena 3A):', err);
+  } finally {
+    classroom3ALoading = false;
+  }
+}
+
+export function getProcessedClassroom3ASheet(
+  sheetUrl?: string | null
+): ProcessedClassroom3ASheet | null {
+  if (classroom3ACache) return classroom3ACache;
+  if (sheetUrl && !classroom3ALoading) {
+    classroom3ALoading = true;
+    void processClassroom3ASheet(sheetUrl);
+  }
+  return null;
+}
+
+// ============================================================================
+// Chapter 2 — Scene 4A: Ami Civil 3x3 & Zenith Drones/Robots 3x3 Sprite Sheets
+// ============================================================================
+
+export interface ProcessedAmiCivilSheet {
+  idle: HTMLCanvasElement;
+  walkFront: HTMLCanvasElement;
+  walkBack: HTMLCanvasElement;
+  computer: HTMLCanvasElement;
+  startled: HTMLCanvasElement;
+  worried: HTMLCanvasElement;
+  run: HTMLCanvasElement;
+  pen: HTMLCanvasElement;
+  crouch: HTMLCanvasElement;
+  portraits: {
+    neutral: string;
+    computer: string;
+    startled: string;
+    worried: string;
+    pen: string;
+  };
+}
+
+let amiCivilCache: ProcessedAmiCivilSheet | null = null;
+let amiCivilLoading = false;
+
+async function processAmiCivilBundle(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const ss = Math.max(1, bundle.supersample ?? 2);
+  const frameW = NORM_W * ss;
+  const frameH = NORM_H * ss;
+  const anchorX = NORM_ANCHOR_X * ss;
+  const anchorY = NORM_ANCHOR_Y * ss;
+  const normOpts = { frameW, frameH, anchorX, anchorY, smooth: true };
+
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: false,
+    edgeInset: 0,
+    floodMinWhite: 236,
+    floodMaxChroma: 20,
+  });
+  const grid = sliceStrict3x3Sheet(clean);
+
+  // Row 0: (0) idle, (1) walk front, (2) walk back
+  // Row 1: (0) typing minicomputer, (1) startled w/ "!", (2) worried looking around
+  // Row 2: (0) running, (1) raising glowing Transformation Pen, (2) crouching extending hand
+  const idleRaw = grid[0][0];
+  const walkFrontRaw = grid[0][1];
+  const walkBackRaw = grid[0][2];
+  const computerRaw = grid[1][0];
+  const startledRaw = grid[1][1];
+  const worriedRaw = grid[1][2];
+  const runRaw = grid[2][0];
+  const penRaw = grid[2][1];
+  const crouchRaw = grid[2][2];
+
+  const baseTargetH = 90;
+  const scale = (baseTargetH * ss) / Math.max(1, idleRaw.height);
+
+  const idleNorm = normalizeCharacterFrame(idleRaw, scale, 0, normOpts);
+  const walkFrontNorm = normalizeCharacterFrame(walkFrontRaw, scale, 0, normOpts);
+  const walkBackNorm = normalizeCharacterFrame(walkBackRaw, scale, 0, normOpts);
+  const computerNorm = normalizeCharacterFrame(computerRaw, scale, 0, normOpts);
+  const startledNorm = normalizeCharacterFrame(startledRaw, scale, 0, normOpts);
+  const worriedNorm = normalizeCharacterFrame(worriedRaw, scale, 0, normOpts);
+  const runNorm = normalizeCharacterFrame(runRaw, scale, 0, normOpts);
+  const penNorm = normalizeCharacterFrame(
+    penRaw,
+    Math.min(scale, (104 * ss) / Math.max(1, penRaw.height)),
+    0,
+    normOpts
+  );
+  const crouchNorm = normalizeCharacterFrame(crouchRaw, scale, 0, normOpts);
+
+  amiCivilCache = {
+    idle: defringeLightEdgeHalo(idleRaw),
+    walkFront: defringeLightEdgeHalo(walkFrontRaw),
+    walkBack: defringeLightEdgeHalo(walkBackRaw),
+    computer: defringeLightEdgeHalo(computerRaw),
+    startled: defringeLightEdgeHalo(startledRaw),
+    worried: defringeLightEdgeHalo(worriedRaw),
+    run: defringeLightEdgeHalo(runRaw),
+    pen: defringeLightEdgeHalo(penRaw),
+    crouch: defringeLightEdgeHalo(crouchRaw),
+    portraits: {
+      neutral: cropSquarePortraitDataUrl(idleRaw),
+      computer: cropSquarePortraitDataUrl(computerRaw),
+      startled: cropSquarePortraitDataUrl(startledRaw),
+      worried: cropSquarePortraitDataUrl(worriedRaw),
+      pen: cropSquarePortraitDataUrl(penRaw),
+    },
+  };
+
+  portraitAssetCache.set(templateId, {
+    neutral: amiCivilCache.portraits.neutral,
+    battle: amiCivilCache.portraits.pen,
+    damage: amiCivilCache.portraits.startled,
+    cutin: amiCivilCache.portraits.pen,
+  });
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: idleNorm,
+      right: idleNorm,
+      left: mirrorCanvasHorizontal(idleNorm),
+      up: walkBackNorm,
+    },
+    walk: {
+      down: [walkFrontNorm, idleNorm, runNorm],
+      right: [walkFrontNorm, idleNorm, runNorm],
+      up: [walkBackNorm, idleNorm, walkBackNorm],
+    },
+    melee: [penNorm],
+    cast: [computerNorm],
+    damage: [startledNorm],
+    guard: [worriedNorm],
+    defeat: [crouchNorm],
+    extraPoses: {
+      talk: [computerNorm],
+      surprised: [startledNorm],
+      angry: [worriedNorm],
+      cheer: [penNorm],
+      sit: [crouchNorm],
+      toast_run: [runNorm],
+    },
+    frameWidth: frameW,
+    frameHeight: frameH,
+    anchorX,
+    anchorY,
+    walkFps: 8,
+    smoothRender: true,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
+export function getProcessedAmiCivilSheet(url?: string | null): ProcessedAmiCivilSheet | null {
+  if (amiCivilCache) return amiCivilCache;
+  if (url && !amiCivilLoading) {
+    amiCivilLoading = true;
+    void processAmiCivilBundle('ami_civil', {
+      layout: 'ami_3x3',
+      sheet1Url: url,
+      smooth: true,
+      supersample: 2,
+    })
+      .catch((err) => console.warn('Falha ao processar sprite sheet de Ami Civil:', err))
+      .finally(() => {
+        amiCivilLoading = false;
+      });
+  }
+  return null;
+}
+
+export interface ProcessedZenithEnemiesSheet {
+  drone: {
+    idle: HTMLCanvasElement;
+    laser: HTMLCanvasElement;
+    damage: HTMLCanvasElement;
+    defeated: HTMLCanvasElement;
+  };
+  robot: {
+    idle: HTMLCanvasElement;
+    slash: HTMLCanvasElement;
+    damage: HTMLCanvasElement;
+    defeated: HTMLCanvasElement;
+  };
+  turret: HTMLCanvasElement;
+}
+
+let zenithEnemiesCache: ProcessedZenithEnemiesSheet | null = null;
+
+async function processZenithEnemyBundle(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig,
+  kind: 'drone' | 'robot'
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const ss = Math.max(1, bundle.supersample ?? 2);
+  const frameW = NORM_W * ss;
+  const frameH = NORM_H * ss;
+  const anchorX = NORM_ANCHOR_X * ss;
+  const anchorY = NORM_ANCHOR_Y * ss;
+  const normOpts = { frameW, frameH, anchorX, anchorY, smooth: true };
+
+  const clean = stripWhiteBackground(imageToCanvas(img), {
+    cleanEnclosedPockets: false,
+    edgeInset: 0,
+    floodMinWhite: 236,
+    floodMaxChroma: 20,
+  });
+  const grid = sliceStrict3x3Sheet(clean);
+
+  // Cache shared raw sheet once (including bonus Energy Turret at Row 2 Col 2)
+  zenithEnemiesCache = {
+    drone: {
+      idle: defringeLightEdgeHalo(grid[0][0]),
+      laser: defringeLightEdgeHalo(grid[0][1]),
+      damage: defringeLightEdgeHalo(grid[0][2]),
+      defeated: defringeLightEdgeHalo(grid[2][0]),
+    },
+    robot: {
+      idle: defringeLightEdgeHalo(grid[1][0]),
+      slash: defringeLightEdgeHalo(grid[1][1]),
+      damage: defringeLightEdgeHalo(grid[1][2]),
+      defeated: defringeLightEdgeHalo(grid[2][1]),
+    },
+    turret: defringeLightEdgeHalo(grid[2][2]),
+  };
+
+  if (kind === 'drone') {
+    const idleRaw = grid[0][0];
+    const laserRaw = grid[0][1];
+    const dmgRaw = grid[0][2];
+    const defRaw = grid[2][0];
+    const scale = (86 * ss) / Math.max(1, idleRaw.height);
+    const idleRight = normalizeCharacterFrame(idleRaw, scale, 0, normOpts);
+    const laser = normalizeCharacterFrame(laserRaw, scale, 0, normOpts);
+    const damage = normalizeCharacterFrame(dmgRaw, scale, 0, normOpts);
+    const defeat = normalizeCharacterFrame(defRaw, scale * 0.9, 0, normOpts);
+
+    portraitAssetCache.set(templateId, {
+      neutral: cropSquarePortraitDataUrl(idleRaw),
+      battle: cropSquarePortraitDataUrl(laserRaw),
+      damage: cropSquarePortraitDataUrl(dmgRaw),
+      cutin: cropSquarePortraitDataUrl(laserRaw),
+    });
+
+    characterAssetCache.set(templateId, {
+      idle: {
+        down: idleRight,
+        right: idleRight,
+        left: mirrorCanvasHorizontal(idleRight),
+        up: idleRight,
+      },
+      walk: {
+        down: [idleRight, laser, idleRight],
+        right: [idleRight, laser, idleRight],
+        up: [idleRight, laser, idleRight],
+      },
+      melee: [laser, laser, idleRight],
+      cast: [laser, laser, idleRight],
+      damage: [damage],
+      guard: [idleRight],
+      defeat: [defeat],
+      frameWidth: frameW,
+      frameHeight: frameH,
+      anchorX,
+      anchorY,
+      walkFps: 8,
+      smoothRender: true,
+    });
+  } else {
+    const idleRaw = grid[1][0];
+    const slashRaw = grid[1][1];
+    const dmgRaw = grid[1][2];
+    const defRaw = grid[2][1];
+    const scale = (106 * ss) / Math.max(1, idleRaw.height);
+    const idleRight = normalizeCharacterFrame(idleRaw, scale, 0, normOpts);
+    const slash = normalizeCharacterFrame(slashRaw, scale, 0, normOpts);
+    const damage = normalizeCharacterFrame(dmgRaw, scale, 0, normOpts);
+    const defeat = normalizeCharacterFrame(defRaw, scale * 0.92, 0, normOpts);
+
+    portraitAssetCache.set(templateId, {
+      neutral: cropSquarePortraitDataUrl(idleRaw),
+      battle: cropSquarePortraitDataUrl(slashRaw),
+      damage: cropSquarePortraitDataUrl(dmgRaw),
+      cutin: cropSquarePortraitDataUrl(slashRaw),
+    });
+
+    characterAssetCache.set(templateId, {
+      idle: {
+        down: idleRight,
+        right: idleRight,
+        left: mirrorCanvasHorizontal(idleRight),
+        up: idleRight,
+      },
+      walk: {
+        down: [idleRight, slash, idleRight],
+        right: [idleRight, slash, idleRight],
+        up: [idleRight, slash, idleRight],
+      },
+      melee: [slash, slash, idleRight],
+      cast: [slash, slash, idleRight],
+      damage: [damage],
+      guard: [idleRight],
+      defeat: [defeat],
+      frameWidth: frameW,
+      frameHeight: frameH,
+      anchorX,
+      anchorY,
+      walkFps: 7,
+      smoothRender: true,
+    });
+  }
+
+  notifyAssetListeners();
+}
+
+export function getProcessedZenithEnemiesCache(): ProcessedZenithEnemiesSheet | null {
+  return zenithEnemiesCache;
 }
 
 export { mirrorCanvasHorizontal };

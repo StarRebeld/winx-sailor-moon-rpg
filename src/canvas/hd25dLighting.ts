@@ -110,6 +110,32 @@ export const SCENE_LIGHTING: Record<string, SceneLightingProfile> = {
     keyGlowColor: 'rgba(254, 249, 195, 0.14)',
     keyGlowPos: { x: 460, y: 120, rx: 460, ry: 220 },
   },
+  plataforma_zenite: {
+    shadowOffsetX: 5,
+    shadowOffsetY: 3,
+    castShadowAlpha: 0.24,
+    aoColor: '24, 28, 68',
+    aoAlpha: 0.36,
+    keyBounceColor: [103, 232, 249],
+    vignetteStrength: 0.18,
+    vignetteColor: [18, 22, 58],
+    upperHazeColor: 'rgba(186, 230, 253, 0.08)',
+    keyGlowColor: 'rgba(56, 189, 248, 0.16)',
+    keyGlowPos: { x: 640, y: 180, rx: 460, ry: 230 },
+  },
+  plataforma_zenite_battle: {
+    shadowOffsetX: 5,
+    shadowOffsetY: 3,
+    castShadowAlpha: 0.26,
+    aoColor: '20, 24, 64',
+    aoAlpha: 0.38,
+    keyBounceColor: [74, 222, 128],
+    vignetteStrength: 0.2,
+    vignetteColor: [14, 18, 52],
+    upperHazeColor: 'rgba(186, 230, 253, 0.06)',
+    keyGlowColor: 'rgba(34, 211, 238, 0.16)',
+    keyGlowPos: { x: 640, y: 200, rx: 460, ry: 230 },
+  },
 };
 
 export function getLightingProfile(mapId: string): SceneLightingProfile {
