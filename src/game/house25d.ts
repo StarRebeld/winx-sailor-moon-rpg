@@ -468,6 +468,81 @@ export function getDepthScale2A(footY: number): number {
 }
 
 /**
+ * Post-battle Tokyo Street (Scene 2C) props & 4 NPCs placed strictly on walkable sidewalks.
+ */
+export const TOKYO_2C_NPCS = {
+  /** Banca de Rua Japonesa (Image 1, Row 3 Col 3) — fixed on sidewalk with solid base collision */
+  stall: {
+    x: 828,
+    y: 454,
+    solidBox: { minX: 786, maxX: 870, minY: 422, maxY: 456 } as SolidFootBox,
+  },
+  /** Vendedor da Banca (Image 1, Row 2 + R3C2) — standing clearly beside/by the stall */
+  vendor: {
+    id: 'vendor' as const,
+    name: 'Vendedor da Banca',
+    title: 'Sucos & Nikuman',
+    x: 766,
+    y: 462,
+    interactRadius: 86,
+    waveRadius: 120,
+    solidBox: { minX: 754, maxX: 778, minY: 448, maxY: 464 } as SolidFootBox,
+  },
+  /** Naru Osaka (Image 1, Row 1) — near the left street entrance / corner */
+  naru: {
+    id: 'naru' as const,
+    name: 'Naru Osaka',
+    title: 'Melhor Amiga',
+    x: 318,
+    y: 584,
+    interactRadius: 72,
+    solidBox: { minX: 307, maxX: 329, minY: 571, maxY: 586 } as SolidFootBox,
+  },
+  /** Estudante Apressado (Image 2, Row 1 + Row 3) — patrolling cleanly along the main stone avenue */
+  student: {
+    id: 'student' as const,
+    name: 'Estudante Apressado',
+    title: 'Atrasado para a Aula',
+    speedPxPerSec: 68,
+    interactRadius: 68,
+    patrolLoop: [
+      { x: 676, y: 544 },
+      { x: 868, y: 538 },
+      { x: 848, y: 494 },
+      { x: 688, y: 500 },
+    ] as Vec2[],
+  },
+  /** Moradora Curiosa (Image 2, Row 2) — standing near the convenience store / vending machines */
+  citizen: {
+    id: 'citizen' as const,
+    name: 'Moradora Curiosa',
+    title: 'Moradora de Tóquio',
+    x: 956,
+    y: 422,
+    interactRadius: 72,
+    solidBox: { minX: 945, maxX: 967, minY: 409, maxY: 424 } as SolidFootBox,
+  },
+} as const;
+
+export function getTokyo2CSolidBoxes(studentPos?: Vec2 | null): SolidFootBox[] {
+  const boxes: SolidFootBox[] = [
+    TOKYO_2C_NPCS.stall.solidBox,
+    TOKYO_2C_NPCS.vendor.solidBox,
+    TOKYO_2C_NPCS.naru.solidBox,
+    TOKYO_2C_NPCS.citizen.solidBox,
+  ];
+  if (studentPos) {
+    boxes.push({
+      minX: studentPos.x - 9,
+      maxX: studentPos.x + 9,
+      minY: studentPos.y - 11,
+      maxY: studentPos.y + 1,
+    });
+  }
+  return boxes;
+}
+
+/**
  * Scene 2A — Tokyo Cherry Blossom Street (1280x720 Unicorn Overlord + Jeanne d'Arc 2.5D diorama)
  */
 export const SCENE_2A_25D: Scene25DConfig = {

@@ -250,7 +250,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           )}
 
           {/* Logo oficial limpo (fundo branco removido) com pulso dourado */}
-          <div className="w-full h-[clamp(92px,33cqh,238px)] flex items-center justify-center animate-logo-glow">
+          <div className="w-full h-[clamp(80px,31cqh,238px)] flex items-center justify-center animate-logo-glow">
             {logoCanvas ? (
               <canvas
                 ref={logoDisplayRef}
@@ -290,7 +290,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </header>
 
       {/* 5. Painel Central Compacto no Terraço de Pedra Inferior (x ~ 50%, y ~ 62% a 90%) + Mascotes */}
-      <div className="absolute inset-x-0 bottom-[clamp(14px,5.5cqh,40px)] z-20 flex items-end justify-center pointer-events-none px-4">
+      <div className="absolute inset-x-0 bottom-[clamp(10px,4.5cqh,40px)] z-20 flex items-end justify-center pointer-events-none px-4">
         <div className="relative flex items-end justify-center">
           {/* Row 1: Luna & Artemis empoleirados à esquerda do painel */}
           <div

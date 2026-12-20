@@ -26,14 +26,14 @@ export const PrologueTutorialModal: React.FC<PrologueTutorialModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#040717]/74 backdrop-blur-[3px] p-2 sm:p-3"
+      className="absolute inset-0 z-40 flex items-center justify-center bg-[#040717]/74 backdrop-blur-[3px] p-[clamp(6px,1.4cqh,12px)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="prologue-tutorial-title"
     >
-      <div className="w-full max-w-[500px] max-h-[78vh] flex flex-col rounded-xl bg-gradient-to-b from-[#131D4B]/97 to-[#080C24]/98 border-2 border-[#E8C978] shadow-[0_20px_54px_rgba(0,0,0,0.85),inset_0_0_0_1px_rgba(255,244,199,0.2)] overflow-hidden">
+      <div className="w-full max-w-[min(500px,92cqw)] max-h-[90cqh] flex flex-col rounded-xl bg-gradient-to-b from-[#131D4B]/97 to-[#080C24]/98 border-2 border-[#E8C978] shadow-[0_20px_54px_rgba(0,0,0,0.85),inset_0_0_0_1px_rgba(255,244,199,0.2)] overflow-hidden">
         {/* Header */}
-        <div className="shrink-0 px-3.5 py-2 border-b border-amber-300/35 bg-gradient-to-r from-[#1D2863]/88 via-[#281F5B]/82 to-[#1D2863]/88 flex items-center justify-between gap-2.5">
+        <div className="shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 border-b border-amber-300/35 bg-gradient-to-r from-[#1D2863]/88 via-[#281F5B]/82 to-[#1D2863]/88 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-amber-300/90 leading-tight">
               Guia Tático · Passo {step + 1} de {TOTAL_STEPS}

@@ -10,6 +10,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { BattleMetrics } from '../game/types';
+import { EconomyIcon } from './EconomyIcon';
 import { MenuMascot } from './MenuMascot';
 
 interface PauseModalProps {
@@ -175,6 +176,7 @@ export const PrologueEndModal: React.FC<PrologueEndModalProps> = ({
 interface Chapter1Part1EndModalProps {
   hasToast: boolean;
   is2BVictory?: boolean;
+  coinsEarned?: number;
   onReplayTokyoBattle?: () => void;
   onReplayChapter1: () => void;
   onReplayPrologue: () => void;
@@ -185,6 +187,7 @@ interface Chapter1Part1EndModalProps {
 export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
   hasToast,
   is2BVictory = false,
+  coinsEarned = 0,
   onReplayTokyoBattle,
   onReplayChapter1,
   onReplayPrologue,
@@ -218,6 +221,12 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
               ? 'Bunny saiu às pressas de casa com o Pão Torrado (+40 HP) guardado na mochila rumo ao caminho da escola — onde um encontro inesperado com Stella a aguarda!'
               : 'Bunny saiu às pressas de casa rumo ao caminho da escola — onde um encontro inesperado com Stella a aguarda na Cena 2!'}
           </p>
+          {is2BVictory && coinsEarned > 0 && (
+            <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-300/60 font-mono-nums text-xs sm:text-sm font-extrabold text-amber-200 shadow-sm">
+              <EconomyIcon id="coin" className="w-4 h-4 sm:w-5 sm:h-5" alt="Moedas" />
+              <span>+{coinsEarned} Moedas ganhas!</span>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
@@ -322,7 +331,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 font-mono-nums">
+        <div className={`grid ${isVictory ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 font-mono-nums`}>
           <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
             <div className="text-[10px] text-slate-400">Turnos</div>
             <div className="text-base sm:text-lg font-bold text-amber-200">{metrics.turns}</div>
@@ -339,6 +348,17 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
               {metrics.skillsCast}
             </div>
           </div>
+          {isVictory && (
+            <div className="rounded-xl bg-[#241B08] border border-amber-300/60 py-2 px-2">
+              <div className="text-[10px] text-amber-200/90 flex items-center justify-center gap-1">
+                <EconomyIcon id="coin" className="w-3.5 h-3.5" alt="Moedas" />
+                <span>Moedas</span>
+              </div>
+              <div className="text-base sm:text-lg font-bold text-amber-300">
+                +{metrics.coinsEarned ?? 0}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">

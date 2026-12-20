@@ -467,7 +467,8 @@ function mirrorCanvasHorizontal(src: HTMLCanvasElement): HTMLCanvasElement {
   out.width = src.width;
   out.height = src.height;
   const ctx = out.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.translate(src.width, 0);
   ctx.scale(-1, 1);
   ctx.drawImage(src, 0, 0);
@@ -2497,6 +2498,399 @@ export function getProcessedMascotsSheet(
   if (!mascotsLoading.has(url)) {
     mascotsLoading.add(url);
     void processMascotsSheet(url);
+  }
+  return null;
+}
+
+// ============================================================================
+// Scene 2C — Tokyo Street NPCs & Japanese Street Stall (Two 3x3 PNG Sheets)
+// ============================================================================
+
+export interface ProcessedTokyoNpcSheets {
+  /** Image 1, Row 0: [idle, walk, surprised] */
+  naru: HTMLCanvasElement[];
+  /** Image 1, Row 2, Col 0: running */
+  naruRun: HTMLCanvasElement;
+  /** Image 1, Row 1: [idle, waving, offering juice & nikuman] */
+  vendor: HTMLCanvasElement[];
+  /** Image 1, Row 2, Col 1: smiling */
+  vendorSmile: HTMLCanvasElement;
+  /** Image 1, Row 2, Col 2: Japanese Street Stall prop */
+  stall: HTMLCanvasElement;
+  /** Image 2, Row 0: [watch/idle, walk, run] */
+  student: HTMLCanvasElement[];
+  /** Image 2, Row 2, Col 0: side walk (facing right) */
+  studentSide: HTMLCanvasElement;
+  /** Image 2, Row 2, Col 1: back view walking away */
+  studentBack: HTMLCanvasElement;
+  /** Image 2, Row 1: [idle, looking scared at sky, speaking/surprised] */
+  citizen: HTMLCanvasElement[];
+  /** Image 2, Row 2, Col 2: walking */
+  citizenWalk: HTMLCanvasElement;
+  /** Cropped crisp headshot data URLs for JRPG dialogue boxes */
+  portraits: {
+    naru: string;
+    vendorOffer: string;
+    vendorSmile: string;
+    student: string;
+    citizen: string;
+  };
+}
+
+let tokyoNpcCache: ProcessedTokyoNpcSheets | null = null;
+let tokyoNpcLoading = false;
+
+function findAlphaSplitIndices(
+  clean: HTMLCanvasElement,
+  count: number,
+  axis: 'x' | 'y'
+): number[] {
+  const w = clean.width;
+  const h = clean.height;
+  const len = axis === 'x' ? w : h;
+  const cross = axis === 'x' ? h : w;
+  const ctx = clean.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    return Array.from({ length: count + 1 }, (_, i) => Math.round((i * len) / count));
+  }
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const splits: number[] = [0];
+  const halfWindow = Math.max(8, Math.floor((len / count) * 0.14));
+
+  for (let i = 1; i < count; i++) {
+    const ideal = Math.round((i * len) / count);
+    const start = Math.max(1, ideal - halfWindow);
+    const end = Math.min(len - 2, ideal + halfWindow);
+    let bestPos = ideal;
+    let bestScore = Infinity;
+
+    for (let pos = start; pos <= end; pos++) {
+      let alphaCount = 0;
+      for (let k = 0; k < cross; k++) {
+        const px = axis === 'x' ? pos : k;
+        const py = axis === 'x' ? k : pos;
+        if (data[(py * w + px) * 4 + 3] > 24) {
+          alphaCount += 1;
+        }
+      }
+      // Small distance tie-breaker favors staying close to the expected 1/3 or 1/2 split
+      const score = alphaCount + Math.abs(pos - ideal) * 0.02;
+      if (score < bestScore) {
+        bestScore = score;
+        bestPos = pos;
+      }
+    }
+    splits.push(bestPos);
+  }
+  splits.push(len);
+  return splits;
+}
+
+/**
+ * Removes thin near-white anti-aliasing halo pixels immediately touching transparency
+ * without erasing bright internal details (white cereal bowl, foil, shirts, socks).
+ */
+function defringeLightEdgeHalo(canvas: HTMLCanvasElement, minLum = 228, maxChroma = 28): HTMLCanvasElement {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || w < 3 || h < 3) return canvas;
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const toFade: number[] = [];
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const a = d[idx + 3];
+      if (a < 20) continue;
+      const r = d[idx];
+      const g = d[idx + 1];
+      const b = d[idx + 2];
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      if (minC < minLum || maxC - minC > maxChroma) continue;
+
+      let touchesTransparent = false;
+      for (let dy = -1; dy <= 1 && !touchesTransparent; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h || d[(ny * w + nx) * 4 + 3] < 24) {
+            touchesTransparent = true;
+            break;
+          }
+        }
+      }
+      if (touchesTransparent) {
+        toFade.push(idx);
+      }
+    }
+  }
+  for (const idx of toFade) {
+    d[idx + 3] = Math.round(d[idx + 3] * 0.2);
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/**
+ * Computes the horizontal center of the densest head/torso region in the top 55%
+ * so floating "!" exclamation marks never pull portrait crops off-center.
+ */
+function findHeadCenterX(cell: HTMLCanvasElement): number {
+  const ctx = cell.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return cell.width / 2;
+  const w = cell.width;
+  const h = cell.height;
+  const topH = Math.max(1, Math.round(h * 0.55));
+  const data = ctx.getImageData(0, 0, w, topH).data;
+  const colWeights = new Float64Array(w);
+  let maxCol = 0;
+  for (let y = 0; y < topH; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] > 60) {
+        colWeights[x] += 1;
+        if (colWeights[x] > maxCol) maxCol = colWeights[x];
+      }
+    }
+  }
+  if (maxCol <= 0) return w / 2;
+  // Filter out narrow detached exclamation-mark spikes (< 35% of peak head density)
+  const threshold = maxCol * 0.35;
+  let sumX = 0;
+  let sumW = 0;
+  for (let x = 0; x < w; x++) {
+    if (colWeights[x] >= threshold) {
+      sumX += x * colWeights[x];
+      sumW += colWeights[x];
+    }
+  }
+  return sumW > 0 ? sumX / sumW : w / 2;
+}
+
+function cropSquarePortraitDataUrl(cell: HTMLCanvasElement): string {
+  const size = 128;
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const ctx = out.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  // Take upper ~62% centered on actual head mass (ignoring side "!" marks)
+  const srcSide = Math.max(1, Math.min(cell.width, Math.round(cell.height * 0.62)));
+  const headX = findHeadCenterX(cell);
+  const sx = Math.max(0, Math.min(cell.width - srcSide, Math.round(headX - srcSide / 2)));
+  const sy = 0;
+  ctx.drawImage(cell, sx, sy, srcSide, srcSide, 4, 6, size - 8, size - 8);
+  return out.toDataURL('image/png');
+}
+
+/**
+ * Normalizes a group of animation frames onto a shared bottom-center canvas
+ * scaled consistently to the neutral frame's body span so waving arms, running
+ * poses, and floating "!" marks never cause head/body zoom jumps at 60 FPS.
+ */
+function normalizeNpcFrameGroup(
+  frames: HTMLCanvasElement[],
+  refFrame: HTMLCanvasElement
+): HTMLCanvasElement[] {
+  const refH = Math.max(1, refFrame.height);
+  const footCenterX = (src: HTMLCanvasElement): number => {
+    const ctx = src.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return src.width / 2;
+    const y0 = Math.floor(src.height * 0.55);
+    const hSub = Math.max(1, src.height - y0);
+    const data = ctx.getImageData(0, y0, src.width, hSub).data;
+    let sumX = 0;
+    let count = 0;
+    for (let y = 0; y < hSub; y++) {
+      for (let x = 0; x < src.width; x++) {
+        if (data[(y * src.width + x) * 4 + 3] > 60) {
+          sumX += x;
+          count += 1;
+        }
+      }
+    }
+    return count > 0 ? sumX / count : src.width / 2;
+  };
+
+  const anchors = frames.map(footCenterX);
+  const half = Math.max(
+    ...frames.map((f, i) => Math.max(anchors[i], f.width - anchors[i]))
+  );
+  const maxW = Math.max(1, Math.ceil(half * 2));
+  const maxH = Math.max(...frames.map((f) => f.height), refH);
+
+  return frames.map((frame, i) => {
+    const out = document.createElement('canvas');
+    out.width = maxW;
+    out.height = maxH;
+    const ctx = out.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const dx = Math.round(half - anchors[i]);
+    const dy = maxH - frame.height;
+    ctx.drawImage(frame, dx, dy);
+    return out;
+  });
+}
+
+function sliceStrict3x3Sheet(clean: HTMLCanvasElement): HTMLCanvasElement[][] {
+  const xSplits = findAlphaSplitIndices(clean, 3, 'x');
+  const ySplits = findAlphaSplitIndices(clean, 3, 'y');
+  const rows: HTMLCanvasElement[][] = [];
+  for (let r = 0; r < 3; r++) {
+    const y0 = ySplits[r];
+    const y1 = ySplits[r + 1];
+    const cols: HTMLCanvasElement[] = [];
+    for (let c = 0; c < 3; c++) {
+      const x0 = xSplits[c];
+      const x1 = xSplits[c + 1];
+      cols.push(cropTightNonEmptyCell(clean, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)));
+    }
+    rows.push(cols);
+  }
+  return rows;
+}
+
+async function processTokyoNpcSheets(sheet1Url: string, sheet2Url: string): Promise<void> {
+  try {
+    const [img1, img2] = await Promise.all([loadRawImage(sheet1Url), loadRawImage(sheet2Url)]);
+    const cleanOpts = {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 238,
+      floodMaxChroma: 20,
+    };
+    const c1 = stripWhiteBackground(imageToCanvas(img1), cleanOpts);
+    const c2 = stripWhiteBackground(imageToCanvas(img2), cleanOpts);
+
+    const g1 = sliceStrict3x3Sheet(c1);
+    const g2 = sliceStrict3x3Sheet(c2);
+
+    // Normalize every character's frames to one shared baseline canvas so scale stays rock-solid at 60 FPS
+    const naruAll = normalizeNpcFrameGroup([g1[0][0], g1[0][1], g1[0][2], g1[2][0]], g1[0][0]);
+    const vendorAll = normalizeNpcFrameGroup([g1[1][0], g1[1][1], g1[1][2], g1[2][1]], g1[1][0]);
+    const studentAll = normalizeNpcFrameGroup(
+      [g2[0][0], g2[0][1], g2[0][2], g2[2][0], g2[2][1]],
+      g2[0][0]
+    );
+    const citizenAll = normalizeNpcFrameGroup([g2[1][0], g2[1][1], g2[1][2], g2[2][2]], g2[1][0]);
+
+    tokyoNpcCache = {
+      naru: [naruAll[0], naruAll[1], naruAll[2]],
+      naruRun: naruAll[3],
+      vendor: [vendorAll[0], vendorAll[1], vendorAll[2]],
+      vendorSmile: vendorAll[3],
+      stall: defringeLightEdgeHalo(g1[2][2]),
+      student: [studentAll[0], studentAll[1], studentAll[2]],
+      studentSide: studentAll[3],
+      studentBack: studentAll[4],
+      citizen: [citizenAll[0], citizenAll[1], citizenAll[2]],
+      citizenWalk: citizenAll[3],
+      portraits: {
+        naru: cropSquarePortraitDataUrl(g1[0][2]),
+        vendorOffer: cropSquarePortraitDataUrl(g1[1][2]),
+        vendorSmile: cropSquarePortraitDataUrl(g1[2][1]),
+        student: cropSquarePortraitDataUrl(g2[0][0]),
+        citizen: cropSquarePortraitDataUrl(g2[1][2]),
+      },
+    };
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao processar sprite sheets dos NPCs de Tóquio:', err);
+  } finally {
+    tokyoNpcLoading = false;
+  }
+}
+
+export function getProcessedTokyoNpcSheets(
+  sheet1Url?: string | null,
+  sheet2Url?: string | null
+): ProcessedTokyoNpcSheets | null {
+  if (tokyoNpcCache) return tokyoNpcCache;
+  if (sheet1Url && sheet2Url && !tokyoNpcLoading) {
+    tokyoNpcLoading = true;
+    void processTokyoNpcSheets(sheet1Url, sheet2Url);
+  }
+  return null;
+}
+
+// ============================================================================
+// Economy & Item Icons 2x2 PNG Sheet (Coin Stack, Melonpan, Cereal, Chocolate)
+// ============================================================================
+
+export interface ProcessedEconomyIcons {
+  coin: string;
+  melonpan: string;
+  cereais: string;
+  chocolate: string;
+}
+
+let economyIconsCache: ProcessedEconomyIcons | null = null;
+let economyIconsLoading = false;
+
+function canvasToIconDataUrl(cell: HTMLCanvasElement): string {
+  const size = 128;
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const ctx = out.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const pad = 8;
+  const maxDim = size - pad * 2;
+  const scale = Math.min(maxDim / Math.max(1, cell.width), maxDim / Math.max(1, cell.height));
+  const dw = cell.width * scale;
+  const dh = cell.height * scale;
+  ctx.drawImage(cell, (size - dw) / 2, (size - dh) / 2, dw, dh);
+  return out.toDataURL('image/png');
+}
+
+async function processEconomyIconsSheet(url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripWhiteBackground(imageToCanvas(img), {
+      cleanEnclosedPockets: false,
+      edgeInset: 0,
+      floodMinWhite: 238,
+      floodMaxChroma: 20,
+    });
+    const xSplits = findAlphaSplitIndices(clean, 2, 'x');
+    const ySplits = findAlphaSplitIndices(clean, 2, 'y');
+    const coinCell = defringeLightEdgeHalo(
+      cropTightNonEmptyCell(clean, xSplits[0], ySplits[0], xSplits[1] - xSplits[0], ySplits[1] - ySplits[0])
+    );
+    const melonCell = defringeLightEdgeHalo(
+      cropTightNonEmptyCell(clean, xSplits[1], ySplits[0], xSplits[2] - xSplits[1], ySplits[1] - ySplits[0])
+    );
+    const cerealCell = defringeLightEdgeHalo(
+      cropTightNonEmptyCell(clean, xSplits[0], ySplits[1], xSplits[1] - xSplits[0], ySplits[2] - ySplits[1])
+    );
+    const chocoCell = defringeLightEdgeHalo(
+      cropTightNonEmptyCell(clean, xSplits[1], ySplits[1], xSplits[2] - xSplits[1], ySplits[2] - ySplits[1])
+    );
+    economyIconsCache = {
+      coin: canvasToIconDataUrl(coinCell),
+      melonpan: canvasToIconDataUrl(melonCell),
+      cereais: canvasToIconDataUrl(cerealCell),
+      chocolate: canvasToIconDataUrl(chocoCell),
+    };
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao processar sprite sheet de ícones de economia:', err);
+  } finally {
+    economyIconsLoading = false;
+  }
+}
+
+export function getProcessedEconomyIcons(url?: string | null): ProcessedEconomyIcons | null {
+  if (economyIconsCache) return economyIconsCache;
+  if (url && !economyIconsLoading) {
+    economyIconsLoading = true;
+    void processEconomyIconsSheet(url);
   }
   return null;
 }

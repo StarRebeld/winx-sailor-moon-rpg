@@ -226,8 +226,8 @@ export const TvNewsBroadcastModal: React.FC<TvNewsBroadcastModalProps> = ({
   }, []);
 
   return (
-    <div className="absolute inset-x-0 top-[clamp(10px,5.5cqh,42px)] z-30 flex justify-center px-3 pointer-events-none">
-      <div className="w-[clamp(280px,46cqw,500px)] rounded-2xl bg-[#11172A]/96 border-[3px] border-slate-500/85 shadow-[0_16px_44px_rgba(0,0,0,0.85)] p-[clamp(5px,0.9cqw,9px)] pointer-events-auto">
+    <div className="absolute inset-x-0 top-[clamp(6px,4cqh,38px)] z-30 flex justify-center px-3 pointer-events-none">
+      <div className="w-[clamp(220px,42cqw,480px)] rounded-2xl bg-[#11172A]/96 border-[3px] border-slate-500/85 shadow-[0_16px_44px_rgba(0,0,0,0.85)] p-[clamp(5px,0.9cqw,9px)] pointer-events-auto">
         <div className="flex items-center justify-between gap-2 mb-1 px-1">
           <div className="flex items-center gap-1.5">
             <Tv className="w-3.5 h-3.5 text-sky-300" />

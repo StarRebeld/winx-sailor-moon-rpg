@@ -215,6 +215,18 @@ export const PORTAL_CRASH_SHEET_URL = '/assets/aistudio/image_3f5a23b1.png';
 export const FLOATING_WARDROBE_SHEET_URL =
   '/assets/aistudio/image_0a3b7f8b-57a1-45b9-8a89-f89e58d6d74b_958e0c11.jpg';
 
+export const TOKYO_NPC_ASSETS = {
+  /** Image 1: Row 1 Naru Osaka, Row 2 Vendedor da Banca, Row 3 (Col 1 Naru run, Col 2 Vendor smile, Col 3 Banca de Rua) */
+  sheet1Url:
+    '/assets/aistudio/2ae07ff85251739bdb5dd9581dc0ba87e116d862b6798ec05ae045ecffecf84e_1dbe41cf.png',
+  /** Image 2: Row 1 Estudante Apressado, Row 2 Moradora Curiosa, Row 3 (Col 1 Estudante side, Col 2 Estudante back, Col 3 Moradora walk) */
+  sheet2Url:
+    '/assets/aistudio/a05a2127aa522fb1aab1f7e81c0cbc217d7e2eabcee54e5a635f34fb95aa24f3_bfca5c82.png',
+} as const;
+
+export const ECONOMY_ICONS_SHEET_URL =
+  '/assets/aistudio/9b979569a6c44678655c6f68cfba8cc060779a78b4377660010df2543eca3c7d_ea2d840c.png';
+
 export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   galaxia: {
     portraitUrl: null,

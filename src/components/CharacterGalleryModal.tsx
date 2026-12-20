@@ -152,18 +152,18 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-[clamp(6px,1.5cqh,16px)]"
       role="dialog"
       aria-modal="true"
       aria-label="Galeria de Personagens"
     >
-      <div className="w-full max-w-4xl max-h-[90%] rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-700/70">
-          <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-amber-200">
+      <div className="w-full max-w-[min(896px,95cqw)] max-h-[92cqh] rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl flex flex-col overflow-hidden">
+        <div className="shrink-0 flex items-center justify-between px-3.5 py-2 sm:px-5 sm:py-3 border-b border-slate-700/70">
+          <div className="min-w-0">
+            <h2 className="font-display text-base sm:text-xl font-bold text-amber-200 truncate">
               Galeria de Personagens
             </h2>
-            <p className="text-xs text-slate-300">
+            <p className="text-[10.5px] sm:text-xs text-slate-300 truncate">
               Elenco Dimensional · Retratos HD, Sprites e Slots Customizáveis
             </p>
           </div>
@@ -171,15 +171,15 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar galeria"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
+            className="min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
         <div className="flex-1 grid grid-cols-12 overflow-hidden min-h-0">
           {/* Lista lateral de seleção */}
-          <div className="col-span-4 border-r border-slate-700/70 overflow-y-auto p-3 space-y-1.5">
+          <div className="col-span-4 border-r border-slate-700/70 overflow-y-auto p-2 sm:p-3 space-y-1">
             {allCharacters.map((char) => {
               const active = char.id === current.id;
               return (
@@ -191,23 +191,23 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                     setPreviewPose('idle');
                     setPreviewMood('neutral');
                   }}
-                  className={`w-full min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors flex items-center gap-2.5 cursor-pointer ${
+                  className={`w-full min-h-[40px] sm:min-h-[46px] px-2 sm:px-3 py-1.5 rounded-xl border text-left transition-colors flex items-center gap-2 cursor-pointer ${
                     active
                       ? 'bg-amber-400/15 border-amber-300 text-amber-100'
                       : 'bg-[#101634] hover:bg-[#171F48] border-slate-700/50 text-slate-200'
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-lg overflow-hidden border border-white/20 shrink-0">
+                  <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg overflow-hidden border border-white/20 shrink-0">
                     <PortraitAvatar
                       templateId={char.templateId}
                       name={char.name}
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold truncate">
+                    <div className="text-[11px] sm:text-sm font-bold truncate">
                       {char.name}
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
+                    <div className="text-[9.5px] sm:text-[11px] text-slate-400 truncate">
                       {char.series} · {char.faction === 'ally' ? 'Aliada' : 'Inimiga'}
                     </div>
                   </div>
@@ -217,10 +217,10 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
           </div>
 
           {/* Detalhes do personagem selecionado */}
-          <div className="col-span-8 overflow-y-auto p-5 space-y-4">
-            <div className="flex items-start gap-4">
+          <div className="col-span-8 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4">
+            <div className="flex items-start gap-3 sm:gap-4">
               <div className="flex flex-col items-center gap-1.5 shrink-0">
-                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden border-2 border-amber-300/60 bg-[#080B1C]">
+                <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-amber-300/60 bg-[#080B1C]">
                   <PortraitAvatar
                     templateId={current.templateId}
                     name={current.name}

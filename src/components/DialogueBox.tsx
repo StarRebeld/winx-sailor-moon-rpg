@@ -10,6 +10,7 @@ interface DialogueBoxProps {
   speed: 'normal' | 'fast';
   onAdvance: () => void;
   onSkip: () => void;
+  skipLabel?: string;
 }
 
 export const DialogueBox: React.FC<DialogueBoxProps> = ({
@@ -19,6 +20,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   speed,
   onAdvance,
   onSkip,
+  skipLabel = 'Pular Prólogo',
 }) => {
   const [visibleChars, setVisibleChars] = useState(0);
   const fullText = beat.text;
@@ -71,7 +73,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
           className="h-[clamp(18px,3.2cqh,25px)] px-[clamp(8px,1.1cqw,12px)] rounded-lg bg-[#0D1026]/88 hover:bg-[#191F45] border border-amber-300/35 text-amber-100 text-[clamp(8.5px,1.5cqh,11px)] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-lg"
         >
           <FastForward className="w-[clamp(10px,1.65cqh,13px)] h-[clamp(10px,1.65cqh,13px)] text-amber-300 shrink-0" />
-          <span>Pular Prólogo</span>
+          <span>{skipLabel}</span>
         </button>
       </div>
 
@@ -121,7 +123,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
             </div>
 
             <p
-              className="w-full max-w-full max-h-[12.5cqh] overflow-y-auto pt-[1px] text-[clamp(9.5px,1.85cqh,13px)] text-slate-100 leading-[1.3] min-h-[clamp(16px,3.2cqh,26px)] whitespace-normal break-words"
+              className="w-full max-w-full max-h-[14cqh] overflow-y-auto pt-[1px] text-[clamp(9.5px,1.85cqh,13px)] text-slate-100 leading-[1.3] min-h-[clamp(16px,3.2cqh,26px)] whitespace-normal break-words"
               style={{ overflowWrap: 'break-word', wordBreak: 'normal' }}
             >
               {fullText.slice(0, visibleChars)}

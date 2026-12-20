@@ -180,20 +180,48 @@ export type ActionMode =
   | 'melee'
   | 'skill';
 
+export type TokyoNpcId = 'naru' | 'vendor' | 'student' | 'citizen';
+
+export interface TokyoNpcDialogueChoice {
+  id: string;
+  label: string;
+  accent?: 'primary' | 'secondary';
+}
+
+export interface TokyoNpcRenderState {
+  activeNpcId: TokyoNpcId | null;
+  vendorMood: 'idle' | 'wave' | 'offer' | 'smile';
+  nearbyNpcId: TokyoNpcId | null;
+  student: {
+    x: number;
+    y: number;
+    dir: Direction;
+    moving: boolean;
+    animPhase: number;
+  };
+}
+
 export interface ExplorationDialogue {
   speakerId: string;
   speakerName: string;
   speakerTitle: string;
   portraitMood: PortraitMood;
+  portraitDataUrl?: string;
   text: string;
   offScreen?: boolean;
+  choices?: TokyoNpcDialogueChoice[];
 }
+
+export type EconomyIconId = 'coin' | 'melonpan' | 'cereais' | 'chocolate';
 
 export interface InventoryItem {
   id: string;
   name: string;
   quantity: number;
   healHp: number;
+  healMp?: number;
+  price?: number;
+  iconKey?: EconomyIconId;
   description: string;
 }
 
@@ -205,6 +233,7 @@ export interface ExplorationRenderState {
   stellaOutfit?: 'civil' | 'uniform';
   activeLeader?: 'bunny' | 'stella';
   scene2CMode?: boolean;
+  tokyoNpcState?: TokyoNpcRenderState | null;
   floatingWardrobe?: {
     x: number;
     y: number;
@@ -358,6 +387,20 @@ export interface BattleMetrics {
   damageDealt: number;
   skillsCast: number;
   enemiesDefeated: number;
+  coinsEarned?: number;
+}
+
+export interface SavedExplorationSnapshot {
+  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo';
+  scene2CMode?: boolean;
+  bunnyOutfit: 'pajama' | 'uniform';
+  stellaOutfit?: 'civil' | 'uniform';
+  activeLeader?: 'bunny' | 'stella';
+  bunnyPos: { x: number; y: number; dir: Direction };
+  toastPickedUp: boolean;
+  talkedToMom: boolean;
+  bedMade?: boolean;
+  cutsceneDone2A?: boolean;
 }
 
 export interface SavedGameState {
@@ -367,6 +410,11 @@ export interface SavedGameState {
   phase: 'player' | 'enemy';
   prologueCompleted: boolean;
   isPrologueBattle?: boolean;
+  isTokyoBattle?: boolean;
+  mapId?: 'salao_dourado' | 'rua_toquio_battle';
+  coins?: number;
+  inventory?: InventoryItem[];
+  exploration?: SavedExplorationSnapshot | null;
   units: Unit[];
   metrics: BattleMetrics;
 }

@@ -19,34 +19,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+      className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-[clamp(8px,2cqh,16px)]"
       role="dialog"
       aria-modal="true"
       aria-label="Configurações"
     >
-      <div className="w-full max-w-lg rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-700/70">
-          <h2 className="font-display text-lg font-bold text-amber-200">
+      <div className="w-full max-w-[min(512px,94cqw)] max-h-[92cqh] flex flex-col rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl overflow-hidden">
+        <div className="shrink-0 flex items-center justify-between px-4 py-2 sm:px-5 sm:py-3 border-b border-slate-700/70">
+          <h2 className="font-display text-base sm:text-lg font-bold text-amber-200">
             Configurações
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar configurações"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
+            className="min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-sm">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 sm:p-4 space-y-2.5 sm:space-y-3 text-xs sm:text-sm">
           {/* Música Sintetizada */}
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="font-semibold text-slate-100">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-100 leading-tight">
                 Música Cósmica (Web Audio)
               </div>
-              <div className="text-xs text-slate-400">
+              <div className="text-[11px] text-slate-400 leading-tight">
                 Trilha ambiente sintetizada no navegador
               </div>
             </div>
@@ -55,7 +55,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={() =>
                 onChange({ ...settings, bgmEnabled: !settings.bgmEnabled })
               }
-              className={`min-h-[44px] px-4 rounded-xl border font-semibold text-xs cursor-pointer ${
+              className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 settings.bgmEnabled
                   ? 'bg-amber-400 text-[#090B1A] border-amber-200'
                   : 'bg-slate-800 text-slate-300 border-slate-600'
@@ -66,12 +66,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Efeitos Sonoros */}
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="font-semibold text-slate-100">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-100 leading-tight">
                 Efeitos Sonoros de Batalha
               </div>
-              <div className="text-xs text-slate-400">
+              <div className="text-[11px] text-slate-400 leading-tight">
                 Golpes, magias, cut-ins e regeneração de MP
               </div>
             </div>
@@ -80,7 +80,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={() =>
                 onChange({ ...settings, sfxEnabled: !settings.sfxEnabled })
               }
-              className={`min-h-[44px] px-4 rounded-xl border font-semibold text-xs cursor-pointer ${
+              className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 settings.sfxEnabled
                   ? 'bg-amber-400 text-[#090B1A] border-amber-200'
                   : 'bg-slate-800 text-slate-300 border-slate-600'
@@ -91,12 +91,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Câmera Suave com Zoom */}
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="font-semibold text-slate-100">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-100 leading-tight">
                 Zoom Dinâmico de Câmera
               </div>
-              <div className="text-xs text-slate-400">
+              <div className="text-[11px] text-slate-400 leading-tight">
                 Aproximação suave durante diálogos e ataques
               </div>
             </div>
@@ -108,7 +108,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   cameraZoomEnabled: !settings.cameraZoomEnabled,
                 })
               }
-              className={`min-h-[44px] px-4 rounded-xl border font-semibold text-xs cursor-pointer ${
+              className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 settings.cameraZoomEnabled
                   ? 'bg-amber-400 text-[#090B1A] border-amber-200'
                   : 'bg-slate-800 text-slate-300 border-slate-600'
@@ -119,22 +119,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Velocidade de Diálogo */}
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="font-semibold text-slate-100">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-100 leading-tight">
                 Velocidade dos Diálogos
               </div>
-              <div className="text-xs text-slate-400">
+              <div className="text-[11px] text-slate-400 leading-tight">
                 Ritmo de escrita das caixas JRPG
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {(['normal', 'fast'] as const).map((spd) => (
                 <button
                   key={spd}
                   type="button"
                   onClick={() => onChange({ ...settings, dialogueSpeed: spd })}
-                  className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                  className={`min-h-[34px] sm:min-h-[40px] px-3 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                     settings.dialogueSpeed === spd
                       ? 'bg-purple-600 border-amber-300 text-white'
                       : 'bg-slate-800 border-slate-600 text-slate-300'
@@ -148,7 +148,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Opacidade da Grade Tática */}
           <div>
-            <div className="flex items-center justify-between text-xs mb-1.5">
+            <div className="flex items-center justify-between text-xs mb-1">
               <span className="font-semibold text-slate-100">
                 Visibilidade da Grade Tática
               </span>
@@ -169,19 +169,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="w-full accent-amber-400 cursor-pointer"
             />
           </div>
+        </div>
 
-          {hasSave && (
-            <div className="pt-2 border-t border-slate-700/70 flex justify-end">
-              <button
-                type="button"
-                onClick={onClearSave}
-                className="min-h-[44px] px-4 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-2 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Apagar Progresso Salvo</span>
-              </button>
-            </div>
+        {/* Rodapé fixo com Apagar Save + Fechar */}
+        <div className="shrink-0 px-4 py-2 sm:px-5 border-t border-slate-700/70 bg-[#080C20] flex items-center justify-between gap-2">
+          {hasSave ? (
+            <button
+              type="button"
+              onClick={onClearSave}
+              className="min-h-[34px] sm:min-h-[38px] px-3 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Apagar Save</span>
+            </button>
+          ) : (
+            <span className="text-[11px] text-slate-400 truncate">
+              Sem progresso salvo no momento
+            </span>
           )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[34px] sm:min-h-[38px] px-4 rounded-xl bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Fechar
+          </button>
         </div>
       </div>
     </div>

@@ -15,8 +15,10 @@ import {
   PauseModal,
   PrologueEndModal,
 } from './components/GameStatusModals';
+import { InventoryModal } from './components/InventoryModal';
 import { PrologueTutorialModal } from './components/PrologueTutorialModal';
 import { SettingsModal } from './components/SettingsModal';
+import { ShopModal } from './components/ShopModal';
 import { TacticalHud } from './components/TacticalHud';
 import { TitleScreen } from './components/TitleScreen';
 import {
@@ -30,8 +32,31 @@ import {
   PORTAL_CRASH_SHEET_URL,
   PROJECTILE_ASSETS,
   TITLE_ASSETS,
+  TOKYO_NPC_ASSETS,
   TRANSFORM_ASSETS,
 } from './config/assetRegistry';
+import {
+  COINS_STORAGE_KEY,
+  INITIAL_COINS,
+  INVENTORY_STORAGE_KEY,
+  addItemToInventory,
+  applyItemToUnit,
+  buyShopItem,
+  consumeInventoryItem,
+  formatActualHealText,
+  getDefaultInventory,
+  getEnemyCoinReward,
+} from './game/economy';
+import {
+  findNearestWalkableSpot25D,
+  normalizeSavedGameState,
+  pickTokyo2CNpcByDistance,
+  resolveTopModalEscape,
+  restoreCoinsAfterRetry,
+  stepPatrolWithCollision,
+  transferBattleVitalsToCivil,
+  UNIFIED_SAVE_VERSION,
+} from './game/saveAndNpc';
 import {
   getProcessedCharacterAssets,
   getProcessedEffectAssets,
@@ -41,6 +66,7 @@ import {
   getProcessedPortalCrashFrames,
   getProcessedStandaloneIcon,
   getProcessedTitleLogo,
+  getProcessedTokyoNpcSheets,
   getProcessedTransformFrames,
   getProcessedTransformVfxFrames,
 } from './canvas/spriteProcessor';
@@ -90,10 +116,12 @@ import {
   SCENE_1A_25D,
   SCENE_1B_25D,
   SCENE_2A_25D,
+  TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
   findPath25D,
   getFootHitbox25D,
   getScene25DConfig,
+  getTokyo2CSolidBoxes,
   pointInRect,
   resolveAxisSeparatedMove25D,
   type Vec2,
@@ -132,6 +160,8 @@ import type {
   SavedGameState,
   Skill,
   SkillStatusEffectConfig,
+  TokyoNpcId,
+  TokyoNpcRenderState,
   Unit,
 } from './game/types';
 
@@ -211,7 +241,11 @@ type ExplorationInteractKind =
   | 'luna'
   | 'stella'
   | 'ambush'
-  | 'school_exit';
+  | 'school_exit'
+  | 'npc_naru'
+  | 'npc_vendor'
+  | 'npc_student'
+  | 'npc_citizen';
 
 interface ExplorationWalkGoal {
   waypoints: Vec2[];
@@ -315,19 +349,36 @@ export default function App() {
   const [actionMode, setActionMode] = useState<ActionMode>('select');
   const [activeSkill, setActiveSkill] = useState<Skill | null>(null);
   const [hoveredTile, setHoveredTile] = useState<GridPoint | null>(null);
-  const [battleInventory, setBattleInventory] = useState<InventoryItem[]>([
-    {
-      id: 'pao_torrado',
-      name: 'Pão Torrado',
-      quantity: 2,
-      healHp: 40,
-      description: 'Restaura 40 HP da unidade aliada.',
-    },
-  ]);
+  const [battleInventory, setBattleInventory] = useState<InventoryItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(INVENTORY_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as InventoryItem[];
+      }
+    } catch {
+      // ignore storage failure
+    }
+    return getDefaultInventory();
+  });
+  const [coins, setCoins] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(COINS_STORAGE_KEY);
+      if (raw !== null) {
+        const num = Number(raw);
+        if (Number.isFinite(num) && num >= 0) return Math.floor(num);
+      }
+    } catch {
+      // ignore storage failure
+    }
+    return INITIAL_COINS;
+  });
 
   const [cutInData, setCutInData] = useState<CutInData | null>(null);
   const [showGallery, setShowGallery] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showShopModal, setShowShopModal] = useState(false);
+  const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
 
   const [metrics, setMetrics] = useState<BattleMetrics>({
@@ -335,6 +386,7 @@ export default function App() {
     damageDealt: 0,
     skillsCast: 0,
     enemiesDefeated: 0,
+    coinsEarned: 0,
   });
 
   const [settings, setSettings] = useState<GameSettings>(() => {
@@ -350,7 +402,7 @@ export default function App() {
   const [savedGame, setSavedGame] = useState<SavedGameState | null>(() => {
     try {
       const raw = localStorage.getItem(SAVE_STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as SavedGameState;
+      if (raw) return normalizeSavedGameState(JSON.parse(raw));
     } catch {
       // ignore
     }
@@ -360,7 +412,46 @@ export default function App() {
   const unitsRef = useRef<Unit[]>(units);
   unitsRef.current = units;
 
+  const coinsRef = useRef<number>(coins);
+  coinsRef.current = coins;
+
+  const battleInventoryRef = useRef<InventoryItem[]>(battleInventory);
+  battleInventoryRef.current = battleInventory;
+
+  const battleStartCoinsRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showShopModalRef = useRef<boolean>(showShopModal);
+  showShopModalRef.current = showShopModal;
+
+  const showInventoryModalRef = useRef<boolean>(showInventoryModal);
+  showInventoryModalRef.current = showInventoryModal;
+
+  const showSettingsRef = useRef<boolean>(showSettings);
+  showSettingsRef.current = showSettings;
+
+  const showGalleryRef = useRef<boolean>(showGallery);
+  showGalleryRef.current = showGallery;
+
+  const showTutorialRef = useRef<boolean>(false);
+
   const battlePhaseRef = useRef<BattlePhase>('prologue');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COINS_STORAGE_KEY, String(coins));
+    } catch {
+      // ignore storage failure
+    }
+  }, [coins]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(battleInventory));
+    } catch {
+      // ignore storage failure
+    }
+  }, [battleInventory]);
 
   const updateBattlePhase = useCallback((next: BattlePhase) => {
     battlePhaseRef.current = next;
@@ -373,9 +464,11 @@ export default function App() {
   settingsRef.current = settings;
 
   const activeRunIdRef = useRef(0);
+  const prologueStageRef = useRef<'pre_battle' | 'post_battle'>('pre_battle');
   const isPrologueBattleRef = useRef(false);
   const [isPrologueBattle, setIsPrologueBattle] = useState(false);
   const [showPrologueTutorial, setShowPrologueTutorial] = useState(false);
+  showTutorialRef.current = showPrologueTutorial;
   const cosmicWaveRunningRef = useRef(false);
   const setPrologueBattleMode = useCallback((active: boolean) => {
     isPrologueBattleRef.current = active;
@@ -457,6 +550,24 @@ export default function App() {
   const bunnyInKitchenRef = useRef(false);
   const lastPromptRef = useRef<string | null>(null);
   const dialogueResolverRef = useRef<(() => void) | null>(null);
+  const tokyoStudentRef = useRef<{
+    x: number;
+    y: number;
+    wpIdx: number;
+    dir: Direction;
+    moving: boolean;
+    animPhase: number;
+  }>({
+    x: TOKYO_2C_NPCS.student.patrolLoop[0].x,
+    y: TOKYO_2C_NPCS.student.patrolLoop[0].y,
+    wpIdx: 1,
+    dir: 'right',
+    moving: true,
+    animPhase: 0,
+  });
+  const tokyoVendorMoodRef = useRef<'idle' | 'wave' | 'offer' | 'smile'>('idle');
+  const activeTokyoNpcRef = useRef<TokyoNpcId | null>(null);
+  const nearbyTokyoNpcRef = useRef<TokyoNpcId | null>(null);
 
   const renderStateRef = useRef<CanvasRenderState>({
     map: GOLDEN_HALL_MAP,
@@ -653,17 +764,27 @@ export default function App() {
   }, []);
 
   const saveProgress = useCallback(
-    (nextUnits: Unit[], nextTurn: number, nextMetrics: BattleMetrics) => {
+    (
+      nextUnits: Unit[],
+      nextTurn: number,
+      nextMetrics: BattleMetrics,
+      options?: { isTokyoBattle?: boolean }
+    ) => {
       const inPrologue = isPrologueBattleRef.current;
+      const inTokyo = options?.isTokyoBattle ?? isTokyoBattleRef.current;
       const payload: SavedGameState = {
-        version: 1,
+        version: UNIFIED_SAVE_VERSION,
         savedAt: Date.now(),
         turnNumber: nextTurn,
         phase: 'player',
         prologueCompleted: !inPrologue,
         isPrologueBattle: inPrologue,
+        isTokyoBattle: inTokyo,
+        mapId: inTokyo ? 'rua_toquio_battle' : 'salao_dourado',
         units: nextUnits,
         metrics: nextMetrics,
+        coins: coinsRef.current,
+        inventory: battleInventoryRef.current,
       };
       try {
         localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
@@ -674,6 +795,29 @@ export default function App() {
     },
     []
   );
+
+  const showExplorationToast = useCallback((message: string, durationMs = 2800) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setExplorationState((prev) => {
+      const next = { ...prev, toastNotification: message };
+      explorationRef.current = next;
+      renderStateRef.current.exploration = next;
+      return next;
+    });
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setExplorationState((prev) => {
+        if (prev.toastNotification !== message) return prev;
+        const next = { ...prev, toastNotification: null };
+        explorationRef.current = next;
+        renderStateRef.current.exploration = next;
+        return next;
+      });
+    }, durationMs);
+  }, []);
 
   const selectedUnit = useMemo(
     () => units.find((u) => u.id === selectedUnitId) ?? null,
@@ -1530,6 +1674,33 @@ export default function App() {
           if (pointInRect(fx, fy, TOKYO_STREET_COORDS.schoolExitZone)) {
             return 'Ir para a Escola →';
           }
+          const nearStall =
+            Math.hypot(fx - TOKYO_2C_NPCS.stall.x, fy - TOKYO_2C_NPCS.stall.y) < 88;
+          if (
+            nearStall ||
+            Math.hypot(fx - TOKYO_2C_NPCS.vendor.x, fy - TOKYO_2C_NPCS.vendor.y) <
+              TOKYO_2C_NPCS.vendor.interactRadius
+          ) {
+            return 'Falar com Vendedor';
+          }
+          if (
+            Math.hypot(fx - TOKYO_2C_NPCS.naru.x, fy - TOKYO_2C_NPCS.naru.y) <
+            TOKYO_2C_NPCS.naru.interactRadius
+          ) {
+            return 'Falar com Naru';
+          }
+          const st = tokyoStudentRef.current;
+          if (
+            Math.hypot(fx - st.x, fy - st.y) < TOKYO_2C_NPCS.student.interactRadius
+          ) {
+            return 'Falar com Estudante';
+          }
+          if (
+            Math.hypot(fx - TOKYO_2C_NPCS.citizen.x, fy - TOKYO_2C_NPCS.citizen.y) <
+            TOKYO_2C_NPCS.citizen.interactRadius
+          ) {
+            return 'Falar com Moradora';
+          }
           return null;
         }
         if (pointInRect(fx, fy, TOKYO_STREET_COORDS.ambushZone)) {
@@ -1908,6 +2079,18 @@ export default function App() {
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
 
+    // Commit earned coins on Battle 2B victory and clear rollback snapshot
+    battleStartCoinsRef.current = null;
+
+    // Preserve real surviving HP & MP from Battle 2B heroines so the Tokyo Vendor heal matters
+    const prevBattleUnits = unitsRef.current;
+    const sailorUnit = prevBattleUnits.find(
+      (u) => u.templateId === 'sailor_moon' || u.templateId === 'bunny_civil'
+    );
+    const fairyStellaUnit = prevBattleUnits.find(
+      (u) => u.templateId === 'fairy_stella' || u.templateId === 'stella_civil'
+    );
+
     const bunnySpot = footPxToUnit(
       TOKYO_STREET_COORDS.bunnyAfterCrash.x,
       TOKYO_STREET_COORDS.bunnyAfterCrash.y
@@ -1921,20 +2104,26 @@ export default function App() {
       TOKYO_STREET_COORDS.lunaWallPerchFoot.y
     );
 
-    const bunnyCivil: Unit = {
-      ...createBunnyCivilUnit(Math.round(bunnySpot.x), Math.round(bunnySpot.y)),
-      renderX: bunnySpot.x,
-      renderY: bunnySpot.y,
-      animState: 'idle',
-      direction: 'right',
-    };
-    const stellaCivil: Unit = {
-      ...createStellaCivilUnit(Math.round(stellaSpot.x), Math.round(stellaSpot.y)),
-      renderX: stellaSpot.x,
-      renderY: stellaSpot.y,
-      animState: 'idle',
-      direction: 'left',
-    };
+    const bunnyCivil: Unit = transferBattleVitalsToCivil(
+      {
+        ...createBunnyCivilUnit(Math.round(bunnySpot.x), Math.round(bunnySpot.y)),
+        renderX: bunnySpot.x,
+        renderY: bunnySpot.y,
+        animState: 'idle',
+        direction: 'right',
+      },
+      sailorUnit
+    );
+    const stellaCivil: Unit = transferBattleVitalsToCivil(
+      {
+        ...createStellaCivilUnit(Math.round(stellaSpot.x), Math.round(stellaSpot.y)),
+        renderX: stellaSpot.x,
+        renderY: stellaSpot.y,
+        animState: 'idle',
+        direction: 'left',
+      },
+      fairyStellaUnit
+    );
     const lunaPerch: Unit = {
       ...createLunaUnit(Math.round(lunaSpot.x), Math.round(lunaSpot.y)),
       renderX: lunaSpot.x,
@@ -1950,6 +2139,32 @@ export default function App() {
     renderStateRef.current.map = TOKYO_STREET_MAP;
     renderStateRef.current.cameraTarget = { x: 576, y: 512, zoom: 1.38 };
 
+    tokyoStudentRef.current = {
+      x: TOKYO_2C_NPCS.student.patrolLoop[0].x,
+      y: TOKYO_2C_NPCS.student.patrolLoop[0].y,
+      wpIdx: 1,
+      dir: 'right',
+      moving: true,
+      animPhase: 0,
+    };
+    tokyoVendorMoodRef.current = 'idle';
+    activeTokyoNpcRef.current = null;
+    nearbyTokyoNpcRef.current = null;
+    const initialNpcState: TokyoNpcRenderState = {
+      activeNpcId: null,
+      vendorMood: 'idle',
+      nearbyNpcId: null,
+      student: {
+        x: tokyoStudentRef.current.x,
+        y: tokyoStudentRef.current.y,
+        dir: 'right',
+        moving: true,
+        animPhase: 0,
+      },
+    };
+    // Pre-warm both 3x3 Tokyo NPC sheets immediately on Scene 2C entry
+    getProcessedTokyoNpcSheets(TOKYO_NPC_ASSETS.sheet1Url, TOKYO_NPC_ASSETS.sheet2Url);
+
     updateExploration((prev) => ({
       ...prev,
       active: true,
@@ -1959,6 +2174,7 @@ export default function App() {
       stellaOutfit: 'civil',
       activeLeader: 'bunny',
       scene2CMode: true,
+      tokyoNpcState: initialNpcState,
       floatingWardrobe: null,
       stellaSparkleProgress: 0,
       darkAmbushProgress: 0,
@@ -2278,12 +2494,21 @@ export default function App() {
     setPrologueBattleMode(false);
     setTokyoBattleMode(true);
     setScene2BVictory(false);
+    // Snapshot coins at start of Battle 2B so defeat/retry rolls back provisional drops
+    if (battleStartCoinsRef.current === null) {
+      battleStartCoinsRef.current = coinsRef.current;
+    } else {
+      const restored = restoreCoinsAfterRetry(battleStartCoinsRef.current, coinsRef.current);
+      coinsRef.current = restored;
+      setCoins(restored);
+    }
     setTurnNumber(1);
     setMetrics({
       turns: 1,
       damageDealt: 0,
       skillsCast: 0,
       enemiesDefeated: 0,
+      coinsEarned: 0,
     });
     setSelectedUnitId(null);
     setActionMode('select');
@@ -2691,22 +2916,6 @@ export default function App() {
         TOKYO_BATTLE_MAP.id
       );
 
-      const carryItems = explorationRef.current.inventory.filter(
-        (it) => it.quantity > 0
-      );
-      setBattleInventory(
-        carryItems.length > 0
-          ? carryItems
-          : [
-              {
-                id: 'pao_torrado',
-                name: 'Pão Torrado',
-                quantity: 2,
-                healHp: 40,
-                description: 'Restaura 40 HP da unidade aliada.',
-              },
-            ]
-      );
       updateExploration({
         ...INACTIVE_EXPLORATION,
         active: false,
@@ -3532,6 +3741,90 @@ export default function App() {
         return;
       }
 
+      if (
+        kind === 'npc_vendor' ||
+        kind === 'npc_naru' ||
+        kind === 'npc_student' ||
+        kind === 'npc_citizen'
+      ) {
+        const sheets = getProcessedTokyoNpcSheets(
+          TOKYO_NPC_ASSETS.sheet1Url,
+          TOKYO_NPC_ASSETS.sheet2Url
+        );
+        const npcId: TokyoNpcId =
+          kind === 'npc_vendor'
+            ? 'vendor'
+            : kind === 'npc_naru'
+            ? 'naru'
+            : kind === 'npc_student'
+            ? 'student'
+            : 'citizen';
+        activeTokyoNpcRef.current = npcId;
+        if (npcId === 'vendor') {
+          tokyoVendorMoodRef.current = 'offer';
+        }
+        updateExploration((prev) => ({
+          ...prev,
+          tokyoNpcState: prev.tokyoNpcState
+            ? {
+                ...prev.tokyoNpcState,
+                activeNpcId: npcId,
+                vendorMood:
+                  npcId === 'vendor' ? 'offer' : prev.tokyoNpcState.vendorMood,
+              }
+            : prev.tokyoNpcState,
+        }));
+        synthAudio.playSfx('select');
+
+        if (npcId === 'vendor') {
+          setExplorationDialogue({
+            speakerId: 'npc_vendor',
+            speakerName: 'Vendedor da Banca',
+            speakerTitle: 'Sucos, Lanches & Loja',
+            portraitMood: 'neutral',
+            portraitDataUrl: sheets?.portraits.vendorOffer,
+            text: 'Ei, você parece exausta! Quer descansar com um lanche grátis ou dar uma olhada na minha banca de itens?',
+            choices: [
+              { id: 'heal_yes', label: 'Descansar / Lanche Rápido (Grátis)', accent: 'primary' },
+              { id: 'open_shop', label: 'Comprar Itens', accent: 'primary' },
+              { id: 'exit_vendor', label: 'Sair', accent: 'secondary' },
+            ],
+          });
+          return;
+        }
+        if (npcId === 'naru') {
+          setExplorationDialogue({
+            speakerId: 'npc_naru',
+            speakerName: 'Naru Osaka',
+            speakerTitle: 'Melhor Amiga',
+            portraitMood: 'damage',
+            portraitDataUrl: sheets?.portraits.naru,
+            text: 'Bunny! Você está bem? O céu ficou todo iluminado ali atrás e eu senti o chão tremer! Que bom que você não se machucou... vamos logo antes que a gente leve bronca!',
+          });
+          return;
+        }
+        if (npcId === 'student') {
+          setExplorationDialogue({
+            speakerId: 'npc_student',
+            speakerName: 'Estudante Apressado',
+            speakerTitle: 'Atrasado para a Aula',
+            portraitMood: 'battle',
+            portraitDataUrl: sheets?.portraits.student,
+            text: 'Saia da frente! Com essa confusão toda na rua, vou acabar me atrasando!',
+          });
+          return;
+        }
+        setExplorationDialogue({
+          speakerId: 'npc_citizen',
+          speakerName: 'Moradora Curiosa',
+          speakerTitle: 'Moradora de Tóquio',
+          portraitMood: 'damage',
+          portraitDataUrl: sheets?.portraits.citizen,
+          text: 'Que susto... achei que fosse um terremoto, mas vi umas luzes coloridas voando perto dali. O que está acontecendo em Tóquio?',
+        });
+        return;
+      }
+
       if (kind === 'school_exit') {
         synthAudio.playSfx('victory');
         setScene2BVictory(true);
@@ -3683,26 +3976,25 @@ export default function App() {
         synthAudio.playSfx('heal');
         emitBurst(plateUnit.x, plateUnit.y, '#FACC15', 16);
         addPopup(plateUnit.x, plateUnit.y, '+Pão Torrado (+40 HP)', 'heal');
+        setBattleInventory((prev) =>
+          addItemToInventory(prev, {
+            id: 'pao_torrado',
+            name: 'Pão Torrado',
+            healHp: 40,
+            healMp: 0,
+            iconKey: 'melonpan',
+            description: 'Restaura +40 HP de um aliado.',
+          })
+        );
         updateExploration((prev) => {
-          const existingToast = prev.inventory.find(
-            (item) => item.id === 'pao_torrado'
-          );
-          const nextInventory = existingToast
-            ? prev.inventory.map((item) =>
-                item.id === 'pao_torrado'
-                  ? { ...item, quantity: item.quantity + 1 }
-                  : item
-              )
-            : [
-                ...prev.inventory,
-                {
-                  id: 'pao_torrado',
-                  name: 'Pão Torrado',
-                  quantity: 1,
-                  healHp: 40,
-                  description: 'Recupera +40 HP.',
-                },
-              ];
+          const nextInventory = addItemToInventory(prev.inventory, {
+            id: 'pao_torrado',
+            name: 'Pão Torrado',
+            healHp: 40,
+            healMp: 0,
+            iconKey: 'melonpan',
+            description: 'Restaura +40 HP de um aliado.',
+          });
           const next: ExplorationRenderState = {
             ...prev,
             toastPickedUp: true,
@@ -3768,7 +4060,9 @@ export default function App() {
     if (
       !explorationRef.current.active ||
       explorationRef.current.stage !== 'free_roam' ||
-      explorationDialogueRef.current
+      explorationDialogueRef.current ||
+      showShopModalRef.current ||
+      showInventoryModalRef.current
     ) {
       return;
     }
@@ -3779,6 +4073,81 @@ export default function App() {
   const handleDirectionUp = useCallback((dir: Direction) => {
     heldDirsRef.current.delete(dir);
   }, []);
+
+  const handleExplorationDialogueChoice = useCallback(
+    (choiceId: string) => {
+      const sheets = getProcessedTokyoNpcSheets(
+        TOKYO_NPC_ASSETS.sheet1Url,
+        TOKYO_NPC_ASSETS.sheet2Url
+      );
+      if (choiceId === 'heal_yes') {
+        synthAudio.playSfx('heal');
+        // Restaura 100% de HP e MP de toda a equipe aliada
+        const healedUnits = unitsRef.current.map((u) =>
+          u.faction === 'ally' ? { ...u, hp: u.maxHp, mp: u.maxMp } : u
+        );
+        unitsRef.current = healedUnits;
+        setUnits(healedUnits);
+
+        const f = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+        const burstSpot = footPxToUnit(f.x, f.y);
+        const vendorUnit = footPxToUnit(
+          TOKYO_2C_NPCS.vendor.x,
+          TOKYO_2C_NPCS.vendor.y
+        );
+        emitBurst(burstSpot.x, burstSpot.y, '#34D399', 26);
+        emitBurst(vendorUnit.x, vendorUnit.y, '#FDE047', 18);
+        addPopup(burstSpot.x, burstSpot.y, 'HP/MP 100%!', 'heal');
+
+        tokyoVendorMoodRef.current = 'smile';
+        updateExploration((prev) => ({
+          ...prev,
+          tokyoNpcState: prev.tokyoNpcState
+            ? { ...prev.tokyoNpcState, activeNpcId: 'vendor', vendorMood: 'smile' }
+            : prev.tokyoNpcState,
+        }));
+        showExplorationToast('Energias recuperadas!', 3000);
+
+        setExplorationDialogue({
+          speakerId: 'npc_vendor',
+          speakerName: 'Vendedor da Banca',
+          speakerTitle: 'Sucos & Nikuman',
+          portraitMood: 'neutral',
+          portraitDataUrl: sheets?.portraits.vendorSmile,
+          text: 'Energias recuperadas!',
+        });
+        return;
+      }
+
+      if (choiceId === 'open_shop') {
+        synthAudio.playSfx('select');
+        heldDirsRef.current.clear();
+        walkGoalRef.current = null;
+        setExplorationDialogue(null);
+        setShowShopModal(true);
+        return;
+      }
+
+      // choiceId === 'exit_vendor' or 'heal_no'
+      synthAudio.playSfx('select');
+      activeTokyoNpcRef.current = null;
+      const pf = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+      const distV = Math.min(
+        Math.hypot(pf.x - TOKYO_2C_NPCS.vendor.x, pf.y - TOKYO_2C_NPCS.vendor.y),
+        Math.hypot(pf.x - TOKYO_2C_NPCS.stall.x, pf.y - TOKYO_2C_NPCS.stall.y)
+      );
+      const nextMood = distV < TOKYO_2C_NPCS.vendor.waveRadius ? 'wave' : 'idle';
+      tokyoVendorMoodRef.current = nextMood;
+      setExplorationDialogue(null);
+      updateExploration((prev) => ({
+        ...prev,
+        tokyoNpcState: prev.tokyoNpcState
+          ? { ...prev.tokyoNpcState, activeNpcId: null, vendorMood: nextMood }
+          : prev.tokyoNpcState,
+      }));
+    },
+    [addPopup, emitBurst, showExplorationToast, updateExploration]
+  );
 
   const dismissExplorationDialogue = useCallback(() => {
     const dlg = explorationDialogueRef.current;
@@ -3798,11 +4167,35 @@ export default function App() {
       exp.stage === 'stair_fall' &&
       exp.stairFallPhase === 'dizzy';
 
+    const closingNpc = activeTokyoNpcRef.current !== null;
+    activeTokyoNpcRef.current = null;
+    let nextVendorMood = tokyoVendorMoodRef.current;
+    if (nextVendorMood === 'offer' || nextVendorMood === 'smile') {
+      const pf = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+      const distV = Math.min(
+        Math.hypot(pf.x - TOKYO_2C_NPCS.vendor.x, pf.y - TOKYO_2C_NPCS.vendor.y),
+        Math.hypot(pf.x - TOKYO_2C_NPCS.stall.x, pf.y - TOKYO_2C_NPCS.stall.y)
+      );
+      nextVendorMood = distV < TOKYO_2C_NPCS.vendor.waveRadius ? 'wave' : 'idle';
+      tokyoVendorMoodRef.current = nextVendorMood;
+    }
+
     synthAudio.playSfx('select');
     setExplorationDialogue(null);
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
-    updateExploration({ tvNewsOpen: false });
+    updateExploration((prev) => ({
+      ...prev,
+      tvNewsOpen: false,
+      tokyoNpcState:
+        closingNpc && prev.tokyoNpcState
+          ? {
+              ...prev.tokyoNpcState,
+              activeNpcId: null,
+              vendorMood: nextVendorMood,
+            }
+          : prev.tokyoNpcState,
+    }));
 
     if (dialogueResolverRef.current) {
       const resolveNext = dialogueResolverRef.current;
@@ -3972,7 +4365,13 @@ export default function App() {
 
   const handleExplorationInteract = useCallback(() => {
     const exp = explorationRef.current;
-    if (!exp.active || exp.stage !== 'free_roam' || explorationDialogueRef.current) {
+    if (
+      !exp.active ||
+      exp.stage !== 'free_roam' ||
+      explorationDialogueRef.current ||
+      showShopModalRef.current ||
+      showInventoryModalRef.current
+    ) {
       return;
     }
     const f = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
@@ -4003,7 +4402,35 @@ export default function App() {
       if (exp.scene2CMode) {
         if (pointInRect(f.x, f.y, TOKYO_STREET_COORDS.schoolExitZone)) {
           triggerExplorationInteractionAt('school_exit');
+          return;
         }
+        const st = tokyoStudentRef.current;
+        const distVendor = Math.min(
+          Math.hypot(f.x - TOKYO_2C_NPCS.stall.x, f.y - TOKYO_2C_NPCS.stall.y),
+          Math.hypot(f.x - TOKYO_2C_NPCS.vendor.x, f.y - TOKYO_2C_NPCS.vendor.y)
+        );
+        const picked = pickTokyo2CNpcByDistance([
+          { id: 'vendor', dist: distVendor, radius: TOKYO_2C_NPCS.vendor.interactRadius },
+          {
+            id: 'naru',
+            dist: Math.hypot(f.x - TOKYO_2C_NPCS.naru.x, f.y - TOKYO_2C_NPCS.naru.y),
+            radius: TOKYO_2C_NPCS.naru.interactRadius,
+          },
+          {
+            id: 'student',
+            dist: Math.hypot(f.x - st.x, f.y - st.y),
+            radius: TOKYO_2C_NPCS.student.interactRadius,
+          },
+          {
+            id: 'citizen',
+            dist: Math.hypot(f.x - TOKYO_2C_NPCS.citizen.x, f.y - TOKYO_2C_NPCS.citizen.y),
+            radius: TOKYO_2C_NPCS.citizen.interactRadius,
+          },
+        ]);
+        if (picked === 'vendor') triggerExplorationInteractionAt('npc_vendor');
+        else if (picked === 'naru') triggerExplorationInteractionAt('npc_naru');
+        else if (picked === 'student') triggerExplorationInteractionAt('npc_student');
+        else if (picked === 'citizen') triggerExplorationInteractionAt('npc_citizen');
         return;
       }
       if (pointInRect(f.x, f.y, TOKYO_STREET_COORDS.ambushZone)) {
@@ -4057,6 +4484,8 @@ export default function App() {
         !exp.active ||
         exp.stage !== 'free_roam' ||
         explorationDialogueRef.current ||
+        showShopModalRef.current ||
+        showInventoryModalRef.current ||
         momNudgingRef.current
       ) {
         return;
@@ -4073,6 +4502,8 @@ export default function App() {
                 const f = unitToFootPx(u.renderX, u.renderY);
                 return makeFootBox(f.x, f.y, { halfW: 10, height: 12 });
               })
+          : exp.scene === '2a_tokyo' && exp.scene2CMode
+          ? getTokyo2CSolidBoxes(tokyoStudentRef.current)
           : [];
 
       const waypoints = findPath25D(
@@ -4117,7 +4548,9 @@ export default function App() {
       if (
         !exp.active ||
         exp.stage !== 'free_roam' ||
-        explorationDialogueRef.current
+        explorationDialogueRef.current ||
+        showShopModalRef.current ||
+        showInventoryModalRef.current
       ) {
         return;
       }
@@ -4153,8 +4586,61 @@ export default function App() {
 
       if (exp.scene === '2a_tokyo') {
         if (exp.scene2CMode) {
+          const sceneCfg = getScene25DConfig('2a_tokyo');
+          const hb = getFootHitbox25D('2a_tokyo');
+          const staticBoxes = getTokyo2CSolidBoxes();
+          const st = tokyoStudentRef.current;
+          const allBoxes = getTokyo2CSolidBoxes(st);
           if (pointInRect(wx, wy, TOKYO_STREET_COORDS.schoolExitZone)) {
             walkBunnyToWorldPoint(TOKYO_STREET_COORDS.schoolExitPoint, 'school_exit');
+            return;
+          }
+          // Check Student first if clicked directly on him so the stall behind never steals the click
+          if (Math.hypot(wx - st.x, wy - (st.y - 34)) < 42) {
+            const safeSpot = findNearestWalkableSpot25D(
+              { x: st.x, y: st.y + 38 },
+              hb,
+              sceneCfg,
+              staticBoxes
+            );
+            walkBunnyToWorldPoint(safeSpot, 'npc_student');
+            return;
+          }
+          if (
+            Math.hypot(wx - TOKYO_2C_NPCS.stall.x, wy - (TOKYO_2C_NPCS.stall.y - 42)) < 58 ||
+            Math.hypot(wx - TOKYO_2C_NPCS.vendor.x, wy - (TOKYO_2C_NPCS.vendor.y - 34)) < 44
+          ) {
+            const safeSpot = findNearestWalkableSpot25D(
+              { x: 766, y: 504 },
+              hb,
+              sceneCfg,
+              allBoxes
+            );
+            walkBunnyToWorldPoint(safeSpot, 'npc_vendor');
+            return;
+          }
+          if (
+            Math.hypot(wx - TOKYO_2C_NPCS.naru.x, wy - (TOKYO_2C_NPCS.naru.y - 34)) < 42
+          ) {
+            const safeSpot = findNearestWalkableSpot25D(
+              { x: 358, y: 586 },
+              hb,
+              sceneCfg,
+              allBoxes
+            );
+            walkBunnyToWorldPoint(safeSpot, 'npc_naru');
+            return;
+          }
+          if (
+            Math.hypot(wx - TOKYO_2C_NPCS.citizen.x, wy - (TOKYO_2C_NPCS.citizen.y - 34)) < 42
+          ) {
+            const safeSpot = findNearestWalkableSpot25D(
+              { x: 928, y: 452 },
+              hb,
+              sceneCfg,
+              allBoxes
+            );
+            walkBunnyToWorldPoint(safeSpot, 'npc_citizen');
             return;
           }
           walkBunnyToWorldPoint({ x: wx, y: wy });
@@ -4419,6 +4905,8 @@ export default function App() {
         !exp.active ||
         exp.stage !== 'free_roam' ||
         explorationDialogueRef.current ||
+        showShopModalRef.current ||
+        showInventoryModalRef.current ||
         momNudgingRef.current
       ) {
         if (
@@ -4443,6 +4931,99 @@ export default function App() {
       const bp = bunnyPosRef.current;
       const curFoot = unitToFootPx(bp.x, bp.y);
 
+      // Atualiza patrulha contínua com colisão a 60 FPS do Estudante Apressado & proximidade justa dos 4 NPCs na Cena 2C
+      if (exp.scene === '2a_tokyo' && exp.scene2CMode) {
+        const st = tokyoStudentRef.current;
+        const loop = TOKYO_2C_NPCS.student.patrolLoop;
+        const targetWp = loop[st.wpIdx % loop.length];
+        const staticBoxes = getTokyo2CSolidBoxes();
+        const distToPlayer = Math.hypot(curFoot.x - st.x, curFoot.y - st.y);
+        if (activeTokyoNpcRef.current !== 'student') {
+          const stepRes = stepPatrolWithCollision(
+            { x: st.x, y: st.y },
+            targetWp,
+            TOKYO_2C_NPCS.student.speedPxPerSec,
+            dt,
+            curFoot,
+            hitbox,
+            sceneCfg,
+            staticBoxes,
+            38
+          );
+          if (stepRes.reached) {
+            st.wpIdx = (st.wpIdx + 1) % loop.length;
+            st.moving = true;
+            st.animPhase += dt;
+          } else if (stepRes.blocked) {
+            st.moving = false;
+          } else {
+            st.x = stepRes.pos.x;
+            st.y = stepRes.pos.y;
+            if (Math.abs(stepRes.dy) > Math.abs(stepRes.dx) * 1.15) {
+              st.dir = stepRes.dy < 0 ? 'up' : 'down';
+            } else if (Math.abs(stepRes.dx) > 0.01) {
+              st.dir = stepRes.dx < 0 ? 'left' : 'right';
+            }
+            st.moving = true;
+            st.animPhase += dt;
+          }
+        } else {
+          st.moving = false;
+        }
+
+        // Proximidade justa (menor distância real) para o indicador "..." e aceno do vendedor
+        const distVendor = Math.min(
+          Math.hypot(curFoot.x - TOKYO_2C_NPCS.vendor.x, curFoot.y - TOKYO_2C_NPCS.vendor.y),
+          Math.hypot(curFoot.x - TOKYO_2C_NPCS.stall.x, curFoot.y - TOKYO_2C_NPCS.stall.y)
+        );
+        const distNaru = Math.hypot(curFoot.x - TOKYO_2C_NPCS.naru.x, curFoot.y - TOKYO_2C_NPCS.naru.y);
+        const distCitizen = Math.hypot(curFoot.x - TOKYO_2C_NPCS.citizen.x, curFoot.y - TOKYO_2C_NPCS.citizen.y);
+
+        const nextNearby = pickTokyo2CNpcByDistance([
+          { id: 'vendor', dist: distVendor, radius: TOKYO_2C_NPCS.vendor.interactRadius },
+          { id: 'naru', dist: distNaru, radius: TOKYO_2C_NPCS.naru.interactRadius },
+          { id: 'student', dist: distToPlayer, radius: TOKYO_2C_NPCS.student.interactRadius },
+          { id: 'citizen', dist: distCitizen, radius: TOKYO_2C_NPCS.citizen.interactRadius },
+        ]);
+
+        if (
+          tokyoVendorMoodRef.current !== 'offer' &&
+          tokyoVendorMoodRef.current !== 'smile'
+        ) {
+          tokyoVendorMoodRef.current =
+            distVendor < TOKYO_2C_NPCS.vendor.waveRadius ? 'wave' : 'idle';
+        }
+
+        const nextNpcState: TokyoNpcRenderState = {
+          activeNpcId: activeTokyoNpcRef.current,
+          vendorMood: tokyoVendorMoodRef.current,
+          nearbyNpcId: nextNearby,
+          student: {
+            x: st.x,
+            y: st.y,
+            dir: st.dir,
+            moving: st.moving,
+            animPhase: st.animPhase,
+          },
+        };
+        if (renderStateRef.current.exploration) {
+          renderStateRef.current.exploration = {
+            ...renderStateRef.current.exploration,
+            tokyoNpcState: nextNpcState,
+          };
+        }
+        if (nextNearby !== nearbyTokyoNpcRef.current) {
+          nearbyTokyoNpcRef.current = nextNearby;
+          const nextPrompt = computeNearbyPromptPx(curFoot.x, curFoot.y, exp);
+          if (nextPrompt !== lastPromptRef.current) {
+            lastPromptRef.current = nextPrompt;
+            updateExploration({ nearbyPrompt: nextPrompt, tokyoNpcState: nextNpcState });
+          } else {
+            updateExploration({ tokyoNpcState: nextNpcState });
+          }
+        }
+      }
+
       const solidNpcBoxes =
         exp.scene === '1b_terreo'
           ? renderStateRef.current.units
@@ -4451,6 +5032,8 @@ export default function App() {
                 const f = unitToFootPx(u.renderX, u.renderY);
                 return makeFootBox(f.x, f.y, { halfW: 10, height: 12 });
               })
+          : exp.scene === '2a_tokyo' && exp.scene2CMode
+          ? getTokyo2CSolidBoxes(tokyoStudentRef.current)
           : [];
 
       let vx = 0;
@@ -4668,7 +5251,8 @@ export default function App() {
       initialUnits?: Unit[],
       resumeTurn = 1,
       resumeMetrics?: BattleMetrics,
-      preservePrologueMode = false
+      preservePrologueMode = false,
+      preserveTokyoMode = false
     ) => {
       activeRunIdRef.current += 1;
       clearEnemyPhaseTimer();
@@ -4677,8 +5261,9 @@ export default function App() {
       updateExploration(INACTIVE_EXPLORATION);
       setPrologueBattleMode(preservePrologueMode);
       setShowPrologueTutorial(false);
-      setTokyoBattleMode(false);
+      setTokyoBattleMode(preserveTokyoMode);
       setScene2BVictory(false);
+      const activeMap = preserveTokyoMode ? TOKYO_BATTLE_MAP : GOLDEN_HALL_MAP;
       const alliesAndEnemies = initialUnits ?? [
         createGalaxiaUnit(),
         ...createPrologueBattleEnemies(),
@@ -4692,28 +5277,21 @@ export default function App() {
         : { ...DEFAULT_PROLOGUE_VISUALS };
       prologueVisualsRef.current = nextVisuals;
       renderStateRef.current.prologueVisuals = nextVisuals;
-      renderStateRef.current.map = GOLDEN_HALL_MAP;
+      renderStateRef.current.map = activeMap;
       setFinalWhiteFade(false);
-      setBattleInventory([
-        {
-          id: 'pao_torrado',
-          name: 'Pão Torrado',
-          quantity: 2,
-          healHp: 40,
-          description: 'Restaura 40 HP da unidade aliada.',
-        },
-      ]);
       setUnits(alliesAndEnemies);
       unitsRef.current = alliesAndEnemies;
       setTurnNumber(resumeTurn);
-      setMetrics(
-        resumeMetrics ?? {
-          turns: resumeTurn,
-          damageDealt: 0,
-          skillsCast: 0,
-          enemiesDefeated: 0,
-        }
-      );
+      const initMetrics: BattleMetrics = resumeMetrics
+        ? { ...resumeMetrics, coinsEarned: resumeMetrics.coinsEarned ?? 0 }
+        : {
+            turns: resumeTurn,
+            damageDealt: 0,
+            skillsCast: 0,
+            enemiesDefeated: 0,
+            coinsEarned: 0,
+          };
+      setMetrics(initMetrics);
       const firstAlly = alliesAndEnemies.find((u) => u.faction === 'ally') ?? null;
       setSelectedUnitId(firstAlly?.id ?? null);
       setActionMode('select');
@@ -4723,13 +5301,12 @@ export default function App() {
       setScreenState('playing');
       renderStateRef.current.cameraTarget = getTacticalCameraTarget(
         firstAlly,
-        1.28
+        preserveTokyoMode ? 1.1 : 1.28,
+        activeMap.id,
+        preservePrologueMode
       );
-      saveProgress(alliesAndEnemies, resumeTurn, resumeMetrics ?? {
-        turns: resumeTurn,
-        damageDealt: 0,
-        skillsCast: 0,
-        enemiesDefeated: 0,
+      saveProgress(alliesAndEnemies, resumeTurn, initMetrics, {
+        isTokyoBattle: preserveTokyoMode,
       });
       synthAudio.unlock();
       synthAudio.startBgm('battle');
@@ -4740,6 +5317,7 @@ export default function App() {
   const startPrologue = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     activeRunIdRef.current += 1;
+    prologueStageRef.current = 'pre_battle';
     clearEnemyPhaseTimer();
     explorationMovingRef.current = false;
     setExplorationDialogue(null);
@@ -4766,6 +5344,7 @@ export default function App() {
       damageDealt: 0,
       skillsCast: 0,
       enemiesDefeated: 0,
+      coinsEarned: 0,
     });
     setSelectedUnitId(null);
     setActionMode('select');
@@ -4785,14 +5364,26 @@ export default function App() {
     (document.activeElement as HTMLElement | null)?.blur?.();
     synthAudio.unlock();
     synthAudio.playSfx('select');
+    if (typeof savedGame.coins === 'number') {
+      coinsRef.current = savedGame.coins;
+      setCoins(savedGame.coins);
+    }
+    if (Array.isArray(savedGame.inventory)) {
+      battleInventoryRef.current = savedGame.inventory;
+      setBattleInventory(savedGame.inventory);
+    }
+    const resumeTokyo = Boolean(
+      savedGame.isTokyoBattle || savedGame.mapId === 'rua_toquio_battle'
+    );
     const resumePrologue = Boolean(
-      savedGame.isPrologueBattle ?? !savedGame.prologueCompleted
+      !resumeTokyo && (savedGame.isPrologueBattle ?? !savedGame.prologueCompleted)
     );
     startBattleDirect(
       savedGame.units,
       savedGame.turnNumber,
       savedGame.metrics,
-      resumePrologue
+      resumePrologue,
+      resumeTokyo
     );
   }, [savedGame, startBattleDirect]);
 
@@ -4812,11 +5403,54 @@ export default function App() {
           startPrologue();
         }
       } else if (screenState === 'playing') {
-        if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+        const modalOpen =
+          showSettingsRef.current ||
+          showGalleryRef.current ||
+          showShopModalRef.current ||
+          showInventoryModalRef.current ||
+          showTutorialRef.current;
+
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          const escAction = resolveTopModalEscape({
+            showSettings: showSettingsRef.current,
+            showGallery: showGalleryRef.current,
+            showShop: showShopModalRef.current,
+            showInventory: showInventoryModalRef.current,
+            showTutorial: showTutorialRef.current,
+          });
+          if (escAction === 'close_settings') setShowSettings(false);
+          else if (escAction === 'close_gallery') setShowGallery(false);
+          else if (escAction === 'close_shop') {
+            setShowShopModal(false);
+            activeTokyoNpcRef.current = null;
+            const pf = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+            const distV = Math.min(
+              Math.hypot(pf.x - TOKYO_2C_NPCS.vendor.x, pf.y - TOKYO_2C_NPCS.vendor.y),
+              Math.hypot(pf.x - TOKYO_2C_NPCS.stall.x, pf.y - TOKYO_2C_NPCS.stall.y)
+            );
+            const nextMood = distV < TOKYO_2C_NPCS.vendor.waveRadius ? 'wave' : 'idle';
+            tokyoVendorMoodRef.current = nextMood;
+            updateExploration((prev) => ({
+              ...prev,
+              tokyoNpcState: prev.tokyoNpcState
+                ? { ...prev.tokyoNpcState, activeNpcId: null, vendorMood: nextMood }
+                : prev.tokyoNpcState,
+            }));
+          } else if (escAction === 'close_inventory') setShowInventoryModal(false);
+          else if (escAction === 'close_tutorial') setShowPrologueTutorial(false);
+          else setScreenState('paused');
+          return;
+        }
+
+        if (e.key.toLowerCase() === 'p' && !modalOpen) {
           e.preventDefault();
           setScreenState('paused');
           return;
         }
+
+        // Block background exploration keys whenever a modal overlay is open
+        if (modalOpen) return;
 
         const exp = explorationRef.current;
         if (exp.active) {
@@ -4852,8 +5486,12 @@ export default function App() {
             }
           }
         }
-      } else if (screenState === 'paused' && !showSettings) {
-        if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+      } else if (screenState === 'paused') {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          if (showSettingsRef.current) setShowSettings(false);
+          else setScreenState('playing');
+        } else if (e.key.toLowerCase() === 'p' && !showSettingsRef.current) {
           e.preventDefault();
           setScreenState('playing');
         }
@@ -4892,6 +5530,7 @@ export default function App() {
 
   const enterPrologueTutorialBattle = useCallback(() => {
     activeRunIdRef.current += 1;
+    prologueStageRef.current = 'post_battle';
     clearEnemyPhaseTimer();
     cosmicWaveRunningRef.current = false;
     explorationMovingRef.current = false;
@@ -4913,15 +5552,6 @@ export default function App() {
       hasMoved: false,
     };
     const battleUnits = [galaxia, ...createPrologueBattleEnemies()];
-    setBattleInventory([
-      {
-        id: 'pao_torrado',
-        name: 'Pão Torrado',
-        quantity: 2,
-        healHp: 40,
-        description: 'Restaura 40 HP da unidade aliada.',
-      },
-    ]);
     setUnits(battleUnits);
     unitsRef.current = battleUnits;
     renderStateRef.current.units = battleUnits;
@@ -4931,6 +5561,7 @@ export default function App() {
       damageDealt: 0,
       skillsCast: 0,
       enemiesDefeated: 0,
+      coinsEarned: 0,
     });
     setSelectedUnitId('ally_galaxia');
     setActionMode('select');
@@ -5002,11 +5633,24 @@ export default function App() {
 
   const skipPrologue = useCallback(() => {
     synthAudio.playSfx('flash');
+    const partCIndex = PROLOGUE_SCRIPT.findIndex(
+      (b) => b.id === 't4_galaxia_hurt'
+    );
+    const isStage2 =
+      prologueStageRef.current === 'post_battle' ||
+      (partCIndex >= 0 && prologueIndex >= partCIndex);
+    if (isStage2) {
+      // Estágio 2 (durante ou após a batalha-tutorial): avança direto para Capítulo 1 Cena 1A!
+      startChapter1Scene1A();
+      return;
+    }
+    // Estágio 1 (cutscene inicial antes da batalha-tutorial): pula para a batalha-tutorial
     enterPrologueTutorialBattle();
-  }, [enterPrologueTutorialBattle]);
+  }, [enterPrologueTutorialBattle, prologueIndex, startChapter1Scene1A]);
 
   const transitionToProloguePartC = useCallback(
     (runId: number) => {
+      prologueStageRef.current = 'post_battle';
       setPrologueBattleMode(false);
       setShowPrologueTutorial(false);
       cosmicWaveRunningRef.current = false;
@@ -5197,6 +5841,12 @@ export default function App() {
       }
 
       // Somente quando as aliadas ficam com HP <= 0 e ainda há inimigos vivos fora do Prólogo
+      if (isTokyoBattleRef.current && battleStartCoinsRef.current !== null) {
+        const restored = restoreCoinsAfterRetry(battleStartCoinsRef.current, coinsRef.current);
+        coinsRef.current = restored;
+        setCoins(restored);
+        battleStartCoinsRef.current = null;
+      }
       setPrologueBattleMode(false);
       synthAudio.playSfx('defeat');
       setBattleOutcome('defeat');
@@ -5364,6 +6014,7 @@ export default function App() {
 
         let totalDamage = 0;
         let defeatedCount = 0;
+        let aoeCoinsGained = 0;
         const damageById = new Map<
           string,
           {
@@ -5401,7 +6052,14 @@ export default function App() {
               ? skill.statusEffect
               : null;
           totalDamage += s.amount;
-          if (defeated) defeatedCount += 1;
+          if (defeated) {
+            defeatedCount += 1;
+            if (latestAttacker.faction === 'ally' && enemy.faction === 'enemy') {
+              const coinReward = getEnemyCoinReward(enemy);
+              aoeCoinsGained += coinReward;
+              addPopup(enemy.x, enemy.y - 0.58, `+${coinReward} Moedas`, 'crit');
+            }
+          }
           damageById.set(enemy.id, {
             damage: s.amount,
             hpDamage,
@@ -5446,11 +6104,15 @@ export default function App() {
         emitBurst(centerTile.x, centerTile.y, aoeSpec?.color ?? '#FACC15', 30);
 
         if (latestAttacker.faction === 'ally') {
+          if (aoeCoinsGained > 0) {
+            setCoins((c) => c + aoeCoinsGained);
+          }
           setMetrics((m) => ({
             ...m,
             damageDealt: m.damageDealt + totalDamage,
             skillsCast: m.skillsCast + 1,
             enemiesDefeated: m.enemiesDefeated + defeatedCount,
+            coinsEarned: (m.coinsEarned ?? 0) + aoeCoinsGained,
           }));
         }
 
@@ -5672,11 +6334,25 @@ export default function App() {
         const mpSpent = kind === 'skill' && skill ? skill.mpCost : 0;
 
         if (latestAttacker.faction === 'ally') {
+          const singleCoinReward =
+            defeated && latestTarget.faction === 'enemy'
+              ? getEnemyCoinReward(latestTarget)
+              : 0;
+          if (singleCoinReward > 0) {
+            addPopup(
+              latestTarget.x,
+              latestTarget.y - 0.58,
+              `+${singleCoinReward} Moedas`,
+              'crit'
+            );
+            setCoins((c) => c + singleCoinReward);
+          }
           setMetrics((m) => ({
             ...m,
             damageDealt: m.damageDealt + finalDamage,
             skillsCast: m.skillsCast + (kind === 'skill' ? 1 : 0),
             enemiesDefeated: m.enemiesDefeated + (defeated ? 1 : 0),
+            coinsEarned: (m.coinsEarned ?? 0) + singleCoinReward,
           }));
         }
 
@@ -5874,9 +6550,9 @@ export default function App() {
     setTurnNumber(nextTurn);
     setMetrics((m) => {
       const updated = { ...m, turns: nextTurn };
-      if (!isTokyoBattleRef.current) {
-        saveProgress(playerStart.units, nextTurn, updated);
-      }
+      saveProgress(playerStart.units, nextTurn, updated, {
+        isTokyoBattle: isTokyoBattleRef.current,
+      });
       return updated;
     });
 
@@ -5955,52 +6631,104 @@ export default function App() {
     }
   }, [battlePhase, resolveBattleOutcome, scheduleEnemyPhase, selectedUnit]);
 
-  const handleUseBattleItem = useCallback(
+  const handleBuyShopItem = useCallback(
     (itemId: string) => {
-      if (!selectedUnit || battlePhase !== 'player' || selectedUnit.hasActed) return;
+      const res = buyShopItem(coinsRef.current, battleInventory, itemId);
+      if (!res.ok) {
+        return;
+      }
+      synthAudio.playSfx('select');
+      setCoins(res.coins);
+      coinsRef.current = res.coins;
+      setBattleInventory(res.inventory);
+      updateExploration((prev) => ({
+        ...prev,
+        inventory: res.inventory,
+      }));
+    },
+    [battleInventory, updateExploration]
+  );
+
+  const handleUseInventoryItemOnAlly = useCallback(
+    (itemId: string, allyId: string) => {
       const item = battleInventory.find((it) => it.id === itemId && it.quantity > 0);
       if (!item) return;
+      const targetAlly = unitsRef.current.find(
+        (u) => u.id === allyId && u.faction === 'ally' && u.hp > 0
+      );
+      if (!targetAlly) return;
+
+      const applied = applyItemToUnit(targetAlly, item);
+      const nextInventory = consumeInventoryItem(battleInventory, itemId);
+      const inBattle =
+        battlePhase === 'player' &&
+        !explorationRef.current.active &&
+        Boolean(selectedUnit);
 
       synthAudio.playSfx('heal');
-      emitBurst(selectedUnit.x, selectedUnit.y, '#34D399', 20);
-      addPopup(selectedUnit.x, selectedUnit.y, `+${item.healHp} HP`, 'heal');
-
-      const updated = unitsRef.current.map((u) =>
-        u.id === selectedUnit.id
-          ? {
-              ...u,
-              hp: Math.min(u.maxHp, u.hp + item.healHp),
-              hasActed: true,
-            }
-          : u
+      const healLabel = formatActualHealText(applied.healedHp, applied.healedMp);
+      emitBurst(
+        targetAlly.x,
+        targetAlly.y,
+        applied.healedMp > 0 && applied.healedHp === 0 ? '#60A5FA' : '#34D399',
+        20
       );
+      addPopup(
+        targetAlly.x,
+        targetAlly.y,
+        healLabel,
+        applied.healedMp > 0 && applied.healedHp === 0 ? 'mp' : 'heal'
+      );
+
+      const updated = unitsRef.current.map((u) => {
+        if (u.id === targetAlly.id) {
+          return {
+            ...applied.unit,
+            hasActed: inBattle && selectedUnit?.id === u.id ? true : u.hasActed,
+          };
+        }
+        if (inBattle && selectedUnit && u.id === selectedUnit.id) {
+          return { ...u, hasActed: true };
+        }
+        return u;
+      });
       setUnits(updated);
       unitsRef.current = updated;
       renderStateRef.current.units = updated;
 
-      setBattleInventory((prev) =>
-        prev
-          .map((it) =>
-            it.id === itemId ? { ...it, quantity: it.quantity - 1 } : it
-          )
-          .filter((it) => it.quantity > 0)
-      );
-      setActionMode('select');
-      setActiveSkill(null);
+      setBattleInventory(nextInventory);
+      updateExploration((prev) => ({
+        ...prev,
+        inventory: nextInventory,
+      }));
+      showExplorationToast(`${item.name} em ${targetAlly.name}: ${healLabel}`, 2800);
 
-      const actedUnit = updated.find((u) => u.id === selectedUnit.id);
-      if (actedUnit && actedUnit.hasMoved) {
-        setSelectedUnitId(null);
-      }
-
-      const anyReady = updated.some(
-        (u) => u.faction === 'ally' && u.hp > 0 && (!u.hasActed || !u.hasMoved)
-      );
-      if (!anyReady) {
-        scheduleEnemyPhase();
+      if (inBattle && selectedUnit) {
+        setShowInventoryModal(false);
+        setActionMode('select');
+        setActiveSkill(null);
+        const actedUnit = updated.find((u) => u.id === selectedUnit.id);
+        if (actedUnit && actedUnit.hasMoved) {
+          setSelectedUnitId(null);
+        }
+        const anyReady = updated.some(
+          (u) => u.faction === 'ally' && u.hp > 0 && (!u.hasActed || !u.hasMoved)
+        );
+        if (!anyReady) {
+          scheduleEnemyPhase();
+        }
       }
     },
-    [addPopup, battleInventory, battlePhase, emitBurst, scheduleEnemyPhase, selectedUnit]
+    [
+      addPopup,
+      battleInventory,
+      battlePhase,
+      emitBurst,
+      scheduleEnemyPhase,
+      selectedUnit,
+      showExplorationToast,
+      updateExploration,
+    ]
   );
 
   const handleTileClick = useCallback(
@@ -6347,6 +7075,7 @@ export default function App() {
                 actionMode={actionMode}
                 activeSkillId={activeSkill?.id ?? null}
                 inventory={battleInventory}
+                coins={coins}
                 hoveredTerrain={hoveredTerrain}
                 bgmEnabled={settings.bgmEnabled}
                 onSelectMode={(mode, skill) => {
@@ -6365,7 +7094,10 @@ export default function App() {
                     setActiveSkill(skill ?? null);
                   }
                 }}
-                onUseItem={handleUseBattleItem}
+                onOpenInventory={() => {
+                  synthAudio.playSfx('select');
+                  setShowInventoryModal(true);
+                }}
                 onWaitUnit={handleWaitUnit}
                 onEndTurn={handleEndTurn}
                 onToggleAudio={handleToggleAudio}
@@ -6396,14 +7128,25 @@ export default function App() {
               battlePhase === 'chapter1_2b_victory' ||
               battlePhase === 'chapter1_2c') && (
               <ExplorationHud
-                exploration={explorationState}
+                exploration={{
+                  ...explorationState,
+                  inventory: battleInventory,
+                }}
                 dialogue={explorationDialogue}
+                coins={coins}
+                inventoryCount={battleInventory.reduce((s, it) => s + it.quantity, 0)}
                 bgmEnabled={settings.bgmEnabled}
                 dialogueSpeed={settings.dialogueSpeed}
                 hideObjectives={
                   battlePhase === 'chapter1_2b_ambush' ||
                   battlePhase === 'chapter1_2b_victory'
                 }
+                onOpenInventory={() => {
+                  synthAudio.playSfx('select');
+                  heldDirsRef.current.clear();
+                  walkGoalRef.current = null;
+                  setShowInventoryModal(true);
+                }}
                 onWakeUp={handleWakeUpBunny}
                 onDirectionDown={handleDirectionDown}
                 onDirectionUp={handleDirectionUp}
@@ -6411,6 +7154,7 @@ export default function App() {
                 onInteract={handleExplorationInteract}
                 onSwitchLeader={handleSwitchLeader}
                 onDismissDialogue={dismissExplorationDialogue}
+                onDialogueChoice={handleExplorationDialogueChoice}
                 onToggleAudio={handleToggleAudio}
                 onOpenPause={() => {
                   synthAudio.playSfx('select');
@@ -6428,6 +7172,13 @@ export default function App() {
                 speed={settings.dialogueSpeed}
                 onAdvance={advancePrologue}
                 onSkip={skipPrologue}
+                skipLabel={
+                  prologueStageRef.current === 'post_battle' ||
+                  prologueIndex >=
+                    PROLOGUE_SCRIPT.findIndex((b) => b.id === 't4_galaxia_hurt')
+                    ? 'Ir para Cap. 1'
+                    : 'Pular Prólogo'
+                }
               />
             )}
 
@@ -6448,6 +7199,7 @@ export default function App() {
               <Chapter1Part1EndModal
                 hasToast={explorationState.bunnyHasToast}
                 is2BVictory={scene2BVictory}
+                coinsEarned={metrics.coinsEarned ?? 0}
                 onReplayTokyoBattle={startChapter1Scene2BAmbush}
                 onReplayChapter1={startChapter1Scene1A}
                 onReplayPrologue={startPrologue}
@@ -6510,6 +7262,46 @@ export default function App() {
           <CharacterGalleryModal onClose={() => setShowGallery(false)} />
         )}
 
+        {showShopModal && (
+          <ShopModal
+            coins={coins}
+            inventory={battleInventory}
+            onBuy={handleBuyShopItem}
+            onClose={() => {
+              synthAudio.playSfx('select');
+              setShowShopModal(false);
+              activeTokyoNpcRef.current = null;
+              const pf = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+              const distV = Math.min(
+                Math.hypot(pf.x - TOKYO_2C_NPCS.vendor.x, pf.y - TOKYO_2C_NPCS.vendor.y),
+                Math.hypot(pf.x - TOKYO_2C_NPCS.stall.x, pf.y - TOKYO_2C_NPCS.stall.y)
+              );
+              const nextMood = distV < TOKYO_2C_NPCS.vendor.waveRadius ? 'wave' : 'idle';
+              tokyoVendorMoodRef.current = nextMood;
+              updateExploration((prev) => ({
+                ...prev,
+                tokyoNpcState: prev.tokyoNpcState
+                  ? { ...prev.tokyoNpcState, activeNpcId: null, vendorMood: nextMood }
+                  : prev.tokyoNpcState,
+              }));
+            }}
+          />
+        )}
+
+        {showInventoryModal && (
+          <InventoryModal
+            coins={coins}
+            inventory={battleInventory}
+            allies={units.filter((u) => u.faction === 'ally')}
+            mode={explorationState.active ? 'explore' : 'battle'}
+            onUseItemOnAlly={handleUseInventoryItemOnAlly}
+            onClose={() => {
+              synthAudio.playSfx('select');
+              setShowInventoryModal(false);
+            }}
+          />
+        )}
+
         {showSettings && (
           <SettingsModal
             settings={settings}
@@ -6518,10 +7310,22 @@ export default function App() {
             onClearSave={() => {
               try {
                 localStorage.removeItem(SAVE_STORAGE_KEY);
+                localStorage.removeItem(COINS_STORAGE_KEY);
+                localStorage.removeItem(INVENTORY_STORAGE_KEY);
               } catch {
                 // ignore
               }
+              const freshInv = getDefaultInventory();
               setSavedGame(null);
+              battleStartCoinsRef.current = null;
+              coinsRef.current = INITIAL_COINS;
+              setCoins(INITIAL_COINS);
+              battleInventoryRef.current = freshInv;
+              setBattleInventory(freshInv);
+              updateExploration((prev) => ({
+                ...prev,
+                inventory: freshInv,
+              }));
             }}
             onClose={() => setShowSettings(false)}
           />

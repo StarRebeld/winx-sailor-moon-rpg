@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Backpack,
   CheckCircle2,
   ChevronRight,
   Circle,
@@ -21,15 +22,19 @@ import type {
   ExplorationRenderState,
   GameSettings,
 } from '../game/types';
+import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
 import { TvNewsBroadcastModal } from './TvNewsBroadcastModal';
 
 interface ExplorationHudProps {
   exploration: ExplorationRenderState;
   dialogue: ExplorationDialogue | null;
+  coins: number;
+  inventoryCount: number;
   bgmEnabled: boolean;
   dialogueSpeed: GameSettings['dialogueSpeed'];
   hideObjectives?: boolean;
+  onOpenInventory: () => void;
   onWakeUp: () => void;
   onDirectionDown: (dir: Direction) => void;
   onDirectionUp: (dir: Direction) => void;
@@ -37,6 +42,7 @@ interface ExplorationHudProps {
   onInteract: () => void;
   onSwitchLeader?: () => void;
   onDismissDialogue: () => void;
+  onDialogueChoice?: (choiceId: string) => void;
   onToggleAudio: () => void;
   onOpenPause: () => void;
 }
@@ -44,9 +50,12 @@ interface ExplorationHudProps {
 export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   exploration,
   dialogue,
+  coins,
+  inventoryCount,
   bgmEnabled,
   dialogueSpeed,
   hideObjectives = false,
+  onOpenInventory,
   onWakeUp,
   onDirectionDown,
   onDirectionUp,
@@ -54,6 +63,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   onInteract,
   onSwitchLeader,
   onDismissDialogue,
+  onDialogueChoice,
   onToggleAudio,
   onOpenPause,
 }) => {
@@ -143,7 +153,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
     if (!dialogue) return;
     if (!isFinished) {
       setVisibleChars(fullText.length);
-    } else {
+    } else if (!dialogue.choices || dialogue.choices.length === 0) {
       onDismissDialogue();
     }
   };
@@ -187,10 +197,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
           {exploration.inventory.length > 0 && (
             <div className="mt-[clamp(3px,0.6cqh,5px)] pt-[clamp(2px,0.4cqh,4px)] border-t border-amber-300/20 flex items-center justify-between gap-1 text-[clamp(8px,1.55cqh,10px)] font-semibold text-amber-200">
               <span className="truncate">
-                Mochila: {exploration.inventory[0].name} ×{exploration.inventory[0].quantity}
+                Mochila: {inventoryCount} {inventoryCount === 1 ? 'item' : 'itens'}
               </span>
               <span className="text-emerald-300 shrink-0">
-                +{exploration.inventory[0].healHp} HP
+                {exploration.inventory[0].name}
               </span>
             </div>
           )}
@@ -198,9 +208,38 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         )}
 
         {/* Controles superiores direitos */}
-        <div className="pointer-events-auto flex items-center gap-[clamp(4px,0.6cqw,7px)]">
+        <div className="pointer-events-auto flex items-center gap-[clamp(4px,0.6cqw,7px)] shrink-0">
+          {/* Contador Global de Moedas */}
+          <div
+            aria-label={`Saldo: ${coins} Moedas`}
+            className="h-[clamp(28px,5.2cqh,38px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg bg-[#0B0F26]/82 border border-amber-300/65 text-amber-200 font-mono-nums text-[clamp(9.5px,1.8cqh,12.5px)] font-extrabold flex items-center gap-1.5 shadow-lg whitespace-nowrap shrink-0"
+          >
+            <EconomyIcon
+              id="coin"
+              className="w-[clamp(14px,2.4cqh,18px)] h-[clamp(14px,2.4cqh,18px)]"
+              alt="Moedas"
+            />
+            <span>{coins}</span>
+          </div>
+
+          {exploration.stage === 'free_roam' && (
+            <button
+              type="button"
+              onClick={onOpenInventory}
+              aria-label="Abrir Itens / Mochila"
+              className="h-[clamp(28px,5.2cqh,38px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg bg-[#0B0F26]/82 hover:bg-[#1A2454] border border-emerald-300/55 text-emerald-100 text-[clamp(8.5px,1.65cqh,11px)] font-bold flex items-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Backpack className="w-[clamp(12px,2cqh,15px)] h-[clamp(12px,2cqh,15px)] text-emerald-300 shrink-0" />
+              <span className="hidden md:inline">Itens / </span>
+              <span className="hidden sm:inline">Mochila</span>
+              <span className="px-1 py-[1px] rounded bg-emerald-500/25 border border-emerald-300/45 font-mono-nums text-[clamp(7.5px,1.4cqh,9.5px)] text-emerald-200 leading-none">
+                {inventoryCount}
+              </span>
+            </button>
+          )}
+
           {!hideObjectives && (
-          <span className="hidden md:inline-flex px-[clamp(7px,0.9cqw,10px)] py-[clamp(4px,0.7cqh,6px)] rounded-lg bg-[#0B0F26]/68 border border-purple-300/30 text-[clamp(9px,1.7cqh,11px)] font-semibold text-pink-100 shadow">
+          <span className="hidden lg:inline-flex px-[clamp(7px,0.9cqw,10px)] py-[clamp(4px,0.7cqh,6px)] rounded-lg bg-[#0B0F26]/68 border border-purple-300/30 text-[clamp(9px,1.7cqh,11px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
             {is2A ? 'Capítulo 1 · Parte 2' : 'Capítulo 1 · Parte 1'}
           </span>
           )}
@@ -208,7 +247,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             type="button"
             onClick={onToggleAudio}
             aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
-            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/72 hover:bg-[#171F4A] border border-purple-300/35 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer"
+            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/72 hover:bg-[#171F4A] border border-purple-300/35 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer shrink-0"
           >
             {bgmEnabled ? (
               <Volume2 className="w-[clamp(13px,2.2cqh,16px)] h-[clamp(13px,2.2cqh,16px)]" />
@@ -384,9 +423,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         </div>
       )}
 
-      {/* Caixa de Diálogo Compacta da Exploração (<= 22% da parte inferior) */}
+      {/* Caixa de Diálogo Compacta da Exploração (<= 26% da parte inferior) */}
       {dialogue && (
-        <div className="absolute inset-x-0 bottom-0 z-30 max-h-[22cqh] px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,1cqh,10px)] pointer-events-none flex flex-col justify-end">
+        <div className="absolute inset-x-0 bottom-0 z-30 max-h-[26cqh] px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,1cqh,10px)] pointer-events-none flex flex-col justify-end">
           <div className="w-full max-w-[min(94cqw,960px)] mx-auto flex items-end gap-[clamp(6px,1cqw,12px)] pointer-events-auto">
             {dialogue.speakerId === 'tv_news' ? (
               <div className="w-[clamp(46px,15cqh,88px)] h-[clamp(46px,15cqh,88px)] rounded-xl border-2 border-sky-400/80 bg-gradient-to-br from-[#0F172A] via-[#1E3A8A] to-[#0C4A6E] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 flex flex-col items-center justify-center gap-0.5 text-sky-200">
@@ -394,6 +433,14 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 <span className="font-mono text-[clamp(7px,1.25cqh,9px)] font-extrabold tracking-widest uppercase text-rose-300">
                   TV
                 </span>
+              </div>
+            ) : dialogue.portraitDataUrl ? (
+              <div className="w-[clamp(46px,15cqh,88px)] h-[clamp(46px,15cqh,88px)] rounded-xl overflow-hidden border-2 border-amber-300/85 bg-[radial-gradient(circle_at_50%_35%,#FDE68A55_0%,#1E293B_70%,#0B0E22_100%)] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 flex items-center justify-center">
+                <img
+                  src={dialogue.portraitDataUrl}
+                  alt={dialogue.speakerName}
+                  className="w-full h-full object-contain"
+                />
               </div>
             ) : (
               <div className="w-[clamp(46px,15cqh,88px)] h-[clamp(46px,15cqh,88px)] rounded-xl overflow-hidden border-2 border-amber-300/80 bg-[#0B0E22] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0">
@@ -405,10 +452,17 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
+            <div
+              role="button"
+              tabIndex={0}
               onClick={handleDialogueClick}
-              className="flex-1 min-w-0 text-left rounded-xl border border-amber-300/50 bg-[#0C112B]/92 hover:border-amber-300 px-[clamp(9px,1.4cqw,16px)] py-[clamp(5px,1cqh,9px)] shadow-[0_10px_26px_rgba(0,0,0,0.75)] cursor-pointer"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleDialogueClick();
+                }
+              }}
+              className="flex-1 min-w-0 text-left rounded-xl border border-amber-300/50 bg-[#0C112B]/94 hover:border-amber-300 px-[clamp(9px,1.4cqw,16px)] py-[clamp(5px,1cqh,9px)] shadow-[0_10px_26px_rgba(0,0,0,0.75)] cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2 mb-[clamp(2px,0.4cqh,4px)]">
                 <div className="flex items-baseline gap-2 min-w-0">
@@ -430,21 +484,43 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 )}
               </div>
 
-              <p className="text-[clamp(10px,2cqh,13.5px)] text-slate-100 leading-[1.3] min-h-[clamp(22px,4.5cqh,34px)] break-words">
+              <p className="text-[clamp(10px,2cqh,13.5px)] text-slate-100 leading-[1.3] min-h-[clamp(20px,4cqh,32px)] break-words">
                 {fullText.slice(0, visibleChars)}
               </p>
 
-              <div className="flex items-center justify-end gap-1 mt-[clamp(2px,0.4cqh,4px)] text-[clamp(9px,1.7cqh,11.5px)] font-semibold text-amber-200 leading-none">
-                <span>
-                  {isFinished
-                    ? exploration.stage === 'sleeping'
-                      ? 'Fechar aviso'
-                      : 'Continuar'
-                    : 'Avançar texto'}
-                </span>
-                <ChevronRight className="w-[clamp(11px,1.9cqh,14px)] h-[clamp(11px,1.9cqh,14px)] shrink-0" />
-              </div>
-            </button>
+              {dialogue.choices && dialogue.choices.length > 0 && isFinished ? (
+                <div className="flex flex-wrap items-center justify-end gap-2 mt-[clamp(4px,0.8cqh,7px)]">
+                  {dialogue.choices.map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDialogueChoice?.(ch.id);
+                      }}
+                      className={`px-[clamp(10px,1.4cqw,16px)] py-[clamp(4px,0.75cqh,6px)] rounded-lg border font-bold text-[clamp(9.5px,1.8cqh,12px)] cursor-pointer transition-all shadow-md ${
+                        ch.accent === 'primary'
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-[#041612] border-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
+                          : 'bg-[#171E42] hover:bg-[#253064] text-slate-100 border-slate-400/60'
+                      }`}
+                    >
+                      {ch.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex items-center justify-end gap-1 mt-[clamp(2px,0.4cqh,4px)] text-[clamp(9px,1.7cqh,11.5px)] font-semibold text-amber-200 leading-none">
+                  <span>
+                    {isFinished
+                      ? exploration.stage === 'sleeping'
+                        ? 'Fechar aviso'
+                        : 'Continuar'
+                      : 'Avançar texto'}
+                  </span>
+                  <ChevronRight className="w-[clamp(11px,1.9cqh,14px)] h-[clamp(11px,1.9cqh,14px)] shrink-0" />
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -33,6 +33,7 @@ import type {
   Unit,
 } from '../game/types';
 import { getEffectiveStats } from '../game/tacticalLogic';
+import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
 
 type FftMenuView = 'main' | 'act' | 'magic' | 'item';
@@ -44,10 +45,11 @@ interface TacticalHudProps {
   actionMode: ActionMode;
   activeSkillId: string | null;
   inventory: InventoryItem[];
+  coins: number;
   hoveredTerrain: TerrainType | null;
   bgmEnabled: boolean;
   onSelectMode: (mode: ActionMode, skill?: Skill) => void;
-  onUseItem: (itemId: string) => void;
+  onOpenInventory: () => void;
   onWaitUnit: () => void;
   onEndTurn: () => void;
   onToggleAudio: () => void;
@@ -92,10 +94,11 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   actionMode,
   activeSkillId,
   inventory,
+  coins,
   hoveredTerrain,
   bgmEnabled,
   onSelectMode,
-  onUseItem,
+  onOpenInventory,
   onWaitUnit,
   onEndTurn,
   onToggleAudio,
@@ -305,8 +308,20 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
         </div>
 
-        {/* Canto Superior Direito: Indicador de Turno + Encerrar Turno + Áudio + Pausa */}
+        {/* Canto Superior Direito: Moedas + Indicador de Turno + Encerrar Turno + Áudio + Pausa */}
         <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.5cqw,6px)] min-w-0 shrink-0 box-border">
+          <div
+            aria-label={`Saldo: ${coins} Moedas`}
+            className="h-[clamp(24px,4.5cqh,32px)] px-[clamp(6px,0.8cqw,10px)] rounded-lg bg-[#0B0F26]/90 border border-amber-300/65 text-amber-200 font-mono-nums text-[clamp(8.5px,1.65cqh,11.5px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
+          >
+            <EconomyIcon
+              id="coin"
+              className="w-[clamp(13px,2.2cqh,17px)] h-[clamp(13px,2.2cqh,17px)]"
+              alt="Moedas"
+            />
+            <span>{coins}</span>
+          </div>
+
           <div
             className={`px-[clamp(6px,0.8cqw,9px)] py-[clamp(3px,0.6cqh,5px)] rounded-lg border text-[clamp(8.5px,1.65cqh,11px)] font-display font-bold tracking-wide shadow-lg whitespace-nowrap shrink-0 ${
               phase === 'enemy'
@@ -314,15 +329,24 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 : 'bg-[#0C1436]/88 border-amber-300/50 text-amber-100'
             }`}
           >
-            {phase === 'enemy'
-              ? `Turno ${turnNumber} · Inimigo`
-              : `Turno ${turnNumber} · Jogador`}
+            {phase === 'enemy' ? (
+              <>
+                <span className="hidden md:inline">Turno </span>
+                <span>T{turnNumber} · Inimigo</span>
+              </>
+            ) : (
+              <>
+                <span className="hidden md:inline">Turno </span>
+                <span>T{turnNumber} · Jogador</span>
+              </>
+            )}
           </div>
 
           <button
             type="button"
             disabled={!isPlayerTurn}
             onClick={onEndTurn}
+            aria-label="Encerrar Turno"
             className={`h-[clamp(24px,4.5cqh,32px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg border text-[clamp(8.5px,1.65cqh,11px)] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
               isPlayerTurn
                 ? 'bg-purple-600/95 hover:bg-purple-500 border-amber-300/60 text-white shadow-[0_3px_14px_rgba(147,51,234,0.45)] cursor-pointer'
@@ -330,7 +354,8 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             }`}
           >
             <SkipForward className="w-[clamp(11px,1.8cqh,14px)] h-[clamp(11px,1.8cqh,14px)] shrink-0" />
-            <span>Encerrar Turno</span>
+            <span className="hidden md:inline">Encerrar </span>
+            <span>Turno</span>
           </button>
 
           <button
@@ -454,28 +479,27 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   )}
                 </button>
 
-                {/* 3. Item (inventário real) */}
+                {/* 3. Itens / Mochila (abre o inventário compartilhado com escolha de aliada) */}
                 <button
                   type="button"
                   disabled={selectedUnit.hasActed || usableItems.length === 0}
                   onClick={() => {
                     onSelectMode('select');
-                    setMenuView((v) => (v === 'item' ? 'main' : 'item'));
+                    setMenuView('main');
+                    onOpenInventory();
                   }}
-                  className={`w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold flex items-center justify-between transition-colors ${
+                  className={`w-full px-2 py-1 rounded text-left text-[clamp(9px,1.6cqh,11px)] font-bold flex items-center justify-between gap-1 transition-colors ${
                     selectedUnit.hasActed || usableItems.length === 0
                       ? 'text-slate-500 cursor-not-allowed'
-                      : menuView === 'item'
-                      ? 'bg-[#2C4496] text-amber-100 ring-1 ring-amber-300/80 cursor-pointer'
                       : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
                   }`}
                 >
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5 truncate">
                     <Backpack className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                    Item
+                    <span className="truncate">Itens / Mochila</span>
                   </span>
                   {usableItems.length > 0 && !selectedUnit.hasActed && (
-                    <span className="text-[clamp(8px,1.35cqh,9px)] font-mono-nums text-emerald-200/90">
+                    <span className="text-[clamp(8px,1.35cqh,9px)] font-mono-nums text-emerald-200/90 shrink-0">
                       {usableItems.reduce((sum, it) => sum + it.quantity, 0)}
                     </span>
                   )}
@@ -614,49 +638,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               </div>
             )}
 
-            {/* Janela 2C: Submenu de Itens do Inventário */}
-            {menuView === 'item' && !selectedUnit.hasActed && (
-              <div className="w-[clamp(178px,21cqw,220px)] rounded-md bg-gradient-to-b from-[#131C4A]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
-                <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
-                  <span>Itens</span>
-                  <button
-                    type="button"
-                    onClick={() => setMenuView('main')}
-                    className="flex items-center text-[clamp(7.5px,1.3cqh,9px)] text-slate-300 hover:text-amber-200 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-3 h-3" />
-                    Voltar
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-[2px]">
-                  {usableItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        onUseItem(item.id);
-                        setMenuView('main');
-                      }}
-                      title={item.description}
-                      className="w-full px-2 py-1.5 rounded text-left text-slate-100 hover:bg-[#1E2E68] flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0 leading-tight">
-                        <div className="text-[clamp(8.5px,1.6cqh,10.5px)] font-bold truncate">
-                          {item.name}
-                        </div>
-                        <div className="text-[clamp(7.5px,1.3cqh,9px)] text-emerald-300 font-mono-nums">
-                          +{item.healHp} HP
-                        </div>
-                      </div>
-                      <span className="text-[clamp(8.5px,1.5cqh,10px)] font-mono-nums text-amber-200 shrink-0">
-                        x{item.quantity}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {/* Itens agora abrem o InventoryModal compartilhado com seleção de aliada */}
           </div>
         </aside>
       )}

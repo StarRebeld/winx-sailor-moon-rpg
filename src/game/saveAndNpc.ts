@@ -1,0 +1,240 @@
+import type { SolidFootBox, FootHitbox } from './explorationPhysics';
+import { isFootBlocked25D, type Scene25DConfig, type Vec2 } from './house25d';
+import { INITIAL_COINS, getDefaultInventory } from './economy';
+import type {
+  InventoryItem,
+  SavedGameState,
+  TokyoNpcId,
+  Unit,
+} from './types';
+
+export const UNIFIED_SAVE_VERSION = 2;
+
+export interface BattleVitalsSnapshot {
+  hp: number;
+  mp: number;
+}
+
+/**
+ * Transfers real surviving HP and MP from Battle 2B heroines to their Scene 2C civil forms.
+ * Keeps at least 1 HP so characters returning from a victorious battle never spawn dead.
+ */
+export function transferBattleVitalsToCivil(
+  civilUnit: Unit,
+  battleUnit?: Pick<Unit, 'hp' | 'mp' | 'maxHp' | 'maxMp'> | null
+): Unit {
+  if (!battleUnit) return civilUnit;
+  const clampedHp = Math.max(1, Math.min(civilUnit.maxHp, Math.round(battleUnit.hp)));
+  const clampedMp = Math.max(0, Math.min(civilUnit.maxMp, Math.round(battleUnit.mp)));
+  return {
+    ...civilUnit,
+    hp: clampedHp,
+    mp: clampedMp,
+  };
+}
+
+/**
+ * Restores the coin balance snapshot recorded at the start of a battle attempt
+ * when the player loses or restarts, preventing infinite coin farming via retries.
+ */
+export function restoreCoinsAfterRetry(
+  snapshotCoins: number | null | undefined,
+  currentCoins: number
+): number {
+  if (typeof snapshotCoins === 'number' && Number.isFinite(snapshotCoins) && snapshotCoins >= 0) {
+    return Math.floor(snapshotCoins);
+  }
+  return Math.max(0, Math.floor(currentCoins));
+}
+
+/**
+ * Safely hydrates either legacy v1 saves or unified v2 saves from localStorage.
+ */
+export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const units = Array.isArray(obj.units) ? (obj.units as Unit[]) : null;
+  if (!units || units.length === 0) return null;
+
+  const isPrologueBattle = Boolean(
+    obj.isPrologueBattle ?? (obj.prologueCompleted === false)
+  );
+  const isTokyoBattle = Boolean(obj.isTokyoBattle || obj.mapId === 'rua_toquio_battle');
+  const mapId: 'salao_dourado' | 'rua_toquio_battle' = isTokyoBattle
+    ? 'rua_toquio_battle'
+    : 'salao_dourado';
+
+  const coins =
+    typeof obj.coins === 'number' && Number.isFinite(obj.coins) && obj.coins >= 0
+      ? Math.floor(obj.coins)
+      : INITIAL_COINS;
+
+  const inventory = Array.isArray(obj.inventory)
+    ? (obj.inventory as InventoryItem[]).filter(
+        (it) => it && typeof it.id === 'string' && typeof it.quantity === 'number' && it.quantity > 0
+      )
+    : getDefaultInventory();
+
+  const metricsRaw = (obj.metrics ?? {}) as Record<string, unknown>;
+  const turnNumber =
+    typeof obj.turnNumber === 'number' && Number.isFinite(obj.turnNumber) && obj.turnNumber >= 1
+      ? Math.floor(obj.turnNumber)
+      : 1;
+
+  return {
+    version: UNIFIED_SAVE_VERSION,
+    savedAt: typeof obj.savedAt === 'number' ? obj.savedAt : Date.now(),
+    turnNumber,
+    phase: obj.phase === 'enemy' ? 'enemy' : 'player',
+    prologueCompleted: Boolean(obj.prologueCompleted ?? !isPrologueBattle),
+    isPrologueBattle,
+    isTokyoBattle,
+    mapId,
+    coins,
+    inventory,
+    exploration: (obj.exploration as SavedGameState['exploration']) ?? null,
+    units,
+    metrics: {
+      turns: typeof metricsRaw.turns === 'number' ? metricsRaw.turns : turnNumber,
+      damageDealt: typeof metricsRaw.damageDealt === 'number' ? metricsRaw.damageDealt : 0,
+      skillsCast: typeof metricsRaw.skillsCast === 'number' ? metricsRaw.skillsCast : 0,
+      enemiesDefeated:
+        typeof metricsRaw.enemiesDefeated === 'number' ? metricsRaw.enemiesDefeated : 0,
+      coinsEarned: typeof metricsRaw.coinsEarned === 'number' ? metricsRaw.coinsEarned : 0,
+    },
+  };
+}
+
+export interface NpcDistanceCandidate {
+  id: TokyoNpcId;
+  dist: number;
+  radius: number;
+}
+
+/**
+ * Picks the closest Tokyo 2C NPC within its interact radius so the vendor
+ * never unconditionally shadows the patrolling student walking past the stall.
+ */
+export function pickTokyo2CNpcByDistance(candidates: NpcDistanceCandidate[]): TokyoNpcId | null {
+  let best: NpcDistanceCandidate | null = null;
+  for (const c of candidates) {
+    if (c.dist >= c.radius) continue;
+    if (!best || c.dist < best.dist) {
+      best = c;
+    }
+  }
+  return best ? best.id : null;
+}
+
+/**
+ * Finds the nearest unblocked walkable pixel position around a desired stand spot,
+ * avoiding both scene solid polygons and NPC/stall solid foot boxes.
+ */
+export function findNearestWalkableSpot25D(
+  desired: Vec2,
+  hitbox: FootHitbox,
+  scene: Scene25DConfig,
+  solidNpcBoxes: SolidFootBox[] = [],
+  maxRadiusPx = 72
+): Vec2 {
+  if (!isFootBlocked25D(desired.x, desired.y, hitbox, scene, solidNpcBoxes)) {
+    return desired;
+  }
+  const step = 8;
+  for (let r = step; r <= maxRadiusPx; r += step) {
+    let best: Vec2 | null = null;
+    let bestDist = Infinity;
+    const samples = 16;
+    for (let i = 0; i < samples; i++) {
+      const ang = (i / samples) * Math.PI * 2;
+      const cx = desired.x + Math.cos(ang) * r;
+      const cy = desired.y + Math.sin(ang) * r;
+      if (!isFootBlocked25D(cx, cy, hitbox, scene, solidNpcBoxes)) {
+        const d = Math.hypot(cx - desired.x, cy - desired.y);
+        if (d < bestDist) {
+          best = { x: cx, y: cy };
+          bestDist = d;
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return desired;
+}
+
+export interface OpenModalFlags {
+  showTutorial: boolean;
+  showShop: boolean;
+  showInventory: boolean;
+  showSettings: boolean;
+  showGallery: boolean;
+}
+
+/**
+ * Strict Escape key precedence: closes the topmost open modal before toggling pause.
+ */
+export function resolveTopModalEscape(
+  flags: OpenModalFlags
+): 'close_settings' | 'close_gallery' | 'close_shop' | 'close_inventory' | 'close_tutorial' | 'pause' {
+  if (flags.showSettings) return 'close_settings';
+  if (flags.showGallery) return 'close_gallery';
+  if (flags.showShop) return 'close_shop';
+  if (flags.showInventory) return 'close_inventory';
+  if (flags.showTutorial) return 'close_tutorial';
+  return 'pause';
+}
+
+/**
+ * Moves a patrolling NPC toward a waypoint while stopping cleanly if the next
+ * step would overlap the player or any solid obstacle box.
+ */
+export function stepPatrolWithCollision(
+  current: Vec2,
+  target: Vec2,
+  speedPxPerSec: number,
+  dt: number,
+  playerFoot: Vec2,
+  hitbox: FootHitbox,
+  scene: Scene25DConfig,
+  staticObstacles: SolidFootBox[],
+  playerClearancePx = 38
+): { pos: Vec2; reached: boolean; blocked: boolean; dx: number; dy: number } {
+  const sdx = target.x - current.x;
+  const sdy = target.y - current.y;
+  const sdist = Math.hypot(sdx, sdy);
+  if (sdist < 6) {
+    return { pos: current, reached: true, blocked: false, dx: 0, dy: 0 };
+  }
+  const distToPlayer = Math.hypot(playerFoot.x - current.x, playerFoot.y - current.y);
+  if (distToPlayer <= playerClearancePx) {
+    return { pos: current, reached: false, blocked: true, dx: 0, dy: 0 };
+  }
+
+  const step = Math.min(sdist, speedPxPerSec * dt);
+  const nx = current.x + (sdx / sdist) * step;
+  const ny = current.y + (sdy / sdist) * step;
+
+  const nextDistToPlayer = Math.hypot(playerFoot.x - nx, playerFoot.y - ny);
+  if (nextDistToPlayer < distToPlayer && nextDistToPlayer <= playerClearancePx) {
+    return { pos: current, reached: false, blocked: true, dx: 0, dy: 0 };
+  }
+
+  if (isFootBlocked25D(nx, ny, hitbox, scene, staticObstacles)) {
+    // Try axis-separated slide before stopping
+    if (!isFootBlocked25D(nx, current.y, hitbox, scene, staticObstacles)) {
+      return { pos: { x: nx, y: current.y }, reached: false, blocked: false, dx: nx - current.x, dy: 0 };
+    }
+    if (!isFootBlocked25D(current.x, ny, hitbox, scene, staticObstacles)) {
+      return { pos: { x: current.x, y: ny }, reached: false, blocked: false, dx: 0, dy: ny - current.y };
+    }
+    return { pos: current, reached: false, blocked: true, dx: 0, dy: 0 };
+  }
+
+  return {
+    pos: { x: nx, y: ny },
+    reached: false,
+    blocked: false,
+    dx: nx - current.x,
+    dy: ny - current.y,
+  };
+}

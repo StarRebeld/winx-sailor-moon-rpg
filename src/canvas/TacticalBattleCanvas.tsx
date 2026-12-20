@@ -9,6 +9,7 @@ import {
   MAP_ASSETS,
   PORTAL_CRASH_SHEET_URL,
   PROJECTILE_ASSETS,
+  TOKYO_NPC_ASSETS,
   TRANSFORM_ASSETS,
 } from '../config/assetRegistry';
 import {
@@ -21,6 +22,7 @@ import {
   SCENE_1A_25D,
   SCENE_1B_25D,
   SCENE_2A_25D,
+  TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
   getDepthScale2A,
 } from '../game/house25d';
@@ -32,6 +34,7 @@ import type {
   GridPoint,
   MapConfig,
   PrologueVisualState,
+  TokyoNpcId,
   Unit,
 } from '../game/types';
 import {
@@ -45,6 +48,7 @@ import {
   getProcessedFloatingWardrobeFrames,
   getProcessedPortalCrashFrames,
   getProcessedStandaloneIcon,
+  getProcessedTokyoNpcSheets,
   getProcessedTransformFrames,
   getProcessedTransformVfxFrames,
   resolveCharacterFrame,
@@ -1455,7 +1459,215 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       });
       let berylOrbDrawn = false;
 
+      // Scene 2C post-battle Tokyo street stall & 4 NPCs (interleaved in exact Y-depth sort order)
+      const npcState2C =
+        isExploration &&
+        state.exploration?.scene === '2a_tokyo' &&
+        state.exploration.scene2CMode
+          ? state.exploration.tokyoNpcState ?? null
+          : null;
+      const npcSheets2C = npcState2C
+        ? getProcessedTokyoNpcSheets(TOKYO_NPC_ASSETS.sheet1Url, TOKYO_NPC_ASSETS.sheet2Url)
+        : null;
+
+      interface TokyoDrawable {
+        sortY: number;
+        draw: () => void;
+      }
+      const drawNpcSpeechBubble = (bx: number, by: number, active: boolean) => {
+        const bob = Math.sin(now * 0.0065) * 3;
+        ctx.save();
+        ctx.translate(bx, by + bob);
+        ctx.fillStyle = active ? 'rgba(250, 204, 21, 0.96)' : 'rgba(11, 15, 38, 0.92)';
+        ctx.strokeStyle = active ? '#FFFFFF' : 'rgba(253, 224, 71, 0.9)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-18, -14, 36, 22, 10);
+        ctx.fill();
+        ctx.stroke();
+        // Little downward tail
+        ctx.beginPath();
+        ctx.moveTo(-4, 7);
+        ctx.lineTo(0, 12);
+        ctx.lineTo(4, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Three crisp animated dots "..."
+        for (let i = 0; i < 3; i++) {
+          const dotAlpha = 0.45 + 0.55 * Math.max(0, Math.sin(now * 0.008 - i * 0.9));
+          ctx.fillStyle = active
+            ? `rgba(11, 15, 38, ${dotAlpha.toFixed(2)})`
+            : `rgba(254, 240, 138, ${dotAlpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(-8 + i * 8, -3, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      const drawNpcSprite = (
+        img: HTMLCanvasElement,
+        x: number,
+        y: number,
+        targetHeight: number,
+        flipX = false,
+        shadowRx = 18,
+        shadowRy = 6.5,
+        npcId?: TokyoNpcId
+      ) => {
+        const dScale = getDepthScale2A(y);
+        const h = targetHeight * dScale;
+        const w = (img.width / Math.max(1, img.height)) * h;
+        drawUnitDepthShadow(
+          ctx,
+          state.map.id,
+          x,
+          y,
+          shadowRx * dScale,
+          shadowRy * dScale,
+          true
+        );
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.translate(x, y);
+        if (flipX) ctx.scale(-1, 1);
+        ctx.drawImage(img, -w / 2, -h, w, h);
+        ctx.restore();
+
+        if (npcId && npcState2C?.nearbyNpcId === npcId && !npcState2C.activeNpcId) {
+          drawNpcSpeechBubble(x, y - h - 10, true);
+        }
+      };
+
+      const tokyoDrawQueue: TokyoDrawable[] = [];
+      if (npcState2C && npcSheets2C) {
+        // 1. Banca de Rua Japonesa (Image 1, Row 3 Col 3)
+        tokyoDrawQueue.push({
+          sortY: TOKYO_2C_NPCS.stall.y,
+          draw: () =>
+            drawNpcSprite(
+              npcSheets2C.stall,
+              TOKYO_2C_NPCS.stall.x,
+              TOKYO_2C_NPCS.stall.y,
+              96,
+              false,
+              46,
+              14
+            ),
+        });
+
+        // 2. Vendedor da Banca (Image 1, Row 2 + R3C2)
+        tokyoDrawQueue.push({
+          sortY: TOKYO_2C_NPCS.vendor.y,
+          draw: () => {
+            let vFrame = npcSheets2C.vendor[0];
+            if (npcState2C.vendorMood === 'offer') {
+              vFrame = npcSheets2C.vendor[2];
+            } else if (npcState2C.vendorMood === 'smile') {
+              vFrame = npcSheets2C.vendorSmile;
+            } else if (npcState2C.vendorMood === 'wave') {
+              vFrame =
+                Math.floor(now / 380) % 2 === 0
+                  ? npcSheets2C.vendor[0]
+                  : npcSheets2C.vendor[1];
+            }
+            drawNpcSprite(
+              vFrame,
+              TOKYO_2C_NPCS.vendor.x,
+              TOKYO_2C_NPCS.vendor.y,
+              76,
+              false,
+              18,
+              6.5,
+              'vendor'
+            );
+          },
+        });
+
+        // 3. Naru Osaka (Image 1, Row 1)
+        tokyoDrawQueue.push({
+          sortY: TOKYO_2C_NPCS.naru.y,
+          draw: () => {
+            const nFrame =
+              npcState2C.activeNpcId === 'naru'
+                ? npcSheets2C.naru[2]
+                : npcSheets2C.naru[0];
+            drawNpcSprite(
+              nFrame,
+              TOKYO_2C_NPCS.naru.x,
+              TOKYO_2C_NPCS.naru.y,
+              76,
+              false,
+              18,
+              6.5,
+              'naru'
+            );
+          },
+        });
+
+        // 4. Estudante Apressado (Image 2, Row 1 + Row 3)
+        tokyoDrawQueue.push({
+          sortY: npcState2C.student.y,
+          draw: () => {
+            const st = npcState2C.student;
+            let sFrame = npcSheets2C.student[0];
+            let sFlip = false;
+            if (st.moving && npcState2C.activeNpcId !== 'student') {
+              if (st.dir === 'up') {
+                sFrame = npcSheets2C.studentBack;
+              } else {
+                const cycle = Math.floor(st.animPhase * 4) % 3;
+                sFrame =
+                  cycle === 0
+                    ? npcSheets2C.student[2]
+                    : cycle === 1
+                    ? npcSheets2C.studentSide
+                    : npcSheets2C.student[1];
+                sFlip = st.dir === 'left';
+              }
+            }
+            drawNpcSprite(sFrame, st.x, st.y, 76, sFlip, 17, 6.2, 'student');
+          },
+        });
+
+        // 5. Moradora Curiosa (Image 2, Row 2)
+        tokyoDrawQueue.push({
+          sortY: TOKYO_2C_NPCS.citizen.y,
+          draw: () => {
+            const cFrame =
+              npcState2C.activeNpcId === 'citizen'
+                ? npcSheets2C.citizen[2]
+                : Math.floor(now / 1550) % 2 === 0
+                ? npcSheets2C.citizen[0]
+                : npcSheets2C.citizen[1];
+            drawNpcSprite(
+              cFrame,
+              TOKYO_2C_NPCS.citizen.x,
+              TOKYO_2C_NPCS.citizen.y,
+              74,
+              false,
+              17,
+              6.2,
+              'citizen'
+            );
+          },
+        });
+
+        tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
+      }
+      let nextTokyoDrawIdx = 0;
+
       for (const unit of sortedUnits) {
+        const unitSortY = oy + (unit.renderY + 0.5) * th + footOffsetY;
+        while (
+          nextTokyoDrawIdx < tokyoDrawQueue.length &&
+          tokyoDrawQueue[nextTokyoDrawIdx].sortY <= unitSortY
+        ) {
+          tokyoDrawQueue[nextTokyoDrawIdx++].draw();
+        }
         if (!berylOrbDrawn && unit.renderY > 1.85) {
           drawBerylPedestalOrb();
           berylOrbDrawn = true;
@@ -2060,6 +2272,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             }
           }
         }
+      }
+
+      while (nextTokyoDrawIdx < tokyoDrawQueue.length) {
+        tokyoDrawQueue[nextTokyoDrawIdx++].draw();
       }
 
       if (!berylOrbDrawn) {

@@ -65,14 +65,26 @@ import {
   SCENE_1A_25D,
   SCENE_1B_25D,
   SCENE_2A_25D,
+  TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
   findPath25D,
   getDepthScale2A,
   getFootHitbox25D,
+  getTokyo2CSolidBoxes,
   isFootBlocked25D,
   isPointWalkable25D,
   resolveAxisSeparatedMove25D,
 } from './house25d';
+import {
+  INITIAL_COINS,
+  SHOP_CATALOG,
+  applyItemToUnit,
+  buyShopItem,
+  consumeInventoryItem,
+  formatActualHealText,
+  getDefaultInventory,
+  getEnemyCoinReward,
+} from './economy';
 
 test('Golden Hall blocks throne, lateral winged pillars, and outer voids while keeping hall and entrances walkable', () => {
   assert.equal(isPassableTerrain(GOLDEN_HALL_MAP.terrain[1][9]), false);
@@ -769,4 +781,102 @@ test('Prologue status effects alter effective stats, expire per turn, and combat
   assert.equal(critRoll.isCrit, true);
   assert.ok(highRoll.damage > lowRoll.damage);
   assert.ok(critRoll.damage > lowRoll.damage);
+});
+
+test('Scene 2C Tokyo NPCs and street stall lie on walkable sidewalks, patrol stays clear, and solid collision blocks entry', () => {
+  const hitbox = getFootHitbox25D('2a_tokyo');
+  const staticAnchors = [
+    { name: 'stall', x: TOKYO_2C_NPCS.stall.x, y: TOKYO_2C_NPCS.stall.y },
+    { name: 'vendor', x: TOKYO_2C_NPCS.vendor.x, y: TOKYO_2C_NPCS.vendor.y },
+    { name: 'naru', x: TOKYO_2C_NPCS.naru.x, y: TOKYO_2C_NPCS.naru.y },
+    { name: 'citizen', x: TOKYO_2C_NPCS.citizen.x, y: TOKYO_2C_NPCS.citizen.y },
+  ];
+  for (const a of staticAnchors) {
+    assert.equal(
+      isPointWalkable25D(a.x, a.y, SCENE_2A_25D),
+      true,
+      `${a.name} (${a.x}, ${a.y}) should sit on walkable sidewalk`
+    );
+  }
+
+  // Verify the student's entire patrol loop stays inside walkable sidewalk without clipping walls or stall
+  const staticBoxes = getTokyo2CSolidBoxes(null);
+  const loop = TOKYO_2C_NPCS.student.patrolLoop;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    for (let s = 0; s <= 10; s++) {
+      const t = s / 10;
+      const px = a.x + (b.x - a.x) * t;
+      const py = a.y + (b.y - a.y) * t;
+      assert.equal(
+        isFootBlocked25D(px, py, hitbox, SCENE_2A_25D, staticBoxes),
+        false,
+        `student patrol segment ${i} step ${s} (${px.toFixed(1)}, ${py.toFixed(1)}) should be clear`
+      );
+    }
+  }
+
+  // Solid boxes block player from stepping directly onto the stall base or NPCs
+  const allBoxes = getTokyo2CSolidBoxes(loop[0]);
+  assert.equal(
+    isFootBlocked25D(TOKYO_2C_NPCS.stall.x, TOKYO_2C_NPCS.stall.y - 6, hitbox, SCENE_2A_25D, allBoxes),
+    true
+  );
+  assert.equal(
+    isFootBlocked25D(TOKYO_2C_NPCS.vendor.x, TOKYO_2C_NPCS.vendor.y - 4, hitbox, SCENE_2A_25D, allBoxes),
+    true
+  );
+  assert.equal(
+    isFootBlocked25D(TOKYO_2C_NPCS.naru.x, TOKYO_2C_NPCS.naru.y - 4, hitbox, SCENE_2A_25D, allBoxes),
+    true
+  );
+  assert.equal(
+    isFootBlocked25D(TOKYO_2C_NPCS.citizen.x, TOKYO_2C_NPCS.citizen.y - 4, hitbox, SCENE_2A_25D, allBoxes),
+    true
+  );
+});
+
+test('Coin economy: rewards by enemy tier, shop purchases, HP/MP clamping, and item consumption', () => {
+  assert.equal(INITIAL_COINS, 100);
+  assert.equal(SHOP_CATALOG.length, 3);
+
+  // Common monster (+15), Elite / Portal Guard (+35), Boss (+100)
+  const common = createShadowFiendUnit(1, 7, 1);
+  const elite = { ...common, templateId: 'portal_guard_elite', title: 'Guarda de Portal' };
+  const [icy] = createPrologueBattleEnemies();
+  const beryl = createBerylUnit();
+
+  assert.equal(getEnemyCoinReward(common), 15);
+  assert.equal(getEnemyCoinReward(elite), 35);
+  assert.equal(getEnemyCoinReward(icy), 100);
+  assert.equal(getEnemyCoinReward(beryl), 100);
+
+  // Buying Melonpan (30), Cereais (45), then failing Chocolate (60) with 25 coins left
+  let inv = getDefaultInventory();
+  const buy1 = buyShopItem(100, inv, 'melonpan');
+  assert.equal(buy1.ok, true);
+  assert.equal(buy1.coins, 70);
+  assert.equal(buy1.inventory.find((i) => i.id === 'melonpan')?.quantity, 1);
+
+  const buy2 = buyShopItem(buy1.coins, buy1.inventory, 'cereais');
+  assert.equal(buy2.ok, true);
+  assert.equal(buy2.coins, 25);
+  assert.equal(buy2.inventory.find((i) => i.id === 'cereais')?.quantity, 1);
+
+  const buyFail = buyShopItem(buy2.coins, buy2.inventory, 'chocolate');
+  assert.equal(buyFail.ok, false);
+  assert.equal(buyFail.coins, 25);
+  assert.equal(buyFail.inventory.find((i) => i.id === 'chocolate'), undefined);
+
+  // Applying Cereais (+30 HP / +15 MP) clamps cleanly at maxHp / maxMp
+  const sailor = { ...createSailorMoonUnit(2, 3), hp: 90, mp: 55 };
+  const healed = applyItemToUnit(sailor, { healHp: 30, healMp: 15 });
+  assert.equal(healed.unit.hp, Math.min(sailor.maxHp, 120));
+  assert.equal(healed.unit.mp, Math.min(sailor.maxMp, 70));
+  assert.equal(formatActualHealText(healed.healedHp, healed.healedMp), `+${healed.healedHp} HP +${healed.healedMp} MP`);
+
+  // Consuming removes item when quantity drops to 0
+  const afterUse = consumeInventoryItem(buy2.inventory, 'cereais');
+  assert.equal(afterUse.find((i) => i.id === 'cereais'), undefined);
 });
