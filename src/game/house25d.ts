@@ -20,7 +20,7 @@ export interface InteractZoneRect {
 }
 
 export interface Scene25DConfig {
-  id: '1a_quarto' | '1b_terreo' | '2a_tokyo';
+  id: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola';
   walkablePolygons: PolygonCollider[];
   solidPolygons: PolygonCollider[];
   cameraBounds: { minX: number; maxX: number; minY: number; maxY: number };
@@ -705,19 +705,261 @@ export const SCENE_2A_25D: Scene25DConfig = {
   ],
 };
 
+/**
+ * Exit trigger zones on Scene 2C (Rua das Cerejeiras post-battle).
+ */
+export const TOKYO_2C_EXITS = {
+  /** Bottom-left return toward Tsukino house (blocked by Luna) */
+  homeBlocked: {
+    minX: 0,
+    maxX: 98,
+    minY: 608,
+    maxY: 720,
+    pushBack: { x: 176, y: 600 },
+    signPos: { x: 88, y: 660 },
+  },
+  /** Right upper avenue exit leading to optional Commercial Plaza XP farm (Scene 2D) */
+  plazaRight: {
+    minX: 1030,
+    maxX: 1280,
+    minY: 310,
+    maxY: 455,
+    signPos: { x: 1085, y: 376 },
+  },
+  /** North/left arched bridge exit leading directly to Juuban School Gate (Scene 2E, no return) */
+  schoolBridge: {
+    minX: 155,
+    maxX: 350,
+    minY: 300,
+    maxY: 392,
+    signPos: { x: 278, y: 344 },
+  },
+} as const;
+
+/**
+ * Scene 2D — Praça Comercial Lateral (1280x720 optional XP & coin farm arena)
+ */
+export const SCENE_2D_25D: Scene25DConfig = {
+  id: '2d_praca',
+  cameraBounds: { minX: 12, maxX: 1268, minY: 10, maxY: 710 },
+  cameraZoom: 1.24,
+  navCellPx: 22,
+  walkablePolygons: [
+    {
+      id: 'plaza_center',
+      points: [
+        { x: 235, y: 392 },
+        { x: 452, y: 298 },
+        { x: 745, y: 320 },
+        { x: 1045, y: 416 },
+        { x: 1020, y: 545 },
+        { x: 820, y: 690 },
+        { x: 520, y: 712 },
+        { x: 0, y: 712 },
+        { x: 0, y: 558 },
+        { x: 190, y: 486 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      // Planter + cherry tree + bench at top-center/right
+      id: 'plaza_bench_planter',
+      baseY: 418,
+      points: [
+        { x: 540, y: 260 },
+        { x: 960, y: 260 },
+        { x: 960, y: 382 },
+        { x: 700, y: 368 },
+        { x: 540, y: 315 },
+      ],
+    },
+    {
+      // Lower-left stone wall with cherry bush
+      id: 'plaza_low_wall_left',
+      baseY: 560,
+      points: [
+        { x: 0, y: 410 },
+        { x: 238, y: 492 },
+        { x: 238, y: 548 },
+        { x: 0, y: 490 },
+      ],
+    },
+  ],
+};
+
+export const PLAZA_2D_COORDS = {
+  entryFrom2C: { x: 215, y: 615 },
+  returnExitTo2C: {
+    minX: 0,
+    maxX: 112,
+    minY: 545,
+    maxY: 720,
+    signPos: { x: 86, y: 632 },
+  },
+  monsterTouchRadius: 42,
+} as const;
+
+export const PLAZA_2D_MONSTER_DEFS = [
+  {
+    id: 'plaza_mob_1',
+    waypoints: [
+      { x: 430, y: 410 },
+      { x: 640, y: 392 },
+      { x: 585, y: 468 },
+      { x: 415, y: 462 },
+    ],
+  },
+  {
+    id: 'plaza_mob_2',
+    waypoints: [
+      { x: 725, y: 455 },
+      { x: 925, y: 448 },
+      { x: 895, y: 530 },
+      { x: 710, y: 515 },
+    ],
+  },
+  {
+    id: 'plaza_mob_3',
+    waypoints: [
+      { x: 470, y: 568 },
+      { x: 695, y: 576 },
+      { x: 635, y: 636 },
+      { x: 450, y: 620 },
+    ],
+  },
+] as const;
+
+/**
+ * Scene 2E — Portão da Escola Juuban (1280x720, no return to previous streets)
+ */
+export const SCENE_2E_25D: Scene25DConfig = {
+  id: '2e_escola',
+  cameraBounds: { minX: 12, maxX: 1268, minY: 10, maxY: 710 },
+  cameraZoom: 1.24,
+  navCellPx: 22,
+  walkablePolygons: [
+    {
+      // Front sidewalk + diagonal asphalt road approaching the open gates
+      id: 'school_front_road',
+      points: [
+        { x: 0, y: 442 },
+        { x: 465, y: 462 },
+        { x: 865, y: 562 },
+        { x: 1040, y: 716 },
+        { x: 0, y: 716 },
+      ],
+    },
+    {
+      // Wide open iron gate + sunlit courtyard up to school entrance doors
+      id: 'school_courtyard',
+      points: [
+        { x: 398, y: 472 },
+        { x: 412, y: 315 },
+        { x: 785, y: 245 },
+        { x: 1125, y: 335 },
+        { x: 1020, y: 462 },
+        { x: 860, y: 562 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      // Left gate stone pillar & front fence wall
+      id: 'school_wall_left',
+      baseY: 468,
+      points: [
+        { x: 0, y: 360 },
+        { x: 412, y: 360 },
+        { x: 412, y: 462 },
+        { x: 0, y: 432 },
+      ],
+    },
+    {
+      // Right guardhouse / pillar
+      id: 'school_guardhouse_right',
+      baseY: 590,
+      points: [
+        { x: 862, y: 420 },
+        { x: 1280, y: 420 },
+        { x: 1280, y: 716 },
+        { x: 862, y: 575 },
+      ],
+    },
+    {
+      // Courtyard cherry tree island & bench
+      id: 'school_tree_island',
+      baseY: 310,
+      points: [
+        { x: 540, y: 215 },
+        { x: 752, y: 215 },
+        { x: 752, y: 300 },
+        { x: 540, y: 300 },
+      ],
+    },
+  ],
+};
+
+export const SCHOOL_2E_COORDS = {
+  entryPos: { x: 492, y: 585 },
+  noReturnY: 690,
+  noReturnX: 110,
+  doorPos: { x: 965, y: 312 },
+} as const;
+
+export const SCHOOL_2E_STUDENT_DEFS = [
+  {
+    id: 'school_student_1',
+    variant: 0 as const,
+    speedPxPerSec: 60,
+    waypoints: [
+      { x: 140, y: 535 },
+      { x: 525, y: 505 },
+      { x: 645, y: 385 },
+      { x: 945, y: 312 },
+    ],
+  },
+  {
+    id: 'school_student_2',
+    variant: 1 as const,
+    speedPxPerSec: 52,
+    waypoints: [
+      { x: 350, y: 635 },
+      { x: 625, y: 550 },
+      { x: 760, y: 410 },
+      { x: 965, y: 325 },
+    ],
+  },
+  {
+    id: 'school_student_3',
+    variant: 2 as const,
+    speedPxPerSec: 66,
+    waypoints: [
+      { x: 590, y: 650 },
+      { x: 690, y: 525 },
+      { x: 825, y: 415 },
+      { x: 980, y: 332 },
+    ],
+  },
+] as const;
+
 export function getScene25DConfig(
-  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo'
+  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola'
 ): Scene25DConfig {
   if (scene === '1a_quarto') return SCENE_1A_25D;
   if (scene === '1b_terreo') return SCENE_1B_25D;
+  if (scene === '2d_praca') return SCENE_2D_25D;
+  if (scene === '2e_escola') return SCENE_2E_25D;
   return SCENE_2A_25D;
 }
 
 export function getFootHitbox25D(
-  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo'
+  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola'
 ): FootHitbox {
   if (scene === '1a_quarto') return { halfW: 11, height: 14 };
-  if (scene === '2a_tokyo') return { halfW: 9, height: 11 };
+  if (scene === '2a_tokyo' || scene === '2d_praca' || scene === '2e_escola') {
+    return { halfW: 9, height: 11 };
+  }
   return { halfW: 5.5, height: 8 };
 }
 

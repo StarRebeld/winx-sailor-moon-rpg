@@ -1,6 +1,7 @@
 import type { SolidFootBox, FootHitbox } from './explorationPhysics';
 import { isFootBlocked25D, type Scene25DConfig, type Vec2 } from './house25d';
 import { INITIAL_COINS, getDefaultInventory } from './economy';
+import { normalizeHeroProgress } from './progression';
 import type {
   InventoryItem,
   SavedGameState,
@@ -59,10 +60,14 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
   const isPrologueBattle = Boolean(
     obj.isPrologueBattle ?? (obj.prologueCompleted === false)
   );
-  const isTokyoBattle = Boolean(obj.isTokyoBattle || obj.mapId === 'rua_toquio_battle');
-  const mapId: 'salao_dourado' | 'rua_toquio_battle' = isTokyoBattle
-    ? 'rua_toquio_battle'
-    : 'salao_dourado';
+  const isPlazaBattle = Boolean(obj.isPlazaBattle || obj.mapId === 'praca_comercial_battle');
+  const isTokyoBattle = Boolean(!isPlazaBattle && (obj.isTokyoBattle || obj.mapId === 'rua_toquio_battle'));
+  const mapId: 'salao_dourado' | 'rua_toquio_battle' | 'praca_comercial_battle' =
+    isPlazaBattle
+      ? 'praca_comercial_battle'
+      : isTokyoBattle
+      ? 'rua_toquio_battle'
+      : 'salao_dourado';
 
   const coins =
     typeof obj.coins === 'number' && Number.isFinite(obj.coins) && obj.coins >= 0
@@ -89,9 +94,11 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     prologueCompleted: Boolean(obj.prologueCompleted ?? !isPrologueBattle),
     isPrologueBattle,
     isTokyoBattle,
+    isPlazaBattle,
     mapId,
     coins,
     inventory,
+    heroProgress: normalizeHeroProgress(obj.heroProgress),
     exploration: (obj.exploration as SavedGameState['exploration']) ?? null,
     units,
     metrics: {

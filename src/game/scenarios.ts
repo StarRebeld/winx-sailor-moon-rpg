@@ -1594,3 +1594,35 @@ export function createShadowFiendUnit(idx: number, x: number, y: number): Unit {
   };
 }
 
+export const PLAZA_BATTLE_MAP: MapConfig = {
+  id: 'praca_comercial_battle',
+  name: 'Praça Comercial Lateral',
+  subtitle: 'Arena de Treino',
+  cols: 10,
+  rows: 6,
+  terrain: Array.from({ length: 6 }, () =>
+    Array.from({ length: 10 }, () => 'floor' as const)
+  ),
+};
+
+export const PLAZA_EXPLORE_MAP: MapConfig = {
+  id: 'praca_comercial',
+  name: 'Praça Comercial Lateral',
+  subtitle: 'Capítulo 1 · Cena 2D · Treino Opcional',
+  cols: 19,
+  rows: 11,
+  terrain: Array.from({ length: 11 }, () =>
+    Array.from({ length: 19 }, () => 'floor' as TerrainType)
+  ),
+};
+
+export const SCHOOL_GATE_MAP: MapConfig = {
+  id: 'portao_escola_juuban',
+  name: 'Portão da Escola Juuban',
+  subtitle: 'Capítulo 1 · Cena 2E · Chegada à Escola',
+  cols: 19,
+  rows: 11,
+  terrain: Array.from({ length: 11 }, () =>
+    Array.from({ length: 19 }, () => 'floor' as TerrainType)
+  ),
+};

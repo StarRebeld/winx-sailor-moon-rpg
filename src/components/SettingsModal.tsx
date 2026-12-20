@@ -41,53 +41,99 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 sm:p-4 space-y-2.5 sm:space-y-3 text-xs sm:text-sm">
           {/* Música Sintetizada */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-semibold text-slate-100 leading-tight">
-                Música Cósmica (Web Audio)
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100 leading-tight">
+                  Música Cósmica (Web Audio)
+                </div>
+                <div className="text-[11px] text-slate-400 leading-tight">
+                  Trilhas de abertura, exploração e batalha
+                </div>
               </div>
-              <div className="text-[11px] text-slate-400 leading-tight">
-                Trilha ambiente sintetizada no navegador
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ ...settings, bgmEnabled: !settings.bgmEnabled })
+                }
+                className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                  settings.bgmEnabled
+                    ? 'bg-amber-400 text-[#090B1A] border-amber-200'
+                    : 'bg-slate-800 text-slate-300 border-slate-600'
+                }`}
+              >
+                {settings.bgmEnabled ? 'Ligada' : 'Desligada'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onChange({ ...settings, bgmEnabled: !settings.bgmEnabled })
-              }
-              className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
-                settings.bgmEnabled
-                  ? 'bg-amber-400 text-[#090B1A] border-amber-200'
-                  : 'bg-slate-800 text-slate-300 border-slate-600'
-              }`}
-            >
-              {settings.bgmEnabled ? 'Ligada' : 'Desligada'}
-            </button>
+            <div className="flex items-center gap-2.5 pl-0.5">
+              <span className="text-[11px] text-slate-400 shrink-0 w-16">
+                Volume
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.bgmVolume}
+                disabled={!settings.bgmEnabled}
+                onChange={(e) =>
+                  onChange({ ...settings, bgmVolume: Number(e.target.value) })
+                }
+                aria-label="Volume da Música"
+                className="flex-1 accent-amber-400 disabled:opacity-40 cursor-pointer"
+              />
+              <span className="font-mono-nums text-[11px] text-amber-200 w-9 text-right shrink-0">
+                {Math.round(settings.bgmVolume * 100)}%
+              </span>
+            </div>
           </div>
 
           {/* Efeitos Sonoros */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-semibold text-slate-100 leading-tight">
-                Efeitos Sonoros de Batalha
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100 leading-tight">
+                  Efeitos Sonoros e Vozes
+                </div>
+                <div className="text-[11px] text-slate-400 leading-tight">
+                  Magias, combos, moedas, diálogos e vitória
+                </div>
               </div>
-              <div className="text-[11px] text-slate-400 leading-tight">
-                Golpes, magias, cut-ins e regeneração de MP
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ ...settings, sfxEnabled: !settings.sfxEnabled })
+                }
+                className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                  settings.sfxEnabled
+                    ? 'bg-amber-400 text-[#090B1A] border-amber-200'
+                    : 'bg-slate-800 text-slate-300 border-slate-600'
+                }`}
+              >
+                {settings.sfxEnabled ? 'Ligados' : 'Desligados'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onChange({ ...settings, sfxEnabled: !settings.sfxEnabled })
-              }
-              className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
-                settings.sfxEnabled
-                  ? 'bg-amber-400 text-[#090B1A] border-amber-200'
-                  : 'bg-slate-800 text-slate-300 border-slate-600'
-              }`}
-            >
-              {settings.sfxEnabled ? 'Ligados' : 'Desligados'}
-            </button>
+            <div className="flex items-center gap-2.5 pl-0.5">
+              <span className="text-[11px] text-slate-400 shrink-0 w-16">
+                Volume
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.sfxVolume}
+                disabled={!settings.sfxEnabled}
+                onChange={(e) =>
+                  onChange({ ...settings, sfxVolume: Number(e.target.value) })
+                }
+                aria-label="Volume dos Efeitos"
+                className="flex-1 accent-amber-400 disabled:opacity-40 cursor-pointer"
+              />
+              <span className="font-mono-nums text-[11px] text-amber-200 w-9 text-right shrink-0">
+                {Math.round(settings.sfxVolume * 100)}%
+              </span>
+            </div>
           </div>
 
           {/* Câmera Suave com Zoom */}

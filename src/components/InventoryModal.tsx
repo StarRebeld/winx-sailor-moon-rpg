@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Backpack, ChevronLeft, X } from 'lucide-react';
 import { formatItemEffectLabel } from '../game/economy';
-import type { InventoryItem, Unit } from '../game/types';
+import { XP_PER_LEVEL, templateToHeroId } from '../game/progression';
+import type { HeroProgressMap, InventoryItem, Unit } from '../game/types';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
 
@@ -9,6 +10,7 @@ interface InventoryModalProps {
   coins: number;
   inventory: InventoryItem[];
   allies: Unit[];
+  heroProgress?: HeroProgressMap;
   mode: 'explore' | 'battle';
   onUseItemOnAlly: (itemId: string, allyId: string) => void;
   onClose: () => void;
@@ -18,6 +20,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   coins,
   inventory,
   allies,
+  heroProgress,
   mode,
   onUseItemOnAlly,
   onClose,
@@ -82,6 +85,71 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
         {/* Corpo rolável */}
         <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2 sm:p-3 space-y-1.5 sm:space-y-2">
+          {!activeItem && heroProgress && (
+            <div className="grid grid-cols-2 gap-1.5 pb-1.5 border-b border-[#E5C97B]/25">
+              {(
+                [
+                  {
+                    id: 'bunny',
+                    label: 'Bunny / Sailor Moon',
+                    accent: 'bg-pink-300',
+                    text: 'text-pink-200',
+                    unit: allies.find(
+                      (a) => a.templateId === 'bunny_civil' || a.templateId === 'sailor_moon'
+                    ),
+                  },
+                  {
+                    id: 'stella',
+                    label: 'Stella',
+                    accent: 'bg-amber-300',
+                    text: 'text-amber-200',
+                    unit: allies.find(
+                      (a) => a.templateId === 'stella_civil' || a.templateId === 'stella_winx'
+                    ),
+                  },
+                ] as const
+              ).map((hero) => {
+                const entry = heroProgress[hero.id];
+                const xpPct = Math.max(0, Math.min(100, (entry.xp / XP_PER_LEVEL) * 100));
+                return (
+                  <div
+                    key={hero.id}
+                    className="rounded-lg bg-[#0F1638] border border-amber-300/30 px-2 py-1.5 leading-tight"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-[10px] font-bold truncate ${hero.text}`}>
+                        {hero.label}
+                      </span>
+                      <span className="font-mono-nums text-[10px] font-extrabold text-amber-300 shrink-0">
+                        Nv.{entry.level}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-1 font-mono-nums text-[9px]">
+                      <span className="text-amber-200 shrink-0">XP</span>
+                      <div className="flex-1 h-1.5 bg-slate-900 rounded-sm overflow-hidden">
+                        <div
+                          className={`h-full ${hero.accent}`}
+                          style={{ width: `${xpPct}%` }}
+                        />
+                      </div>
+                      <span className="text-slate-200 shrink-0">
+                        {entry.xp}/{XP_PER_LEVEL}
+                      </span>
+                    </div>
+                    {hero.unit && (
+                      <div className="mt-0.5 font-mono-nums text-[8.5px] text-slate-300/90 flex items-center justify-between">
+                        <span>
+                          HP {hero.unit.hp}/{hero.unit.maxHp}
+                        </span>
+                        <span>Poder +{entry.bonusPower}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {!activeItem ? (
             usableItems.length === 0 ? (
               <div className="py-6 text-center text-xs sm:text-sm text-slate-400">
@@ -154,8 +222,22 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       />
                     </div>
                     <div className="flex-1 min-w-0 leading-tight">
-                      <div className="font-display text-xs font-bold text-amber-100 truncate">
-                        {ally.name}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-display text-xs font-bold text-amber-100 truncate">
+                          {ally.name}
+                        </span>
+                        {(() => {
+                          const hid = templateToHeroId(ally.templateId);
+                          const entry = hid ? heroProgress?.[hid] : undefined;
+                          if (!entry && !ally.level) return null;
+                          const lvl = entry?.level ?? ally.level ?? 1;
+                          const xp = entry?.xp ?? ally.xp ?? 0;
+                          return (
+                            <span className="font-mono-nums text-[9.5px] font-bold text-amber-300 shrink-0">
+                              Nv.{lvl} · {xp}/{XP_PER_LEVEL} XP
+                            </span>
+                          );
+                        })()}
                       </div>
                       <div className="mt-1 space-y-1 font-mono-nums text-[9.5px]">
                         <div className="flex items-center gap-1.5">

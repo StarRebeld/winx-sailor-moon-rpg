@@ -19,9 +19,13 @@ import {
 import {
   HOUSE_1A_COORDS,
   HOUSE_1B_COORDS,
+  PLAZA_2D_COORDS,
   SCENE_1A_25D,
   SCENE_1B_25D,
   SCENE_2A_25D,
+  SCENE_2D_25D,
+  SCENE_2E_25D,
+  TOKYO_2C_EXITS,
   TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
   getDepthScale2A,
@@ -64,6 +68,17 @@ import {
   renderCinematicScreenOverlay,
   renderWorldKeyLightPool,
 } from './hd25dLighting';
+import {
+  getGridDepthScale,
+  getRegionQuad,
+  getTacticalGridProjection,
+  getTileLocalSize,
+  getTileQuad,
+  gridCenterToWorld,
+  gridToWorld,
+  pickStrictFeetTile,
+  traceQuadPath,
+} from '../game/gridProjection';
 
 export interface CameraTarget {
   x: number;
@@ -244,20 +259,24 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       const dt = Math.min(rawDt, 0.05);
       const mapSlot = MAP_ASSETS[state.map.id] ?? MAP_ASSETS.salao_dourado;
 
+      const gridProj = getTacticalGridProjection(state.map.id, {
+        isPrologue: state.isPrologue,
+        isExploration: isExplorationActive,
+      });
+
       // Dispara partículas se houver novo evento
       if (
         state.particleBurstSignal &&
         state.particleBurstSignal.id !== lastBurstIdRef.current
       ) {
         lastBurstIdRef.current = state.particleBurstSignal.id;
-        const px =
-          mapSlot.gridOffsetX + (state.particleBurstSignal.x + 0.5) * mapSlot.tileSize;
-        const py =
-          mapSlot.gridOffsetY +
-          (state.particleBurstSignal.y + 0.5) * (mapSlot.tileHeight ?? mapSlot.tileSize);
+        const burstWorld = gridCenterToWorld(
+          { x: state.particleBurstSignal.x, y: state.particleBurstSignal.y },
+          gridProj
+        );
         spawnParticles(
-          px,
-          py,
+          burstWorld.x,
+          burstWorld.y,
           state.particleBurstSignal.color,
           state.particleBurstSignal.count
         );
@@ -306,6 +325,38 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             rawTargetY =
               mapSlot.gridOffsetY + (bunnyUnit.renderY + 0.5) * mapSlot.tileSize - 8;
           }
+        } else if (state.exploration.scene === '2d_praca') {
+          targetZoom = SCENE_2D_25D.cameraZoom;
+          boundsMinX = SCENE_2D_25D.cameraBounds.minX;
+          boundsMaxX = SCENE_2D_25D.cameraBounds.maxX;
+          boundsMinY = SCENE_2D_25D.cameraBounds.minY;
+          boundsMaxY = SCENE_2D_25D.cameraBounds.maxY;
+          const leaderUnit =
+            state.exploration.activeLeader === 'stella'
+              ? state.units.find((u) => u.templateId === 'stella_civil') ?? bunnyUnit
+              : bunnyUnit;
+          if (leaderUnit) {
+            rawTargetX =
+              mapSlot.gridOffsetX + (leaderUnit.renderX + 0.5) * mapSlot.tileSize;
+            rawTargetY =
+              mapSlot.gridOffsetY + (leaderUnit.renderY + 0.5) * mapSlot.tileSize - 14;
+          }
+        } else if (state.exploration.scene === '2e_escola') {
+          targetZoom = SCENE_2E_25D.cameraZoom;
+          boundsMinX = SCENE_2E_25D.cameraBounds.minX;
+          boundsMaxX = SCENE_2E_25D.cameraBounds.maxX;
+          boundsMinY = SCENE_2E_25D.cameraBounds.minY;
+          boundsMaxY = SCENE_2E_25D.cameraBounds.maxY;
+          const leaderUnit =
+            state.exploration.activeLeader === 'stella'
+              ? state.units.find((u) => u.templateId === 'stella_civil') ?? bunnyUnit
+              : bunnyUnit;
+          if (leaderUnit) {
+            rawTargetX =
+              mapSlot.gridOffsetX + (leaderUnit.renderX + 0.5) * mapSlot.tileSize;
+            rawTargetY =
+              mapSlot.gridOffsetY + (leaderUnit.renderY + 0.5) * mapSlot.tileSize - 14;
+          }
         } else {
           targetZoom =
             state.exploration.stage === 'cutscene'
@@ -336,6 +387,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         boundsMaxX = SCENE_2A_25D.cameraBounds.maxX;
         boundsMinY = SCENE_2A_25D.cameraBounds.minY;
         boundsMaxY = SCENE_2A_25D.cameraBounds.maxY;
+      } else if (state.map.id === 'praca_comercial_battle') {
+        boundsMinX = SCENE_2D_25D.cameraBounds.minX;
+        boundsMaxX = SCENE_2D_25D.cameraBounds.maxX;
+        boundsMinY = SCENE_2D_25D.cameraBounds.minY;
+        boundsMaxY = SCENE_2D_25D.cameraBounds.maxY;
       }
 
       const halfViewW = WORLD_WIDTH / 2 / targetZoom;
@@ -562,10 +618,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       // 2. Grade tática alinhada exclusivamente sobre as áreas caminháveis do cenário (oculta em exploração livre)
       const isExploration = Boolean(state.exploration?.active);
       if (!isExploration) {
+        const usePerspective = gridProj.mode === 'perspective';
         for (let y = 0; y < rows; y++) {
           for (let x = 0; x < cols; x++) {
-            const tx = ox + x * ts;
-            const ty = oy + y * ts;
             const terrain = state.map.terrain[y][x];
             const walkable = isPassableTerrain(terrain);
 
@@ -576,67 +631,81 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 state.hoveredTile.x === x &&
                 state.hoveredTile.y === y
               ) {
+                const blockedQuad = getTileQuad(x, y, gridProj, 0.04);
+                traceQuadPath(ctx, blockedQuad);
                 ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
-                ctx.fillRect(tx + 2, ty + 2, ts - 4, ts - 4);
-                ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(251, 113, 133, 0.48)';
                 ctx.lineWidth = 1.5;
-                ctx.strokeRect(tx + 2, ty + 2, ts - 4, ts - 4);
+                ctx.stroke();
               }
               continue;
             }
 
             if (!state.isPrologue && terrain === 'star_rune') {
               const pulse = 0.14 + 0.06 * Math.sin(now * 0.003 + x);
+              const runeQuad = getTileQuad(x, y, gridProj, 0.08);
+              const runeCenter = gridCenterToWorld({ x, y }, gridProj);
+              const runeLocal = getTileLocalSize(y, gridProj);
+              traceQuadPath(ctx, runeQuad);
               if (state.map.id === 'castelo_beryl') {
                 ctx.fillStyle = `rgba(168, 85, 247, ${pulse * 0.7})`;
-                ctx.fillRect(tx + 4, ty + 4, ts - 8, ts - 8);
+                ctx.fill();
                 ctx.strokeStyle = 'rgba(216, 180, 254, 0.34)';
                 ctx.lineWidth = 1.1;
                 ctx.beginPath();
-                ctx.arc(tx + ts / 2, ty + ts / 2, ts * 0.28, 0, Math.PI * 2);
+                ctx.ellipse(
+                  runeCenter.x,
+                  runeCenter.y,
+                  runeLocal.width * 0.28,
+                  runeLocal.height * 0.28,
+                  0,
+                  0,
+                  Math.PI * 2
+                );
                 ctx.stroke();
               } else {
                 ctx.fillStyle = `rgba(250, 204, 21, ${pulse})`;
-                ctx.fillRect(tx + 4, ty + 4, ts - 8, ts - 8);
+                ctx.fill();
                 ctx.strokeStyle = 'rgba(253, 224, 71, 0.52)';
                 ctx.lineWidth = 1.2;
                 ctx.beginPath();
-                ctx.arc(tx + ts / 2, ty + ts / 2, ts * 0.28, 0, Math.PI * 2);
+                ctx.ellipse(
+                  runeCenter.x,
+                  runeCenter.y,
+                  runeLocal.width * 0.28,
+                  runeLocal.height * 0.28,
+                  0,
+                  0,
+                  Math.PI * 2
+                );
                 ctx.stroke();
               }
             }
 
-            // Linhas da grade tática nas áreas caminháveis (mais nítidas durante a batalha do Salão Dourado)
+            // Na projeção em perspectiva (Tóquio / Salão Dourado em batalha), a grade limpa é desenhada no passo 3
+            if (usePerspective) continue;
+
+            const tx = ox + x * ts;
+            const ty = oy + y * ts;
             const gridAlpha = state.isPrologue
               ? state.gridOpacity * 0.24
-              : state.map.id === 'salao_dourado'
-              ? state.gridOpacity * 0.72
               : state.gridOpacity * 0.5;
             ctx.strokeStyle =
               state.map.id === 'castelo_beryl'
                 ? `rgba(192, 132, 252, ${gridAlpha})`
-                : state.map.id === 'salao_dourado' && !state.isPrologue
-                ? `rgba(253, 224, 71, ${gridAlpha})`
                 : `rgba(254, 249, 195, ${gridAlpha})`;
-            ctx.lineWidth =
-              state.map.id === 'salao_dourado' && !state.isPrologue ? 1.35 : 1;
+            ctx.lineWidth = 1;
             ctx.strokeRect(tx, ty, ts, ts);
-            if (
-              state.map.id === 'salao_dourado' &&
-              !state.isPrologue &&
-              (x >= 5 && x <= 14 && y >= 3 && y <= 8)
-            ) {
-              ctx.fillStyle = `rgba(254, 243, 199, ${(state.gridOpacity * 0.08).toFixed(3)})`;
-              ctx.fillRect(tx + 1, ty + 1, ts - 2, ts - 2);
-            }
           }
         }
       }
 
       // 2A. Rachaduras dimensionais no chão do Salão Dourado (Trigger 4+)
       if (state.map.id === 'salao_dourado' && state.prologueVisuals.cracksVisible) {
-        const cx = ox + (GALAXY_SPHERE_TILE.x + 0.5) * ts;
-        const cy = oy + (GALAXY_SPHERE_TILE.y + 0.5) * ts;
+        const crackCenter = gridCenterToWorld(GALAXY_SPHERE_TILE, gridProj);
+        const cx = crackCenter.x;
+        const cy = crackCenter.y;
         const crackOffsets: Array<Array<[number, number]>> = [
           [
             [0, 0],
@@ -694,9 +763,14 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       // 2B. Objeto central da Cena 1 (Esfera Galáxia animada 1x4) ou Cena 2 (Orbe Mágico)
       if (state.map.id === 'salao_dourado') {
         const isChaos = state.prologueVisuals.sphereMode === 'elevated_chaos';
-        const gx = ox + (GALAXY_SPHERE_TILE.x + 0.5) * ts;
+        const sphereBasePos = gridToWorld(
+          GALAXY_SPHERE_TILE.x + 0.5,
+          GALAXY_SPHERE_TILE.y + 0.36,
+          gridProj
+        );
+        const gx = sphereBasePos.x;
         const floatY = Math.sin(now * 0.0038) * 4;
-        const baseGy = oy + (GALAXY_SPHERE_TILE.y + 0.36) * ts + floatY;
+        const baseGy = sphereBasePos.y + floatY;
         const gy = isChaos
           ? baseGy - 22 + Math.sin(now * 0.016) * 4
           : baseGy;
@@ -709,7 +783,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         });
 
         // Sombra oval suave no altar abaixo da Esfera Galáxia flutuante
-        const sphereShadowY = oy + (GALAXY_SPHERE_TILE.y + 0.64) * ts;
+        const sphereShadowY = gridToWorld(
+          GALAXY_SPHERE_TILE.x + 0.5,
+          GALAXY_SPHERE_TILE.y + 0.64,
+          gridProj
+        ).y;
         const sphereShadowScale = isChaos ? 0.78 : 1 - (floatY + 4) * 0.015;
         ctx.save();
         ctx.translate(gx, sphereShadowY);
@@ -820,8 +898,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       // 2C. Portais Dimensionais (Escuro nos Triggers 1, 5, 6 | Brilhante da Oportunidade nos Triggers 8, 9)
       if (!state.exploration?.active && state.prologueVisuals.portalTile) {
         const pt = state.prologueVisuals.portalTile;
-        const px = ox + (pt.x + 0.5) * ts;
-        const py = oy + (pt.y + 0.5) * ts;
+        const portalPos = gridCenterToWorld(pt, gridProj);
+        const px = portalPos.x;
+        const py = portalPos.y;
         const isOpportunity = state.prologueVisuals.portalStyle === 'opportunity';
         const pPulse = 0.5 + 0.5 * Math.sin(now * 0.007);
         const outerR = (isOpportunity ? 38 : 30) + pPulse * 6;
@@ -1127,43 +1206,84 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             ctx.restore();
           }
 
-          // 1B. Marcador suave no chão indicando a saída para a Escola à direita na Cena 2C
+          // 1B. Marcadores discretos das 3 saídas na Cena 2C (Rua das Cerejeiras)
           if (exp.scene2CMode && exp.stage === 'free_roam') {
-            const sx = TOKYO_STREET_COORDS.schoolExitPoint.x;
-            const sy = TOKYO_STREET_COORDS.schoolExitPoint.y;
-            const pulse = 0.5 + 0.5 * Math.sin(now * 0.005);
-            ctx.save();
-            const exitGlow = ctx.createRadialGradient(sx, sy, 6, sx, sy, 64);
-            exitGlow.addColorStop(0, `rgba(253, 224, 71, ${(0.42 + pulse * 0.22).toFixed(3)})`);
-            exitGlow.addColorStop(0.55, `rgba(244, 114, 182, ${(0.2 + pulse * 0.12).toFixed(3)})`);
-            exitGlow.addColorStop(1, 'rgba(244, 114, 182, 0)');
-            ctx.fillStyle = exitGlow;
-            ctx.beginPath();
-            ctx.ellipse(sx, sy, 64, 24, 0, 0, Math.PI * 2);
-            ctx.fill();
+            const drawSignPill = (
+              sx: number,
+              sy: number,
+              label: string,
+              borderColor: string,
+              textColor: string,
+              glowRgb: string,
+              bobAxis: 'x' | 'y' = 'x'
+            ) => {
+              const p = 0.5 + 0.5 * Math.sin(now * 0.005);
+              const bob = Math.sin(now * 0.006) * 3.5;
+              ctx.save();
+              const g = ctx.createRadialGradient(sx, sy, 4, sx, sy, 48);
+              g.addColorStop(0, `rgba(${glowRgb}, ${(0.34 + p * 0.16).toFixed(3)})`);
+              g.addColorStop(1, `rgba(${glowRgb}, 0)`);
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.ellipse(sx, sy, 48, 18, 0, 0, Math.PI * 2);
+              ctx.fill();
 
-            ctx.strokeStyle = `rgba(254, 240, 138, ${(0.65 + pulse * 0.3).toFixed(3)})`;
-            ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            ctx.ellipse(sx, sy, 42 + pulse * 6, 15 + pulse * 2.5, 0, 0, Math.PI * 2);
-            ctx.stroke();
+              ctx.strokeStyle = `rgba(${glowRgb}, ${(0.58 + p * 0.3).toFixed(3)})`;
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.ellipse(sx, sy, 30 + p * 5, 11 + p * 2, 0, 0, Math.PI * 2);
+              ctx.stroke();
 
-            // Seta discreta flutuando indicando direção da escola
-            const arrowBob = Math.sin(now * 0.006) * 4;
-            ctx.translate(sx + arrowBob, sy - 38);
-            ctx.fillStyle = 'rgba(11, 15, 38, 0.86)';
-            ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.roundRect(-42, -13, 84, 26, 8);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#FEF08A';
-            ctx.font = 'bold 12px "Fredoka", "Quicksand", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('Escola →', 0, 0.5);
-            ctx.restore();
+              ctx.font = 'bold 11px "Fredoka", "Quicksand", sans-serif';
+              const textW = ctx.measureText(label).width;
+              const pillW = Math.max(76, textW + 20);
+              const oxSign = bobAxis === 'x' ? bob : 0;
+              const oySign = bobAxis === 'y' ? bob : 0;
+              ctx.translate(sx + oxSign, sy - 30 + oySign);
+              ctx.fillStyle = 'rgba(11, 15, 38, 0.88)';
+              ctx.strokeStyle = borderColor;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.roundRect(-pillW / 2, -12, pillW, 24, 7);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = textColor;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(label, 0, 0.5);
+              ctx.restore();
+            };
+
+            // Saída Norte/Esquerda (Ponte): Portão da Escola Juuban
+            drawSignPill(
+              TOKYO_2C_EXITS.schoolBridge.signPos.x,
+              TOKYO_2C_EXITS.schoolBridge.signPos.y,
+              '↑ Escola Juuban',
+              'rgba(253, 224, 71, 0.92)',
+              '#FEF08A',
+              '253, 224, 71',
+              'y'
+            );
+            // Saída Direita: Praça Comercial (farm opcional de XP)
+            drawSignPill(
+              TOKYO_2C_EXITS.plazaRight.signPos.x,
+              TOKYO_2C_EXITS.plazaRight.signPos.y,
+              'Praça Comercial →',
+              'rgba(110, 231, 183, 0.9)',
+              '#A7F3D0',
+              '52, 211, 153',
+              'x'
+            );
+            // Saída Inferior Esquerda: Casa Tsukino (bloqueada pela Luna)
+            drawSignPill(
+              TOKYO_2C_EXITS.homeBlocked.signPos.x,
+              TOKYO_2C_EXITS.homeBlocked.signPos.y,
+              'Casa (Bloqueado)',
+              'rgba(251, 113, 133, 0.85)',
+              '#FECDD3',
+              '244, 63, 94',
+              'y'
+            );
           }
 
           // 2. Portal dimensional dourado-alaranjado no céu acima da avenida
@@ -1244,6 +1364,42 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             ctx.fillText(am.text, 0, 0);
             ctx.restore();
           }
+        } else if (exp.scene === '2d_praca' && exp.stage === 'free_roam') {
+          // Marcador discreto de retorno livre para a Rua das Cerejeiras (Cena 2C)
+          const sx = PLAZA_2D_COORDS.returnExitTo2C.signPos.x;
+          const sy = PLAZA_2D_COORDS.returnExitTo2C.signPos.y;
+          const p = 0.5 + 0.5 * Math.sin(now * 0.005);
+          const bob = Math.sin(now * 0.006) * 3.5;
+          ctx.save();
+          const g = ctx.createRadialGradient(sx, sy, 4, sx, sy, 48);
+          g.addColorStop(0, `rgba(110, 231, 183, ${(0.34 + p * 0.16).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(110, 231, 183, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, 48, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(110, 231, 183, ${(0.6 + p * 0.3).toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, 30 + p * 5, 11 + p * 2, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.font = 'bold 11px "Fredoka", "Quicksand", sans-serif';
+          const label = '← Rua das Cerejeiras';
+          const pillW = Math.max(92, ctx.measureText(label).width + 20);
+          ctx.translate(sx + bob, sy - 30);
+          ctx.fillStyle = 'rgba(11, 15, 38, 0.88)';
+          ctx.strokeStyle = 'rgba(110, 231, 183, 0.9)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(-pillW / 2, -12, pillW, 24, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#A7F3D0';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, 0, 0.5);
+          ctx.restore();
         }
       }
 
@@ -1256,66 +1412,90 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         stroke: string
       ) => {
         for (const t of tiles) {
-          const tx = ox + t.x * ts;
-          const ty = oy + t.y * th;
+          const outerQuad = getTileQuad(t.x, t.y, gridProj, 0.035);
+          const innerQuad = getTileQuad(t.x, t.y, gridProj, 0.06);
+          traceQuadPath(ctx, outerQuad);
           ctx.fillStyle = fill;
-          ctx.fillRect(tx + 2, ty + 2, ts - 4, th - 4);
+          ctx.fill();
           ctx.strokeStyle = stroke;
           ctx.lineWidth = 2;
-          ctx.strokeRect(tx + 3, ty + 3, ts - 6, th - 6);
-          // Brilho interno sutil nas bordas para visual diegético 2.5D
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-          ctx.fillRect(tx + 4, ty + 4, ts - 8, 2);
+          traceQuadPath(ctx, innerQuad);
+          ctx.stroke();
+          // Brilho interno sutil na borda superior para visual diegético 2.5D
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(innerQuad[0].x, innerQuad[0].y + 1);
+          ctx.lineTo(innerQuad[1].x, innerQuad[1].y + 1);
+          ctx.stroke();
         }
       };
 
       if (!isExploration) {
-        const showTokyoGrid = state.map.id === 'rua_toquio_battle';
+        const showTokyoGrid =
+          state.map.id === 'rua_toquio_battle' ||
+          state.map.id === 'praca_comercial_battle';
         const showGoldenGrid = state.map.id === 'salao_dourado' && !state.isPrologue;
         if (showTokyoGrid) {
           ctx.save();
-          // Fundo translúcido ultra-sutil demarcando a faixa 10x6 na avenida de pedra
-          ctx.fillStyle = 'rgba(30, 27, 46, 0.08)';
-          ctx.fillRect(ox, oy, cols * ts, rows * th);
-          ctx.strokeStyle = 'rgba(254, 249, 195, 0.42)';
+          // Fundo translúcido em perspectiva 2.5D demarcando a arena 10x6 na avenida de pedra ou praça
+          const arenaQuad = getRegionQuad(0, 0, cols, rows, gridProj);
+          traceQuadPath(ctx, arenaQuad);
+          ctx.fillStyle = 'rgba(30, 27, 46, 0.11)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(254, 249, 195, 0.48)';
           ctx.lineWidth = 1.25;
-          for (let gy = 0; gy < rows; gy++) {
-            for (let gx = 0; gx < cols; gx++) {
-              ctx.strokeRect(ox + gx * ts, oy + gy * th, ts, th);
-            }
+          for (let gy = 0; gy <= rows; gy++) {
+            const p0 = gridToWorld(0, gy, gridProj);
+            const p1 = gridToWorld(cols, gy, gridProj);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
           }
-          ctx.strokeStyle = 'rgba(254, 240, 138, 0.62)';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(ox, oy, cols * ts, rows * th);
+          for (let gx = 0; gx <= cols; gx++) {
+            const p0 = gridToWorld(gx, 0, gridProj);
+            const p1 = gridToWorld(gx, rows, gridProj);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+          traceQuadPath(ctx, arenaQuad);
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.68)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
           ctx.restore();
         } else if (showGoldenGrid) {
-          // Grade tática dourada de alto contraste cobrindo todo o salão principal caminhável (especialmente 10x6 central)
+          // Grade tática dourada em perspectiva 2.5D cobrindo todo o salão caminhável
           ctx.save();
-          const lineAlpha = Math.max(0.55, Math.min(0.92, state.gridOpacity * 1.45));
+          const lineAlpha = Math.max(0.52, Math.min(0.9, state.gridOpacity * 1.4));
           for (let gy = 0; gy < rows; gy++) {
             for (let gx = 0; gx < cols; gx++) {
               if (!isPassableTerrain(state.map.terrain[gy][gx])) continue;
-              const tx = ox + gx * ts;
-              const ty = oy + gy * th;
               const isMainArena = gx >= 5 && gx <= 14 && gy >= 3 && gy <= 8;
+              const cellQuad = getTileQuad(gx, gy, gridProj, 0.015);
+              traceQuadPath(ctx, cellQuad);
               ctx.fillStyle = isMainArena
                 ? 'rgba(254, 243, 199, 0.09)'
                 : 'rgba(15, 23, 42, 0.06)';
-              ctx.fillRect(tx + 1, ty + 1, ts - 2, th - 2);
+              ctx.fill();
               ctx.strokeStyle = 'rgba(10, 12, 28, 0.34)';
-              ctx.lineWidth = 2.6;
-              ctx.strokeRect(tx + 0.5, ty + 0.5, ts - 1, th - 1);
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
               ctx.strokeStyle = isMainArena
                 ? `rgba(253, 224, 71, ${lineAlpha.toFixed(3)})`
                 : `rgba(254, 243, 199, ${(lineAlpha * 0.62).toFixed(3)})`;
-              ctx.lineWidth = isMainArena ? 1.5 : 1.05;
-              ctx.strokeRect(tx + 0.5, ty + 0.5, ts - 1, th - 1);
+              ctx.lineWidth = isMainArena ? 1.45 : 1.05;
+              ctx.stroke();
             }
           }
-          // Moldura sutil destacando a arena central 10x6 do Salão Dourado
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+          // Moldura em perspectiva destacando a arena central 10x6 do Salão Dourado
+          const mainArenaQuad = getRegionQuad(5, 3, 15, 9, gridProj);
+          traceQuadPath(ctx, mainArenaQuad);
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.76)';
           ctx.lineWidth = 2.4;
-          ctx.strokeRect(ox + 5 * ts, oy + 3 * th, 10 * ts, 6 * th);
+          ctx.stroke();
           ctx.restore();
         }
         drawTileOverlay(
@@ -1351,11 +1531,18 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
 
       // Cursor da casa selecionada / hover (apenas em combate)
       if (!state.isPrologue && !isExploration && state.hoveredTile) {
-        const hx = ox + state.hoveredTile.x * ts;
-        const hy = oy + state.hoveredTile.y * th;
+        const hoverQuad = getTileQuad(
+          state.hoveredTile.x,
+          state.hoveredTile.y,
+          gridProj,
+          0.03
+        );
+        traceQuadPath(ctx, hoverQuad);
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.12)';
+        ctx.fill();
         ctx.strokeStyle = '#FEF08A';
         ctx.lineWidth = 2.5;
-        ctx.strokeRect(hx + 2, hy + 2, ts - 4, th - 4);
+        ctx.stroke();
       }
 
       // 4. Ordenar unidades por Y para profundidade top-down limpa
@@ -1452,10 +1639,17 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       };
 
       const footOffsetY = th < ts ? Math.round(th * 0.34) : 20;
+      const getUnitFeetPos = (renderX: number, renderY: number) => {
+        if (gridProj.mode === 'perspective') {
+          return gridToWorld(renderX + 0.5, renderY + 0.8, gridProj);
+        }
+        return {
+          x: ox + (renderX + 0.5) * ts,
+          y: oy + (renderY + 0.5) * th + footOffsetY,
+        };
+      };
       const sortedUnits = [...state.units].sort((a, b) => {
-        const ay = oy + (a.renderY + 0.5) * th + footOffsetY;
-        const by = oy + (b.renderY + 0.5) * th + footOffsetY;
-        return ay - by;
+        return getUnitFeetPos(a.renderX, a.renderY).y - getUnitFeetPos(b.renderX, b.renderY).y;
       });
       let berylOrbDrawn = false;
 
@@ -1466,9 +1660,18 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         state.exploration.scene2CMode
           ? state.exploration.tokyoNpcState ?? null
           : null;
-      const npcSheets2C = npcState2C
-        ? getProcessedTokyoNpcSheets(TOKYO_NPC_ASSETS.sheet1Url, TOKYO_NPC_ASSETS.sheet2Url)
-        : null;
+      const plazaMonsters2D =
+        isExploration && state.exploration?.scene === '2d_praca'
+          ? state.exploration.plazaMonsters ?? null
+          : null;
+      const schoolStudents2E =
+        isExploration && state.exploration?.scene === '2e_escola'
+          ? state.exploration.schoolStudents ?? null
+          : null;
+      const npcSheets2C =
+        npcState2C || schoolStudents2E
+          ? getProcessedTokyoNpcSheets(TOKYO_NPC_ASSETS.sheet1Url, TOKYO_NPC_ASSETS.sheet2Url)
+          : null;
 
       interface TokyoDrawable {
         sortY: number;
@@ -1657,11 +1860,111 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         });
 
         tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
+      } else if (plazaMonsters2D && plazaMonsters2D.length > 0) {
+        const fiendSlot = CHARACTER_ASSETS.shadow_fiend;
+        const fiendBundle = fiendSlot?.spriteBundle
+          ? getProcessedCharacterAssets('shadow_fiend', fiendSlot.spriteBundle)
+          : null;
+        for (const mob of plazaMonsters2D) {
+          if (mob.defeated) continue;
+          tokyoDrawQueue.push({
+            sortY: mob.y,
+            draw: () => {
+              const dScale = getDepthScale2A(mob.y);
+              const pulse = 0.5 + 0.5 * Math.sin(now * 0.007 + mob.x * 0.02);
+              // Sombra + anel carmesim discreto no chão marcando a área de encontro
+              drawUnitDepthShadow(ctx, state.map.id, mob.x, mob.y, 20 * dScale, 7.5 * dScale, true);
+              ctx.save();
+              ctx.fillStyle = `rgba(244, 63, 94, ${(0.1 + pulse * 0.06).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.ellipse(mob.x, mob.y - 1, 24 * dScale, 9 * dScale, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = `rgba(251, 113, 133, ${(0.55 + pulse * 0.28).toFixed(3)})`;
+              ctx.lineWidth = 1.7;
+              ctx.stroke();
+              ctx.restore();
+
+              if (fiendBundle) {
+                const resolved = resolveCharacterFrame(
+                  fiendBundle,
+                  'walk',
+                  mob.dir,
+                  mob.animPhase
+                );
+                const drawW = Math.round(80 * 1.18 * dScale);
+                const drawH = Math.round(75 * 1.18 * dScale);
+                const scX = drawW / fiendBundle.frameWidth;
+                const scY = drawH / fiendBundle.frameHeight;
+                ctx.save();
+                ctx.imageSmoothingEnabled = Boolean(fiendBundle.smoothRender);
+                if (fiendBundle.smoothRender) ctx.imageSmoothingQuality = 'high';
+                ctx.translate(mob.x, mob.y);
+                if (resolved.flipX) ctx.scale(-1, 1);
+                ctx.drawImage(
+                  resolved.canvas,
+                  -fiendBundle.anchorX * scX,
+                  -fiendBundle.anchorY * scY,
+                  drawW,
+                  drawH
+                );
+                ctx.restore();
+              } else {
+                // Fallback discreto caso o sprite sheet ainda esteja carregando
+                ctx.save();
+                ctx.fillStyle = 'rgba(126, 34, 206, 0.85)';
+                ctx.beginPath();
+                ctx.ellipse(mob.x, mob.y - 26 * dScale, 15 * dScale, 22 * dScale, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+            },
+          });
+        }
+        tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
+      } else if (schoolStudents2E && npcSheets2C) {
+        for (const st of schoolStudents2E) {
+          tokyoDrawQueue.push({
+            sortY: st.y,
+            draw: () => {
+              let frame = npcSheets2C.student[0];
+              let flipX = false;
+              if (st.variant === 0) {
+                if (st.dir === 'up') {
+                  frame = npcSheets2C.studentBack;
+                } else {
+                  const cycle = Math.floor(st.animPhase * 4) % 3;
+                  frame =
+                    cycle === 0
+                      ? npcSheets2C.student[2]
+                      : cycle === 1
+                      ? npcSheets2C.studentSide
+                      : npcSheets2C.student[1];
+                  flipX = st.dir === 'left';
+                }
+              } else if (st.variant === 1) {
+                frame =
+                  Math.floor(st.animPhase * 3.2) % 2 === 0
+                    ? npcSheets2C.naru[0]
+                    : npcSheets2C.naru[1];
+                flipX = st.dir === 'left';
+              } else {
+                frame =
+                  Math.floor(st.animPhase * 3.0) % 2 === 0
+                    ? npcSheets2C.citizen[0]
+                    : npcSheets2C.citizen[1];
+                flipX = st.dir === 'left';
+              }
+              drawNpcSprite(frame, st.x, st.y, 72, flipX, 16, 6);
+            },
+          });
+        }
+        tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
       }
       let nextTokyoDrawIdx = 0;
 
       for (const unit of sortedUnits) {
-        const unitSortY = oy + (unit.renderY + 0.5) * th + footOffsetY;
+        const unitFeetPos = getUnitFeetPos(unit.renderX, unit.renderY);
+        const unitSortY = unitFeetPos.y;
         while (
           nextTokyoDrawIdx < tokyoDrawQueue.length &&
           tokyoDrawQueue[nextTokyoDrawIdx].sortY <= unitSortY
@@ -1701,22 +2004,31 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           }
         }
 
-        const ux = ox + (unit.renderX + 0.5) * ts;
-        const uy = oy + (unit.renderY + 0.5) * th;
+        const ux = unitFeetPos.x;
+        const uy = gridCenterToWorld({ x: unit.renderX, y: unit.renderY }, gridProj).y;
+        const feetAnchorY = unitFeetPos.y;
+        const localCell = getTileLocalSize(unit.renderY, gridProj);
+        const gridDepthScale = getGridDepthScale(unit.renderY, gridProj);
         const isSelected = unit.id === state.selectedUnitId;
-        const feetAnchorY = uy + footOffsetY;
         const depth2A =
-          isExploration && state.exploration?.scene === '2a_tokyo'
+          isExploration &&
+          (state.exploration?.scene === '2a_tokyo' ||
+            state.exploration?.scene === '2d_praca' ||
+            state.exploration?.scene === '2e_escola')
             ? getDepthScale2A(feetAnchorY)
             : 1;
-        const spriteScale =
-          state.map.id === 'rua_toquio_battle'
+        const baseSpriteScale =
+          state.map.id === 'rua_toquio_battle' ||
+          state.map.id === 'praca_comercial_battle'
             ? unit.templateId === 'shadow_fiend'
               ? 1.48
               : unit.templateId === 'luna'
               ? 1.08
               : 1.42
-            : isExploration && state.exploration?.scene === '2a_tokyo'
+            : isExploration &&
+              (state.exploration?.scene === '2a_tokyo' ||
+                state.exploration?.scene === '2d_praca' ||
+                state.exploration?.scene === '2e_escola')
             ? (unit.templateId === 'shadow_fiend'
                 ? 1.32
                 : unit.templateId === 'luna'
@@ -1732,11 +2044,18 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             : state.map.id === 'salao_dourado' || state.map.id === 'castelo_beryl'
             ? 1.45
             : 1;
+        const spriteScale = baseSpriteScale * gridDepthScale;
 
         // Sombra 2.5D em camadas (direcional + oclusão ambiente + contato + reflexo de luz no piso)
         const shadowMult = spriteScale > 1 ? 1 + (spriteScale - 1) * 0.55 : 1;
-        const shadowRx = (isExploration ? 18 : 21) * shadowMult;
-        const shadowRy = (isExploration ? 6.5 : 7.5) * shadowMult;
+        const shadowRx =
+          gridProj.mode === 'perspective'
+            ? Math.min(localCell.width * 0.34, (isExploration ? 18 : 22) * shadowMult)
+            : (isExploration ? 18 : 21) * shadowMult;
+        const shadowRy =
+          gridProj.mode === 'perspective'
+            ? Math.min(localCell.height * 0.19, (isExploration ? 6.5 : 8) * shadowMult)
+            : (isExploration ? 6.5 : 7.5) * shadowMult;
         drawUnitDepthShadow(
           ctx,
           state.map.id,
@@ -1747,28 +2066,73 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           isExploration
         );
 
-        // Anel de seleção ou indicação de unidade pronta (oculto durante cenas do Prólogo e exploração)
+        // Anel luminoso discreto nos pés indicando exatamente a célula clicável da unidade
         if (!state.isPrologue && !isExploration) {
+          const ringY =
+            gridProj.mode === 'perspective'
+              ? gridToWorld(unit.renderX + 0.5, unit.renderY + 0.74, gridProj).y
+              : feetAnchorY - 2;
+          const ringRx =
+            gridProj.mode === 'perspective'
+              ? Math.max(15, Math.min(localCell.width * 0.36, 36))
+              : 21 * shadowMult;
+          const ringRy =
+            gridProj.mode === 'perspective'
+              ? Math.max(6.5, Math.min(localCell.height * 0.22, 13.5))
+              : 9 * shadowMult;
+          const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
+
+          ctx.save();
           if (isSelected) {
-            ctx.strokeStyle = '#FACC15';
-            ctx.lineWidth = 2.5;
+            // Anel dourado luminoso duplo para a unidade selecionada
+            ctx.fillStyle = `rgba(250, 204, 21, ${(0.1 + pulse * 0.08).toFixed(3)})`;
             ctx.beginPath();
-            ctx.ellipse(ux, uy + 18, 23 * shadowMult, 10 * shadowMult, 0, 0, Math.PI * 2);
+            ctx.ellipse(ux, ringY, ringRx * 1.06, ringRy * 1.08, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = `rgba(250, 204, 21, ${(0.45 + pulse * 0.22).toFixed(3)})`;
+            ctx.lineWidth = 4.2;
             ctx.stroke();
-          } else if (unit.faction === 'ally' && (!unit.hasActed || !unit.hasMoved)) {
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
-            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = '#FEF08A';
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.ellipse(ux, uy + 18, 20 * shadowMult, 8 * shadowMult, 0, 0, Math.PI * 2);
+            ctx.ellipse(ux, ringY, ringRx, ringRy, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (unit.faction === 'ally') {
+            const isReady = !unit.hasActed || !unit.hasMoved;
+            if (isReady) {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+              ctx.beginPath();
+              ctx.ellipse(ux, ringY, ringRx * 0.94, ringRy * 0.94, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = `rgba(56, 189, 248, ${(0.42 + pulse * 0.16).toFixed(3)})`;
+              ctx.lineWidth = 1.75;
+              ctx.stroke();
+            } else {
+              ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.ellipse(ux, ringY, ringRx * 0.88, ringRy * 0.88, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          } else {
+            // Inimigo: anel carmesim-magenta bem discreto marcando onde clicar para mirar/atacar
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.07)';
+            ctx.beginPath();
+            ctx.ellipse(ux, ringY, ringRx * 0.94, ringRy * 0.94, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(251, 113, 133, 0.38)';
+            ctx.lineWidth = 1.45;
             ctx.stroke();
           }
+          ctx.restore();
         }
 
-        // Anel suave indicando a líder atualmente controlada na Cena 2C
+        // Anel suave indicando a líder atualmente controlada na exploração em dupla (2C, 2D, 2E)
         if (
           isExploration &&
-          state.exploration?.scene === '2a_tokyo' &&
-          state.exploration.scene2CMode &&
+          (state.exploration?.scene === '2d_praca' ||
+            state.exploration?.scene === '2e_escola' ||
+            (state.exploration?.scene === '2a_tokyo' && state.exploration.scene2CMode)) &&
           state.exploration.stage === 'free_roam'
         ) {
           const isLeader =
@@ -2796,9 +3160,19 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           const aspect = processedEffect.width / Math.max(1, processedEffect.height);
 
           if (spec.renderMode === 'area_impact') {
-            const tx = ox + (proj.toX + 0.5) * ts;
-            const ty = oy + (proj.toY + 0.5) * th;
-            const refSpan = th < ts ? Math.round((ts + th) * 0.72) : ts;
+            const targetWorld = gridCenterToWorld(
+              { x: proj.toX, y: proj.toY },
+              gridProj
+            );
+            const tx = targetWorld.x;
+            const ty = targetWorld.y;
+            const localRef = getTileLocalSize(proj.toY, gridProj);
+            const refSpan =
+              gridProj.mode === 'perspective'
+                ? Math.round((localRef.width + localRef.height) * 0.72)
+                : th < ts
+                ? Math.round((ts + th) * 0.72)
+                : ts;
             const targetW =
               spec.id === 'galaxia_chuva_meteoros' ||
               spec.id === 'darcy_nevoa_pesadelos' ||
@@ -2852,12 +3226,27 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 ? Math.min(0.82, Math.max(0.24, proj.progress))
                 : 1;
 
-            const px =
-              ox + (proj.fromX + (proj.toX - proj.fromX) * tPos + 0.5) * ts;
-            const py =
-              oy + (proj.fromY + (proj.toY - proj.fromY) * tPos + 0.5) * th;
+            const fromWorld = gridCenterToWorld(
+              { x: proj.fromX, y: proj.fromY },
+              gridProj
+            );
+            const toWorld = gridCenterToWorld(
+              { x: proj.toX, y: proj.toY },
+              gridProj
+            );
+            const px = fromWorld.x + (toWorld.x - fromWorld.x) * tPos;
+            const py = fromWorld.y + (toWorld.y - fromWorld.y) * tPos;
 
-            const refSpan = th < ts ? Math.round((ts + th) * 0.72) : ts;
+            const localRef = getTileLocalSize(
+              proj.fromY + (proj.toY - proj.fromY) * tPos,
+              gridProj
+            );
+            const refSpan =
+              gridProj.mode === 'perspective'
+                ? Math.round((localRef.width + localRef.height) * 0.72)
+                : th < ts
+                ? Math.round((ts + th) * 0.72)
+                : ts;
             const isSupreme =
               spec.id === 'icy_zero_absoluto' ||
               spec.id === 'stormy_furia_tempestade' ||
@@ -2890,8 +3279,8 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             ctx.translate(px, py);
             if (frameIdx === 1) {
               const angle = Math.atan2(
-                (proj.toY - proj.fromY) * th,
-                (proj.toX - proj.fromX) * ts
+                toWorld.y - fromWorld.y,
+                toWorld.x - fromWorld.x
               );
               ctx.rotate(angle);
             }
@@ -2907,12 +3296,16 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         const projSheet =
           customProjImg ?? getProjectileSpriteSheet(proj.projectileId);
 
-        const px =
-          ox +
-          (proj.fromX + (proj.toX - proj.fromX) * proj.progress + 0.5) * ts;
-        const py =
-          oy +
-          (proj.fromY + (proj.toY - proj.fromY) * proj.progress + 0.5) * th;
+        const fallbackFrom = gridCenterToWorld(
+          { x: proj.fromX, y: proj.fromY },
+          gridProj
+        );
+        const fallbackTo = gridCenterToWorld(
+          { x: proj.toX, y: proj.toY },
+          gridProj
+        );
+        const px = fallbackFrom.x + (fallbackTo.x - fallbackFrom.x) * proj.progress;
+        const py = fallbackFrom.y + (fallbackTo.y - fallbackFrom.y) * proj.progress;
 
         const frameIdx = Math.floor(proj.progress * spec.fps * 0.45) % spec.frames;
         const sx = frameIdx * (spec.frameWidth + spec.spacing);
@@ -2921,7 +3314,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
 
         ctx.save();
         ctx.translate(px, py);
-        const angle = Math.atan2(proj.toY - proj.fromY, proj.toX - proj.fromX);
+        const angle = Math.atan2(
+          fallbackTo.y - fallbackFrom.y,
+          fallbackTo.x - fallbackFrom.x
+        );
         ctx.rotate(angle);
         ctx.drawImage(
           projSheet,
@@ -2965,9 +3361,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       // 7. Popups Flutuantes (Dano, Cura, +10 MP)
       for (const pop of state.popups) {
         const progress = pop.elapsed / pop.duration;
-        const px = ox + (pop.x + 0.5) * ts;
+        const popAnchor = gridToWorld(pop.x + 0.5, pop.y, gridProj);
+        const px = popAnchor.x;
         const popupBaseOffset = isExploration ? 95 : 18;
-        const py = oy + pop.y * th - popupBaseOffset - progress * 34;
+        const py = popAnchor.y - popupBaseOffset - progress * 34;
         const alpha = progress > 0.7 ? (1 - progress) / 0.3 : 1;
 
         ctx.save();
@@ -3045,46 +3442,14 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
     if (!worldPt) return null;
 
     const state = renderStateRef.current;
-    const mapSlot = MAP_ASSETS[state.map.id] ?? MAP_ASSETS.salao_dourado;
-    const ts = mapSlot.tileSize;
-    const th = mapSlot.tileHeight ?? mapSlot.tileSize;
-    const gx = Math.floor((worldPt.x - mapSlot.gridOffsetX) / ts);
-    const gy = Math.floor((worldPt.y - mapSlot.gridOffsetY) / th);
+    const gridProj = getTacticalGridProjection(state.map.id, {
+      isPrologue: state.isPrologue,
+      isExploration: Boolean(state.exploration?.active),
+    });
 
-    // 2.5D unit sprite hitbox picking: on wide tactical arenas with flat tiles,
-    // clicking a unit's torso/head should resolve to that unit's feet tile.
-    if (!state.isPrologue && !state.exploration?.active) {
-      const exactInBounds =
-        gx >= 0 && gy >= 0 && gx < state.map.cols && gy < state.map.rows;
-      const exactOccupied =
-        exactInBounds &&
-        state.units.some((u) => u.hp > 0 && u.x === gx && u.y === gy);
-      if (!exactOccupied) {
-        const sortedUnits = [...state.units]
-          .filter((u) => u.hp > 0)
-          .sort((a, b) => b.renderY - a.renderY);
-        for (const u of sortedUnits) {
-          const ux = mapSlot.gridOffsetX + (u.renderX + 0.5) * ts;
-          const uy = mapSlot.gridOffsetY + (u.renderY + 0.5) * th;
-          const halfW = state.map.id === 'rua_toquio_battle' ? 48 : 38;
-          const topOffset = state.map.id === 'rua_toquio_battle' ? 102 : 76;
-          const bottomOffset = state.map.id === 'rua_toquio_battle' ? 28 : 24;
-          if (
-            worldPt.x >= ux - halfW &&
-            worldPt.x <= ux + halfW &&
-            worldPt.y >= uy - topOffset &&
-            worldPt.y <= uy + bottomOffset
-          ) {
-            return { x: u.x, y: u.y };
-          }
-        }
-      }
-    }
-
-    if (gx < 0 || gy < 0 || gx >= state.map.cols || gy >= state.map.rows) {
-      return null;
-    }
-    return { x: gx, y: gy };
+    // Seleção estrita pelos pés: ignora cabeça, cabelo, cajado ou barra de HP
+    // que invadam a célula superior, selecionando sempre o quadrado exato sob o toque.
+    return pickStrictFeetTile(worldPt.x, worldPt.y, gridProj);
   };
 
   return (

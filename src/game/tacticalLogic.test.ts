@@ -841,14 +841,14 @@ test('Coin economy: rewards by enemy tier, shop purchases, HP/MP clamping, and i
   assert.equal(INITIAL_COINS, 100);
   assert.equal(SHOP_CATALOG.length, 3);
 
-  // Common monster (+15), Elite / Portal Guard (+35), Boss (+100)
+  // Common monster (+15), Elite / Portal Guard / Boss (+100)
   const common = createShadowFiendUnit(1, 7, 1);
   const elite = { ...common, templateId: 'portal_guard_elite', title: 'Guarda de Portal' };
   const [icy] = createPrologueBattleEnemies();
   const beryl = createBerylUnit();
 
   assert.equal(getEnemyCoinReward(common), 15);
-  assert.equal(getEnemyCoinReward(elite), 35);
+  assert.equal(getEnemyCoinReward(elite), 100);
   assert.equal(getEnemyCoinReward(icy), 100);
   assert.equal(getEnemyCoinReward(beryl), 100);
 

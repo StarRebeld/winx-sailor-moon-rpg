@@ -187,6 +187,40 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     tileSize: 102,
     tileHeight: 42,
   },
+  praca_comercial: {
+    id: 'praca_comercial',
+    name: 'Praça Comercial Lateral',
+    backgroundUrl:
+      '/assets/aistudio/8b1502b1b74b8142529b62a4b302bcd7734fda4b4c625e1e4e76fc9186be2ed9_d9c6092c.png',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  praca_comercial_battle: {
+    id: 'praca_comercial_battle',
+    name: 'Praça Comercial · Arena Tática',
+    backgroundUrl:
+      '/assets/aistudio/8b1502b1b74b8142529b62a4b302bcd7734fda4b4c625e1e4e76fc9186be2ed9_d9c6092c.png',
+    gridCols: 10,
+    gridRows: 6,
+    gridOffsetX: 225,
+    gridOffsetY: 332,
+    tileSize: 82,
+    tileHeight: 44,
+  },
+  portao_escola_juuban: {
+    id: 'portao_escola_juuban',
+    name: 'Portão da Escola Juuban',
+    backgroundUrl:
+      '/assets/aistudio/7fcf21d471b9d5097d3a20c1861f86630b5beb6eb28de35055dd6fd42309b6b2_c2c91127.png',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
 };
 
 export const GALAXY_SPHERE_SHEET_URL =

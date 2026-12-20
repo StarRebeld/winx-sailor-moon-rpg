@@ -70,9 +70,10 @@ export function getEnemyCoinReward(unit: Pick<Unit, 'templateId' | 'title' | 'is
     idLower.includes('elite') ||
     idLower.includes('guard') ||
     titleLower.includes('elite') ||
-    titleLower.includes('guarda')
+    titleLower.includes('guarda') ||
+    titleLower.includes('chefe')
   ) {
-    return 35;
+    return 100;
   }
   return 15;
 }

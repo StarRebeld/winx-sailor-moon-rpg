@@ -135,8 +135,22 @@ export interface Unit {
   barrierHp?: number;
   stunned?: boolean;
   statusEffects?: ActiveStatusEffect[];
+  level?: number;
+  xp?: number;
   lore: string;
 }
+
+export type HeroId = 'bunny' | 'stella';
+
+export interface HeroProgressEntry {
+  level: number;
+  xp: number;
+  bonusMaxHp: number;
+  bonusMaxMp: number;
+  bonusPower: number;
+}
+
+export type HeroProgressMap = Record<HeroId, HeroProgressEntry>;
 
 export interface TransformationOverlayState {
   active: boolean;
@@ -167,6 +181,8 @@ export type BattlePhase =
   | 'chapter1_2b_ambush'
   | 'chapter1_2b_victory'
   | 'chapter1_2c'
+  | 'chapter1_2d'
+  | 'chapter1_2e'
   | 'chapter1_end'
   | 'player'
   | 'animating'
@@ -227,13 +243,17 @@ export interface InventoryItem {
 
 export interface ExplorationRenderState {
   active: boolean;
-  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo';
+  scene: ExplorationSceneId;
   stage: 'sleeping' | 'changing_clothes' | 'stair_fall' | 'cutscene' | 'free_roam';
   bunnyOutfit: 'pajama' | 'uniform';
   stellaOutfit?: 'civil' | 'uniform';
   activeLeader?: 'bunny' | 'stella';
   scene2CMode?: boolean;
   tokyoNpcState?: TokyoNpcRenderState | null;
+  plazaMonsters?: PlazaMonsterPatrol[] | null;
+  schoolStudents?: SchoolStudentWalker[] | null;
+  heroProgress?: HeroProgressMap;
+  levelUpBanner?: { names: string[]; newLevel: number } | null;
   floatingWardrobe?: {
     x: number;
     y: number;
@@ -380,6 +400,88 @@ export interface GameSettings {
   gridOpacity: number;
   cameraZoomEnabled: boolean;
   dialogueSpeed: 'normal' | 'fast';
+  enemySpeed?: 1 | 2;
+}
+
+export interface UndoMoveSnapshot {
+  unitId: string;
+  fromX: number;
+  fromY: number;
+  fromDirection: Direction;
+}
+
+export interface TurnOrderEntry {
+  unitId: string;
+  templateId: string;
+  name: string;
+  faction: Faction;
+  hp: number;
+  maxHp: number;
+  spd: number;
+  acted: boolean;
+  stunned: boolean;
+}
+
+export interface ComboAllyInfo {
+  unitId: string;
+  templateId: string;
+  name: string;
+  bonusDamage: number;
+}
+
+export interface ForecastTargetPreview {
+  unitId: string;
+  templateId: string;
+  name: string;
+  currentHp: number;
+  maxHp: number;
+  currentBarrier: number;
+  minDamage: number;
+  maxDamage: number;
+  avgDamage: number;
+  projectedHpMin: number;
+  projectedHpMax: number;
+  critChancePct: number;
+  terrainBonus: number;
+  guarded: boolean;
+  willDefeatLikely: boolean;
+  willDefeatGuaranteed: boolean;
+  stunChancePct?: number;
+  statusLabel?: string;
+  statusChancePct?: number;
+}
+
+export interface ForecastHealPreview {
+  unitId: string;
+  templateId: string;
+  name: string;
+  currentHp: number;
+  maxHp: number;
+  healAmount: number;
+  barrierAmount: number;
+  projectedHp: number;
+  statusLabel?: string;
+}
+
+export interface PendingCombatAction {
+  attackerId: string;
+  targetId: string;
+  kind: 'melee' | 'skill';
+  skill?: Skill;
+  targetTileOverride?: GridPoint;
+}
+
+export interface CombatForecast {
+  pending: PendingCombatAction;
+  attackerName: string;
+  attackerTemplateId: string;
+  actionName: string;
+  actionKind: 'melee' | 'skill' | 'heal' | 'aoe';
+  mpCost: number;
+  isSupreme: boolean;
+  targets: ForecastTargetPreview[];
+  healPreview?: ForecastHealPreview;
+  comboAlly?: ComboAllyInfo | null;
 }
 
 export interface BattleMetrics {
@@ -390,8 +492,37 @@ export interface BattleMetrics {
   coinsEarned?: number;
 }
 
+export type ExplorationSceneId =
+  | '1a_quarto'
+  | '1b_terreo'
+  | '2a_tokyo'
+  | '2d_praca'
+  | '2e_escola';
+
+export interface PlazaMonsterPatrol {
+  id: string;
+  x: number;
+  y: number;
+  dir: Direction;
+  animPhase: number;
+  waypointIdx: number;
+  waypoints: Array<{ x: number; y: number }>;
+  defeated: boolean;
+}
+
+export interface SchoolStudentWalker {
+  id: string;
+  x: number;
+  y: number;
+  dir: Direction;
+  animPhase: number;
+  waypointIdx: number;
+  speedPxPerSec: number;
+  variant: 0 | 1 | 2;
+}
+
 export interface SavedExplorationSnapshot {
-  scene: '1a_quarto' | '1b_terreo' | '2a_tokyo';
+  scene: ExplorationSceneId;
   scene2CMode?: boolean;
   bunnyOutfit: 'pajama' | 'uniform';
   stellaOutfit?: 'civil' | 'uniform';
@@ -401,6 +532,7 @@ export interface SavedExplorationSnapshot {
   talkedToMom: boolean;
   bedMade?: boolean;
   cutsceneDone2A?: boolean;
+  defeatedPlazaMonsterIds?: string[];
 }
 
 export interface SavedGameState {
@@ -411,9 +543,11 @@ export interface SavedGameState {
   prologueCompleted: boolean;
   isPrologueBattle?: boolean;
   isTokyoBattle?: boolean;
-  mapId?: 'salao_dourado' | 'rua_toquio_battle';
+  isPlazaBattle?: boolean;
+  mapId?: 'salao_dourado' | 'rua_toquio_battle' | 'praca_comercial_battle';
   coins?: number;
   inventory?: InventoryItem[];
+  heroProgress?: HeroProgressMap;
   exploration?: SavedExplorationSnapshot | null;
   units: Unit[];
   metrics: BattleMetrics;

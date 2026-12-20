@@ -18,6 +18,7 @@ import {
   Star,
   Sun,
   Swords,
+  Undo2,
   Volume2,
   VolumeX,
   Wind,
@@ -26,15 +27,19 @@ import {
 import type {
   ActionMode,
   BattlePhase,
+  HeroProgressMap,
   InventoryItem,
   Skill,
   SkillIconKey,
   TerrainType,
+  TurnOrderEntry,
   Unit,
 } from '../game/types';
+import { XP_PER_LEVEL, templateToHeroId } from '../game/progression';
 import { getEffectiveStats } from '../game/tacticalLogic';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
+import { TurnOrderStrip } from './TurnOrderStrip';
 
 type FftMenuView = 'main' | 'act' | 'magic' | 'item';
 
@@ -55,6 +60,15 @@ interface TacticalHudProps {
   onToggleAudio: () => void;
   onOpenPause: () => void;
   hideMove?: boolean;
+  canUndoMove?: boolean;
+  onUndoMove?: () => void;
+  turnOrderEntries?: TurnOrderEntry[];
+  enemySpeed?: 1 | 2;
+  onSelectUnitFromStrip?: (unitId: string) => void;
+  onToggleEnemySpeed?: () => void;
+  hideTurnStrip?: boolean;
+  heroProgress?: HeroProgressMap;
+  levelUpBanner?: { names: string[]; newLevel: number } | null;
 }
 
 function renderSkillIcon(iconKey: SkillIconKey, active = false) {
@@ -104,6 +118,15 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   onToggleAudio,
   onOpenPause,
   hideMove = false,
+  canUndoMove = false,
+  onUndoMove,
+  turnOrderEntries = [],
+  enemySpeed = 1,
+  onSelectUnitFromStrip,
+  onToggleEnemySpeed,
+  hideTurnStrip = false,
+  heroProgress,
+  levelUpBanner = null,
 }) => {
   const [menuView, setMenuView] = useState<FftMenuView>('main');
 
@@ -143,6 +166,18 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
   return (
     <div className="absolute inset-0 z-20 w-full max-w-full box-border overflow-hidden pointer-events-none">
+      {levelUpBanner && (
+        <div className="pointer-events-none absolute top-[clamp(42px,8cqh,66px)] left-1/2 -translate-x-1/2 z-40 px-3">
+          <div className="rounded-xl bg-[#1A1335]/95 border-2 border-amber-300 px-4 py-1.5 shadow-[0_0_28px_rgba(250,204,21,0.65)] text-center">
+            <div className="font-display text-[clamp(11px,2.2cqh,15px)] font-extrabold tracking-wide text-amber-300 leading-tight">
+              LEVEL UP! · Nv. {levelUpBanner.newLevel}
+            </div>
+            <div className="text-[clamp(8.5px,1.5cqh,10.5px)] font-semibold text-amber-100 leading-tight">
+              {levelUpBanner.names.join(' & ')} · +15 HP · +10 MP · +3 Poder
+            </div>
+          </div>
+        </div>
+      )}
       {/* Barra compacta de seleção de alvo no topo-centro (deixa todo o campo de batalha livre!) */}
       {canControlSelected && isTargeting && targetHint && (
         <div className="pointer-events-auto absolute top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-lg bg-[#0A102B]/94 border-2 border-amber-300/85 px-3 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.68)] text-[clamp(9.5px,1.7cqh,12px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[90%]">
@@ -161,11 +196,28 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
         </div>
       )}
 
+      {/* Faixa compacta de Ordem dos Turnos no topo-centro quando não está mirando alvo */}
+      {!isTargeting &&
+        !hideTurnStrip &&
+        turnOrderEntries.length > 0 &&
+        onSelectUnitFromStrip &&
+        onToggleEnemySpeed && (
+          <div className="pointer-events-none hidden sm:flex absolute top-[clamp(6px,1.2cqh,11px)] left-1/2 -translate-x-1/2 z-20 justify-center">
+            <TurnOrderStrip
+              entries={turnOrderEntries}
+              selectedUnitId={selectedUnit?.id ?? null}
+              enemySpeed={enemySpeed}
+              onSelectUnit={onSelectUnitFromStrip}
+              onToggleEnemySpeed={onToggleEnemySpeed}
+            />
+          </div>
+        )}
+
       {/* Faixa Superior: Card compacto da Unidade (Sup. Esq.) · Turno & Encerrar Turno (Sup. Dir.) */}
       <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(4px,1cqh,9px)]">
         <div className="pointer-events-auto min-w-0 w-[clamp(158px,21cqw,240px)] max-w-[44%] box-border">
           {selectedUnit ? (
-            <div className="w-full max-h-[clamp(46px,11.5cqh,66px)] box-border rounded-xl bg-[#0B0F26]/90 border border-amber-300/45 px-[clamp(6px,0.8cqw,10px)] py-[clamp(3px,0.6cqh,6px)] shadow-xl flex items-center gap-[clamp(6px,0.7cqw,9px)] overflow-hidden backdrop-blur-sm">
+            <div className="w-full max-h-[clamp(54px,13.5cqh,76px)] box-border rounded-xl bg-[#0B0F26]/90 border border-amber-300/45 px-[clamp(6px,0.8cqw,10px)] py-[clamp(3px,0.6cqh,6px)] shadow-xl flex items-center gap-[clamp(6px,0.7cqw,9px)] overflow-hidden backdrop-blur-sm">
               <div className="w-[clamp(28px,6.5cqh,38px)] h-[clamp(28px,6.5cqh,38px)] rounded-lg overflow-hidden border border-amber-300/65 shrink-0 bg-[#121738]">
                 <PortraitAvatar
                   templateId={selectedUnit.templateId}
@@ -247,6 +299,32 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     </span>
                   )}
                 </div>
+
+                {(() => {
+                  const heroId =
+                    selectedUnit.faction === 'ally'
+                      ? templateToHeroId(selectedUnit.templateId)
+                      : null;
+                  if (!heroId) return null;
+                  const entry = heroProgress?.[heroId];
+                  const lvl = entry?.level ?? selectedUnit.level ?? 1;
+                  const xp = entry?.xp ?? selectedUnit.xp ?? 0;
+                  const xpPct = Math.max(0, Math.min(100, (xp / XP_PER_LEVEL) * 100));
+                  return (
+                    <div className="mt-0.5 flex items-center gap-1 text-[clamp(7.5px,1.3cqh,8.5px)] font-mono-nums leading-none">
+                      <span className="text-amber-300 font-bold shrink-0">Nv.{lvl}</span>
+                      <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
+                        <div
+                          className="h-full bg-amber-300 transition-all"
+                          style={{ width: `${xpPct}%` }}
+                        />
+                      </div>
+                      <span className="text-amber-100/90 shrink-0">
+                        {xp}/{XP_PER_LEVEL}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           ) : (
@@ -449,6 +527,21 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     ) : actionMode === 'move' ? (
                       <ChevronRight className="w-3.5 h-3.5 text-amber-300" />
                     ) : null}
+                  </button>
+                )}
+
+                {/* 1B. Desfazer Movimento (antes de agir!) */}
+                {!hideMove && canUndoMove && onUndoMove && !selectedUnit.hasActed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuView('main');
+                      onUndoMove();
+                    }}
+                    className="w-full px-2 py-1 rounded text-left text-[clamp(9px,1.6cqh,11px)] font-bold text-amber-200 hover:bg-[#2A2250] flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Undo2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span className="truncate">Desfazer Mover</span>
                   </button>
                 )}
 

@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GOLDEN_HALL_MAP,
+  TOKYO_BATTLE_MAP,
+  createFairyStellaUnit,
+  createGalaxiaUnit,
+  createPrologueBattleEnemies,
+  createSailorMoonUnit,
+  createShadowFiendUnit,
+} from './scenarios';
+import {
+  buildCombatForecast,
+  computeTurnOrderEntries,
+  findComboAlly,
+  resolveAoeStrike,
+  resolveHealAction,
+  resolveSingleTargetStrike,
+  scaleEnemyDelay,
+} from './tacticalCombat';
+
+test('findComboAlly detects adjacent allies next to attacker or target and skips stunned/dead units', () => {
+  const sailor = createSailorMoonUnit(3, 3);
+  const stellaFar = createFairyStellaUnit(0, 0);
+  const fiend = createShadowFiendUnit(1, 4, 3);
+
+  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaFar, fiend]), null);
+
+  // Adjacent to attacker
+  const stellaNextToSailor = createFairyStellaUnit(2, 3);
+  const combo1 = findComboAlly(sailor, fiend, [sailor, stellaNextToSailor, fiend]);
+  assert.ok(combo1);
+  assert.equal(combo1.unitId, stellaNextToSailor.id);
+  assert.ok(combo1.bonusDamage >= 4);
+
+  // Adjacent to target (flanking)
+  const stellaFlanking = createFairyStellaUnit(5, 3);
+  const combo2 = findComboAlly(sailor, fiend, [sailor, stellaFlanking, fiend]);
+  assert.ok(combo2);
+  assert.equal(combo2.unitId, stellaFlanking.id);
+
+  // Stunned ally cannot assist
+  const stellaStunned = { ...stellaFlanking, stunned: true };
+  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaStunned, fiend]), null);
+
+  // Dead ally cannot assist
+  const stellaDown = { ...stellaFlanking, hp: 0 };
+  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaDown, fiend]), null);
+});
+
+test('buildCombatForecast previews melee combo damage, AoE targets, and heal barrier amounts', () => {
+  const sailor = createSailorMoonUnit(3, 3);
+  const stella = createFairyStellaUnit(3, 2); // adjacent to Sailor Moon
+  const fiend1 = createShadowFiendUnit(1, 4, 3);
+  const fiend2 = createShadowFiendUnit(2, 4, 4);
+  const units = [sailor, stella, fiend1, fiend2];
+
+  const meleeForecast = buildCombatForecast(
+    { attackerId: sailor.id, targetId: fiend1.id, kind: 'melee' },
+    units,
+    TOKYO_BATTLE_MAP
+  );
+  assert.ok(meleeForecast);
+  assert.equal(meleeForecast.actionKind, 'melee');
+  assert.equal(meleeForecast.targets.length, 1);
+  assert.ok(meleeForecast.comboAlly);
+  assert.equal(meleeForecast.comboAlly.unitId, stella.id);
+  assert.ok(meleeForecast.targets[0].maxDamage >= meleeForecast.targets[0].minDamage);
+  assert.ok(meleeForecast.targets[0].critChancePct > 0);
+
+  // AoE skill (Tempestade de Luas Crescentes) hits both fiends centered at (4, 3)
+  const aoeSkill = sailor.skills[2];
+  const aoeForecast = buildCombatForecast(
+    {
+      attackerId: sailor.id,
+      targetId: '',
+      kind: 'skill',
+      skill: aoeSkill,
+      targetTileOverride: { x: 4, y: 3 },
+    },
+    units,
+    TOKYO_BATTLE_MAP
+  );
+  assert.ok(aoeForecast);
+  assert.equal(aoeForecast.actionKind, 'aoe');
+  assert.equal(aoeForecast.targets.length, 2);
+  assert.equal(aoeForecast.comboAlly, null);
+
+  // Heal skill (Escudo de Luz de Solaria)
+  const healSkill = stella.skills[1];
+  const woundedSailor = { ...sailor, hp: 50 };
+  const healForecast = buildCombatForecast(
+    { attackerId: stella.id, targetId: sailor.id, kind: 'skill', skill: healSkill },
+    [woundedSailor, stella, fiend1],
+    TOKYO_BATTLE_MAP
+  );
+  assert.ok(healForecast);
+  assert.equal(healForecast.actionKind, 'heal');
+  assert.ok(healForecast.healPreview);
+  assert.ok(healForecast.healPreview.healAmount > 0);
+  assert.ok(healForecast.healPreview.barrierAmount > 0);
+  assert.ok(healForecast.healPreview.projectedHp > 50);
+});
+
+test('computeTurnOrderEntries sorts ready active units, then opposing units, then acted units by SPD', () => {
+  const sailor = { ...createSailorMoonUnit(2, 3), spd: 14, hasActed: false };
+  const stella = { ...createFairyStellaUnit(2, 1), spd: 18, hasActed: true };
+  const fiendFast = { ...createShadowFiendUnit(1, 7, 1), spd: 16 };
+  const fiendSlow = { ...createShadowFiendUnit(2, 8, 3), spd: 9 };
+  const order = computeTurnOrderEntries(
+    [sailor, stella, fiendSlow, fiendFast],
+    'player'
+  );
+  assert.deepEqual(
+    order.map((e) => e.unitId),
+    [sailor.id, fiendFast.id, fiendSlow.id, stella.id]
+  );
+});
+
+test('scaleEnemyDelay accelerates enemy turn pauses when speed is 2x', () => {
+  assert.equal(scaleEnemyDelay(550, 1), 550);
+  assert.ok(scaleEnemyDelay(550, 2) < 300);
+  assert.ok(scaleEnemyDelay(100, 2) >= 80);
+});
+
+test('resolveSingleTargetStrike applies combo bonus, barrier absorption, and coin reward cleanly', () => {
+  const sailor = createSailorMoonUnit(3, 3);
+  const stella = createFairyStellaUnit(2, 3); // adjacent to Sailor Moon
+  const fiend = { ...createShadowFiendUnit(1, 4, 3), hp: 10, barrierHp: 5 };
+  const units = [sailor, stella, fiend];
+
+  const result = resolveSingleTargetStrike(
+    units,
+    sailor,
+    fiend,
+    'melee',
+    TOKYO_BATTLE_MAP,
+    undefined,
+    () => 0.99
+  );
+  assert.ok(result.comboAllyUsed);
+  assert.equal(result.defeatedCount, 1);
+  assert.equal(result.coinsGained, 15);
+  assert.ok(result.popups.some((p) => p.text.startsWith('COMBO +')));
+  assert.equal(result.nextUnits.find((u) => u.id === sailor.id)?.hasActed, true);
+  assert.equal(result.nextUnits.find((u) => u.id === fiend.id)?.hp, 0);
+});
+
+test('resolveAoeStrike and resolveHealAction handle multi-target damage and barrier healing', () => {
+  const galaxia = createGalaxiaUnit();
+  const enemies = createPrologueBattleEnemies();
+  const aoeSkill = galaxia.skills[2]; // Chuva de Meteoros
+  const aoeRes = resolveAoeStrike(
+    [galaxia, ...enemies],
+    galaxia,
+    { x: 9, y: 7 },
+    aoeSkill,
+    GOLDEN_HALL_MAP,
+    '#FACC15',
+    () => 0.99
+  );
+  assert.ok(aoeRes.totalDamage > 0);
+  assert.equal(
+    aoeRes.nextUnits.find((u) => u.id === galaxia.id)?.mp,
+    galaxia.mp - aoeSkill.mpCost
+  );
+
+  const stella = createFairyStellaUnit(2, 1);
+  const sailor = { ...createSailorMoonUnit(2, 2), hp: 40 };
+  const healRes = resolveHealAction(
+    [stella, sailor],
+    stella,
+    sailor,
+    stella.skills[1],
+    TOKYO_BATTLE_MAP,
+    () => 0.5
+  );
+  const healedSailor = healRes.nextUnits.find((u) => u.id === sailor.id)!;
+  assert.ok(healedSailor.hp > 40);
+  assert.ok((healedSailor.barrierHp ?? 0) > 0);
+});

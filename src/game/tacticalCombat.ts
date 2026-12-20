@@ -1,0 +1,798 @@
+import {
+  calculateMeleeDamage,
+  calculateSkillDamage,
+  computeAoeTiles,
+  getEffectiveStats,
+  manhattanDistance,
+} from './tacticalLogic';
+import { getEnemyCoinReward } from './economy';
+import { getEnemyXpReward } from './progression';
+import type {
+  ActiveStatusEffect,
+  BattlePhase,
+  CombatForecast,
+  ComboAllyInfo,
+  Direction,
+  ForecastTargetPreview,
+  GridPoint,
+  MapConfig,
+  PendingCombatAction,
+  Skill,
+  SkillStatusEffectConfig,
+  TerrainType,
+  TurnOrderEntry,
+  Unit,
+} from './types';
+
+export function upsertStatusEffect(
+  existing: ActiveStatusEffect[] | undefined,
+  cfg: SkillStatusEffectConfig
+): ActiveStatusEffect[] {
+  const list = existing ? existing.filter((st) => st.id !== cfg.id) : [];
+  return [
+    ...list,
+    {
+      id: cfg.id,
+      label: cfg.label,
+      kind: cfg.kind,
+      turnsRemaining: cfg.turns,
+    },
+  ];
+}
+
+export function getTerrainDefenseValue(terrain: TerrainType | undefined): number {
+  if (terrain === 'galaxy_sphere') return 3;
+  if (terrain === 'star_rune') return 2;
+  return 0;
+}
+
+export function getFaceDirection(
+  from: GridPoint,
+  to: GridPoint,
+  fallback: Direction
+): Direction {
+  if (to.x < from.x) return 'left';
+  if (to.x > from.x) return 'right';
+  if (to.y < from.y) return 'up';
+  if (to.y > from.y) return 'down';
+  return fallback;
+}
+
+/**
+ * Scales wait durations cleanly when the player activates 2x fast enemy turns.
+ */
+export function scaleEnemyDelay(ms: number, enemySpeed: 1 | 2 = 1): number {
+  return enemySpeed === 2 ? Math.max(80, Math.round(ms * 0.48)) : ms;
+}
+
+/**
+ * Finds the strongest living ally able to perform a team-up Combo attack.
+ * An ally qualifies when standing adjacent (Manhattan distance 1) to either
+ * the attacker or the target, making flanking and side-by-side play rewarding.
+ */
+export function findComboAlly(
+  attacker: Unit,
+  target: Unit,
+  units: Unit[]
+): ComboAllyInfo | null {
+  if (attacker.faction !== 'ally' || target.faction !== 'enemy') return null;
+
+  let best: { unit: Unit; bonusDamage: number; adjacentToTarget: boolean } | null = null;
+
+  for (const ally of units) {
+    if (ally.id === attacker.id || ally.faction !== 'ally' || ally.hp <= 0) continue;
+    if (ally.stunned) continue;
+    const distTarget = manhattanDistance(ally, target);
+    const distAttacker = manhattanDistance(ally, attacker);
+    const qualifies = distTarget === 1 || distAttacker === 1;
+    if (!qualifies) continue;
+
+    const eff = getEffectiveStats(ally);
+    const bonusDamage = Math.max(4, Math.round(Math.max(eff.atk, eff.mag) * 0.35));
+    const adjTarget = distTarget === 1;
+    if (
+      !best ||
+      bonusDamage > best.bonusDamage ||
+      (bonusDamage === best.bonusDamage && adjTarget && !best.adjacentToTarget)
+    ) {
+      best = { unit: ally, bonusDamage, adjacentToTarget: adjTarget };
+    }
+  }
+
+  return best
+    ? {
+        unitId: best.unit.id,
+        templateId: best.unit.templateId,
+        name: best.unit.name,
+        bonusDamage: best.bonusDamage,
+      }
+    : null;
+}
+
+export function computeCritChancePct(
+  attacker: Unit,
+  defender: Unit,
+  kind: 'melee' | 'skill',
+  skill?: Skill
+): number {
+  if (kind === 'skill' && skill?.isSupreme) return 100;
+  const aStats = getEffectiveStats(attacker);
+  const dStats = getEffectiveStats(defender);
+  const spdDiff = Math.max(0, aStats.spd - dStats.spd);
+  const raw =
+    kind === 'melee'
+      ? Math.min(0.45, 0.12 + spdDiff * 0.035)
+      : Math.min(0.42, 0.14 + spdDiff * 0.035);
+  return Math.round(raw * 100);
+}
+
+function buildTargetPreview(
+  attacker: Unit,
+  target: Unit,
+  kind: 'melee' | 'skill',
+  map: MapConfig,
+  skill?: Skill,
+  comboBonus = 0
+): ForecastTargetPreview {
+  const aStats = getEffectiveStats(attacker);
+  const dStats = getEffectiveStats(target);
+  const terrainBonus = getTerrainDefenseValue(map.terrain[target.y]?.[target.x]);
+
+  const baseRaw =
+    kind === 'melee'
+      ? Math.max(4, aStats.atk - (dStats.def + terrainBonus))
+      : Math.max(6, aStats.mag + (skill?.power ?? 0) - (dStats.res + terrainBonus));
+
+  const minMult = kind === 'melee' ? 0.88 : 0.9;
+  const maxMult = kind === 'melee' ? 1.14 : 1.14;
+  const minFloor = kind === 'melee' ? 4 : 6;
+  const rawMin = Math.max(minFloor, Math.round(baseRaw * minMult));
+  const rawMax = Math.max(minFloor, Math.round(baseRaw * maxMult));
+  const rawAvg = Math.max(minFloor, baseRaw);
+
+  const applyGuardAndCombo = (val: number) => {
+    const guardedCheck =
+      kind !== 'skill' || skill?.type !== 'aoe'
+        ? map.terrain[target.y]?.[target.x] === 'galaxy_sphere' ||
+          map.terrain[target.y]?.[target.x] === 'star_rune' ||
+          (target.templateId === 'galaxia' && val <= 12)
+        : false;
+    const afterGuard = guardedCheck ? Math.max(2, Math.round(val * 0.78)) : val;
+    return { total: afterGuard + comboBonus, guarded: guardedCheck };
+  };
+
+  const minOut = applyGuardAndCombo(rawMin);
+  const maxOut = applyGuardAndCombo(rawMax);
+  const avgOut = applyGuardAndCombo(rawAvg);
+
+  const curBarrier = target.barrierHp ?? 0;
+  const hpDmgMin = Math.max(0, minOut.total - curBarrier);
+  const hpDmgMax = Math.max(0, maxOut.total - curBarrier);
+  const hpDmgAvg = Math.max(0, avgOut.total - curBarrier);
+
+  const statusCfg =
+    kind === 'skill' && skill?.statusEffect?.target === 'target'
+      ? skill.statusEffect
+      : undefined;
+
+  return {
+    unitId: target.id,
+    templateId: target.templateId,
+    name: target.name,
+    currentHp: target.hp,
+    maxHp: target.maxHp,
+    currentBarrier: curBarrier,
+    minDamage: minOut.total,
+    maxDamage: maxOut.total,
+    avgDamage: avgOut.total,
+    projectedHpMin: Math.max(0, target.hp - hpDmgMax),
+    projectedHpMax: Math.max(0, target.hp - hpDmgMin),
+    critChancePct: computeCritChancePct(attacker, target, kind, skill),
+    terrainBonus,
+    guarded: avgOut.guarded,
+    willDefeatLikely: hpDmgAvg >= target.hp,
+    willDefeatGuaranteed: hpDmgMin >= target.hp,
+    stunChancePct:
+      kind === 'skill' && skill?.stunChance
+        ? Math.round(skill.stunChance * 100)
+        : undefined,
+    statusLabel: statusCfg?.label,
+    statusChancePct: statusCfg ? Math.round(statusCfg.chance * 100) : undefined,
+  };
+}
+
+/**
+ * Builds the player-facing Combat Forecast popup payload before confirming an attack or skill.
+ */
+export function buildCombatForecast(
+  pending: PendingCombatAction,
+  units: Unit[],
+  map: MapConfig
+): CombatForecast | null {
+  const attacker = units.find((u) => u.id === pending.attackerId && u.hp > 0);
+  if (!attacker) return null;
+
+  const { kind, skill } = pending;
+
+  if (kind === 'skill' && skill && skill.type === 'heal') {
+    const target = units.find((u) => u.id === pending.targetId && u.hp > 0);
+    if (!target) return null;
+    const cStats = getEffectiveStats(attacker);
+    const healAmount = Math.round(cStats.mag * 0.8 + skill.power);
+    return {
+      pending,
+      attackerName: attacker.name,
+      attackerTemplateId: attacker.templateId,
+      actionName: skill.name,
+      actionKind: 'heal',
+      mpCost: skill.mpCost,
+      isSupreme: skill.isSupreme,
+      targets: [],
+      healPreview: {
+        unitId: target.id,
+        templateId: target.templateId,
+        name: target.name,
+        currentHp: target.hp,
+        maxHp: target.maxHp,
+        healAmount,
+        barrierAmount: skill.barrierAmount ?? 0,
+        projectedHp: Math.min(target.maxHp, target.hp + healAmount),
+        statusLabel: skill.statusEffect?.label,
+      },
+      comboAlly: null,
+    };
+  }
+
+  if (kind === 'skill' && skill && skill.type === 'aoe') {
+    const center = pending.targetTileOverride;
+    if (!center) return null;
+    const aoeTiles = computeAoeTiles(center.x, center.y, skill.aoeRadius ?? 1, map);
+    const aoeSet = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
+    const targetFaction = attacker.faction === 'ally' ? 'enemy' : 'ally';
+    const impacted = units.filter(
+      (u) => u.faction === targetFaction && u.hp > 0 && aoeSet.has(`${u.x},${u.y}`)
+    );
+    if (impacted.length === 0) return null;
+
+    return {
+      pending,
+      attackerName: attacker.name,
+      attackerTemplateId: attacker.templateId,
+      actionName: skill.name,
+      actionKind: 'aoe',
+      mpCost: skill.mpCost,
+      isSupreme: skill.isSupreme,
+      targets: impacted.map((t) => buildTargetPreview(attacker, t, 'skill', map, skill, 0)),
+      comboAlly: null,
+    };
+  }
+
+  const target = units.find((u) => u.id === pending.targetId && u.hp > 0);
+  if (!target) return null;
+  const comboAlly = findComboAlly(attacker, target, units);
+  const comboBonus = comboAlly?.bonusDamage ?? 0;
+
+  return {
+    pending,
+    attackerName: attacker.name,
+    attackerTemplateId: attacker.templateId,
+    actionName: kind === 'melee' ? 'Ataque Físico' : skill?.name ?? 'Habilidade',
+    actionKind: kind === 'melee' ? 'melee' : 'skill',
+    mpCost: kind === 'skill' && skill ? skill.mpCost : 0,
+    isSupreme: Boolean(kind === 'skill' && skill?.isSupreme),
+    targets: [buildTargetPreview(attacker, target, kind, map, skill, comboBonus)],
+    comboAlly,
+  };
+}
+
+/**
+ * Produces the ordered turn-order portrait strip:
+ * 1) Active faction units ready to act (highest SPD first)
+ * 2) Opposing faction living units (highest SPD first)
+ * 3) Active faction units that have already finished their action
+ */
+export function computeTurnOrderEntries(
+  units: Unit[],
+  phase: BattlePhase
+): TurnOrderEntry[] {
+  const living = units.filter((u) => u.hp > 0);
+  const activeFaction = phase === 'enemy' ? 'enemy' : 'ally';
+
+  const toEntry = (u: Unit): TurnOrderEntry => ({
+    unitId: u.id,
+    templateId: u.templateId,
+    name: u.name,
+    faction: u.faction,
+    hp: u.hp,
+    maxHp: u.maxHp,
+    spd: getEffectiveStats(u).spd,
+    acted: u.faction === activeFaction ? u.hasActed : false,
+    stunned: Boolean(u.stunned),
+  });
+
+  const bySpeed = (a: TurnOrderEntry, b: TurnOrderEntry) =>
+    b.spd - a.spd || a.name.localeCompare(b.name, 'pt-BR');
+
+  const readyActive = living
+    .filter((u) => u.faction === activeFaction && !u.hasActed)
+    .map(toEntry)
+    .sort(bySpeed);
+  const opposing = living
+    .filter((u) => u.faction !== activeFaction)
+    .map(toEntry)
+    .sort(bySpeed);
+  const actedActive = living
+    .filter((u) => u.faction === activeFaction && u.hasActed)
+    .map(toEntry)
+    .sort(bySpeed);
+
+  return [...readyActive, ...opposing, ...actedActive];
+}
+
+export interface StrikePopupInstruction {
+  x: number;
+  y: number;
+  text: string;
+  kind: 'damage' | 'heal' | 'mp' | 'crit' | 'system';
+}
+
+export interface StrikeBurstInstruction {
+  x: number;
+  y: number;
+  color: string;
+  count: number;
+}
+
+export interface CombatResolutionResult {
+  nextUnits: Unit[];
+  popups: StrikePopupInstruction[];
+  bursts: StrikeBurstInstruction[];
+  shakeTrauma: number;
+  totalDamage: number;
+  defeatedCount: number;
+  coinsGained: number;
+  xpGained: number;
+  comboAllyUsed: ComboAllyInfo | null;
+}
+
+export function resolveAoeStrike(
+  units: Unit[],
+  attacker: Unit,
+  centerTile: GridPoint,
+  skill: Skill,
+  map: MapConfig,
+  effectColor: string,
+  rng: () => number = Math.random
+): CombatResolutionResult {
+  const aoeTiles = computeAoeTiles(centerTile.x, centerTile.y, skill.aoeRadius ?? 1, map);
+  const aoeKeys = new Set(aoeTiles.map((t) => `${t.x},${t.y}`));
+  const targetFaction = attacker.faction === 'ally' ? 'enemy' : 'ally';
+  const impactedEnemies = units.filter(
+    (u) => u.faction === targetFaction && u.hp > 0 && aoeKeys.has(`${u.x},${u.y}`)
+  );
+
+  const popups: StrikePopupInstruction[] = [];
+  const bursts: StrikeBurstInstruction[] = [
+    { x: centerTile.x, y: centerTile.y, color: effectColor, count: 30 },
+  ];
+
+  let totalDamage = 0;
+  let defeatedCount = 0;
+  let coinsGained = 0;
+  let xpGained = 0;
+
+  const damageById = new Map<
+    string,
+    {
+      hpDamage: number;
+      nextBarrier: number;
+      defeated: boolean;
+      stunned: boolean;
+      appliedStatus: SkillStatusEffectConfig | null;
+    }
+  >();
+
+  for (const enemy of impactedEnemies) {
+    const s = calculateSkillDamage(attacker, enemy, skill, map, { useRng: true, rng });
+    const curBarrier = enemy.barrierHp ?? 0;
+    const absorbed = Math.min(curBarrier, s.amount);
+    const hpDamage = s.amount - absorbed;
+    const nextBarrier = curBarrier - absorbed;
+    const newHp = Math.max(0, enemy.hp - hpDamage);
+    const defeated = newHp <= 0;
+    const appliedStun = !defeated && Boolean(skill.stunChance && rng() < skill.stunChance);
+    const appliedStatus =
+      !defeated &&
+      skill.statusEffect &&
+      skill.statusEffect.target === 'target' &&
+      rng() < skill.statusEffect.chance
+        ? skill.statusEffect
+        : null;
+
+    totalDamage += s.amount;
+    if (defeated) {
+      defeatedCount += 1;
+      if (attacker.faction === 'ally' && enemy.faction === 'enemy') {
+        const reward = getEnemyCoinReward(enemy);
+        const xpReward = getEnemyXpReward(enemy);
+        coinsGained += reward;
+        xpGained += xpReward;
+        popups.push({
+          x: enemy.x,
+          y: enemy.y - 0.58,
+          text: `+${xpReward} XP · +${reward} Moedas`,
+          kind: 'crit',
+        });
+      }
+    }
+
+    damageById.set(enemy.id, {
+      hpDamage,
+      nextBarrier,
+      defeated,
+      stunned: appliedStun,
+      appliedStatus,
+    });
+
+    popups.push({
+      x: enemy.x,
+      y: enemy.y,
+      text:
+        absorbed > 0 && hpDamage === 0
+          ? 'ABSORVIDO!'
+          : s.isCrit
+          ? `CRÍTICO -${hpDamage}!`
+          : `-${hpDamage}`,
+      kind: s.isCrit ? 'crit' : 'damage',
+    });
+
+    if (appliedStun) {
+      popups.push({ x: enemy.x, y: enemy.y - 0.35, text: 'ATORDOADO!', kind: 'system' });
+    }
+    if (appliedStatus) {
+      popups.push({
+        x: enemy.x,
+        y: enemy.y - (appliedStun ? 0.65 : 0.38),
+        text: `${appliedStatus.label.toUpperCase()}!`,
+        kind: 'system',
+      });
+      bursts.push({
+        x: enemy.x,
+        y: enemy.y,
+        color: appliedStatus.id === 'frozen_slow' ? '#22D3EE' : '#F43F5E',
+        count: 12,
+      });
+    }
+  }
+
+  const nextUnits = units.map((u) => {
+    if (u.id === attacker.id) {
+      return {
+        ...u,
+        mp: Math.max(0, u.mp - skill.mpCost),
+        hasActed: true,
+        animState: 'idle' as const,
+      };
+    }
+    const hit = damageById.get(u.id);
+    if (hit) {
+      return {
+        ...u,
+        hp: Math.max(0, u.hp - hit.hpDamage),
+        barrierHp: hit.nextBarrier,
+        stunned: hit.stunned ? true : u.stunned,
+        statusEffects: hit.appliedStatus
+          ? upsertStatusEffect(u.statusEffects, hit.appliedStatus)
+          : u.statusEffects,
+        hitFlashTimer: 0.18,
+        animState: hit.defeated ? ('defeat' as const) : ('damage' as const),
+        animTimer: 0,
+      };
+    }
+    return u;
+  });
+
+  return {
+    nextUnits,
+    popups,
+    bursts,
+    shakeTrauma: 0.62,
+    totalDamage,
+    defeatedCount,
+    coinsGained,
+    xpGained,
+    comboAllyUsed: null,
+  };
+}
+
+export function resolveHealAction(
+  units: Unit[],
+  attacker: Unit,
+  target: Unit,
+  skill: Skill,
+  map: MapConfig,
+  rng: () => number = Math.random
+): CombatResolutionResult {
+  const { amount } = calculateSkillDamage(attacker, target, skill, map, {
+    useRng: true,
+    rng,
+  });
+  const barrierGain = skill.barrierAmount ?? 0;
+  const selfBuffCfg =
+    skill.statusEffect && skill.statusEffect.target === 'self' && rng() < skill.statusEffect.chance
+      ? skill.statusEffect
+      : null;
+  const targetBuffCfg =
+    skill.statusEffect &&
+    skill.statusEffect.target === 'target' &&
+    rng() < skill.statusEffect.chance
+      ? skill.statusEffect
+      : null;
+
+  const popups: StrikePopupInstruction[] = [
+    {
+      x: target.x,
+      y: target.y,
+      text: barrierGain > 0 ? `+${amount} HP · Escudo +${barrierGain}` : `+${amount} HP`,
+      kind: 'heal',
+    },
+  ];
+  const bursts: StrikeBurstInstruction[] = [
+    { x: target.x, y: target.y, color: barrierGain > 0 ? '#FDE047' : '#34D399', count: 22 },
+  ];
+
+  if (selfBuffCfg) {
+    popups.push({
+      x: attacker.x,
+      y: attacker.y - 0.42,
+      text: `${selfBuffCfg.label.toUpperCase()}!`,
+      kind: 'system',
+    });
+  } else if (targetBuffCfg) {
+    popups.push({
+      x: target.x,
+      y: target.y - 0.42,
+      text: `${targetBuffCfg.label.toUpperCase()}!`,
+      kind: 'system',
+    });
+  }
+
+  const nextUnits = units.map((u) => {
+    if (u.id === attacker.id && u.id === target.id) {
+      return {
+        ...u,
+        hp: Math.min(u.maxHp, u.hp + amount),
+        barrierHp: (u.barrierHp ?? 0) + barrierGain,
+        statusEffects: selfBuffCfg
+          ? upsertStatusEffect(u.statusEffects, selfBuffCfg)
+          : targetBuffCfg
+          ? upsertStatusEffect(u.statusEffects, targetBuffCfg)
+          : u.statusEffects,
+        mp: Math.max(0, u.mp - skill.mpCost),
+        hasActed: true,
+        animState: 'idle' as const,
+      };
+    }
+    if (u.id === attacker.id) {
+      return {
+        ...u,
+        mp: Math.max(0, u.mp - skill.mpCost),
+        statusEffects: selfBuffCfg
+          ? upsertStatusEffect(u.statusEffects, selfBuffCfg)
+          : u.statusEffects,
+        hasActed: true,
+        animState: 'idle' as const,
+      };
+    }
+    if (u.id === target.id) {
+      return {
+        ...u,
+        hp: Math.min(u.maxHp, u.hp + amount),
+        barrierHp: (u.barrierHp ?? 0) + barrierGain,
+        statusEffects: targetBuffCfg
+          ? upsertStatusEffect(u.statusEffects, targetBuffCfg)
+          : u.statusEffects,
+      };
+    }
+    return u;
+  });
+
+  return {
+    nextUnits,
+    popups,
+    bursts,
+    shakeTrauma: 0,
+    totalDamage: 0,
+    defeatedCount: 0,
+    coinsGained: 0,
+    xpGained: 0,
+    comboAllyUsed: null,
+  };
+}
+
+export function resolveSingleTargetStrike(
+  units: Unit[],
+  attacker: Unit,
+  target: Unit,
+  kind: 'melee' | 'skill',
+  map: MapConfig,
+  skill?: Skill,
+  rng: () => number = Math.random
+): CombatResolutionResult {
+  const res =
+    kind === 'melee'
+      ? calculateMeleeDamage(attacker, target, map, { useRng: true, rng })
+      : (() => {
+          const s = calculateSkillDamage(attacker, target, skill!, map, {
+            useRng: true,
+            rng,
+          });
+          return { damage: s.amount, isCrit: s.isCrit };
+        })();
+
+  const targetTerrain = map.terrain[target.y]?.[target.x];
+  const guarded =
+    targetTerrain === 'galaxy_sphere' ||
+    targetTerrain === 'star_rune' ||
+    (target.templateId === 'galaxia' && res.damage <= 12);
+
+  const comboAlly = findComboAlly(attacker, target, units);
+  const comboBonus = comboAlly?.bonusDamage ?? 0;
+
+  const baseDamage = guarded ? Math.max(2, Math.round(res.damage * 0.78)) : res.damage;
+  const finalDamage = baseDamage + comboBonus;
+  const curBarrier = target.barrierHp ?? 0;
+  const absorbed = Math.min(curBarrier, finalDamage);
+  const hpDamage = finalDamage - absorbed;
+  const nextBarrier = curBarrier - absorbed;
+  const newHp = Math.max(0, target.hp - hpDamage);
+  const defeated = newHp <= 0;
+
+  const appliedStun =
+    !defeated && Boolean(kind === 'skill' && skill?.stunChance && rng() < skill.stunChance);
+  const appliedTargetStatus =
+    !defeated &&
+    kind === 'skill' &&
+    skill?.statusEffect &&
+    skill.statusEffect.target === 'target' &&
+    rng() < skill.statusEffect.chance
+      ? skill.statusEffect
+      : null;
+  const appliedSelfStatus =
+    kind === 'skill' &&
+    skill?.statusEffect &&
+    skill.statusEffect.target === 'self' &&
+    rng() < skill.statusEffect.chance
+      ? skill.statusEffect
+      : null;
+
+  const popups: StrikePopupInstruction[] = [
+    {
+      x: target.x,
+      y: target.y,
+      text:
+        absorbed > 0 && hpDamage === 0
+          ? 'ABSORVIDO!'
+          : absorbed > 0
+          ? `BARREIRA -${hpDamage}`
+          : guarded
+          ? `ESCUDO -${hpDamage}`
+          : res.isCrit
+          ? `CRÍTICO -${hpDamage}!`
+          : `-${hpDamage}`,
+      kind: res.isCrit ? 'crit' : 'damage',
+    },
+  ];
+  const bursts: StrikeBurstInstruction[] = [
+    {
+      x: target.x,
+      y: target.y,
+      color: absorbed > 0 || guarded ? '#FDE047' : res.isCrit ? '#FACC15' : '#FB7185',
+      count: res.isCrit ? 26 : 16,
+    },
+  ];
+
+  if (comboAlly) {
+    popups.push({
+      x: target.x,
+      y: target.y - 0.34,
+      text: `COMBO +${comboAlly.bonusDamage}!`,
+      kind: 'system',
+    });
+    bursts.push({
+      x: target.x,
+      y: target.y,
+      color: '#FDE047',
+      count: 14,
+    });
+  }
+
+  if (appliedStun) {
+    popups.push({ x: target.x, y: target.y - (comboAlly ? 0.62 : 0.35), text: 'ATORDOADO!', kind: 'system' });
+  }
+  if (appliedTargetStatus) {
+    popups.push({
+      x: target.x,
+      y: target.y - (appliedStun ? 0.85 : comboAlly ? 0.62 : 0.4),
+      text: `${appliedTargetStatus.label.toUpperCase()}!`,
+      kind: 'system',
+    });
+    bursts.push({
+      x: target.x,
+      y: target.y,
+      color: appliedTargetStatus.id === 'frozen_slow' ? '#22D3EE' : '#F43F5E',
+      count: 14,
+    });
+  }
+  if (appliedSelfStatus) {
+    popups.push({
+      x: attacker.x,
+      y: attacker.y - 0.4,
+      text: `${appliedSelfStatus.label.toUpperCase()}!`,
+      kind: 'system',
+    });
+  }
+
+  let coinsGained = 0;
+  let xpGained = 0;
+  if (attacker.faction === 'ally' && defeated && target.faction === 'enemy') {
+    coinsGained = getEnemyCoinReward(target);
+    xpGained = getEnemyXpReward(target);
+    popups.push({
+      x: target.x,
+      y: target.y - 0.58,
+      text: `+${xpGained} XP · +${coinsGained} Moedas`,
+      kind: 'crit',
+    });
+  }
+
+  const mpSpent = kind === 'skill' && skill ? skill.mpCost : 0;
+  const defenderDir: Direction =
+    attacker.x < target.x ? 'left' : attacker.x > target.x ? 'right' : target.direction;
+
+  const nextUnits = units.map((u) => {
+    if (u.id === attacker.id) {
+      return {
+        ...u,
+        mp: Math.max(0, u.mp - mpSpent),
+        statusEffects: appliedSelfStatus
+          ? upsertStatusEffect(u.statusEffects, appliedSelfStatus)
+          : u.statusEffects,
+        hasActed: true,
+        animState: 'idle' as const,
+      };
+    }
+    if (u.id === target.id) {
+      return {
+        ...u,
+        hp: newHp,
+        barrierHp: nextBarrier,
+        stunned: appliedStun ? true : u.stunned,
+        statusEffects: appliedTargetStatus
+          ? upsertStatusEffect(u.statusEffects, appliedTargetStatus)
+          : u.statusEffects,
+        direction: defenderDir,
+        hitFlashTimer: 0.16,
+        animState: defeated
+          ? ('defeat' as const)
+          : absorbed > 0 || guarded
+          ? ('guard' as const)
+          : ('damage' as const),
+        animTimer: 0,
+      };
+    }
+    return u;
+  });
+
+  return {
+    nextUnits,
+    popups,
+    bursts,
+    shakeTrauma: res.isCrit ? 0.65 : comboAlly ? 0.52 : 0.42,
+    totalDamage: finalDamage,
+    defeatedCount: defeated ? 1 : 0,
+    coinsGained,
+    xpGained,
+    comboAllyUsed: comboAlly,
+  };
+}

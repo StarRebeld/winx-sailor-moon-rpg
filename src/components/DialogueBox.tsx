@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ChevronRight, FastForward } from 'lucide-react';
 import type { PrologueBeat } from '../game/types';
 import { PortraitAvatar } from './PortraitAvatar';
+import { shouldPlayDialogueBlip } from '../audio/audioProfiles';
+import { synthAudio } from '../audio/synthAudio';
 
 interface DialogueBoxProps {
   beat: PrologueBeat;
@@ -35,10 +37,16 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     if (!hasText || isFinished) return;
     const intervalMs = speed === 'fast' ? 12 : 24;
     const timer = window.setInterval(() => {
-      setVisibleChars((prev) => Math.min(fullText.length, prev + 2));
+      setVisibleChars((prev) => {
+        const next = Math.min(fullText.length, prev + 2);
+        if (shouldPlayDialogueBlip(fullText, prev, next)) {
+          synthAudio.playVoiceBlip(beat.speakerId);
+        }
+        return next;
+      });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [beat.id, fullText.length, hasText, isFinished, speed]);
+  }, [beat.id, beat.speakerId, fullText, hasText, isFinished, speed]);
 
   const handleBoxClick = () => {
     if (!hasText) return;

@@ -23,6 +23,9 @@ import type {
   GameSettings,
 } from '../game/types';
 import { EconomyIcon } from './EconomyIcon';
+import { XP_PER_LEVEL } from '../game/progression';
+import { shouldPlayDialogueBlip } from '../audio/audioProfiles';
+import { synthAudio } from '../audio/synthAudio';
 import { PortraitAvatar } from './PortraitAvatar';
 import { TvNewsBroadcastModal } from './TvNewsBroadcastModal';
 
@@ -80,10 +83,16 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
     if (!dialogue || isFinished) return;
     const intervalMs = dialogueSpeed === 'fast' ? 12 : 22;
     const timer = window.setInterval(() => {
-      setVisibleChars((prev) => Math.min(fullText.length, prev + 2));
+      setVisibleChars((prev) => {
+        const next = Math.min(fullText.length, prev + 2);
+        if (shouldPlayDialogueBlip(fullText, prev, next)) {
+          synthAudio.playVoiceBlip(dialogue.speakerId);
+        }
+        return next;
+      });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [dialogue, dialogueSpeed, fullText.length, isFinished]);
+  }, [dialogue, dialogueSpeed, fullText, isFinished]);
 
   useEffect(() => onDirectionsClear, [onDirectionsClear]);
 
@@ -97,7 +106,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
   const is1A = exploration.scene === '1a_quarto';
   const is2A = exploration.scene === '2a_tokyo';
+  const is2D = exploration.scene === '2d_praca';
+  const is2E = exploration.scene === '2e_escola';
   const is2C = is2A && Boolean(exploration.scene2CMode);
+  const canSwitchDuo = (is2C || is2D || is2E) && Boolean(onSwitchLeader);
   const activeLeader = exploration.activeLeader === 'stella' ? 'stella' : 'bunny';
   const showControls = exploration.stage === 'free_roam' && !dialogue;
 
@@ -112,14 +124,36 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
           done: false,
         },
       ]
+    : is2D
+    ? [
+        {
+          label: 'Encostar em monstros para treinar (XP)',
+          done: false,
+        },
+        {
+          label: 'Voltar à Rua pela borda esquerda',
+          done: false,
+        },
+      ]
+    : is2E
+    ? [
+        {
+          label: 'Explorar o Portão da Escola Juuban',
+          done: false,
+        },
+        {
+          label: 'Retorno às ruas bloqueado',
+          done: true,
+        },
+      ]
     : is2C
     ? [
         {
-          label: 'Stella vestiu o uniforme escolar',
-          done: exploration.stellaOutfit === 'uniform',
+          label: 'Praça à direita (farmar XP opcional)',
+          done: false,
         },
         {
-          label: 'Seguir para a escola à direita',
+          label: 'Ponte acima: Escola Juuban (sem volta)',
           done: false,
         },
       ]
@@ -168,8 +202,12 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             <span className="font-display text-[clamp(9px,1.8cqh,11.5px)] font-bold text-amber-200 truncate leading-tight">
               {is1A
                 ? 'Cena 1A · Quarto da Bunny'
+                : is2D
+                ? 'Cena 2D · Praça Comercial'
+                : is2E
+                ? 'Cena 2E · Portão da Escola Juuban'
                 : is2C
-                ? 'Cena 2C · Caminho para a Escola'
+                ? 'Cena 2C · Rua das Cerejeiras'
                 : is2A
                 ? 'Cena 2A · Rua das Cerejeiras'
                 : 'Cena 1B · Casa Tsukino'}
@@ -202,6 +240,39 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               <span className="text-emerald-300 shrink-0">
                 {exploration.inventory[0].name}
               </span>
+            </div>
+          )}
+          {(is2C || is2D || is2E) && exploration.heroProgress && (
+            <div className="mt-[clamp(3px,0.55cqh,5px)] pt-[clamp(2px,0.4cqh,4px)] border-t border-amber-300/20 space-y-[2px]">
+              {(
+                [
+                  { id: 'bunny', label: 'Bunny', accent: 'bg-pink-300', text: 'text-pink-200' },
+                  { id: 'stella', label: 'Stella', accent: 'bg-amber-300', text: 'text-amber-200' },
+                ] as const
+              ).map((hero) => {
+                const entry = exploration.heroProgress![hero.id];
+                const pct = Math.max(0, Math.min(100, (entry.xp / XP_PER_LEVEL) * 100));
+                return (
+                  <div
+                    key={hero.id}
+                    className="flex items-center gap-1.5 font-mono-nums text-[clamp(7.5px,1.35cqh,9px)] leading-none"
+                  >
+                    <span className={`${hero.text} font-bold w-10 truncate shrink-0`}>
+                      {hero.label}
+                    </span>
+                    <span className="text-amber-300 font-bold shrink-0">Nv.{entry.level}</span>
+                    <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
+                      <div
+                        className={`h-full ${hero.accent} transition-all`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="text-slate-200/90 shrink-0 w-9 text-right">
+                      {entry.xp}/{XP_PER_LEVEL}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -240,7 +311,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
           {!hideObjectives && (
           <span className="hidden lg:inline-flex px-[clamp(7px,0.9cqw,10px)] py-[clamp(4px,0.7cqh,6px)] rounded-lg bg-[#0B0F26]/68 border border-purple-300/30 text-[clamp(9px,1.7cqh,11px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
-            {is2A ? 'Capítulo 1 · Parte 2' : 'Capítulo 1 · Parte 1'}
+            {is2A || is2D || is2E ? 'Capítulo 1 · Parte 2' : 'Capítulo 1 · Parte 1'}
           </span>
           )}
           <button
@@ -266,11 +337,25 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         </div>
       </div>
 
-      {/* Notificação rápida de item obtido no inventário */}
+      {/* Notificação rápida de item obtido ou aviso */}
       {exploration.toastNotification && (
         <div className="absolute top-[clamp(8px,2cqh,18px)] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3">
           <div className="px-[clamp(10px,1.5cqw,16px)] py-[clamp(5px,1cqh,8px)] rounded-xl bg-[#0B122E]/92 border border-emerald-300/75 text-emerald-100 text-[clamp(10px,2cqh,13px)] font-bold shadow-[0_0_24px_rgba(16,185,129,0.45)] whitespace-nowrap">
             {exploration.toastNotification}
+          </div>
+        </div>
+      )}
+
+      {/* Destaque de Level Up */}
+      {exploration.levelUpBanner && (
+        <div className="absolute top-[clamp(44px,8.5cqh,72px)] left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3">
+          <div className="rounded-xl bg-[#1A1335]/95 border-2 border-amber-300 px-4 py-1.5 shadow-[0_0_28px_rgba(250,204,21,0.65)] text-center">
+            <div className="font-display text-[clamp(11px,2.2cqh,15px)] font-extrabold tracking-wide text-amber-300 leading-tight">
+              LEVEL UP! · Nv. {exploration.levelUpBanner.newLevel}
+            </div>
+            <div className="text-[clamp(8.5px,1.5cqh,10.5px)] font-semibold text-amber-100 leading-tight">
+              {exploration.levelUpBanner.names.join(' & ')} · +15 HP · +10 MP · +3 Poder
+            </div>
           </div>
         </div>
       )}
@@ -372,7 +457,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
           {/* Controles direitos: Trocar Líder (Cena 2C) + Botão Interagir contextual */}
           <div className="flex flex-col items-end gap-1.5 pointer-events-none">
-            {is2C && onSwitchLeader && (
+            {canSwitchDuo && onSwitchLeader && (
               <button
                 type="button"
                 onClick={onSwitchLeader}
