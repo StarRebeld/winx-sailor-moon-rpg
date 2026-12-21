@@ -60,7 +60,10 @@ export type StatusEffectId =
   | 'bubble_mist'
   | 'water_barrier'
   | 'firewall_hex'
-  | 'system_overload';
+  | 'system_overload'
+  | 'blind'
+  | 'overcharged'
+  | 'paralyzed';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -86,13 +89,16 @@ export interface Skill {
   minRange: number;
   maxRange: number;
   aoeRadius?: number;
-  aoeShape?: 'square' | 'line' | 'cross';
+  aoeShape?: 'square' | 'line' | 'cross' | 'cone';
   aoeLength?: number;
   aoeTargetAllies?: boolean;
   power: number;
   flatHeal?: number;
   type: 'damage' | 'heal' | 'aoe';
   isSupreme: boolean;
+  isSelfBuff?: boolean;
+  hybridScale?: boolean;
+  critBonusPct?: number;
   projectileId: string;
   description: string;
   quote: string;
@@ -101,7 +107,7 @@ export interface Skill {
   knockbackTiles?: number;
   guaranteedHit?: boolean;
   ignoreResPct?: number;
-  castPose?: 'cast' | 'shield' | 'dash';
+  castPose?: 'cast' | 'shield' | 'dash' | 'melee';
   statusEffect?: SkillStatusEffectConfig;
 }
 
@@ -152,10 +158,12 @@ export interface Unit {
   statusEffects?: ActiveStatusEffect[];
   level?: number;
   xp?: number;
+  basicAttackName?: string;
+  basicAttackCritBonusPct?: number;
   lore: string;
 }
 
-export type HeroId = 'bunny' | 'stella' | 'ami' | 'tecna';
+export type HeroId = 'bunny' | 'stella' | 'ami' | 'tecna' | 'makoto';
 
 export interface LevelUpStatGains {
   maxHp: number;
@@ -194,8 +202,12 @@ export type HeroProgressMap = Record<HeroId, HeroProgressEntry>;
 
 export interface TransformationOverlayState {
   active: boolean;
-  targetTemplateId: 'bunny_civil' | 'stella_civil' | 'ami_civil';
-  sheetId: 'sailor_moon_transform' | 'stella_winx_transform' | 'sailor_mercury_transform';
+  targetTemplateId: 'bunny_civil' | 'stella_civil' | 'ami_civil' | 'makoto_civil';
+  sheetId:
+    | 'sailor_moon_transform'
+    | 'stella_winx_transform'
+    | 'sailor_mercury_transform'
+    | 'sailor_jupiter_transform';
   vfxId: 'sailor_moon_vfx' | 'stella_winx_vfx' | null;
   frameIndex: number; // 0..5 (or 0..8 for 3x3)
   totalFrames?: number; // 6 for 2x3, 9 for 3x3
@@ -229,6 +241,7 @@ export type BattlePhase =
   | 'chapter2_4a'
   | 'chapter2_4b'
   | 'chapter3_school'
+  | 'chapter4_crown'
   | 'player'
   | 'animating'
   | 'enemy'
@@ -285,6 +298,8 @@ export interface ExplorationDialogue {
   portraitDataUrl?: string;
   text: string;
   offScreen?: boolean;
+  previewImageUrl?: string;
+  previewImageLabel?: string;
   choices?: TokyoNpcDialogueChoice[];
 }
 
@@ -367,6 +382,11 @@ export interface ExplorationRenderState {
   courtyardBentoDone?: boolean;
   darkPortalActive?: boolean;
   darkPortalPos?: { x: number; y: number } | null;
+  postRooftopActive?: boolean;
+  crownMamoruMet?: boolean;
+  crownSecretDoorOpen?: boolean;
+  baseScanned?: boolean;
+  bunnyBlushActive?: boolean;
   nearbyPrompt: string | null;
 }
 
@@ -524,6 +544,7 @@ export interface ForecastTargetPreview {
   guaranteedHit?: boolean;
   ignoreResPct?: number;
   damageReductionPct?: number;
+  hitChancePct?: number;
 }
 
 export interface ForecastHealPreview {
@@ -581,7 +602,10 @@ export type ExplorationSceneId =
   | '3b_corredor_1f'
   | '3b_corredor_2f'
   | '3c_patio'
-  | '3d_telhado';
+  | '3d_telhado'
+  | '5a_centro'
+  | '5b_crown'
+  | '5c_base';
 
 export interface PlazaMonsterPatrol {
   id: string;
@@ -619,6 +643,10 @@ export interface SavedExplorationSnapshot {
   defeatedPlazaMonsterIds?: string[];
   courtyardBentoDone?: boolean;
   darkPortalActive?: boolean;
+  postRooftopActive?: boolean;
+  crownMamoruMet?: boolean;
+  crownSecretDoorOpen?: boolean;
+  baseScanned?: boolean;
 }
 
 export interface SavedGameState {
@@ -631,6 +659,7 @@ export interface SavedGameState {
   isTokyoBattle?: boolean;
   isPlazaBattle?: boolean;
   isZenithBattle?: boolean;
+  isRooftopBattle?: boolean;
   mapId?:
     | 'salao_dourado'
     | 'rua_toquio_battle'

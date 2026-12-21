@@ -10,9 +10,11 @@ import {
   createLunaUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
+  createSailorJupiterUnit,
   createSailorMercuryUnit,
   createTecnaCivilUnit,
   createMakotoCivilUnit,
+  createMamoruCivilUnit,
   createTecnaWinxUnit,
   createZenithDroneUnit,
   createZenithRobotUnit,
@@ -209,6 +211,8 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createTecnaCivilUnit(),
     createTecnaWinxUnit(),
     createMakotoCivilUnit(),
+    createSailorJupiterUnit(),
+    createMamoruCivilUnit(),
     createZenithDroneUnit(1, 7, 1),
     createZenithRobotUnit(1, 8, 2),
   ];
@@ -388,15 +392,26 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                             : m.mood === 'damage'
                             ? 'Assustada'
                             : 'Caneta Júpiter'
+                          : current.templateId === 'mamoru_civil'
+                          ? m.mood === 'neutral'
+                            ? 'Neutro'
+                            : m.mood === 'battle'
+                            ? 'Amigável'
+                            : m.mood === 'damage'
+                            ? 'Pensativo'
+                            : 'Sério'
                           : current.templateId === 'sailor_mercury' ||
-                            current.templateId === 'tecna_winx'
+                            current.templateId === 'tecna_winx' ||
+                            current.templateId === 'sailor_jupiter'
                           ? m.mood === 'neutral'
                             ? 'Neutra'
                             : m.mood === 'battle'
-                            ? 'Batalha'
+                            ? current.templateId === 'sailor_jupiter'
+                              ? 'Relâmpagos'
+                              : 'Batalha'
                             : m.mood === 'damage'
                             ? 'Choque'
-                            : 'Cut-In'
+                            : 'Cut-In Suprema'
                           : m.label;
                       return (
                         <button
@@ -475,7 +490,8 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                         { state: 'angry' as const, label: 'Brava' },
                       ]
                     : current.templateId === 'tecna_civil' ||
-                      current.templateId === 'makoto_civil'
+                      current.templateId === 'makoto_civil' ||
+                      current.templateId === 'mamoru_civil'
                     ? [
                         { state: 'idle' as const, label: 'Frente' },
                         { state: 'walk' as const, label: 'Andar' },

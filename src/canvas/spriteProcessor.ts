@@ -1,4 +1,5 @@
 import type { Direction, PortraitMood, SpriteAnimState } from '../game/types';
+import { sliceTransformGridRects } from '../game/transformSequence';
 
 export interface ProcessedCharacterAssets {
   idle: Record<Direction, HTMLCanvasElement>;
@@ -47,6 +48,7 @@ export interface CharacterSheetBundleConfig {
     | 'ami_3x3'
     | 'tecna_3x2_magenta'
     | 'makoto_3x2_magenta'
+    | 'mamoru_3x2_magenta'
     | 'zenith_drone_3x3'
     | 'zenith_robot_3x3';
   sheet1Url: string;
@@ -1489,11 +1491,13 @@ async function processHero3x3Sheet(
 
   const isMoon = templateId === 'sailor_moon';
   const isStella = templateId === 'stella_winx';
+  const isJupiter = templateId === 'sailor_jupiter';
 
   // Verified per-sheet raw orientations so ALL normalized frames face RIGHT by default:
   // - sailor_moon (image_4206a66a): idle/walk/dash/damage/defeat face LEFT; melee/cast/shield/guard face RIGHT
   // - stella_winx (image_8c9fad52): idle/melee/walk/dash/damage/guard/defeat face LEFT; cast/shield face RIGHT
   // - shadow_fiend (image_4633ffb6): all 9 frames already face RIGHT
+  // - sailor_jupiter: all 9 frames already face RIGHT (1:guard, 2:melee, 3:victory, 4:cast, 5:buff, 6:run, 7:dmg, 8:block, 9:ko)
   const idleRight = orientRight(
     normalizeCharacterFrame(idleRaw, scale, 0, normOpts),
     isMoon || isStella
@@ -1539,21 +1543,29 @@ async function processHero3x3Sheet(
       up: idleRight,
     },
     walk: {
-      down: [idleRight, walk1, dash],
-      right: [idleRight, walk1, dash],
-      up: [idleRight, walk1, dash],
+      down: isJupiter ? [dash, idleRight, dash] : [idleRight, walk1, dash],
+      right: isJupiter ? [dash, idleRight, dash] : [idleRight, walk1, dash],
+      up: isJupiter ? [dash, idleRight, dash] : [idleRight, walk1, dash],
     },
     melee: [melee, melee, idleRight],
     cast: [cast, cast, cast],
     damage: [damage],
     guard: [guard],
     defeat: [defeat],
-    extraPoses: {
-      cheer: [shield],
-      jump: [dash],
-      talk: [cast],
-      angry: [melee],
-    },
+    extraPoses: isJupiter
+      ? {
+          cheer: [walk1],
+          jump: [dash],
+          talk: [cast],
+          angry: [melee],
+          guard: [guard],
+        }
+      : {
+          cheer: [shield],
+          jump: [dash],
+          talk: [cast],
+          angry: [melee],
+        },
     frameWidth: frameW,
     frameHeight: frameH,
     anchorX,
@@ -1632,11 +1644,17 @@ async function processCharacterSheets(
       await processAmiCivilBundle(templateId, bundle);
       return;
     }
-    if (bundle.layout === 'tecna_3x2_magenta' || bundle.layout === 'makoto_3x2_magenta') {
+    if (
+      bundle.layout === 'tecna_3x2_magenta' ||
+      bundle.layout === 'makoto_3x2_magenta' ||
+      bundle.layout === 'mamoru_3x2_magenta'
+    ) {
       await processTecnaCivilBundle(
         templateId,
         bundle,
-        bundle.layout === 'makoto_3x2_magenta' ? 0.01 : 0.025
+        bundle.layout === 'makoto_3x2_magenta' || bundle.layout === 'mamoru_3x2_magenta'
+          ? 0.01
+          : 0.025
       );
       return;
     }
@@ -1748,61 +1766,68 @@ export function resolveCharacterFrame(
   direction: Direction,
   animTimer: number
 ): { canvas: HTMLCanvasElement; flipX: boolean } {
+  const safeTimer = Number.isFinite(animTimer) && animTimer > 0 ? animTimer : 0;
+  const fallback =
+    assets.idle[direction] ??
+    assets.idle.down ??
+    assets.idle.right ??
+    assets.idle.left ??
+    assets.idle.up;
+  const pickLoop = (frames: HTMLCanvasElement[] | undefined, fps: number): HTMLCanvasElement => {
+    if (!frames || frames.length === 0) return fallback;
+    const raw = Math.floor(safeTimer * fps);
+    const idx = ((raw % frames.length) + frames.length) % frames.length;
+    return frames[idx] ?? fallback;
+  };
+  const pickClamped = (frames: HTMLCanvasElement[] | undefined, fps: number): HTMLCanvasElement => {
+    if (!frames || frames.length === 0) return fallback;
+    const raw = Math.floor(safeTimer * fps);
+    const idx = Math.max(0, Math.min(frames.length - 1, raw));
+    return frames[idx] ?? fallback;
+  };
+
   const extra = assets.extraPoses?.[animState];
   if (extra && extra.length > 0) {
-    const idx = Math.floor(animTimer * 8) % extra.length;
-    return { canvas: extra[idx], flipX: direction === 'left' };
+    return { canvas: pickLoop(extra, 8), flipX: direction === 'left' };
   }
 
   if (animState === 'idle') {
     // Folha 1 possui frente, esquerda, direita e costas originais (sem espelhar idle)
-    return { canvas: assets.idle[direction] ?? assets.idle.down, flipX: false };
+    return { canvas: fallback, flipX: false };
   }
 
   if (animState === 'walk') {
     const fps = assets.walkFps ?? 8;
     if (direction === 'left') {
-      const frames = assets.walk.right;
-      const idx = Math.floor(animTimer * fps) % frames.length;
-      return { canvas: frames[idx], flipX: true };
+      return { canvas: pickLoop(assets.walk.right, fps), flipX: true };
     }
     if (direction === 'right') {
-      const frames = assets.walk.right;
-      const idx = Math.floor(animTimer * fps) % frames.length;
-      return { canvas: frames[idx], flipX: false };
+      return { canvas: pickLoop(assets.walk.right, fps), flipX: false };
     }
     if (direction === 'up') {
-      const frames = assets.walk.up;
-      const idx = Math.floor(animTimer * fps) % frames.length;
-      return { canvas: frames[idx], flipX: false };
+      return { canvas: pickLoop(assets.walk.up, fps), flipX: false };
     }
-    const frames = assets.walk.down;
-    const idx = Math.floor(animTimer * fps) % frames.length;
-    return { canvas: frames[idx], flipX: false };
+    return { canvas: pickLoop(assets.walk.down, fps), flipX: false };
   }
 
   if (animState === 'melee') {
-    const frames = assets.melee;
-    const idx = Math.min(frames.length - 1, Math.floor(animTimer * 10));
-    return { canvas: frames[idx], flipX: direction === 'left' };
+    return { canvas: pickClamped(assets.melee, 10), flipX: direction === 'left' };
   }
 
   if (animState === 'cast') {
-    const frames = assets.cast;
-    const idx = Math.min(frames.length - 1, Math.floor(animTimer * 9));
-    return { canvas: frames[idx], flipX: direction === 'left' };
+    return { canvas: pickClamped(assets.cast, 9), flipX: direction === 'left' };
   }
 
   if (animState === 'guard') {
-    return { canvas: assets.guard[0], flipX: direction === 'left' };
+    return { canvas: assets.guard[0] ?? fallback, flipX: direction === 'left' };
   }
 
   if (animState === 'defeat') {
-    return { canvas: assets.defeat[0], flipX: direction === 'left' };
+    return { canvas: assets.defeat[0] ?? fallback, flipX: direction === 'left' };
   }
 
   // damage
-  return { canvas: assets.damage[0], flipX: direction === 'left' };
+  return { canvas: assets.damage[0] ?? fallback, flipX: direction === 'left' };
 }
 
 /**
@@ -2168,9 +2193,11 @@ function trimPanelBorder(canvas: HTMLCanvasElement, maxTrim = 22): HTMLCanvasEle
 const PRESERVE_BACKDROP_PORTRAIT_IDS = new Set<string>([
   'ami_civil',
   'sailor_mercury',
+  'sailor_jupiter',
   'tecna_winx',
   'tecna_civil',
   'makoto_civil',
+  'mamoru_civil',
   'classroom_haruna',
 ]);
 
@@ -2627,71 +2654,121 @@ export function getProcessedStandaloneIcon(
 const transformFramesCache = new Map<string, HTMLCanvasElement[]>();
 const transformFramesLoading = new Set<string>();
 
+function buildTransformCacheKey(
+  key: string,
+  rows: number,
+  cols: number,
+  preserveBackdrop: boolean
+): string {
+  return `${key}:${rows}x${cols}:${preserveBackdrop ? 'bg' : 'alpha'}`;
+}
+
 async function processTransformGrid(
   cacheKey: string,
   url: string,
   rows: number,
   cols: number,
-  normMode: 'feet' | 'center'
+  normMode: 'feet' | 'center',
+  preserveBackdrop = false
 ): Promise<void> {
   try {
     const img = await loadRawImage(url);
-    const clean = stripWhiteBackground(imageToCanvas(img), {
-      cleanEnclosedPockets: false,
-      edgeInset: 0,
-      floodMinWhite: 238,
-      floodMaxChroma: 18,
-    });
-    if (normMode === 'feet') {
+    const srcCanvas = imageToCanvas(img);
+    const clean = preserveBackdrop
+      ? srcCanvas
+      : stripWhiteBackground(srcCanvas, {
+          cleanEnclosedPockets: false,
+          edgeInset: 0,
+          floodMinWhite: 238,
+          floodMaxChroma: 18,
+        });
+    if (!preserveBackdrop && normMode === 'feet') {
       removeCoolNeutralEnclosedPockets(clean, 120);
     }
 
-    const cellW = Math.floor(clean.width / cols);
-    const cellH = Math.floor(clean.height / rows);
+    const rects = sliceTransformGridRects(
+      clean.width,
+      clean.height,
+      rows,
+      cols,
+      preserveBackdrop ? 0.015 : 0
+    );
     const out: HTMLCanvasElement[] = [];
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const tight = cropTightNonEmptyCell(clean, c * cellW, r * cellH, cellW, cellH);
-        if (normMode === 'feet') {
-          const fw = 256;
-          const fh = 260;
-          const targetH = 224;
-          const s = Math.min(targetH / Math.max(1, tight.height), 220 / Math.max(1, tight.width));
-          out.push(
-            normalizeCharacterFrame(tight, s, 0, {
-              frameW: fw,
-              frameH: fh,
-              anchorX: fw / 2,
-              anchorY: fh - 16,
-              smooth: true,
-            })
-          );
-        } else {
-          // Center VFX overlay symmetrically in a square 256x256 canvas for clean rotation
-          const size = 256;
-          const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d')!;
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          const s = Math.min(240 / Math.max(1, tight.width), 240 / Math.max(1, tight.height));
-          const dw = Math.round(tight.width * s);
-          const dh = Math.round(tight.height * s);
-          ctx.drawImage(
-            tight,
-            0,
-            0,
-            tight.width,
-            tight.height,
-            Math.round((size - dw) / 2),
-            Math.round((size - dh) / 2),
-            dw,
-            dh
-          );
-          out.push(canvas);
-        }
+    for (const cell of rects) {
+      if (preserveBackdrop) {
+        // Recorta exatamente 1 quadro individual (ordem 1-2-3 / 4-5-6 / 7-8-9) e suaviza as bordas
+        // para fundir o fundo cósmico azul-marinho (#0B0F26) diretamente ao spotlight da tela.
+        const size = 256;
+        const frame = document.createElement('canvas');
+        frame.width = size;
+        frame.height = size;
+        const fctx = frame.getContext('2d')!;
+        fctx.imageSmoothingEnabled = true;
+        fctx.imageSmoothingQuality = 'high';
+        fctx.drawImage(clean, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, size, size);
+
+        fctx.globalCompositeOperation = 'destination-in';
+        const feather = fctx.createRadialGradient(
+          size / 2,
+          size / 2,
+          size * 0.44,
+          size / 2,
+          size / 2,
+          size * 0.66
+        );
+        feather.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        feather.addColorStop(0.75, 'rgba(255, 255, 255, 0.92)');
+        feather.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        fctx.fillStyle = feather;
+        fctx.fillRect(0, 0, size, size);
+        fctx.globalCompositeOperation = 'source-over';
+
+        out.push(frame);
+        continue;
+      }
+
+      const cellW = Math.floor(clean.width / cols);
+      const cellH = Math.floor(clean.height / rows);
+      const tight = cropTightNonEmptyCell(clean, cell.col * cellW, cell.row * cellH, cellW, cellH);
+      if (normMode === 'feet') {
+        const fw = 256;
+        const fh = 260;
+        const targetH = 224;
+        const s = Math.min(targetH / Math.max(1, tight.height), 220 / Math.max(1, tight.width));
+        out.push(
+          normalizeCharacterFrame(tight, s, 0, {
+            frameW: fw,
+            frameH: fh,
+            anchorX: fw / 2,
+            anchorY: fh - 16,
+            smooth: true,
+          })
+        );
+      } else {
+        // Center VFX overlay symmetrically in a square 256x256 canvas for clean rotation
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d')!;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        const s = Math.min(240 / Math.max(1, tight.width), 240 / Math.max(1, tight.height));
+        const dw = Math.round(tight.width * s);
+        const dh = Math.round(tight.height * s);
+        ctx.drawImage(
+          tight,
+          0,
+          0,
+          tight.width,
+          tight.height,
+          Math.round((size - dw) / 2),
+          Math.round((size - dh) / 2),
+          dw,
+          dh
+        );
+        out.push(canvas);
       }
     }
 
@@ -2709,15 +2786,49 @@ export function getProcessedTransformFrames(
   key: string,
   url?: string | null,
   rows = 2,
-  cols = 3
+  cols = 3,
+  preserveBackdrop = false
 ): HTMLCanvasElement[] | null {
-  const cached = transformFramesCache.get(key);
+  const cacheKey = buildTransformCacheKey(key, rows, cols, preserveBackdrop);
+  const cached = transformFramesCache.get(cacheKey);
   if (cached) return cached;
-  if (url && !transformFramesLoading.has(key)) {
-    transformFramesLoading.add(key);
-    void processTransformGrid(key, url, rows, cols, 'feet');
+  if (url && !transformFramesLoading.has(cacheKey)) {
+    transformFramesLoading.add(cacheKey);
+    void processTransformGrid(cacheKey, url, rows, cols, 'feet', preserveBackdrop);
   }
   return null;
+}
+
+/** Ensures a transformation sheet is loaded and sliced before frame 1 plays. */
+export function waitForTransformFrames(
+  key: string,
+  url?: string | null,
+  rows = 2,
+  cols = 3,
+  preserveBackdrop = false,
+  timeoutMs = 1500
+): Promise<HTMLCanvasElement[] | null> {
+  const immediate = getProcessedTransformFrames(key, url, rows, cols, preserveBackdrop);
+  if (immediate || !url) return Promise.resolve(immediate);
+  const cacheKey = buildTransformCacheKey(key, rows, cols, preserveBackdrop);
+  return new Promise((resolve) => {
+    let settled = false;
+    let unsub: (() => void) | null = null;
+    const finish = (frames: HTMLCanvasElement[] | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsub?.();
+      resolve(frames);
+    };
+    const timer = window.setTimeout(() => {
+      finish(transformFramesCache.get(cacheKey) ?? null);
+    }, timeoutMs);
+    unsub = subscribeProcessedAssets(() => {
+      const ready = transformFramesCache.get(cacheKey);
+      if (ready) finish(ready);
+    });
+  });
 }
 
 /** Slices a 1x3 transformation VFX sheet into 3 centered overlays: [0]=ribbons, [1]=starburst, [2]=halo/ring. */

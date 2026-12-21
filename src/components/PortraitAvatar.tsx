@@ -56,6 +56,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
       templateId === 'tecna_winx' ||
       templateId === 'tecna_civil' ||
       templateId === 'makoto_civil' ||
+      templateId === 'mamoru_civil' ||
       templateId === 'classroom_haruna';
     const needsCutInBackdrop =
       templateId === 'bunny_civil' ||

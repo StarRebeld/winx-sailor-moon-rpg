@@ -300,6 +300,39 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     tileSize: 106,
     tileHeight: 58,
   },
+  centro_toquio: {
+    id: 'centro_toquio',
+    name: 'Centro Comercial de Tóquio',
+    backgroundUrl:
+      '/assets/aistudio/bbadb63a64149cb2b9eeac1f1a7f22b101ca8a8a96895235ed4080cab183eeee_97d714ce.png',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  salao_crown: {
+    id: 'salao_crown',
+    name: 'Salão de Jogos Crown',
+    backgroundUrl:
+      '/assets/aistudio/519a05e55b82c047647b1aae36d2173576c5cacd3cfa916c4600761558afbeaf_bea46fbf.png',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  base_secreta: {
+    id: 'base_secreta',
+    name: 'Base Secreta Subterrânea',
+    backgroundUrl:
+      '/assets/aistudio/373cd31e38d02047358bf2fa41dec41c301919c4670de2939433c0387241384d_3bf27efd.png',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
 };
 
 export const CLASSROOM_3A_SHEET_URL = '/assets/aistudio/image_960f43d6.png';
@@ -341,6 +374,8 @@ export const TRANSFORM_ASSETS = {
   stella_winx_vfx: '/assets/aistudio/image_6ba5967b.png',
   sailor_mercury_transform:
     '/assets/aistudio/5e90e41939c5f62fb68dc9ce4ecc66cbba9dd07b9726a2856af7222cb3ea3c6b_a27648d9.png',
+  sailor_jupiter_transform:
+    '/assets/aistudio/922d9540e6d9cb183e6be5365acea7d01d80811544e2338b19528ed2d05383b6_239a6434.png',
 } as const;
 
 export const PORTAL_CRASH_SHEET_URL = '/assets/aistudio/image_3f5a23b1.png';
@@ -828,6 +863,30 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     },
     archetype: 'guardian',
   },
+  mamoru_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/01a904f4fca65993303ebd6743da0206c6d47fc463eea98ff91c0eb51e25cc57_75456cf3.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'mamoru_3x2_magenta',
+      sheet1Url:
+        '/assets/aistudio/30a820296e97026e245441c2b2ab7cb7c5a6aff2e3761d39b65305bc9a05b972_d6935566.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#166534',
+      secondary: '#0F172A',
+      hair: '#0B1120',
+      skin: '#F5CBA7',
+      aura: '#38BDF8',
+      accent: '#E2E8F0',
+    },
+    archetype: 'guardian',
+  },
   zenith_drone: {
     portraitUrl: null,
     cutInUrl: null,
@@ -891,9 +950,85 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     },
     archetype: 'guardian',
   },
+  sailor_jupiter: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/a3fd82bbf94b1422a0dc17c880fcb7d56438e9dffa400e51ef4aa1023908177b_dcfed954.png',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'hero_3x3',
+      sheet1Url:
+        '/assets/aistudio/a8c5fbe36e7ddc5952f8fa3aa061bbc1f74d465e77961d848277a5be0b36b1db_4f748e3b.png',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#15803D',
+      secondary: '#14532D',
+      hair: '#78350F',
+      skin: '#FDE4D2',
+      aura: '#4ADE80',
+      accent: '#F472B6',
+    },
+    archetype: 'guardian',
+  },
 };
 
 export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
+  jupiter_ciclone_petalas: {
+    id: 'jupiter_ciclone_petalas',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#F472B6',
+    glowColor: '#4ADE80',
+    style: 'wave',
+  },
+  jupiter_carga_estatica: {
+    id: 'jupiter_carga_estatica',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 12,
+    color: '#4ADE80',
+    glowColor: '#FDE047',
+    style: 'orb',
+  },
+  jupiter_punho_relampago: {
+    id: 'jupiter_punho_relampago',
+    sheetUrl: null,
+    renderMode: 'beam',
+    frameWidth: 48,
+    frameHeight: 48,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#22C55E',
+    glowColor: '#FACC15',
+    style: 'lance',
+  },
+  jupiter_trovao_supremo: {
+    id: 'jupiter_trovao_supremo',
+    sheetUrl: null,
+    renderMode: 'area_impact',
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 2,
+    frames: 3,
+    fps: 14,
+    color: '#FACC15',
+    glowColor: '#4ADE80',
+    style: 'bolt',
+  },
   mercury_bolhas_sabao: {
     id: 'mercury_bolhas_sabao',
     sheetUrl: null,

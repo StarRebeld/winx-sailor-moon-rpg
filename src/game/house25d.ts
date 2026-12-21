@@ -33,7 +33,10 @@ export interface Scene25DConfig {
     | '3b_corredor_1f'
     | '3b_corredor_2f'
     | '3c_patio'
-    | '3d_telhado';
+    | '3d_telhado'
+    | '5a_centro'
+    | '5b_crown'
+    | '5c_base';
   walkablePolygons: PolygonCollider[];
   solidPolygons: PolygonCollider[];
   cameraBounds: { minX: number; maxX: number; minY: number; maxY: number };
@@ -753,6 +756,15 @@ export const TOKYO_2C_EXITS = {
     maxY: 392,
     signPos: { x: 278, y: 344 },
   },
+  /** South asphalt road exit leading to Centro Comercial de Tóquio & Salão Crown (Scene 5A) */
+  southCenter: {
+    minX: 878,
+    maxX: 1068,
+    minY: 642,
+    maxY: 720,
+    signPos: { x: 968, y: 668 },
+    returnPos: { x: 958, y: 598 },
+  },
 } as const;
 
 /**
@@ -1206,21 +1218,27 @@ export const SCENE_4B_25D: Scene25DConfig = {
 
 export const SCHOOL_CH3_TRIGGERS = {
   hall: {
-    startSpot: { x: 225, y: 618 },
-    stellaStartSpot: { x: 282, y: 626 },
-    courtyardDoor: { minX: 72, maxX: 332, minY: 196, maxY: 266, spawn: { x: 198, y: 274 } },
-    stairsUp1F: { minX: 1038, maxX: 1265, minY: 215, maxY: 392, spawn: { x: 1015, y: 318 } },
-    classLeft: { x: 195, y: 650 },
-    classRight: { x: 1055, y: 650 },
+    startSpot: { x: 295, y: 530 },
+    stellaStartSpot: { x: 352, y: 538 },
+    courtyardDoor: { minX: 56, maxX: 334, minY: 185, maxY: 268, spawn: { x: 198, y: 312 } },
+    courtyardDoorClick: { minX: 56, maxX: 334, minY: 65, maxY: 268 },
+    stairsUp1F: { minX: 1035, maxX: 1272, minY: 195, maxY: 398, spawn: { x: 985, y: 326 } },
+    stairsUp1FClick: { minX: 1035, maxX: 1272, minY: 65, maxY: 405 },
+    frontExit: { minX: 86, maxX: 302, minY: 622, maxY: 718, signPos: { x: 194, y: 654 } },
+    frontExitClick: { minX: 70, maxX: 345, minY: 605, maxY: 720 },
+    classLeft: { x: 194, y: 668 },
+    classRight: { x: 1062, y: 668 },
     darkPortalPos: { x: 642, y: 425 },
   },
   corridor: {
-    stairsDown: { minX: 25, maxX: 262, minY: 212, maxY: 294, spawn: { x: 195, y: 306 } },
-    stairsUp: { minX: 1018, maxX: 1255, minY: 212, maxY: 294, spawn: { x: 1085, y: 306 } },
+    stairsDown: { minX: 20, maxX: 268, minY: 175, maxY: 280, spawn: { x: 195, y: 325 } },
+    stairsDownClick: { minX: 20, maxX: 268, minY: 85, maxY: 288 },
+    stairsUp: { minX: 1012, maxX: 1265, minY: 175, maxY: 280, spawn: { x: 1085, y: 325 } },
+    stairsUpClick: { minX: 1012, maxX: 1265, minY: 85, maxY: 288 },
     darkPortalPos: { x: 642, y: 425 },
   },
   courtyard: {
-    hallDoor: { minX: 158, maxX: 326, minY: 145, maxY: 214, spawn: { x: 242, y: 224 } },
+    hallDoor: { minX: 150, maxX: 334, minY: 138, maxY: 222, spawn: { x: 242, y: 258 } },
     makotoSpot: { x: 450, y: 432, interactRadius: 112 },
     bunnyCutsceneSpot: { x: 355, y: 435 },
     stellaCutsceneSpot: { x: 322, y: 482 },
@@ -1228,7 +1246,8 @@ export const SCHOOL_CH3_TRIGGERS = {
     darkPortalPos: { x: 640, y: 392 },
   },
   rooftop: {
-    stairsDoor: { minX: 215, maxX: 395, minY: 170, maxY: 238, spawn: { x: 304, y: 252 } },
+    stairsDoor: { minX: 208, maxX: 400, minY: 156, maxY: 248, spawn: { x: 304, y: 292 } },
+    stairsDoorClick: { minX: 208, maxX: 400, minY: 80, maxY: 256 },
     centerSpot: { x: 640, y: 382 },
     darkPortalPos: { x: 880, y: 378 },
   },
@@ -1343,29 +1362,29 @@ export const SCENE_3B_HALL_25D: Scene25DConfig = {
     {
       id: 'hall_main_floor',
       points: [
-        { x: 24, y: 235 },
-        { x: 1055, y: 235 },
+        { x: 24, y: 228 },
+        { x: 1055, y: 228 },
         { x: 1055, y: 392 },
-        { x: 1255, y: 392 },
-        { x: 1255, y: 660 },
-        { x: 24, y: 660 },
+        { x: 1265, y: 392 },
+        { x: 1265, y: 696 },
+        { x: 24, y: 696 },
       ],
     },
     {
       id: 'hall_courtyard_door',
       points: [
-        { x: 76, y: 196 },
-        { x: 326, y: 196 },
-        { x: 326, y: 255 },
-        { x: 76, y: 255 },
+        { x: 56, y: 185 },
+        { x: 334, y: 185 },
+        { x: 334, y: 262 },
+        { x: 56, y: 262 },
       ],
     },
     {
       id: 'hall_right_stairs',
       points: [
-        { x: 1035, y: 215 },
-        { x: 1255, y: 215 },
-        { x: 1255, y: 405 },
+        { x: 1035, y: 195 },
+        { x: 1272, y: 195 },
+        { x: 1272, y: 405 },
         { x: 1035, y: 405 },
       ],
     },
@@ -1392,28 +1411,28 @@ export const SCENE_3B_CORRIDOR_25D: Scene25DConfig = {
     {
       id: 'corridor_main_floor',
       points: [
-        { x: 24, y: 230 },
-        { x: 1256, y: 230 },
-        { x: 1256, y: 660 },
-        { x: 24, y: 660 },
+        { x: 24, y: 226 },
+        { x: 1256, y: 226 },
+        { x: 1256, y: 668 },
+        { x: 24, y: 668 },
       ],
     },
     {
       id: 'corridor_left_stairs',
       points: [
-        { x: 28, y: 212 },
-        { x: 260, y: 212 },
-        { x: 260, y: 260 },
-        { x: 28, y: 260 },
+        { x: 22, y: 172 },
+        { x: 266, y: 172 },
+        { x: 266, y: 272 },
+        { x: 22, y: 272 },
       ],
     },
     {
       id: 'corridor_right_stairs',
       points: [
-        { x: 1020, y: 212 },
-        { x: 1254, y: 212 },
-        { x: 1254, y: 260 },
-        { x: 1020, y: 260 },
+        { x: 1014, y: 172 },
+        { x: 1262, y: 172 },
+        { x: 1262, y: 272 },
+        { x: 1014, y: 272 },
       ],
     },
   ],
@@ -1503,10 +1522,231 @@ export const SCENE_3D_ROOFTOP_25D: Scene25DConfig = {
     {
       id: 'rooftop_stair_door',
       points: [
-        { x: 222, y: 170 },
-        { x: 386, y: 170 },
-        { x: 386, y: 225 },
-        { x: 222, y: 225 },
+        { x: 210, y: 150 },
+        { x: 396, y: 150 },
+        { x: 396, y: 235 },
+        { x: 210, y: 235 },
+      ],
+    },
+  ],
+  solidPolygons: [],
+};
+
+export const CENTRO_5A_TRIGGERS = {
+  fromTokyoSpawn: { x: 300, y: 416 },
+  toTokyoExit: {
+    minX: 100,
+    maxX: 430,
+    minY: 295,
+    maxY: 390,
+    signPos: { x: 265, y: 342 },
+  },
+  fromCrownSpawn: { x: 890, y: 484 },
+  crownDoor: {
+    minX: 795,
+    maxX: 985,
+    minY: 390,
+    maxY: 454,
+    signPos: { x: 890, y: 404 },
+    interactRadius: 96,
+  },
+} as const;
+
+export const CENTRO_5A_NPC_DEFS = [
+  {
+    id: 'centro_npc_1',
+    variant: 0 as const,
+    speedPxPerSec: 46,
+    waypoints: [
+      { x: 360, y: 505 },
+      { x: 760, y: 545 },
+      { x: 960, y: 520 },
+      { x: 620, y: 485 },
+    ],
+  },
+  {
+    id: 'centro_npc_2',
+    variant: 1 as const,
+    speedPxPerSec: 42,
+    waypoints: [
+      { x: 840, y: 620 },
+      { x: 460, y: 635 },
+      { x: 410, y: 560 },
+      { x: 790, y: 565 },
+    ],
+  },
+  {
+    id: 'centro_npc_3',
+    variant: 2 as const,
+    speedPxPerSec: 38,
+    waypoints: [
+      { x: 520, y: 472 },
+      { x: 860, y: 472 },
+    ],
+  },
+] as const;
+
+export const SCENE_5A_CENTRO_25D: Scene25DConfig = {
+  id: '5a_centro',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 24,
+  walkablePolygons: [
+    {
+      id: 'centro_road_crosswalk',
+      points: [
+        { x: 100, y: 295 },
+        { x: 420, y: 295 },
+        { x: 520, y: 435 },
+        { x: 170, y: 475 },
+      ],
+    },
+    {
+      id: 'centro_promenade',
+      points: [
+        { x: 225, y: 420 },
+        { x: 550, y: 410 },
+        { x: 765, y: 400 },
+        { x: 995, y: 400 },
+        { x: 1125, y: 485 },
+        { x: 1030, y: 685 },
+        { x: 970, y: 718 },
+        { x: 300, y: 718 },
+        { x: 195, y: 565 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      id: 'centro_center_tree',
+      baseY: 446,
+      points: [
+        { x: 618, y: 392 },
+        { x: 750, y: 392 },
+        { x: 750, y: 448 },
+        { x: 618, y: 448 },
+      ],
+    },
+  ],
+};
+
+export const CROWN_5B_TRIGGERS = {
+  fromCentroSpawn: { x: 418, y: 582 },
+  fromBaseSpawn: { x: 922, y: 274 },
+  toCentroExit: {
+    minX: 255,
+    maxX: 405,
+    minY: 545,
+    maxY: 678,
+    signPos: { x: 325, y: 604 },
+  },
+  mamoruPos: { x: 1086, y: 312 },
+  mamoruTriggerZone: {
+    minX: 880,
+    maxX: 1165,
+    minY: 325,
+    maxY: 472,
+    standSpot: { x: 980, y: 394 },
+    interactRadius: 120,
+  },
+  sailorVPos: {
+    x: 768,
+    y: 232,
+    standSpot: { x: 764, y: 272 },
+    interactRadius: 92,
+  },
+  secretDoor: {
+    minX: 855,
+    maxX: 1005,
+    minY: 195,
+    maxY: 268,
+    signPos: { x: 926, y: 218 },
+  },
+} as const;
+
+export const SCENE_5B_CROWN_25D: Scene25DConfig = {
+  id: '5b_crown',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 22,
+  walkablePolygons: [
+    {
+      id: 'crown_starry_floor',
+      points: [
+        { x: 255, y: 515 },
+        { x: 425, y: 475 },
+        { x: 715, y: 358 },
+        { x: 695, y: 215 },
+        { x: 1005, y: 215 },
+        { x: 1005, y: 320 },
+        { x: 1235, y: 418 },
+        { x: 1155, y: 718 },
+        { x: 255, y: 718 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      id: 'crown_right_claw',
+      baseY: 718,
+      points: [
+        { x: 1135, y: 495 },
+        { x: 1280, y: 495 },
+        { x: 1280, y: 720 },
+        { x: 1135, y: 720 },
+      ],
+    },
+    {
+      id: 'crown_golden_counter',
+      baseY: 405,
+      points: [
+        { x: 942, y: 292 },
+        { x: 1280, y: 292 },
+        { x: 1280, y: 415 },
+        { x: 942, y: 340 },
+      ],
+    },
+  ],
+};
+
+export const BASE_5C_TRIGGERS = {
+  fromCrownSpawn: { x: 318, y: 486 },
+  toCrownExit: {
+    minX: 170,
+    maxX: 345,
+    minY: 455,
+    maxY: 575,
+    signPos: { x: 245, y: 518 },
+  },
+  tecnaPos: { x: 545, y: 322, interactRadius: 96 },
+  amiPos: { x: 765, y: 322, interactRadius: 96 },
+  terminalZone: {
+    minX: 430,
+    maxX: 880,
+    minY: 295,
+    maxY: 404,
+    standSpot: { x: 655, y: 342 },
+    interactRadius: 115,
+  },
+} as const;
+
+export const SCENE_5C_BASE_25D: Scene25DConfig = {
+  id: '5c_base',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 22,
+  walkablePolygons: [
+    {
+      id: 'base_cyber_deck',
+      points: [
+        { x: 345, y: 295 },
+        { x: 990, y: 295 },
+        { x: 1215, y: 408 },
+        { x: 1135, y: 515 },
+        { x: 865, y: 695 },
+        { x: 590, y: 695 },
+        { x: 172, y: 488 },
+        { x: 195, y: 382 },
       ],
     },
   ],
@@ -1526,6 +1766,9 @@ export function getScene25DConfig(
   if (scene === '3b_corredor_1f' || scene === '3b_corredor_2f') return SCENE_3B_CORRIDOR_25D;
   if (scene === '3c_patio') return SCENE_3C_COURTYARD_25D;
   if (scene === '3d_telhado') return SCENE_3D_ROOFTOP_25D;
+  if (scene === '5a_centro') return SCENE_5A_CENTRO_25D;
+  if (scene === '5b_crown') return SCENE_5B_CROWN_25D;
+  if (scene === '5c_base') return SCENE_5C_BASE_25D;
   return SCENE_2A_25D;
 }
 
@@ -1544,7 +1787,10 @@ export function getFootHitbox25D(
     scene === '3b_corredor_1f' ||
     scene === '3b_corredor_2f' ||
     scene === '3c_patio' ||
-    scene === '3d_telhado'
+    scene === '3d_telhado' ||
+    scene === '5a_centro' ||
+    scene === '5b_crown' ||
+    scene === '5c_base'
   ) {
     return { halfW: 9, height: 11 };
   }

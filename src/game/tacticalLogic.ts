@@ -66,6 +66,10 @@ export function getEffectiveStats(unit: Unit) {
       atk = Math.max(4, Math.round(atk * 0.75));
       mag = Math.max(4, Math.round(mag * 0.78));
       spd = Math.max(1, spd - 3);
+    } else if (eff.id === 'overcharged') {
+      atk = Math.round(atk * 1.35);
+      mag = Math.round(mag * 1.35);
+      mov += 1;
     }
   }
 
@@ -358,6 +362,31 @@ export function computeSkillAoeTiles(
     return tiles;
   }
 
+  if (shape === 'cone') {
+    const dxRaw = target.x - caster.x;
+    const dyRaw = target.y - caster.y;
+    let stepX = 1;
+    let stepY = 0;
+    if (Math.abs(dyRaw) > Math.abs(dxRaw)) {
+      stepX = 0;
+      stepY = dyRaw >= 0 ? 1 : -1;
+    } else if (dxRaw !== 0) {
+      stepX = dxRaw > 0 ? 1 : -1;
+      stepY = 0;
+    }
+    const perpX = -stepY;
+    const perpY = stepX;
+    // 3-tile frontal fan/cone straight ahead of the caster
+    const candidates: GridPoint[] = [
+      { x: caster.x + stepX, y: caster.y + stepY },
+      { x: caster.x + stepX + perpX, y: caster.y + stepY + perpY },
+      { x: caster.x + stepX - perpX, y: caster.y + stepY - perpY },
+    ];
+    return candidates.filter(
+      (pt) => inBounds(pt.x, pt.y, map) && isPassableTerrain(map.terrain[pt.y][pt.x])
+    );
+  }
+
   return computeAoeTiles(target.x, target.y, skill.aoeRadius ?? 1, map);
 }
 
@@ -451,8 +480,9 @@ export function calculateMeleeDamage(
   const roll = options?.rng ?? Math.random;
   const variance = useRng ? 0.88 + roll() * 0.26 : 1;
   const raw = Math.max(4, Math.round(baseRaw * variance));
+  const critBonus = Math.max(0, (attacker.basicAttackCritBonusPct ?? 0) / 100);
   const isCrit = useRng
-    ? roll() < Math.min(0.45, 0.12 + Math.max(0, aStats.spd - dStats.spd) * 0.035)
+    ? roll() < Math.min(0.75, 0.12 + Math.max(0, aStats.spd - dStats.spd) * 0.035 + critBonus)
     : aStats.spd - dStats.spd >= 6;
   const critDamage = isCrit ? Math.round(raw * 1.4) : raw;
   const mitigated = hasFirewallHex(defender)
@@ -485,16 +515,22 @@ export function calculateSkillDamage(
   const resMultiplier = skill.ignoreResPct
     ? Math.max(0, Math.min(1, 1 - skill.ignoreResPct))
     : 1;
-  const effectiveRes = Math.round(tStats.res * resMultiplier);
-  const baseRaw = Math.max(6, cStats.mag + skill.power - (effectiveRes + terrainBonus));
+  const effectiveDef = skill.hybridScale
+    ? Math.round((tStats.def + tStats.res * resMultiplier) * 0.5)
+    : Math.round(tStats.res * resMultiplier);
+  const offenseStat = skill.hybridScale
+    ? Math.round((cStats.atk + cStats.mag) * 0.65)
+    : cStats.mag;
+  const baseRaw = Math.max(6, offenseStat + skill.power - (effectiveDef + terrainBonus));
   const useRng = Boolean(options?.useRng);
   const roll = options?.rng ?? Math.random;
   const variance = useRng ? 0.9 + roll() * 0.24 : 1;
   const raw = Math.max(6, Math.round(baseRaw * variance));
+  const critBonus = Math.max(0, (skill.critBonusPct ?? 0) / 100);
   const isCrit =
     skill.isSupreme ||
     (useRng
-      ? roll() < Math.min(0.42, 0.14 + Math.max(0, cStats.spd - tStats.spd) * 0.035)
+      ? roll() < Math.min(0.75, 0.14 + Math.max(0, cStats.spd - tStats.spd) * 0.035 + critBonus)
       : cStats.spd - tStats.spd >= 5);
   const afterCrit = isCrit && !skill.isSupreme ? Math.round(raw * 1.35) : raw;
   const mitigated = hasFirewallHex(target)

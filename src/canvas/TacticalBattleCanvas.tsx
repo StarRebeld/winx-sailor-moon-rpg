@@ -18,9 +18,12 @@ import {
   MAGIC_ORB_TILE,
 } from '../game/scenarios';
 import {
+  BASE_5C_TRIGGERS,
+  CENTRO_5A_TRIGGERS,
   CLASSROOM_3A_COORDS,
   CLASSROOM_3A_DESKS,
   CLASSROOM_3A_NPCS,
+  CROWN_5B_TRIGGERS,
   HOUSE_1A_COORDS,
   HOUSE_1B_COORDS,
   PLAZA_2D_COORDS,
@@ -272,7 +275,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       }
       try {
       lastTime = now;
-      const dt = Math.min(rawDt, 0.05);
+      const dt = Number.isFinite(rawDt) ? Math.max(0, Math.min(rawDt, 0.05)) : 0;
       const mapSlot = MAP_ASSETS[state.map.id] ?? MAP_ASSETS.salao_dourado;
 
       const gridProj = getTacticalGridProjection(state.map.id, {
@@ -392,7 +395,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           state.exploration.scene === '3b_corredor_1f' ||
           state.exploration.scene === '3b_corredor_2f' ||
           state.exploration.scene === '3c_patio' ||
-          state.exploration.scene === '3d_telhado'
+          state.exploration.scene === '3d_telhado' ||
+          state.exploration.scene === '5a_centro' ||
+          state.exploration.scene === '5b_crown' ||
+          state.exploration.scene === '5c_base'
         ) {
           targetZoom = 1;
           boundsMinX = 0;
@@ -471,7 +477,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
 
       // Atualiza timers de animação das unidades
       for (const u of state.units) {
-        u.animTimer += dt;
+        u.animTimer = Number.isFinite(u.animTimer) ? Math.max(0, u.animTimer + dt) : 0;
         if (u.hitFlashTimer > 0) {
           u.hitFlashTimer = Math.max(0, u.hitFlashTimer - dt);
         }
@@ -1333,6 +1339,18 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               '244, 63, 94',
               'y'
             );
+            // Saída Sul (Estrada inferior): Centro Comercial de Tóquio & Salão de Jogos Crown
+            drawSignPill(
+              TOKYO_2C_EXITS.southCenter.signPos.x,
+              TOKYO_2C_EXITS.southCenter.signPos.y,
+              exp.postRooftopActive ? '↓ Salão Crown' : '↓ Centro',
+              exp.postRooftopActive
+                ? 'rgba(244, 114, 182, 0.95)'
+                : 'rgba(125, 211, 252, 0.9)',
+              exp.postRooftopActive ? '#FCE7F3' : '#BAE6FD',
+              exp.postRooftopActive ? '236, 72, 153' : '56, 189, 248',
+              'y'
+            );
           }
 
           // 2. Portal dimensional dourado-alaranjado no céu acima da avenida
@@ -1726,9 +1744,16 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           state.exploration?.scene === '3b_corredor_2f' ||
           state.exploration?.scene === '3c_patio' ||
           state.exploration?.scene === '3d_telhado');
+      const isCrownArcScene =
+        isExploration &&
+        (state.exploration?.scene === '5a_centro' ||
+          state.exploration?.scene === '5b_crown' ||
+          state.exploration?.scene === '5c_base');
       const schoolStudents2E =
         isExploration &&
-        (state.exploration?.scene === '2e_escola' || isCh3SchoolScene)
+        (state.exploration?.scene === '2e_escola' ||
+          isCh3SchoolScene ||
+          state.exploration?.scene === '5a_centro')
           ? state.exploration?.schoolStudents ?? null
           : null;
       const isClassroom3A = isExploration && state.exploration?.scene === '3a_sala';
@@ -1967,13 +1992,15 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 if (fiendBundle.smoothRender) ctx.imageSmoothingQuality = 'high';
                 ctx.translate(mob.x, mob.y);
                 if (resolved.flipX) ctx.scale(-1, 1);
-                ctx.drawImage(
-                  resolved.canvas,
-                  -fiendBundle.anchorX * scX,
-                  -fiendBundle.anchorY * scY,
-                  drawW,
-                  drawH
-                );
+                if (resolved.canvas instanceof HTMLCanvasElement) {
+                  ctx.drawImage(
+                    resolved.canvas,
+                    -fiendBundle.anchorX * scX,
+                    -fiendBundle.anchorY * scY,
+                    drawW,
+                    drawH
+                  );
+                }
                 ctx.restore();
               } else {
                 // Fallback discreto caso o sprite sheet ainda esteja carregando
@@ -2025,116 +2052,229 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             },
           });
         }
-        if (isCh3SchoolScene && state.exploration) {
-          const expCh3 = state.exploration;
-          const sceneId = expCh3.scene;
-          const drawFloorMarker = (mx: number, my: number, label: string, color = '#FDE047') => {
-            const bob = Math.sin(now * 0.005) * 4;
-            ctx.save();
-            ctx.font = 'bold 14px system-ui, sans-serif';
-            const tw = ctx.measureText(label).width;
-            const bw = tw + 22;
-            const bh = 28;
-            ctx.translate(mx, my + bob);
-            ctx.fillStyle = 'rgba(11, 15, 38, 0.88)';
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 8);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#FEF9C3';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(label, 0, 1);
-            ctx.restore();
-          };
-          tokyoDrawQueue.push({
-            sortY: 9999,
-            draw: () => {
-              if (sceneId === '3b_hall') {
-                drawFloorMarker(198, 224, '↑ Pátio Interno', '#86EFAC');
-                drawFloorMarker(
-                  1146,
-                  252,
-                  '▲ 1º Andar',
-                  expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
-                );
-              } else if (sceneId === '3b_corredor_1f') {
-                drawFloorMarker(144, 240, '▼ Hall Térreo', '#93C5FD');
-                drawFloorMarker(
-                  1136,
-                  240,
-                  '▲ 2º Andar',
-                  expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
-                );
-              } else if (sceneId === '3b_corredor_2f') {
-                drawFloorMarker(144, 240, '▼ 1º Andar', '#93C5FD');
-                drawFloorMarker(
-                  1136,
-                  240,
-                  '▲ Telhado',
-                  expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
-                );
-              } else if (sceneId === '3c_patio') {
-                drawFloorMarker(
-                  242,
-                  168,
-                  '↑ Hall Térreo',
-                  expCh3.darkPortalActive ? '#E879F9' : '#86EFAC'
-                );
-                if (!expCh3.courtyardBentoDone && expCh3.stage === 'free_roam') {
-                  drawNpcSpeechBubble(450, 316, true);
-                }
-              } else if (sceneId === '3d_telhado') {
-                drawFloorMarker(304, 186, '▼ 2º Andar', '#93C5FD');
+        tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
+      }
+
+      // Marcadores e portal dimensional das cenas da Escola Juuban (sempre visíveis, independentemente dos NPCs)
+      if (isCh3SchoolScene && state.exploration) {
+        const expCh3 = state.exploration;
+        const sceneId = expCh3.scene;
+        const drawFloorMarker = (mx: number, my: number, label: string, color = '#FDE047') => {
+          const bob = Math.sin(now * 0.005) * 4;
+          ctx.save();
+          ctx.font = 'bold 14px system-ui, sans-serif';
+          const tw = ctx.measureText(label).width;
+          const bw = tw + 22;
+          const bh = 28;
+          ctx.translate(mx, my + bob);
+          ctx.fillStyle = 'rgba(11, 15, 38, 0.9)';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FEF9C3';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, 0, 1);
+          ctx.restore();
+        };
+        tokyoDrawQueue.push({
+          sortY: 9999,
+          draw: () => {
+            if (sceneId === '3b_hall') {
+              drawFloorMarker(195, 200, '◄ Pátio', '#86EFAC');
+              drawFloorMarker(
+                1156,
+                224,
+                '▲ 1º Andar',
+                expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
+              );
+              drawFloorMarker(225, 646, '▼ Saída da Escola (Rua das Cerejeiras)', '#F472B6');
+            } else if (sceneId === '3b_corredor_1f') {
+              drawFloorMarker(144, 210, '▼ Descer Andar', '#93C5FD');
+              drawFloorMarker(
+                1138,
+                210,
+                '▲ Subir Andar',
+                expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
+              );
+            } else if (sceneId === '3b_corredor_2f') {
+              drawFloorMarker(144, 210, '▼ Descer Andar', '#93C5FD');
+              drawFloorMarker(
+                1138,
+                210,
+                '▲ Subir Andar',
+                expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
+              );
+            } else if (sceneId === '3c_patio') {
+              drawFloorMarker(
+                242,
+                168,
+                '↑ Hall Térreo',
+                expCh3.darkPortalActive ? '#E879F9' : '#86EFAC'
+              );
+              if (!expCh3.courtyardBentoDone && expCh3.stage === 'free_roam') {
+                drawNpcSpeechBubble(450, 316, true);
               }
+            } else if (sceneId === '3d_telhado') {
+              drawFloorMarker(304, 178, '▼ Descer (2º Andar)', '#93C5FD');
+            }
+          },
+        });
+        if (expCh3.darkPortalActive && expCh3.darkPortalPos) {
+          const dpx = expCh3.darkPortalPos.x;
+          const dpy = expCh3.darkPortalPos.y;
+          tokyoDrawQueue.push({
+            sortY: dpy + 12,
+            draw: () => {
+              const pulse = 0.88 + 0.12 * Math.sin(now * 0.006);
+              const spin = now * 0.0028;
+              ctx.save();
+              ctx.translate(dpx, dpy - 46);
+              ctx.globalCompositeOperation = 'lighter';
+              const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, 96 * pulse);
+              grad.addColorStop(0, 'rgba(240, 171, 252, 0.92)');
+              grad.addColorStop(0.28, 'rgba(147, 51, 234, 0.78)');
+              grad.addColorStop(0.65, 'rgba(76, 29, 149, 0.42)');
+              grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 58 * pulse, 84 * pulse, 0, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.strokeStyle = 'rgba(232, 121, 249, 0.9)';
+              ctx.lineWidth = 3;
+              for (let k = 0; k < 3; k++) {
+                const a = spin + (k * Math.PI * 2) / 3;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, (24 + k * 12) * pulse, (46 + k * 12) * pulse, a * 0.4, 0, Math.PI * 1.4);
+                ctx.stroke();
+              }
+
+              ctx.globalCompositeOperation = 'source-over';
+              const core = ctx.createRadialGradient(0, 0, 2, 0, 0, 32 * pulse);
+              core.addColorStop(0, '#090218');
+              core.addColorStop(0.68, '#2E1065');
+              core.addColorStop(1, 'rgba(168, 85, 247, 0.1)');
+              ctx.fillStyle = core;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 26 * pulse, 44 * pulse, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
             },
           });
-          if (expCh3.darkPortalActive && expCh3.darkPortalPos) {
-            const dpx = expCh3.darkPortalPos.x;
-            const dpy = expCh3.darkPortalPos.y;
-            tokyoDrawQueue.push({
-              sortY: dpy + 12,
-              draw: () => {
-                const pulse = 0.88 + 0.12 * Math.sin(now * 0.006);
-                const spin = now * 0.0028;
-                ctx.save();
-                ctx.translate(dpx, dpy - 46);
-                ctx.globalCompositeOperation = 'lighter';
-                const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, 96 * pulse);
-                grad.addColorStop(0, 'rgba(240, 171, 252, 0.92)');
-                grad.addColorStop(0.28, 'rgba(147, 51, 234, 0.78)');
-                grad.addColorStop(0.65, 'rgba(76, 29, 149, 0.42)');
-                grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-                ctx.fillStyle = grad;
-                ctx.beginPath();
-                ctx.ellipse(0, 0, 58 * pulse, 84 * pulse, 0, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.strokeStyle = 'rgba(232, 121, 249, 0.9)';
-                ctx.lineWidth = 3;
-                for (let k = 0; k < 3; k++) {
-                  const a = spin + (k * Math.PI * 2) / 3;
-                  ctx.beginPath();
-                  ctx.ellipse(0, 0, (24 + k * 12) * pulse, (46 + k * 12) * pulse, a * 0.4, 0, Math.PI * 1.4);
-                  ctx.stroke();
-                }
-
-                ctx.globalCompositeOperation = 'source-over';
-                const core = ctx.createRadialGradient(0, 0, 2, 0, 0, 32 * pulse);
-                core.addColorStop(0, '#090218');
-                core.addColorStop(0.68, '#2E1065');
-                core.addColorStop(1, 'rgba(168, 85, 247, 0.1)');
-                ctx.fillStyle = core;
-                ctx.beginPath();
-                ctx.ellipse(0, 0, 26 * pulse, 44 * pulse, 0, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-              },
-            });
-          }
         }
+        tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
+      }
+
+      if (isCrownArcScene && state.exploration) {
+        const expArc = state.exploration;
+        const arcScene = expArc.scene;
+        const drawArcMarker = (mx: number, my: number, label: string, color = '#FDE047') => {
+          const bob = Math.sin(now * 0.005) * 4;
+          ctx.save();
+          ctx.font = 'bold 14px system-ui, sans-serif';
+          const tw = ctx.measureText(label).width;
+          const bw = tw + 22;
+          const bh = 28;
+          ctx.translate(mx, my + bob);
+          ctx.fillStyle = 'rgba(11, 15, 38, 0.9)';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FEF9C3';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, 0, 1);
+          ctx.restore();
+        };
+
+        tokyoDrawQueue.push({
+          sortY: 9998,
+          draw: () => {
+            if (arcScene === '5a_centro') {
+              drawArcMarker(
+                CENTRO_5A_TRIGGERS.toTokyoExit.signPos.x,
+                CENTRO_5A_TRIGGERS.toTokyoExit.signPos.y - 16,
+                '↑ Rua das Cerejeiras',
+                '#93C5FD'
+              );
+              drawArcMarker(
+                CENTRO_5A_TRIGGERS.crownDoor.signPos.x,
+                CENTRO_5A_TRIGGERS.crownDoor.signPos.y - 18,
+                '↑ Salão Crown',
+                '#F472B6'
+              );
+            } else if (arcScene === '5b_crown') {
+              drawArcMarker(
+                CROWN_5B_TRIGGERS.toCentroExit.signPos.x,
+                CROWN_5B_TRIGGERS.toCentroExit.signPos.y - 14,
+                '↓ Centro de Tóquio',
+                '#93C5FD'
+              );
+              if (!expArc.crownMamoruMet && expArc.stage === 'free_roam') {
+                drawNpcSpeechBubble(CROWN_5B_TRIGGERS.mamoruPos.x, CROWN_5B_TRIGGERS.mamoruPos.y - 110, true);
+              }
+              drawArcMarker(
+                CROWN_5B_TRIGGERS.sailorVPos.x,
+                162,
+                expArc.crownSecretDoorOpen ? 'Sailor V' : 'Fliperama Sailor V',
+                '#F87171'
+              );
+              if (expArc.crownSecretDoorOpen) {
+                // Pulsing cyan secret portal doorway glow
+                const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
+                ctx.save();
+                ctx.fillStyle = `rgba(12, 24, 58, 0.88)`;
+                ctx.beginPath();
+                ctx.roundRect(862, 62, 134, 158, 8);
+                ctx.fill();
+                const dGrad = ctx.createRadialGradient(929, 141, 6, 929, 141, 95);
+                dGrad.addColorStop(0, `rgba(103, 232, 249, ${(0.88 + pulse * 0.12).toFixed(3)})`);
+                dGrad.addColorStop(0.55, `rgba(14, 165, 233, ${(0.45 + pulse * 0.25).toFixed(3)})`);
+                dGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+                ctx.fillStyle = dGrad;
+                ctx.fillRect(845, 50, 168, 180);
+                ctx.restore();
+                drawArcMarker(929, 178, '↑ Base Secreta', '#38BDF8');
+              }
+            } else if (arcScene === '5c_base') {
+              drawArcMarker(
+                BASE_5C_TRIGGERS.toCrownExit.signPos.x,
+                BASE_5C_TRIGGERS.toCrownExit.signPos.y - 14,
+                '↓ Salão Crown',
+                '#F472B6'
+              );
+              // Cyber radar pulse on central supercomputer consoles
+              const scanPulse = 0.5 + 0.5 * Math.sin(now * 0.0065);
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              const sGrad = ctx.createRadialGradient(655, 250, 14, 655, 250, 185);
+              sGrad.addColorStop(
+                0,
+                expArc.baseScanned
+                  ? `rgba(56, 189, 248, ${(0.3 + scanPulse * 0.2).toFixed(3)})`
+                  : `rgba(250, 204, 21, ${(0.22 + scanPulse * 0.18).toFixed(3)})`
+              );
+              sGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+              ctx.fillStyle = sGrad;
+              ctx.beginPath();
+              ctx.ellipse(655, 250, 220, 96, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+              if (!expArc.baseScanned) {
+                drawArcMarker(655, 286, 'Terminais Centrais', '#38BDF8');
+              } else {
+                drawArcMarker(655, 286, 'Varredura Ativa · Portais Detectados', '#67E8F9');
+              }
+            }
+          },
+        });
         tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
       } else if (isClassroom3A && classroomSheet3A) {
         const exp3A = state.exploration!;
@@ -2485,6 +2625,15 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               ? 1.02
               : 1.28
             : isExploration &&
+              (state.exploration?.scene === '5a_centro' ||
+                state.exploration?.scene === '5b_crown' ||
+                state.exploration?.scene === '5c_base')
+            ? unit.templateId === 'mamoru_civil'
+              ? 1.48
+              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
+              ? 1.04
+              : 1.3
+            : isExploration &&
               (state.exploration?.scene === '2a_tokyo' ||
                 state.exploration?.scene === '2d_praca' ||
                 state.exploration?.scene === '2e_escola')
@@ -2593,6 +2742,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           isExploration &&
           (state.exploration?.scene === '2d_praca' ||
             state.exploration?.scene === '2e_escola' ||
+            state.exploration?.scene === '5a_centro' ||
+            state.exploration?.scene === '5b_crown' ||
+            state.exploration?.scene === '5c_base' ||
             (state.exploration?.scene === '2a_tokyo' && state.exploration.scene2CMode)) &&
           state.exploration.stage === 'free_roam'
         ) {
@@ -2735,13 +2887,50 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           const dirFlip = resolved.flipX ? -1 : 1;
           const safeSpinX = Math.abs(spinScaleX) < 0.08 ? (spinScaleX < 0 ? -0.08 : 0.08) : spinScaleX;
           ctx.scale(dirFlip * safeSpinX * extraScaleX, breathScaleY * extraScaleY);
-          ctx.drawImage(
-            resolved.canvas,
-            -processedBundle.anchorX * scaleX,
-            -processedBundle.anchorY * scaleY,
-            drawW,
-            drawH
-          );
+          if (resolved.canvas instanceof HTMLCanvasElement) {
+            if (
+              isExploration &&
+              state.exploration?.scene === '5b_crown' &&
+              unit.templateId === 'mamoru_civil'
+            ) {
+              // Clip lower torso cleanly behind the golden counter front edge
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(-processedBundle.anchorX * scaleX - 20, -drawH - 20, drawW + 40, drawH * 0.56 + 20);
+              ctx.clip();
+              ctx.drawImage(
+                resolved.canvas,
+                -processedBundle.anchorX * scaleX,
+                -processedBundle.anchorY * scaleY,
+                drawW,
+                drawH
+              );
+              ctx.restore();
+            } else {
+              ctx.drawImage(
+                resolved.canvas,
+                -processedBundle.anchorX * scaleX,
+                -processedBundle.anchorY * scaleY,
+                drawW,
+                drawH
+              );
+            }
+          }
+          // Soft animated anime blush marks on Bunny's cheeks during the Mamoru encounter
+          if (
+            isExploration &&
+            unit.templateId === 'bunny_civil' &&
+            state.exploration?.bunnyBlushActive
+          ) {
+            const blushAlpha = 0.58 + 0.25 * Math.sin(now * 0.008);
+            ctx.save();
+            ctx.fillStyle = `rgba(251, 113, 133, ${blushAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.ellipse(-8 * spriteScale, -drawH * 0.67, 5.5 * spriteScale, 2.8 * spriteScale, 0, 0, Math.PI * 2);
+            ctx.ellipse(8 * spriteScale, -drawH * 0.67, 5.5 * spriteScale, 2.8 * spriteScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
           if (unit.hitFlashTimer > 0) {
             ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
             ctx.beginPath();
@@ -2765,7 +2954,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           const sheetSource: HTMLImageElement | HTMLCanvasElement =
             customImg ?? getCharacterSpriteSheet(unit.templateId);
 
-          const rawFrame = Math.floor(unit.animTimer * animSpec.fps);
+          const rawFrame = Math.max(0, Math.floor((Number.isFinite(unit.animTimer) ? unit.animTimer : 0) * animSpec.fps));
           const frameCol = animSpec.loop
             ? rawFrame % animSpec.frames
             : Math.min(animSpec.frames - 1, rawFrame);
@@ -3099,6 +3288,63 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                     ctx.arc(ux + Math.cos(ang) * 20 * shadowMult, feetAnchorY - 18 - (i * 6), 4.5, 0, Math.PI * 2);
                     ctx.stroke();
                   }
+                } else if (st.id === 'overcharged') {
+                  // Aura elétrica verde-limão e dourada de Sobrecarregada (+35% ATQ/MAG, +1 MOV)
+                  const ocGrad = ctx.createRadialGradient(
+                    ux,
+                    feetAnchorY - 26 * spriteScale * 0.55,
+                    6,
+                    ux,
+                    feetAnchorY - 26 * spriteScale * 0.55,
+                    38 * shadowMult
+                  );
+                  ocGrad.addColorStop(0, `rgba(217, 249, 157, ${(0.22 + 0.1 * pulse).toFixed(3)})`);
+                  ocGrad.addColorStop(0.6, `rgba(132, 204, 22, ${(0.24 + 0.12 * pulse).toFixed(3)})`);
+                  ocGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
+                  ctx.fillStyle = ocGrad;
+                  ctx.beginPath();
+                  ctx.arc(ux, feetAnchorY - 26 * spriteScale * 0.55, 38 * shadowMult, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.strokeStyle = `rgba(163, 230, 53, ${(0.72 + 0.25 * pulse).toFixed(3)})`;
+                  ctx.lineWidth = 2.3;
+                  ctx.beginPath();
+                  ctx.ellipse(ux, feetAnchorY, 27 * shadowMult, 11 * shadowMult, 0, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.fillStyle = '#FEF08A';
+                  ctx.font = 'bold 12px sans-serif';
+                  ctx.textAlign = 'center';
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText('⚡', ux + Math.cos(now * 0.008) * 24 * shadowMult, feetAnchorY - 28);
+                  ctx.fillText('⚡', ux - Math.cos(now * 0.008) * 24 * shadowMult, feetAnchorY - 14);
+                } else if (st.id === 'blind') {
+                  // Pétalas rosadas e névoa de Cegueira (-30% Acerto)
+                  ctx.strokeStyle = `rgba(244, 114, 182, ${(0.62 + 0.28 * pulse).toFixed(3)})`;
+                  ctx.lineWidth = 2;
+                  ctx.setLineDash([4, 4]);
+                  ctx.beginPath();
+                  ctx.ellipse(ux, feetAnchorY, 24 * shadowMult, 9.5 * shadowMult, 0, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.setLineDash([]);
+                  for (let i = 0; i < 3; i++) {
+                    const ang = now * 0.0034 + (i * Math.PI * 2) / 3;
+                    ctx.fillStyle = '#FBCFE8';
+                    ctx.font = 'bold 11px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('✿', ux + Math.cos(ang) * 22 * shadowMult, feetAnchorY - 24 + Math.sin(ang * 1.3) * 8);
+                  }
+                } else if (st.id === 'paralyzed') {
+                  // Arcos amarelos estáticos de Paralisia (perde próximo turno)
+                  ctx.strokeStyle = `rgba(250, 204, 21, ${(0.76 + 0.22 * pulse).toFixed(3)})`;
+                  ctx.lineWidth = 2.4;
+                  ctx.beginPath();
+                  ctx.ellipse(ux, feetAnchorY, 26 * shadowMult, 10.5 * shadowMult, 0, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.fillStyle = '#FDE047';
+                  ctx.font = 'bold 13px sans-serif';
+                  ctx.textAlign = 'center';
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText('⚡', ux + Math.sin(now * 0.014) * 16 * shadowMult, feetAnchorY - 34);
                 }
                 ctx.restore();
               }
@@ -3121,6 +3367,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                     ? 'rgba(20, 83, 45, 0.94)'
                     : st.id === 'system_overload'
                     ? 'rgba(54, 83, 20, 0.94)'
+                    : st.id === 'overcharged'
+                    ? 'rgba(26, 46, 5, 0.96)'
+                    : st.id === 'paralyzed'
+                    ? 'rgba(113, 63, 18, 0.96)'
+                    : st.id === 'blind'
+                    ? 'rgba(131, 24, 67, 0.96)'
                     : st.id === 'bubble_mist'
                     ? 'rgba(14, 116, 144, 0.94)'
                     : 'rgba(136, 19, 55, 0.94)';
@@ -3135,6 +3387,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                     ? '#4ADE80'
                     : st.id === 'system_overload'
                     ? '#BEF264'
+                    : st.id === 'overcharged'
+                    ? '#A3E635'
+                    : st.id === 'paralyzed'
+                    ? '#FDE047'
+                    : st.id === 'blind'
+                    ? '#F9A8D4'
                     : st.id === 'bubble_mist'
                     ? '#BAE6FD'
                     : '#FDA4AF';
@@ -3149,6 +3407,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                     ? '⬡'
                     : st.id === 'system_overload'
                     ? '⚡'
+                    : st.id === 'overcharged'
+                    ? '⚡'
+                    : st.id === 'paralyzed'
+                    ? '✦'
+                    : st.id === 'blind'
+                    ? '✿'
                     : st.id === 'bubble_mist'
                     ? '○'
                     : '↓';
@@ -3585,13 +3849,16 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       if (state.exploration?.transformOverlay?.active) {
         const tr = state.exploration.transformOverlay;
         const isMercury = tr.sheetId === 'sailor_mercury_transform';
+        const isJupiter = tr.sheetId === 'sailor_jupiter_transform';
         const isMoon = tr.sheetId === 'sailor_moon_transform';
-        const totalFrames = tr.totalFrames ?? (isMercury ? 9 : 6);
+        const is3x3 = isMercury || isJupiter;
+        const totalFrames = tr.totalFrames ?? (is3x3 ? 9 : 6);
         const trFrames = getProcessedTransformFrames(
           tr.sheetId,
           TRANSFORM_ASSETS[tr.sheetId],
-          isMercury ? 3 : 2,
-          3
+          is3x3 ? 3 : 2,
+          3,
+          isJupiter
         );
         const vfxFrames = tr.vfxId
           ? getProcessedTransformVfxFrames(tr.vfxId, TRANSFORM_ASSETS[tr.vfxId])
@@ -3602,7 +3869,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         const spotX = tr.x;
         const spotY = tr.y - 78 * tr.scale;
         const spotGrad = ctx.createRadialGradient(spotX, spotY, 36, spotX, spotY, 540);
-        if (isMercury) {
+        if (isJupiter) {
+          spotGrad.addColorStop(0, 'rgba(220, 252, 231, 0.26)');
+          spotGrad.addColorStop(0.28, 'rgba(74, 222, 128, 0.34)');
+          spotGrad.addColorStop(0.62, 'rgba(11, 28, 22, 0.78)');
+          spotGrad.addColorStop(1, 'rgba(4, 9, 24, 0.94)');
+        } else if (isMercury) {
           spotGrad.addColorStop(0, 'rgba(224, 242, 254, 0.24)');
           spotGrad.addColorStop(0.28, 'rgba(56, 189, 248, 0.30)');
           spotGrad.addColorStop(0.62, 'rgba(12, 74, 110, 0.72)');
@@ -3627,7 +3899,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.globalCompositeOperation = 'lighter';
           const ringR = 38 + sw * 420;
           const ringAlpha = (1 - sw) * 0.85;
-          ctx.strokeStyle = isMercury
+          ctx.strokeStyle = isJupiter
+            ? `rgba(134, 239, 172, ${ringAlpha.toFixed(3)})`
+            : isMercury
             ? `rgba(125, 211, 252, ${ringAlpha.toFixed(3)})`
             : isMoon
             ? `rgba(251, 207, 232, ${ringAlpha.toFixed(3)})`
@@ -3637,7 +3911,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.arc(spotX, spotY, ringR, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.strokeStyle = isMercury
+          ctx.strokeStyle = isJupiter
+            ? `rgba(254, 240, 138, ${(ringAlpha * 0.78).toFixed(3)})`
+            : isMercury
             ? `rgba(224, 242, 254, ${(ringAlpha * 0.75).toFixed(3)})`
             : isMoon
             ? `rgba(255, 255, 255, ${(ringAlpha * 0.7).toFixed(3)})`
@@ -3648,8 +3924,8 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.stroke();
         }
 
-        // Bolhas cristalinas orbitando Sailor Mercury durante os 9 quadros
-        if (isMercury) {
+        // Bolhas cristalinas (Mercury) ou centelhas elétricas esmeralda-douradas (Júpiter) orbitando os 9 quadros
+        if (isMercury || isJupiter) {
           ctx.globalCompositeOperation = 'lighter';
           for (let i = 0; i < 14; i++) {
             const ang = now * 0.003 + (i * Math.PI * 2) / 14;
@@ -3657,8 +3933,20 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             const bx = spotX + Math.cos(ang) * r;
             const by = spotY + Math.sin(ang * 1.15) * (r * 0.65);
             const br = (5 + (i % 4) * 3.2) * tr.scale;
-            ctx.strokeStyle = `rgba(186, 230, 253, ${(0.55 + 0.35 * Math.sin(now * 0.008 + i)).toFixed(3)})`;
-            ctx.fillStyle = `rgba(56, 189, 248, ${(0.18 + 0.14 * Math.sin(now * 0.006 + i)).toFixed(3)})`;
+            if (isJupiter) {
+              const alpha = 0.55 + 0.35 * Math.sin(now * 0.009 + i);
+              ctx.strokeStyle =
+                i % 2 === 0
+                  ? `rgba(134, 239, 172, ${alpha.toFixed(3)})`
+                  : `rgba(254, 240, 138, ${alpha.toFixed(3)})`;
+              ctx.fillStyle =
+                i % 2 === 0
+                  ? `rgba(74, 222, 128, ${(0.22 + 0.14 * Math.sin(now * 0.007 + i)).toFixed(3)})`
+                  : `rgba(250, 204, 21, ${(0.18 + 0.12 * Math.sin(now * 0.007 + i)).toFixed(3)})`;
+            } else {
+              ctx.strokeStyle = `rgba(186, 230, 253, ${(0.55 + 0.35 * Math.sin(now * 0.008 + i)).toFixed(3)})`;
+              ctx.fillStyle = `rgba(56, 189, 248, ${(0.18 + 0.14 * Math.sin(now * 0.006 + i)).toFixed(3)})`;
+            }
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(bx, by, br, 0, Math.PI * 2);
@@ -3698,13 +3986,16 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.restore();
         }
 
-        // Quadro sequencial 2x3 (1..6) ou 3x3 (1..9) da personagem
-        const poseFrame = trFrames?.[Math.max(0, Math.min(totalFrames - 1, tr.frameIndex))];
+        // Quadro individual sequencial 2x3 (1..6) ou 3x3 (1..9) da personagem — nunca exibe a grade inteira
+        const poseFrame =
+          trFrames && trFrames.length >= totalFrames
+            ? trFrames[Math.max(0, Math.min(totalFrames - 1, tr.frameIndex))]
+            : null;
         if (poseFrame) {
           ctx.save();
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          const dw = (isMercury ? 182 : 158) * tr.scale;
+          const dw = (isJupiter ? 216 : isMercury ? 182 : 158) * tr.scale;
           const dh = (poseFrame.height / Math.max(1, poseFrame.width)) * dw;
           ctx.drawImage(poseFrame, tr.x - dw / 2, tr.y - dh + 8 * tr.scale, dw, dh);
           ctx.restore();

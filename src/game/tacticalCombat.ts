@@ -42,6 +42,26 @@ export function upsertStatusEffect(
   ];
 }
 
+function hasBlindStatus(unit: Pick<Unit, 'statusEffects'>): boolean {
+  return Boolean(unit.statusEffects?.some((st) => st.id === 'blind'));
+}
+
+export function getHitChancePct(
+  attacker: Pick<Unit, 'statusEffects'>,
+  kind: 'melee' | 'skill',
+  skill?: Skill
+): number {
+  if (kind === 'skill' && skill?.guaranteedHit) return 100;
+  return hasBlindStatus(attacker) ? 70 : 100;
+}
+
+function consumeOvercharged(
+  statuses: ActiveStatusEffect[] | undefined
+): ActiveStatusEffect[] | undefined {
+  if (!statuses || !statuses.some((st) => st.id === 'overcharged')) return statuses;
+  return statuses.filter((st) => st.id !== 'overcharged');
+}
+
 export function getTerrainDefenseValue(terrain: TerrainType | undefined): number {
   if (terrain === 'galaxy_sphere') return 3;
   if (terrain === 'star_rune') return 2;
@@ -121,10 +141,14 @@ export function computeCritChancePct(
   const aStats = getEffectiveStats(attacker);
   const dStats = getEffectiveStats(defender);
   const spdDiff = Math.max(0, aStats.spd - dStats.spd);
+  const critBonus =
+    kind === 'melee'
+      ? Math.max(0, (attacker.basicAttackCritBonusPct ?? 0) / 100)
+      : Math.max(0, (skill?.critBonusPct ?? 0) / 100);
   const raw =
     kind === 'melee'
-      ? Math.min(0.45, 0.12 + spdDiff * 0.035)
-      : Math.min(0.42, 0.14 + spdDiff * 0.035);
+      ? Math.min(0.75, 0.12 + spdDiff * 0.035 + critBonus)
+      : Math.min(0.75, 0.14 + spdDiff * 0.035 + critBonus);
   return Math.round(raw * 100);
 }
 
@@ -145,11 +169,19 @@ function buildTargetPreview(
       ? Math.max(0, Math.min(1, 1 - skill.ignoreResPct))
       : 1;
   const effectiveRes = Math.round(dStats.res * resMultiplier);
+  const effectiveDef =
+    kind === 'skill' && skill?.hybridScale
+      ? Math.round((dStats.def + effectiveRes) * 0.5)
+      : effectiveRes;
+  const offenseStat =
+    kind === 'skill' && skill?.hybridScale
+      ? Math.round((aStats.atk + aStats.mag) * 0.65)
+      : aStats.mag;
 
   const baseRaw =
     kind === 'melee'
       ? Math.max(4, aStats.atk - (dStats.def + terrainBonus))
-      : Math.max(6, aStats.mag + (skill?.power ?? 0) - (effectiveRes + terrainBonus));
+      : Math.max(6, offenseStat + (skill?.power ?? 0) - (effectiveDef + terrainBonus));
 
   const minMult = kind === 'melee' ? 0.88 : 0.9;
   const maxMult = kind === 'melee' ? 1.14 : 1.14;
@@ -210,6 +242,7 @@ function buildTargetPreview(
     statusChancePct: statusCfg ? Math.round(statusCfg.chance * 100) : undefined,
     knockbackTiles: kind === 'skill' ? skill?.knockbackTiles : undefined,
     guaranteedHit: kind === 'skill' ? skill?.guaranteedHit : undefined,
+    hitChancePct: getHitChancePct(attacker, kind, skill),
     ignoreResPct: kind === 'skill' ? skill?.ignoreResPct : undefined,
     damageReductionPct: hasFw ? 30 : undefined,
   };
@@ -294,7 +327,10 @@ export function buildCombatForecast(
     pending,
     attackerName: attacker.name,
     attackerTemplateId: attacker.templateId,
-    actionName: kind === 'melee' ? 'Ataque Físico' : skill?.name ?? 'Habilidade',
+    actionName:
+      kind === 'melee'
+        ? attacker.basicAttackName ?? 'Ataque Físico'
+        : skill?.name ?? 'Habilidade',
     actionKind: kind === 'melee' ? 'melee' : 'skill',
     mpCost: kind === 'skill' && skill ? skill.mpCost : 0,
     isSupreme: Boolean(kind === 'skill' && skill?.isSupreme),
@@ -415,7 +451,19 @@ export function resolveAoeStrike(
     }
   >();
 
+  const hitChance = getHitChancePct(attacker, 'skill', skill) / 100;
+
   for (const enemy of impactedEnemies) {
+    if (hitChance < 1 && rng() >= hitChance) {
+      popups.push({
+        x: enemy.x,
+        y: enemy.y,
+        text: 'ERROU!',
+        kind: 'system',
+      });
+      continue;
+    }
+
     const s = calculateSkillDamage(attacker, enemy, skill, map, { useRng: true, rng });
     const curBarrier = enemy.barrierHp ?? 0;
     const absorbed = Math.min(curBarrier, s.amount);
@@ -423,7 +471,6 @@ export function resolveAoeStrike(
     const nextBarrier = curBarrier - absorbed;
     const newHp = Math.max(0, enemy.hp - hpDamage);
     const defeated = newHp <= 0;
-    const appliedStun = !defeated && Boolean(skill.stunChance && rng() < skill.stunChance);
     const appliedStatus =
       !defeated &&
       skill.statusEffect &&
@@ -431,6 +478,10 @@ export function resolveAoeStrike(
       rng() < skill.statusEffect.chance
         ? skill.statusEffect
         : null;
+    const appliedStun =
+      !defeated &&
+      (Boolean(skill.stunChance && rng() < skill.stunChance) ||
+        appliedStatus?.id === 'paralyzed');
 
     totalDamage += s.amount;
     if (defeated) {
@@ -469,21 +520,28 @@ export function resolveAoeStrike(
       kind: s.isCrit ? 'crit' : 'damage',
     });
 
-    if (appliedStun) {
+    if (appliedStun && appliedStatus?.id !== 'paralyzed') {
       popups.push({ x: enemy.x, y: enemy.y - 0.35, text: 'ATORDOADO!', kind: 'system' });
     }
     if (appliedStatus) {
       popups.push({
         x: enemy.x,
-        y: enemy.y - (appliedStun ? 0.65 : 0.38),
+        y: enemy.y - (appliedStun && appliedStatus.id !== 'paralyzed' ? 0.65 : 0.38),
         text: `${appliedStatus.label.toUpperCase()}!`,
         kind: 'system',
       });
       bursts.push({
         x: enemy.x,
         y: enemy.y,
-        color: appliedStatus.id === 'frozen_slow' ? '#22D3EE' : '#F43F5E',
-        count: 12,
+        color:
+          appliedStatus.id === 'frozen_slow'
+            ? '#22D3EE'
+            : appliedStatus.id === 'blind'
+            ? '#F472B6'
+            : appliedStatus.id === 'paralyzed'
+            ? '#FACC15'
+            : '#F43F5E',
+        count: 14,
       });
     }
   }
@@ -493,6 +551,7 @@ export function resolveAoeStrike(
       return {
         ...u,
         mp: Math.max(0, u.mp - skill.mpCost),
+        statusEffects: consumeOvercharged(u.statusEffects),
         hasActed: true,
         animState: 'idle' as const,
       };
@@ -610,33 +669,57 @@ export function resolveHealAction(
     };
   }
 
-  popups.push({
-    x: target.x,
-    y: target.y,
-    text: barrierGain > 0 ? `+${amount} HP · Escudo +${barrierGain}` : `+${amount} HP`,
-    kind: 'heal',
-  });
-  bursts.push({
-    x: target.x,
-    y: target.y,
-    color: skill.id === 'mercury_barreira_agua' ? '#38BDF8' : barrierGain > 0 ? '#FDE047' : '#34D399',
-    count: 22,
-  });
-
-  if (selfBuffCfg) {
-    popups.push({
+  if (skill.isSelfBuff && amount === 0 && barrierGain === 0) {
+    bursts.push({
       x: attacker.x,
-      y: attacker.y - 0.42,
-      text: `${selfBuffCfg.label.toUpperCase()}!`,
-      kind: 'system',
+      y: attacker.y,
+      color: '#A3E635',
+      count: 26,
     });
-  } else if (targetBuffCfg) {
+    if (selfBuffCfg) {
+      popups.push({
+        x: attacker.x,
+        y: attacker.y - 0.18,
+        text: `${selfBuffCfg.label.toUpperCase()}!`,
+        kind: 'system',
+      });
+    } else if (targetBuffCfg) {
+      popups.push({
+        x: target.x,
+        y: target.y - 0.18,
+        text: `${targetBuffCfg.label.toUpperCase()}!`,
+        kind: 'system',
+      });
+    }
+  } else {
     popups.push({
       x: target.x,
-      y: target.y - 0.42,
-      text: `${targetBuffCfg.label.toUpperCase()}!`,
-      kind: 'system',
+      y: target.y,
+      text: barrierGain > 0 ? `+${amount} HP · Escudo +${barrierGain}` : `+${amount} HP`,
+      kind: 'heal',
     });
+    bursts.push({
+      x: target.x,
+      y: target.y,
+      color: skill.id === 'mercury_barreira_agua' ? '#38BDF8' : barrierGain > 0 ? '#FDE047' : '#34D399',
+      count: 22,
+    });
+
+    if (selfBuffCfg) {
+      popups.push({
+        x: attacker.x,
+        y: attacker.y - 0.42,
+        text: `${selfBuffCfg.label.toUpperCase()}!`,
+        kind: 'system',
+      });
+    } else if (targetBuffCfg) {
+      popups.push({
+        x: target.x,
+        y: target.y - 0.42,
+        text: `${targetBuffCfg.label.toUpperCase()}!`,
+        kind: 'system',
+      });
+    }
   }
 
   const nextUnits = units.map((u) => {
@@ -702,6 +785,32 @@ export function resolveSingleTargetStrike(
   rng: () => number = Math.random,
   options: CombatResolutionOptions = {}
 ): CombatResolutionResult {
+  const hitChance = getHitChancePct(attacker, kind, skill) / 100;
+  if (hitChance < 1 && rng() >= hitChance) {
+    const mpSpentMiss = kind === 'skill' && skill ? skill.mpCost : 0;
+    return {
+      nextUnits: units.map((u) =>
+        u.id === attacker.id
+          ? {
+              ...u,
+              mp: Math.max(0, u.mp - mpSpentMiss),
+              statusEffects: consumeOvercharged(u.statusEffects),
+              hasActed: true,
+              animState: 'idle' as const,
+            }
+          : u
+      ),
+      popups: [{ x: target.x, y: target.y, text: 'ERROU!', kind: 'system' }],
+      bursts: [],
+      shakeTrauma: 0.08,
+      totalDamage: 0,
+      defeatedCount: 0,
+      coinsGained: 0,
+      xpGained: 0,
+      comboAllyUsed: null,
+    };
+  }
+
   const res =
     kind === 'melee'
       ? calculateMeleeDamage(attacker, target, map, { useRng: true, rng })
@@ -731,8 +840,6 @@ export function resolveSingleTargetStrike(
   const newHp = Math.max(0, target.hp - hpDamage);
   const defeated = newHp <= 0;
 
-  const appliedStun =
-    !defeated && Boolean(kind === 'skill' && skill?.stunChance && rng() < skill.stunChance);
   const appliedTargetStatus =
     !defeated &&
     kind === 'skill' &&
@@ -741,6 +848,10 @@ export function resolveSingleTargetStrike(
     rng() < skill.statusEffect.chance
       ? skill.statusEffect
       : null;
+  const appliedStun =
+    !defeated &&
+    (Boolean(kind === 'skill' && skill?.stunChance && rng() < skill.stunChance) ||
+      appliedTargetStatus?.id === 'paralyzed');
   const appliedSelfStatus =
     kind === 'skill' &&
     skill?.statusEffect &&
@@ -790,20 +901,27 @@ export function resolveSingleTargetStrike(
     });
   }
 
-  if (appliedStun) {
+  if (appliedStun && appliedTargetStatus?.id !== 'paralyzed') {
     popups.push({ x: target.x, y: target.y - (comboAlly ? 0.62 : 0.35), text: 'ATORDOADO!', kind: 'system' });
   }
   if (appliedTargetStatus) {
     popups.push({
       x: target.x,
-      y: target.y - (appliedStun ? 0.85 : comboAlly ? 0.62 : 0.4),
+      y: target.y - (appliedStun && appliedTargetStatus.id !== 'paralyzed' ? 0.85 : comboAlly ? 0.62 : 0.4),
       text: `${appliedTargetStatus.label.toUpperCase()}!`,
       kind: 'system',
     });
     bursts.push({
       x: target.x,
       y: target.y,
-      color: appliedTargetStatus.id === 'frozen_slow' ? '#22D3EE' : '#F43F5E',
+      color:
+        appliedTargetStatus.id === 'frozen_slow'
+          ? '#22D3EE'
+          : appliedTargetStatus.id === 'blind'
+          ? '#F472B6'
+          : appliedTargetStatus.id === 'paralyzed'
+          ? '#FACC15'
+          : '#F43F5E',
       count: 14,
     });
   }
@@ -865,13 +983,14 @@ export function resolveSingleTargetStrike(
 
   const nextUnits = units.map((u) => {
     if (u.id === attacker.id) {
+      const nextAttackerStatuses = consumeOvercharged(u.statusEffects);
       return {
         ...u,
         mp: Math.max(0, u.mp - mpSpent),
         barrierHp: (u.barrierHp ?? 0) + selfBarrierGain,
         statusEffects: appliedSelfStatus
-          ? upsertStatusEffect(u.statusEffects, appliedSelfStatus)
-          : u.statusEffects,
+          ? upsertStatusEffect(nextAttackerStatuses, appliedSelfStatus)
+          : nextAttackerStatuses,
         hasActed: true,
         animState: 'idle' as const,
       };

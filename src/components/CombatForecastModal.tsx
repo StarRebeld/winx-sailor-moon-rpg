@@ -138,9 +138,13 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                 <div className="flex items-center justify-end gap-1 text-[clamp(14px,2.2cqh,16px)] font-extrabold text-emerald-300">
                   <Heart className="w-4 h-4 fill-current" />+{forecast.healPreview.healAmount}
                 </div>
-              ) : (
+              ) : forecast.healPreview.affectsAdjacentAllies ? (
                 <div className="flex items-center justify-end gap-1 text-[clamp(13.5px,2.1cqh,15px)] font-extrabold text-emerald-300">
                   <Shield className="w-4 h-4" />-30% Dano
+                </div>
+              ) : (
+                <div className="flex items-center justify-end gap-1 text-[clamp(13.5px,2.1cqh,15px)] font-extrabold text-lime-300">
+                  <Zap className="w-4 h-4" />Buff
                 </div>
               )}
               {forecast.healPreview.barrierAmount > 0 && (
@@ -242,6 +246,7 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                   t.statusLabel ||
                   t.knockbackTiles ||
                   t.guaranteedHit ||
+                  (t.hitChancePct !== undefined && t.hitChancePct < 100) ||
                   t.ignoreResPct ||
                   t.damageReductionPct) && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[clamp(12px,1.85cqh,13.5px)] text-slate-100">
@@ -258,6 +263,11 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                     ) : null}
                     {t.guaranteedHit && (
                       <span className="text-emerald-300 font-bold">100% Acerto</span>
+                    )}
+                    {!t.guaranteedHit && t.hitChancePct !== undefined && t.hitChancePct < 100 && (
+                      <span className="text-pink-300 font-bold">
+                        {t.hitChancePct}% Acerto (Cegueira)
+                      </span>
                     )}
                     {t.ignoreResPct ? (
                       <span className="text-violet-200 font-bold">

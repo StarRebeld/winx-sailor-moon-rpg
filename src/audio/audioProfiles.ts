@@ -65,6 +65,7 @@ const VOICE_HIGH_SPEAKERS = new Set([
 
 const VOICE_LOW_SPEAKERS = new Set([
   'npc_vendor',
+  'mamoru_civil',
   'beryl',
   'mega_trix',
   'icy',
@@ -117,7 +118,14 @@ export function getSpeakerVoiceProfile(speakerId?: string): SpeakerVoiceProfile 
   if (VOICE_LOW_SPEAKERS.has(id)) {
     return {
       pitchClass: 'low',
-      baseFreqHz: id === 'npc_vendor' ? 238 : id === 'beryl' || id === 'mega_trix' ? 196 : 262,
+      baseFreqHz:
+        id === 'mamoru_civil'
+          ? 215
+          : id === 'npc_vendor'
+          ? 238
+          : id === 'beryl' || id === 'mega_trix'
+          ? 196
+          : 262,
       waveType: 'triangle',
       gainScale: 0.78,
       minIntervalMs: 68,
@@ -135,7 +143,7 @@ export function getSpeakerVoiceProfile(speakerId?: string): SpeakerVoiceProfile 
         ? 532
         : id === 'tecna_winx' || id === 'tecna_civil'
         ? 560
-        : id === 'makoto_civil'
+        : id === 'makoto_civil' || id === 'sailor_jupiter'
         ? 420
         : id === 'npc_naru'
         ? 462
@@ -170,6 +178,7 @@ export function getSkillCastSfx(
   if (attackerTemplateId === 'stella_winx') return 'stella_skill';
   if (attackerTemplateId === 'sailor_mercury') return 'mercury_skill';
   if (attackerTemplateId === 'tecna_winx') return 'tecna_skill';
+  if (attackerTemplateId === 'sailor_jupiter') return 'tecna_skill';
   if (attackerTemplateId === 'zenith_drone') return 'drone_laser';
   if (attackerTemplateId === 'zenith_robot') return 'robot_slash';
   return 'cast';

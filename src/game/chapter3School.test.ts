@@ -66,10 +66,19 @@ test('Juuban School maps, floor connections, obstacles, and 10x6 rooftop tactica
   assert.ok(isPointWalkable25D(SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn.x, SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn.y, hall));
   assert.ok(isPointWalkable25D(SCHOOL_CH3_TRIGGERS.hall.stairsUp1F.spawn.x, SCHOOL_CH3_TRIGGERS.hall.stairsUp1F.spawn.y, hall));
   assert.equal(isPointWalkable25D(680, 240, hall), false, 'Lockers should block walking');
+  assert.equal(
+    pointInRect(
+      SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn.x,
+      SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn.y,
+      SCHOOL_CH3_TRIGGERS.hall.courtyardDoor
+    ),
+    false,
+    'Hall courtyardDoor spawn must sit outside the trigger box'
+  );
   assert.ok(
     pointInRect(
       SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn.x,
-      SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn.y - 25,
+      240,
       SCHOOL_CH3_TRIGGERS.hall.courtyardDoor
     )
   );

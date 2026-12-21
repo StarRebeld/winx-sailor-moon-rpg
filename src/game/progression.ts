@@ -101,6 +101,7 @@ export function createDefaultHeroProgress(): HeroProgressMap {
     stella: createDefaultHeroEntry(),
     ami: createDefaultHeroEntry(),
     tecna: createDefaultHeroEntry(),
+    makoto: createDefaultHeroEntry(),
   };
 }
 
@@ -109,6 +110,7 @@ export function templateToHeroId(templateId: string): HeroId | null {
   if (templateId === 'stella_civil' || templateId === 'stella_winx') return 'stella';
   if (templateId === 'ami_civil' || templateId === 'sailor_mercury') return 'ami';
   if (templateId === 'tecna_winx') return 'tecna';
+  if (templateId === 'makoto_civil' || templateId === 'sailor_jupiter') return 'makoto';
   return null;
 }
 
@@ -201,11 +203,12 @@ export function applyXpToEntry(
 
 export type PartyLevelUpResult = LevelUpBannerEntry;
 
-const HERO_DISPLAY_NAMES: Record<HeroId, string> = {
+export const HERO_DISPLAY_NAMES: Record<HeroId, string> = {
   bunny: 'Bunny / Sailor Moon',
   stella: 'Stella',
   ami: 'Ami / Sailor Mercury',
   tecna: 'Tecna',
+  makoto: 'Makoto / Sailor Júpiter',
 };
 
 /**
@@ -402,5 +405,6 @@ export function normalizeHeroProgress(raw: unknown): HeroProgressMap {
     stella: normalizeHeroEntry(obj.stella),
     ami: normalizeHeroEntry(obj.ami),
     tecna: normalizeHeroEntry(obj.tecna),
+    makoto: normalizeHeroEntry(obj.makoto),
   };
 }

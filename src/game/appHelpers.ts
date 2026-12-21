@@ -233,8 +233,11 @@ export function getCutInAccentColor(templateId: string): string {
       return '#FB923C';
     case 'sailor_mercury':
     case 'ami_civil':
+    case 'mamoru_civil':
       return '#38BDF8';
     case 'tecna_winx':
+    case 'sailor_jupiter':
+    case 'makoto_civil':
       return '#4ADE80';
     case 'zenith_drone':
       return '#FB7185';

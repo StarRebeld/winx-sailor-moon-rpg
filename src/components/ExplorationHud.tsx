@@ -162,9 +162,13 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   const is3BCor2 = exploration.scene === '3b_corredor_2f';
   const is3CPatio = exploration.scene === '3c_patio';
   const is3DRooftop = exploration.scene === '3d_telhado';
+  const is5A = exploration.scene === '5a_centro';
+  const is5B = exploration.scene === '5b_crown';
+  const is5C = exploration.scene === '5c_base';
+  const isCrownArc = is5A || is5B || is5C;
   const isCh3School = is3BHall || is3BCor1 || is3BCor2 || is3CPatio || is3DRooftop;
   const is2C = is2A && Boolean(exploration.scene2CMode);
-  const canSwitchDuo = (is2C || is2D || is2E || isCh3School) && Boolean(onSwitchLeader);
+  const canSwitchDuo = (is2C || is2D || is2E || isCh3School || isCrownArc) && Boolean(onSwitchLeader);
   const activeLeader = exploration.activeLeader === 'stella' ? 'stella' : 'bunny';
   const showControls = exploration.stage === 'free_roam' && !dialogue;
 
@@ -238,8 +242,60 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
           },
         ];
       })()
+    : is5A
+    ? [
+        {
+          label: 'Entre no Salão de Jogos Crown',
+          done: false,
+        },
+        {
+          label: 'Ou volte para a Rua das Cerejeiras',
+          done: false,
+        },
+      ]
+    : is5B
+    ? [
+        {
+          label: 'Passe pelo balcão dourado (Mamoru)',
+          done: Boolean(exploration.crownMamoruMet),
+        },
+        {
+          label: 'Use o fliperama da Sailor V ao fundo',
+          done: Boolean(exploration.crownSecretDoorOpen),
+        },
+        ...(exploration.crownSecretDoorOpen
+          ? [
+              {
+                label: 'Entre pela porta metálica aberta',
+                done: false,
+              },
+            ]
+          : []),
+      ]
+    : is5C
+    ? [
+        {
+          label: 'Caminhe até os computadores centrais',
+          done: Boolean(exploration.baseScanned),
+        },
+        {
+          label: 'Acompanhe Tecna e Ami nos dados',
+          done: Boolean(exploration.baseScanned),
+        },
+      ]
     : isCh3School
-    ? exploration.darkPortalActive
+    ? exploration.postRooftopActive
+      ? [
+          {
+            label: 'Desça até o Hall Térreo e saia da escola',
+            done: false,
+          },
+          {
+            label: 'Siga ao Sul da Rua para o Salão Crown',
+            done: false,
+          },
+        ]
+      : exploration.darkPortalActive
       ? [
           {
             label: 'Vá até o Telhado da Escola Juuban!',
@@ -282,21 +338,34 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
           done: false,
         },
         {
-          label: 'Retorno às ruas bloqueado',
-          done: true,
+          label: exploration.postRooftopActive
+            ? 'Saída para a Rua liberada!'
+            : 'Retorno às ruas bloqueado',
+          done: !exploration.postRooftopActive,
         },
       ]
     : is2C
-    ? [
-        {
-          label: 'Praça à direita (farmar XP opcional)',
-          done: false,
-        },
-        {
-          label: 'Ponte acima: Escola Juuban (sem volta)',
-          done: false,
-        },
-      ]
+    ? exploration.postRooftopActive
+      ? [
+          {
+            label: 'Desça pela estrada Sul → Centro de Tóquio',
+            done: false,
+          },
+          {
+            label: 'Encontre o Salão de Jogos Crown',
+            done: false,
+          },
+        ]
+      : [
+          {
+            label: 'Praça à direita (farmar XP opcional)',
+            done: false,
+          },
+          {
+            label: 'Ponte acima: Escola Juuban (sem volta)',
+            done: false,
+          },
+        ]
     : is2A
     ? [
         {
@@ -360,6 +429,12 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 ? 'Cap. 3 · Pátio Interno'
                 : is3DRooftop
                 ? 'Cap. 3 · Telhado · Arena 10×6'
+                : is5A
+                ? 'Centro Comercial de Tóquio'
+                : is5B
+                ? 'Salão de Jogos Crown'
+                : is5C
+                ? 'Base Secreta Subterrânea'
                 : is2E
                 ? 'Cena 2E · Portão da Escola Juuban'
                 : is2C
@@ -474,7 +549,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
           {!hideObjectives && (
           <span className="hidden lg:inline-flex px-[clamp(8px,1cqw,11px)] py-[clamp(4px,0.75cqh,6px)] rounded-lg bg-[#0B0F26]/74 border border-purple-300/35 text-[clamp(12.5px,1.95cqh,14px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
-            {isCh3School
+            {isCrownArc
+              ? 'Capítulo 3 · Parte 2'
+              : isCh3School
               ? 'Capítulo 3 · Parte 1'
               : is4A || is4B
               ? 'Capítulo 2 · Parte 1'
@@ -705,6 +782,22 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               <span>{exploration.nearbyPrompt ?? 'Interagir'}</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Prévia visual opcional de cenário durante diálogos (ex.: Salão Crown revelado por Luna) */}
+      {dialogue?.previewImageUrl && (
+        <div className="pointer-events-none absolute top-[clamp(48px,9cqh,74px)] left-1/2 -translate-x-1/2 z-30 w-[min(460px,78cqw)] rounded-2xl overflow-hidden border-2 border-amber-300/85 bg-[#090D22]/95 shadow-[0_14px_38px_rgba(0,0,0,0.85),0_0_24px_rgba(250,204,21,0.3)]">
+          <img
+            src={dialogue.previewImageUrl}
+            alt={dialogue.previewImageLabel ?? 'Prévia do local'}
+            className="w-full aspect-video object-cover block"
+          />
+          {dialogue.previewImageLabel && (
+            <div className="px-3 py-1.5 bg-gradient-to-r from-[#0B0F26] via-[#1B1740] to-[#0B0F26] border-t border-amber-300/40 text-center text-[clamp(12px,1.9cqh,14px)] font-bold tracking-wide text-amber-200">
+              {dialogue.previewImageLabel}
+            </div>
+          )}
         </div>
       )}
 

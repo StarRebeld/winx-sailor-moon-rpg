@@ -60,14 +60,20 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
   const isPrologueBattle = Boolean(
     obj.isPrologueBattle ?? (obj.prologueCompleted === false)
   );
+  const isRooftopBattle = Boolean(
+    obj.isRooftopBattle || obj.mapId === 'escola_telhado_battle'
+  );
   const isZenithBattle = Boolean(
-    obj.isZenithBattle || obj.mapId === 'plataforma_zenite_battle'
+    !isRooftopBattle && (obj.isZenithBattle || obj.mapId === 'plataforma_zenite_battle')
   );
   const isPlazaBattle = Boolean(
-    !isZenithBattle && (obj.isPlazaBattle || obj.mapId === 'praca_comercial_battle')
+    !isRooftopBattle &&
+      !isZenithBattle &&
+      (obj.isPlazaBattle || obj.mapId === 'praca_comercial_battle')
   );
   const isTokyoBattle = Boolean(
-    !isZenithBattle &&
+    !isRooftopBattle &&
+      !isZenithBattle &&
       !isPlazaBattle &&
       (obj.isTokyoBattle || obj.mapId === 'rua_toquio_battle')
   );
@@ -75,7 +81,10 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     | 'salao_dourado'
     | 'rua_toquio_battle'
     | 'praca_comercial_battle'
-    | 'plataforma_zenite_battle' = isZenithBattle
+    | 'plataforma_zenite_battle'
+    | 'escola_telhado_battle' = isRooftopBattle
+    ? 'escola_telhado_battle'
+    : isZenithBattle
     ? 'plataforma_zenite_battle'
     : isPlazaBattle
     ? 'praca_comercial_battle'
@@ -110,6 +119,7 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     isTokyoBattle,
     isPlazaBattle,
     isZenithBattle,
+    isRooftopBattle,
     mapId,
     coins,
     inventory,

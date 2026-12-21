@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  EyeOff,
   Flame,
   Footprints,
   Heart,
@@ -403,6 +404,12 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                         ? 'bg-[#2B220B]/94 border-amber-300/85 text-amber-200'
                         : st.id === 'frozen_slow'
                         ? 'bg-[#092335]/94 border-cyan-300/85 text-cyan-200'
+                        : st.id === 'overcharged'
+                        ? 'bg-[#1A2E05]/94 border-lime-300/85 text-lime-200'
+                        : st.id === 'paralyzed'
+                        ? 'bg-[#2F2105]/94 border-yellow-300/85 text-yellow-200'
+                        : st.id === 'blind'
+                        ? 'bg-[#31102D]/94 border-pink-300/85 text-pink-200'
                         : isBuff
                         ? 'bg-[#0B2A22]/94 border-emerald-300/85 text-emerald-200'
                         : 'bg-[#2D0D20]/94 border-rose-400/85 text-rose-200'
@@ -412,6 +419,12 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       <Shield className="w-3 h-3 text-amber-300 shrink-0" />
                     ) : st.id === 'frozen_slow' ? (
                       <Snowflake className="w-3 h-3 text-cyan-300 shrink-0" />
+                    ) : st.id === 'overcharged' ? (
+                      <Zap className="w-3 h-3 text-lime-300 shrink-0" />
+                    ) : st.id === 'paralyzed' ? (
+                      <Zap className="w-3 h-3 text-yellow-300 shrink-0" />
+                    ) : st.id === 'blind' ? (
+                      <EyeOff className="w-3 h-3 text-pink-300 shrink-0" />
                     ) : (
                       <ShieldOff className="w-3 h-3 text-rose-300 shrink-0" />
                     )}
@@ -696,10 +709,14 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   >
                     <span className="flex items-center gap-2 truncate">
                       <Swords className="w-4 h-4 text-rose-300 shrink-0" />
-                      Atacar
+                      <span className="truncate">
+                        {selectedUnit.basicAttackName ?? 'Atacar'}
+                      </span>
                     </span>
-                    <span className="text-[clamp(12.5px,1.9cqh,14px)] font-mono-nums text-rose-200 shrink-0">
-                      0 MP
+                    <span className="text-[clamp(11.5px,1.8cqh,13.5px)] font-mono-nums text-rose-200 shrink-0">
+                      {selectedUnit.basicAttackCritBonusPct
+                        ? `+${selectedUnit.basicAttackCritBonusPct}% Crít`
+                        : '0 MP'}
                     </span>
                   </button>
 

@@ -339,6 +339,7 @@ interface OutcomeModalProps {
   metrics: BattleMetrics;
   isTokyoBattle?: boolean;
   isZenithBattle?: boolean;
+  isRooftopBattle?: boolean;
   hideRewards?: boolean;
   onReplay: () => void;
   onReturnTitle: () => void;
@@ -349,6 +350,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
   metrics,
   isTokyoBattle = false,
   isZenithBattle = false,
+  isRooftopBattle = false,
   hideRewards = false,
   onReplay,
   onReturnTitle,
@@ -375,11 +377,15 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
           </h2>
           <p className="text-[13px] sm:text-sm text-slate-200 leading-snug">
             {isVictory
-              ? isZenithBattle
+              ? isRooftopBattle
+                ? 'As Sailor Senshi e as Fadas Winx derrotaram Darcy no telhado da Escola Juuban — e Sailor Júpiter despertou!'
+                : isZenithBattle
                 ? 'Sailor Mercury e Tecna neutralizaram os drones corrompidos na Plataforma de Zênite!'
                 : isTokyoBattle
                 ? 'Sailor Moon e Stella derrotaram os Demônios das Sombras na Rua das Cerejeiras!'
                 : 'Galática conteve as irmãs Trix e protegeu o Salão Dourado!'
+              : isRooftopBattle
+              ? 'Darcy e seus lacaios dominaram o telhado da Escola Juuban. Reagrupe a equipe e tente novamente.'
               : isZenithBattle
               ? 'Os drones corrompidos dominaram o perímetro. Reagrupe Sailor Mercury e Tecna e tente novamente.'
               : isTokyoBattle
