@@ -345,14 +345,14 @@ test('Official Prologue script includes Parte A, Parte B tutorial battle handoff
   assert.deepEqual(
     darcy.skills.map((s) => [s.name, s.mpCost, s.maxRange, s.isSupreme]),
     [
-      ['Vórtice Sombrio', 15, 3, false],
-      ['Lâminas de Ilusão', 25, 2, false],
-      ['Névoa de Pesadelos', 35, 3, false],
-      ['Eclipse das Trevas', 50, 4, true],
+      ['Olhar Hipnótico', 15, 3, false],
+      ['Estilhaços de Escuridão', 20, 3, false],
+      ['Espelhos Ilusórios', 25, 2, false],
+      ['Eclipse das Trevas', 35, 4, true],
     ]
   );
-  assert.equal(darcy.skills[2].type, 'aoe');
-  assert.equal(darcy.skills[2].aoeRadius, 1);
+  assert.equal(darcy.skills[3].type, 'aoe');
+  assert.equal(darcy.skills[3].aoeRadius, 1);
 
   const t4Darcy = PROLOGUE_SCRIPT.find((b) => b.id === 't4_darcy_reply');
   const t6Beryl = PROLOGUE_SCRIPT.find((b) => b.id === 't6_beryl_welcome');
@@ -373,14 +373,14 @@ test('Official Prologue script includes Parte A, Parte B tutorial battle handoff
   assert.deepEqual(
     icy.skills.map((s) => [s.name, s.mpCost, s.maxRange, s.isSupreme]),
     [
-      ['Estilhaço Glacial', 15, 3, false],
-      ['Lanças de Gelo', 25, 2, false],
-      ['Nevasca Cortante', 35, 3, false],
-      ['Zero Absoluto', 50, 4, true],
+      ['Lança de Gelo', 15, 3, false],
+      ['Prisão Glacial', 20, 3, false],
+      ['Armadura de Cristal', 25, 2, false],
+      ['Nevasca Absoluta', 35, 4, true],
     ]
   );
-  assert.equal(icy.skills[2].type, 'aoe');
-  assert.equal(icy.skills[2].aoeRadius, 1);
+  assert.equal(icy.skills[3].type, 'aoe');
+  assert.equal(icy.skills[3].aoeRadius, 1);
 
   const tbIcy = PROLOGUE_SCRIPT.find((b) => b.id === 'tb_icy_fight');
   const t4Icy = PROLOGUE_SCRIPT.find((b) => b.id === 't4_icy_shock');
@@ -392,14 +392,14 @@ test('Official Prologue script includes Parte A, Parte B tutorial battle handoff
   assert.deepEqual(
     stormy.skills.map((s) => [s.name, s.mpCost, s.maxRange, s.isSupreme]),
     [
-      ['Descarga Elétrica', 15, 3, false],
-      ['Tornado de Raios', 25, 2, false],
-      ['Nuvem Trovejante', 35, 3, false],
-      ['Fúria da Tempestade', 50, 4, true],
+      ['Raio Tempestuoso', 15, 3, false],
+      ['Ciclone Elétrico', 20, 3, false],
+      ['Carga de Tempestade', 25, 2, false],
+      ['Fúria do Furacão', 35, 4, true],
     ]
   );
-  assert.equal(stormy.skills[2].type, 'aoe');
-  assert.equal(stormy.skills[2].aoeRadius, 1);
+  assert.equal(stormy.skills[3].type, 'aoe');
+  assert.equal(stormy.skills[3].aoeRadius, 1);
 
   const t3Stormy = PROLOGUE_SCRIPT.find((b) => b.id === 't3_stormy_cast');
   const t4Stormy = PROLOGUE_SCRIPT.find((b) => b.id === 't4_stormy_reply');

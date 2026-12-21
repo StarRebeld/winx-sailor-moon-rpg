@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Backpack,
   CheckCircle2,
   ChevronRight,
   Circle,
@@ -36,6 +35,7 @@ import { shouldPlayDialogueBlip } from '../audio/audioProfiles';
 import { synthAudio } from '../audio/synthAudio';
 import { PortraitAvatar } from './PortraitAvatar';
 import { TvNewsBroadcastModal } from './TvNewsBroadcastModal';
+import { HudMedallionButton } from './HudMedallionButton';
 
 interface ExplorationHudProps {
   exploration: ExplorationRenderState;
@@ -54,6 +54,7 @@ interface ExplorationHudProps {
   onToggleCutsceneSpeed?: () => void;
   onSkipCutscene?: () => void;
   onOpenInventory: () => void;
+  onOpenJournal?: () => void;
   onWakeUp: () => void;
   onDirectionDown: (dir: Direction) => void;
   onDirectionUp: (dir: Direction) => void;
@@ -83,6 +84,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   onToggleCutsceneSpeed,
   onSkipCutscene,
   onOpenInventory,
+  onOpenJournal,
   onWakeUp,
   onDirectionDown,
   onDirectionUp,
@@ -543,12 +545,12 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         </div>
         )}
 
-        {/* Controles superiores direitos */}
-        <div className="pointer-events-auto flex items-center gap-[clamp(4px,0.6cqw,7px)] shrink-0">
+          {/* Controles superiores direitos */}
+        <div className="pointer-events-auto flex items-start gap-[clamp(6px,0.85cqw,10px)] shrink-0">
           {/* Contador Global de Moedas */}
           <div
             aria-label={`Saldo: ${coins} Moedas`}
-            className="h-[clamp(30px,5.6cqh,40px)] px-[clamp(8px,1cqw,12px)] rounded-lg bg-[#0B0F26]/86 border border-amber-300/70 text-amber-200 font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold flex items-center gap-1.5 shadow-lg whitespace-nowrap shrink-0"
+            className="mt-1 h-[clamp(30px,5.4cqh,38px)] px-[clamp(8px,1cqw,12px)] rounded-lg bg-[#0B0F26]/86 border border-amber-300/70 text-amber-200 font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold flex items-center gap-1.5 shadow-lg whitespace-nowrap shrink-0"
           >
             <EconomyIcon
               id="coin"
@@ -558,41 +560,25 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             <span>{coins}</span>
           </div>
 
-          {exploration.stage === 'free_roam' && (
-            <button
-              type="button"
-              onClick={onOpenInventory}
-              aria-label="Abrir Itens / Mochila"
-              className="h-[clamp(30px,5.6cqh,40px)] px-[clamp(8px,1cqw,12px)] rounded-lg bg-[#0B0F26]/86 hover:bg-[#1A2454] border border-emerald-300/60 text-emerald-100 text-[clamp(13px,2cqh,14.5px)] font-bold flex items-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Backpack className="w-[clamp(14px,2.2cqh,17px)] h-[clamp(14px,2.2cqh,17px)] text-emerald-300 shrink-0" />
-              <span className="hidden md:inline">Itens / </span>
-              <span className="hidden sm:inline">Mochila</span>
-              <span className="px-1.5 py-[1px] rounded bg-emerald-500/25 border border-emerald-300/50 font-mono-nums text-[clamp(12px,1.8cqh,13.5px)] text-emerald-200 leading-none">
-                {inventoryCount}
-              </span>
-            </button>
-          )}
-
           {!hideObjectives && (
-          <span className="hidden lg:inline-flex px-[clamp(8px,1cqw,11px)] py-[clamp(4px,0.75cqh,6px)] rounded-lg bg-[#0B0F26]/74 border border-purple-300/35 text-[clamp(12.5px,1.95cqh,14px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
-            {isCrownArc
-              ? 'Capítulo 3 · Parte 2'
-              : isCh3School
-              ? 'Capítulo 3 · Parte 1'
-              : is4A || is4B
-              ? 'Capítulo 2 · Parte 1'
-              : is2A || is2D || is2E
-              ? 'Capítulo 1 · Parte 2'
-              : 'Capítulo 1 · Parte 1'}
-          </span>
+            <span className="mt-1 hidden lg:inline-flex px-[clamp(8px,1cqw,11px)] py-[clamp(4px,0.75cqh,6px)] rounded-lg bg-[#0B0F26]/74 border border-purple-300/35 text-[clamp(12.5px,1.95cqh,14px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
+              {isCrownArc
+                ? 'Capítulo 3 · Parte 2'
+                : isCh3School
+                ? 'Capítulo 3 · Parte 1'
+                : is4A || is4B
+                ? 'Capítulo 2 · Parte 1'
+                : is2A || is2D || is2E
+                ? 'Capítulo 1 · Parte 2'
+                : 'Capítulo 1 · Parte 1'}
+            </span>
           )}
           {isCutscene && onToggleCutsceneSpeed && (
             <button
               type="button"
               onClick={onToggleCutsceneSpeed}
               aria-label={`Velocidade da cena: ${cutsceneSpeed}x`}
-              className={`h-[clamp(30px,5.6cqh,40px)] px-[clamp(8px,1cqw,12px)] rounded-lg border font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              className={`mt-1 h-[clamp(30px,5.4cqh,38px)] px-[clamp(8px,1cqw,12px)] rounded-lg border font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                 cutsceneSpeed === 2
                   ? 'bg-amber-400 text-[#090B1A] border-amber-200'
                   : 'bg-[#0B0F26]/84 hover:bg-[#1A2454] text-amber-200 border-amber-300/50'
@@ -606,7 +592,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               type="button"
               onClick={onSkipCutscene}
               aria-label="Pular cena"
-              className="h-[clamp(30px,5.6cqh,40px)] px-[clamp(9px,1.1cqw,14px)] rounded-lg bg-[#0B0F26]/88 hover:bg-amber-400/20 border border-amber-300/60 text-amber-100 text-[clamp(13px,2.1cqh,15px)] font-bold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="mt-1 h-[clamp(30px,5.4cqh,38px)] px-[clamp(9px,1.1cqw,14px)] rounded-lg bg-[#0B0F26]/88 hover:bg-amber-400/20 border border-amber-300/60 text-amber-100 text-[clamp(13px,2.1cqh,15px)] font-bold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               Pular
             </button>
@@ -615,7 +601,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             type="button"
             onClick={onToggleAudio}
             aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
-            className="w-[clamp(30px,5.6cqh,40px)] h-[clamp(30px,5.6cqh,40px)] rounded-lg bg-[#0B0F26]/80 hover:bg-[#171F4A] border border-purple-300/40 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer shrink-0"
+            className="mt-1 w-[clamp(30px,5.4cqh,38px)] h-[clamp(30px,5.4cqh,38px)] rounded-lg bg-[#0B0F26]/80 hover:bg-[#171F4A] border border-purple-300/40 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer shrink-0"
           >
             {bgmEnabled ? (
               <Volume2 className="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)]" />
@@ -623,14 +609,44 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               <VolumeX className="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)] text-slate-400" />
             )}
           </button>
-          <button
-            type="button"
-            onClick={onOpenPause}
-            aria-label="Pausar jogo"
-            className="w-[clamp(30px,5.6cqh,40px)] h-[clamp(30px,5.6cqh,40px)] rounded-lg bg-[#0B0F26]/80 hover:bg-[#171F4A] border border-purple-300/40 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer"
-          >
-            <Pause className="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)]" />
-          </button>
+
+          {/* Medalhões HD do HUD de Exploração Livre */}
+          {exploration.stage === 'free_roam' && onOpenJournal && (
+            <HudMedallionButton
+              id="diary"
+              label="Diário"
+              ariaLabel="Abrir Diário de Missões"
+              onClick={onOpenJournal}
+            />
+          )}
+
+          {exploration.stage === 'free_roam' && (
+            <HudMedallionButton
+              id="bag"
+              label="Mochila"
+              ariaLabel="Abrir Itens / Mochila"
+              badgeCount={inventoryCount}
+              onClick={onOpenInventory}
+            />
+          )}
+
+          {exploration.stage === 'free_roam' ? (
+            <HudMedallionButton
+              id="menu"
+              label="Menu / Salvar"
+              ariaLabel="Abrir Menu e Salvar Jogo"
+              onClick={onOpenPause}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenPause}
+              aria-label="Pausar jogo"
+              className="mt-1 w-[clamp(30px,5.4cqh,38px)] h-[clamp(30px,5.4cqh,38px)] rounded-lg bg-[#0B0F26]/80 hover:bg-[#171F4A] border border-purple-300/40 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer"
+            >
+              <Pause className="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)]" />
+            </button>
+          )}
         </div>
       </div>
 

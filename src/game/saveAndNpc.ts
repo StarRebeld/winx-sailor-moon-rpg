@@ -3,9 +3,12 @@ import { isFootBlocked25D, type Scene25DConfig, type Vec2 } from './house25d';
 import { INITIAL_COINS, getDefaultInventory } from './economy';
 import { normalizeHeroProgress } from './progression';
 import {
+  createDarcyShadowSkills,
   createGalaxiaCosmicSkills,
+  createIcyGlacialSkills,
   createSailorMoonClassicSkills,
   createStellaSolarSkills,
+  createStormyTempestSkills,
 } from './scenarios';
 import type {
   InventoryItem,
@@ -125,6 +128,61 @@ export function migrateLegacyGalaxiaSkills(unit: Unit): Unit {
   };
 }
 
+const LEGACY_ICY_SKILL_IDS = new Set([
+  'icy_estilhaco_glacial',
+  'icy_lancas_gelo',
+  'icy_nevasca_cortante',
+  'icy_zero_absoluto',
+]);
+
+const LEGACY_DARCY_SKILL_IDS = new Set([
+  'darcy_vortice_sombrio',
+  'darcy_laminas_ilusao',
+  'darcy_nevoa_pesadelos',
+]);
+
+const LEGACY_STORMY_SKILL_IDS = new Set([
+  'stormy_descarga_eletrica',
+  'stormy_tornado_raios',
+  'stormy_nuvem_trovejante',
+  'stormy_furia_tempestade',
+]);
+
+/**
+ * Migra automaticamente habilidades antigas das Trix (Icy, Darcy e Stormy)
+ * para os novos kits 3x2 da 1ª Temporada (curva 15 / 20 / 25 / 35 MP),
+ * preservando HP, MP, nível, XP, posição, barreiras e status da unidade.
+ */
+export function migrateLegacyTrixSkills(unit: Unit): Unit {
+  if (!unit || !Array.isArray(unit.skills)) return unit;
+
+  if (unit.templateId === 'icy') {
+    const needsMigration =
+      unit.skills.some((sk) => sk && LEGACY_ICY_SKILL_IDS.has(sk.id)) ||
+      unit.skills.some((sk) => sk?.id === 'icy_nevasca_absoluta' && sk.mpCost !== 35);
+    if (!needsMigration) return unit;
+    return { ...unit, skills: createIcyGlacialSkills() };
+  }
+
+  if (unit.templateId === 'darcy') {
+    const needsMigration =
+      unit.skills.some((sk) => sk && LEGACY_DARCY_SKILL_IDS.has(sk.id)) ||
+      unit.skills.some((sk) => sk?.id === 'darcy_eclipse_trevas' && (sk.mpCost !== 35 || sk.type !== 'aoe'));
+    if (!needsMigration) return unit;
+    return { ...unit, skills: createDarcyShadowSkills() };
+  }
+
+  if (unit.templateId === 'stormy') {
+    const needsMigration =
+      unit.skills.some((sk) => sk && LEGACY_STORMY_SKILL_IDS.has(sk.id)) ||
+      unit.skills.some((sk) => sk?.id === 'stormy_furia_furacao' && sk.mpCost !== 35);
+    if (!needsMigration) return unit;
+    return { ...unit, skills: createStormyTempestSkills() };
+  }
+
+  return unit;
+}
+
 /**
  * Safely hydrates either legacy v1 saves or unified v2 saves from localStorage.
  */
@@ -134,7 +192,9 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
   const rawUnits = Array.isArray(obj.units) ? (obj.units as Unit[]) : null;
   if (!rawUnits || rawUnits.length === 0) return null;
   const units = rawUnits.map((u) =>
-    migrateLegacyGalaxiaSkills(migrateLegacySailorMoonSkills(migrateLegacyStellaSkills(u)))
+    migrateLegacyTrixSkills(
+      migrateLegacyGalaxiaSkills(migrateLegacySailorMoonSkills(migrateLegacyStellaSkills(u)))
+    )
   );
 
   const isPrologueBattle = Boolean(

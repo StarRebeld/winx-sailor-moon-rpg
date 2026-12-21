@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  UI_FRAME_DIARY_URL,
+  UI_HUD_MEDALLIONS_2X2_URL,
+} from '../config/assetRegistry';
+import {
+  isOuterDiaryMagentaPixel,
+  keyMagentaUiMedallionPixel,
+} from './combatVfxHelpers';
+import {
+  computeJournalMissions,
+  getUnlockedCharacterIds,
+  JOURNAL_CHARACTERS,
+  JOURNAL_STATUS_GUIDE,
+} from './journalData';
+import { createGalaxiaUnit, createPrologueBattleEnemies } from './scenarios';
+import { computeProjectedTurnOrder } from './tacticalCombat';
+
+test('HD Diary frame and 2x2 HUD medallions assets exist on disk', () => {
+  for (const url of [UI_FRAME_DIARY_URL, UI_HUD_MEDALLIONS_2X2_URL]) {
+    const diskPath = path.join(process.cwd(), 'public', url);
+    assert.ok(fs.existsSync(diskPath), `Missing HD UI asset: ${diskPath}`);
+    assert.ok(fs.statSync(diskPath).size > 50000, `HD UI asset too small: ${diskPath}`);
+  }
+});
+
+test('keyMagentaUiMedallionPixel strips outer/inner #FF00FF while protecting gold, sapphire, indigo book, and cyan lens', () => {
+  // Pure magenta and JPEG drift removed (including interior ring pockets)
+  assert.equal(keyMagentaUiMedallionPixel(255, 0, 255, 255).a, 0);
+  assert.equal(keyMagentaUiMedallionPixel(246, 14, 244, 255).a, 0);
+
+  const protectedColors: Array<[number, number, number]> = [
+    [229, 201, 123], // gold frame #E5C97B
+    [164, 114, 58],  // leather strap / bronze
+    [72, 118, 198],  // sapphire winged bag
+    [102, 74, 152],  // purple-indigo celestial book cover
+    [140, 218, 242], // bright cyan crystal magnifying lens
+    [255, 255, 255], // white sparkles & pages
+    [28, 24, 38],    // dark outline
+  ];
+
+  for (const [r, g, b] of protectedColors) {
+    assert.deepEqual(
+      keyMagentaUiMedallionPixel(r, g, b, 255),
+      { r, g, b, a: 255 },
+      `Medallion color (${r},${g},${b}) must stay opaque`
+    );
+  }
+});
+
+test('isOuterDiaryMagentaPixel matches outer magenta only and protects #0B0F26 navy and gold border', () => {
+  assert.equal(isOuterDiaryMagentaPixel(255, 0, 255), true);
+  assert.equal(isOuterDiaryMagentaPixel(247, 10, 246), true);
+
+  // Navy panel #0B0F26 and gold frame #E5C97B must NEVER be flood-filled
+  assert.equal(isOuterDiaryMagentaPixel(11, 15, 38), false);
+  assert.equal(isOuterDiaryMagentaPixel(229, 201, 123), false);
+  assert.equal(isOuterDiaryMagentaPixel(42, 79, 170), false); // sapphire corner gem
+});
+
+test('computeProjectedTurnOrder projects 6 real SPD turns, responds to buffs/debuffs, and repeats fast units', () => {
+  const galaxia = { ...createGalaxiaUnit(), id: 'g1', name: 'Galática', spd: 12, hasActed: false };
+  const enemies = createPrologueBattleEnemies();
+  const stormy = { ...enemies.find((e) => e.templateId === 'stormy')!, id: 's1', name: 'Stormy', spd: 11 };
+  const icy = { ...enemies.find((e) => e.templateId === 'icy')!, id: 'i1', name: 'Icy', spd: 10 };
+
+  const baseOrder = computeProjectedTurnOrder([galaxia, stormy, icy], 'player', 6);
+  assert.equal(baseOrder.length, 6);
+  assert.equal(baseOrder[0].unitId, 'g1');
+  assert.equal(baseOrder[1].unitId, 's1');
+  assert.equal(baseOrder[2].unitId, 'i1');
+  assert.equal(baseOrder.some((e) => e.isRepeat), true);
+
+  // Stormy buffed with Carga de Tempestade (+4 SPD -> 15) overtakes Galática (12) in next cycle
+  const chargedStormy = {
+    ...stormy,
+    statusEffects: [{ id: 'storm_charge' as const, label: 'Carga de Tempestade', kind: 'buff' as const, turnsRemaining: 2 }],
+  };
+  const slowGalaxia = {
+    ...galaxia,
+    hasActed: true,
+    statusEffects: [{ id: 'cosmic_slow' as const, label: 'Lentidão Cósmica', kind: 'debuff' as const, turnsRemaining: 2 }],
+  };
+  const buffedOrder = computeProjectedTurnOrder([slowGalaxia, chargedStormy, icy], 'player', 6);
+  assert.equal(buffedOrder[0].unitId, 's1');
+  assert.equal(buffedOrder[0].spd, 15);
+  const galaxiaNext = buffedOrder.find((e) => e.unitId === 'g1');
+  assert.ok(galaxiaNext);
+  assert.equal(galaxiaNext.spd, 8);
+  // Stormy (SPD 15) must appear at least twice before slow Galática (SPD 8) acts twice
+  const stormyCount = buffedOrder.filter((e) => e.unitId === 's1').length;
+  assert.ok(stormyCount >= 2, `Expected fast Stormy to repeat in 6 slots, got ${stormyCount}`);
+});
+
+test('Journal codex has all 11 Season 1 characters with ZERO Queen Beryl spoilers and 9 tactical status guides', () => {
+  assert.equal(JOURNAL_CHARACTERS.length, 11);
+  const expectedIds = [
+    'galaxia',
+    'sailor_moon',
+    'stella',
+    'luna',
+    'darcy',
+    'icy',
+    'stormy',
+    'tecna',
+    'sailor_mercury',
+    'sailor_jupiter',
+    'mamoru',
+  ];
+  assert.deepEqual(
+    JOURNAL_CHARACTERS.map((c) => c.id),
+    expectedIds
+  );
+
+  for (const char of JOURNAL_CHARACTERS) {
+    assert.equal(
+      /beryl/i.test(`${char.name} ${char.role} ${char.strengths} ${char.bio} ${char.unlockHint}`),
+      false,
+      `Spoiler check failed for ${char.id}: must not mention Queen Beryl`
+    );
+  }
+
+  const expectedStatuses = [
+    'blind',
+    'hypnosis',
+    'freeze',
+    'paralyzed',
+    'cosmic_slow',
+    'mirror_evasion',
+    'crystal_armor',
+    'storm_charge',
+    'cleanse',
+  ];
+  assert.deepEqual(
+    JOURNAL_STATUS_GUIDE.map((s) => s.id),
+    expectedStatuses
+  );
+});
+
+test('Journal missions and codex unlock progression accurately across Prologue to Chapter 3 Base Secreta', () => {
+  const prologueUnlocked = getUnlockedCharacterIds({ mode: 'prologue_battle' });
+  assert.equal(prologueUnlocked.has('galaxia'), true);
+  assert.equal(prologueUnlocked.has('darcy'), true);
+  assert.equal(prologueUnlocked.has('icy'), true);
+  assert.equal(prologueUnlocked.has('stormy'), true);
+  assert.equal(prologueUnlocked.has('mamoru'), false);
+  assert.equal(prologueUnlocked.has('sailor_jupiter'), false);
+
+  const baseUnlocked = getUnlockedCharacterIds({
+    mode: 'exploration',
+    scene: '5c_base',
+    crownMamoruMet: true,
+  });
+  assert.equal(baseUnlocked.size, 11);
+
+  const street2C = computeJournalMissions({
+    mode: 'exploration',
+    scene: '2a_tokyo',
+    scene2CMode: true,
+    collectedClassroomSnacks: ['3a_principal:desk_empty_stella'],
+    crownSecretDoorOpen: false,
+  });
+  assert.match(street2C.primary.hint, /Praça Comercial/i);
+  assert.equal(street2C.secondary.length, 3);
+  assert.equal(street2C.secondary[0].progressText?.startsWith('1/'), true);
+
+  const crownOpen = computeJournalMissions({
+    mode: 'exploration',
+    scene: '5b_crown',
+    crownSecretDoorOpen: true,
+  });
+  assert.match(crownOpen.primary.title, /Base Secreta/i);
+  assert.equal(crownOpen.secondary[1].done, true);
+});

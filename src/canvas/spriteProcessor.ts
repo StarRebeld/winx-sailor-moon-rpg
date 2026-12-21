@@ -1,10 +1,16 @@
 import type { Direction, PortraitMood, SpriteAnimState } from '../game/types';
-import { sliceTransformGridRects } from '../game/transformSequence';
+import {
+  sliceTransformGridRects,
+  stripOuterMagentaFloodFillRgba,
+} from '../game/transformSequence';
 import {
   keyMagentaCosmicPixel,
   keyMagentaPastelPixel,
   keyMagentaSelectivePixel,
   keyMagentaSolarPixel,
+  keyMagentaTrixPixel,
+  keyMagentaUiMedallionPixel,
+  isOuterDiaryMagentaPixel,
   type EffectChromaKeyMode,
 } from '../game/combatVfxHelpers';
 
@@ -73,6 +79,7 @@ export interface EffectSheetConfig {
   cellAligned?: boolean;
   cols?: number;
   rows?: number;
+  insetPx?: number;
   chromaKey?: EffectChromaKeyMode;
 }
 
@@ -617,10 +624,13 @@ async function processDarcySheet(
       up: walkCycle,
     },
     melee: [idleRight, meleeNorm, meleeNorm],
-    cast: [cast1Norm, cast2Norm, cast2Norm],
+    cast: [cast1Norm, cast1Norm, cast2Norm],
     damage: [hurtNorm],
     guard: [guardNorm],
     defeat: [defeatNorm],
+    extraPoses: {
+      cheer: [cast2Norm],
+    },
     frameWidth: NORM_W,
     frameHeight: NORM_H,
     anchorX: NORM_ANCHOR_X,
@@ -2283,6 +2293,87 @@ function stripMagentaCosmicBackground(src: HTMLCanvasElement): HTMLCanvasElement
   return out;
 }
 
+/**
+ * Chroma-key magenta (#FF00FF) proporcional para as 12 folhas VFX 3x2 das Trix
+ * (Darcy, Icy e Stormy), preservando sombras obsidiana/índigo, névoa glacial e raios.
+ */
+function stripMagentaTrixBackground(src: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  const w = out.width;
+  const h = out.height;
+
+  const corners = [
+    [4, 4],
+    [Math.max(0, w - 5), 4],
+    [4, Math.max(0, h - 5)],
+    [Math.max(0, w - 5), Math.max(0, h - 5)],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of corners) {
+    const cp = (cy * w + cx) * 4;
+    bgR += d[cp];
+    bgG += d[cp + 1];
+    bgB += d[cp + 2];
+  }
+  bgR /= corners.length;
+  bgG /= corners.length;
+  bgB /= corners.length;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const keyed = keyMagentaTrixPixel(
+      d[i],
+      d[i + 1],
+      d[i + 2],
+      d[i + 3],
+      bgR,
+      bgG,
+      bgB
+    );
+    d[i] = keyed.r;
+    d[i + 1] = keyed.g;
+    d[i + 2] = keyed.b;
+    d[i + 3] = keyed.a;
+  }
+
+  // Suavização gentil de borda (1px adjacente ao fundo transparente) sem afetar sombras/raios
+  const alphaSnap = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) {
+    alphaSnap[p] = d[p * 4 + 3];
+  }
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      const a = alphaSnap[idx];
+      if (a === 0) continue;
+      const touchesTransparent =
+        alphaSnap[idx - 1] === 0 ||
+        alphaSnap[idx + 1] === 0 ||
+        alphaSnap[idx - w] === 0 ||
+        alphaSnap[idx + w] === 0;
+      if (!touchesTransparent) continue;
+      const p4 = idx * 4;
+      const r = d[p4];
+      const g = d[p4 + 1];
+      const b = d[p4 + 2];
+      if (Math.min(r, b) - g > 90 && Math.abs(r - b) < 30) {
+        d[p4 + 3] = Math.round(a * 0.46);
+        d[p4] = Math.max(g, Math.round(r * 0.78));
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
 async function processEffectSheet(
   effectId: string,
   config: EffectSheetConfig
@@ -2291,7 +2382,9 @@ async function processEffectSheet(
     const img = await loadRawImage(config.sheetUrl);
     const rawCanvas = imageToCanvas(img);
     const clean =
-      config.chromaKey === 'magenta_cosmic'
+      config.chromaKey === 'magenta_trix'
+        ? stripMagentaTrixBackground(rawCanvas)
+        : config.chromaKey === 'magenta_cosmic'
         ? stripMagentaCosmicBackground(rawCanvas)
         : config.chromaKey === 'magenta_pastel'
         ? stripMagentaPastelBackground(rawCanvas)
@@ -2312,23 +2405,26 @@ async function processEffectSheet(
     if (config.cols && config.rows && config.cols > 0 && config.rows > 0) {
       const cols = config.cols;
       const rows = config.rows;
+      const inset = Math.max(0, Math.floor(config.insetPx ?? 0));
       const cellW = Math.floor(clean.width / cols);
       const cellH = Math.floor(clean.height / rows);
+      const innerW = Math.max(1, cellW - inset * 2);
+      const innerH = Math.max(1, cellH - inset * 2);
       const normalized: HTMLCanvasElement[] = [];
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           if (normalized.length >= config.frames) break;
-          const sx = Math.round((c * clean.width) / cols);
-          const sy = Math.round((r * clean.height) / rows);
-          const sw = Math.min(cellW, clean.width - sx);
-          const sh = Math.min(cellH, clean.height - sy);
+          const sx = Math.round((c * clean.width) / cols) + inset;
+          const sy = Math.round((r * clean.height) / rows) + inset;
+          const sw = Math.min(innerW, clean.width - sx);
+          const sh = Math.min(innerH, clean.height - sy);
           normalized.push(cropCanvasRegion(clean, sx, sy, Math.max(1, sw), Math.max(1, sh)));
         }
       }
       effectAssetCache.set(effectId, {
         frames: normalized,
-        width: cellW,
-        height: cellH,
+        width: innerW,
+        height: innerH,
       });
       notifyAssetListeners();
       return;
@@ -3005,13 +3101,15 @@ export function getProcessedStandaloneIcon(
 const transformFramesCache = new Map<string, HTMLCanvasElement[]>();
 const transformFramesLoading = new Set<string>();
 
+export type TransformChromaMode = 'white' | 'preserve' | 'magenta_outer_flood';
+
 function buildTransformCacheKey(
   key: string,
   rows: number,
   cols: number,
-  preserveBackdrop: boolean
+  mode: TransformChromaMode
 ): string {
-  return `${key}:${rows}x${cols}:${preserveBackdrop ? 'bg' : 'alpha'}`;
+  return `${key}:${rows}x${cols}:${mode}`;
 }
 
 async function processTransformGrid(
@@ -3020,20 +3118,23 @@ async function processTransformGrid(
   rows: number,
   cols: number,
   normMode: 'feet' | 'center',
-  preserveBackdrop = false
+  chromaMode: TransformChromaMode = 'white'
 ): Promise<void> {
   try {
     const img = await loadRawImage(url);
     const srcCanvas = imageToCanvas(img);
-    const clean = preserveBackdrop
-      ? srcCanvas
-      : stripWhiteBackground(srcCanvas, {
-          cleanEnclosedPockets: false,
-          edgeInset: 0,
-          floodMinWhite: 238,
-          floodMaxChroma: 18,
-        });
-    if (!preserveBackdrop && normMode === 'feet') {
+    const preserveBackdrop = chromaMode === 'preserve';
+    const isOuterMagenta = chromaMode === 'magenta_outer_flood';
+    const clean =
+      preserveBackdrop || isOuterMagenta
+        ? srcCanvas
+        : stripWhiteBackground(srcCanvas, {
+            cleanEnclosedPockets: false,
+            edgeInset: 0,
+            floodMinWhite: 238,
+            floodMaxChroma: 18,
+          });
+    if (chromaMode === 'white' && normMode === 'feet') {
       removeCoolNeutralEnclosedPockets(clean, 120);
     }
 
@@ -3042,7 +3143,7 @@ async function processTransformGrid(
       clean.height,
       rows,
       cols,
-      preserveBackdrop ? 0.015 : 0
+      preserveBackdrop ? 0.015 : isOuterMagenta ? 0.008 : 0
     );
     const out: HTMLCanvasElement[] = [];
 
@@ -3081,7 +3182,39 @@ async function processTransformGrid(
 
       const cellW = Math.floor(clean.width / cols);
       const cellH = Math.floor(clean.height / rows);
-      const tight = cropTightNonEmptyCell(clean, cell.col * cellW, cell.row * cellH, cellW, cellH);
+      let cellCanvas: HTMLCanvasElement = clean;
+      let cropX = cell.col * cellW;
+      let cropY = cell.row * cellH;
+      let cropW = cellW;
+      let cropH = cellH;
+
+      if (isOuterMagenta) {
+        const sliced = document.createElement('canvas');
+        sliced.width = cell.sw;
+        sliced.height = cell.sh;
+        const sctx = sliced.getContext('2d', { willReadFrequently: true })!;
+        sctx.drawImage(
+          clean,
+          cell.sx,
+          cell.sy,
+          cell.sw,
+          cell.sh,
+          0,
+          0,
+          cell.sw,
+          cell.sh
+        );
+        const imgData = sctx.getImageData(0, 0, sliced.width, sliced.height);
+        stripOuterMagentaFloodFillRgba(imgData.data, sliced.width, sliced.height);
+        sctx.putImageData(imgData, 0, 0);
+        cellCanvas = sliced;
+        cropX = 0;
+        cropY = 0;
+        cropW = sliced.width;
+        cropH = sliced.height;
+      }
+
+      const tight = cropTightNonEmptyCell(cellCanvas, cropX, cropY, cropW, cropH);
       if (normMode === 'feet') {
         const fw = 256;
         const fh = 260;
@@ -3138,14 +3271,20 @@ export function getProcessedTransformFrames(
   url?: string | null,
   rows = 2,
   cols = 3,
-  preserveBackdrop = false
+  preserveBackdropOrMode: boolean | TransformChromaMode = false
 ): HTMLCanvasElement[] | null {
-  const cacheKey = buildTransformCacheKey(key, rows, cols, preserveBackdrop);
+  const mode: TransformChromaMode =
+    typeof preserveBackdropOrMode === 'string'
+      ? preserveBackdropOrMode
+      : preserveBackdropOrMode
+      ? 'preserve'
+      : 'white';
+  const cacheKey = buildTransformCacheKey(key, rows, cols, mode);
   const cached = transformFramesCache.get(cacheKey);
   if (cached) return cached;
   if (url && !transformFramesLoading.has(cacheKey)) {
     transformFramesLoading.add(cacheKey);
-    void processTransformGrid(cacheKey, url, rows, cols, 'feet', preserveBackdrop);
+    void processTransformGrid(cacheKey, url, rows, cols, 'feet', mode);
   }
   return null;
 }
@@ -3156,12 +3295,18 @@ export function waitForTransformFrames(
   url?: string | null,
   rows = 2,
   cols = 3,
-  preserveBackdrop = false,
+  preserveBackdropOrMode: boolean | TransformChromaMode = false,
   timeoutMs = 1500
 ): Promise<HTMLCanvasElement[] | null> {
-  const immediate = getProcessedTransformFrames(key, url, rows, cols, preserveBackdrop);
+  const mode: TransformChromaMode =
+    typeof preserveBackdropOrMode === 'string'
+      ? preserveBackdropOrMode
+      : preserveBackdropOrMode
+      ? 'preserve'
+      : 'white';
+  const immediate = getProcessedTransformFrames(key, url, rows, cols, mode);
   if (immediate || !url) return Promise.resolve(immediate);
-  const cacheKey = buildTransformCacheKey(key, rows, cols, preserveBackdrop);
+  const cacheKey = buildTransformCacheKey(key, rows, cols, mode);
   return new Promise((resolve) => {
     let settled = false;
     let unsub: (() => void) | null = null;
@@ -4668,6 +4813,242 @@ async function processZenithEnemyBundle(
 
 export function getProcessedZenithEnemiesCache(): ProcessedZenithEnemiesSheet | null {
   return zenithEnemiesCache;
+}
+
+// ============================================================================
+// HD UI Assets — 2x2 Celestial Medallions & Ornamental Diary Frame
+// ============================================================================
+
+export interface ProcessedHudMedallions {
+  diary: string;
+  bag: string;
+  inspect: string;
+  menu: string;
+}
+
+let hudMedallionsCache: ProcessedHudMedallions | null = null;
+let hudMedallionsLoading = false;
+let diaryFrameCache: string | null = null;
+let diaryFrameLoading = false;
+
+function medallionCanvasToDataUrl(cell: HTMLCanvasElement): string {
+  const size = 256;
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const ctx = out.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const pad = 8;
+  const maxDim = size - pad * 2;
+  const scale = Math.min(maxDim / Math.max(1, cell.width), maxDim / Math.max(1, cell.height));
+  const dw = cell.width * scale;
+  const dh = cell.height * scale;
+  ctx.drawImage(cell, (size - dw) / 2, (size - dh) / 2, dw, dh);
+  return out.toDataURL('image/png');
+}
+
+function stripMagentaHudMedallions(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+
+  // Sample average corner magenta so slight JPEG drift is cleanly keyed
+  const corners = [
+    0,
+    (w - 1) * 4,
+    (h - 1) * w * 4,
+    ((h - 1) * w + (w - 1)) * 4,
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const idx of corners) {
+    bgR += d[idx];
+    bgG += d[idx + 1];
+    bgB += d[idx + 2];
+  }
+  bgR = Math.round(bgR / 4);
+  bgG = Math.round(bgG / 4);
+  bgB = Math.round(bgB / 4);
+
+  for (let i = 0; i < d.length; i += 4) {
+    const out = keyMagentaUiMedallionPixel(
+      d[i],
+      d[i + 1],
+      d[i + 2],
+      d[i + 3],
+      bgR,
+      bgG,
+      bgB
+    );
+    d[i] = out.r;
+    d[i + 1] = out.g;
+    d[i + 2] = out.b;
+    d[i + 3] = out.a;
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+async function processHudMedallionsSheet(url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripMagentaHudMedallions(imageToCanvas(img));
+    const halfW = Math.floor(clean.width / 2);
+    const halfH = Math.floor(clean.height / 2);
+    const diaryCell = cropTightNonEmptyCell(clean, 0, 0, halfW, halfH);
+    const bagCell = cropTightNonEmptyCell(clean, halfW, 0, clean.width - halfW, halfH);
+    const inspectCell = cropTightNonEmptyCell(clean, 0, halfH, halfW, clean.height - halfH);
+    const menuCell = cropTightNonEmptyCell(clean, halfW, halfH, clean.width - halfW, clean.height - halfH);
+
+    hudMedallionsCache = {
+      diary: medallionCanvasToDataUrl(diaryCell),
+      bag: medallionCanvasToDataUrl(bagCell),
+      inspect: medallionCanvasToDataUrl(inspectCell),
+      menu: medallionCanvasToDataUrl(menuCell),
+    };
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao processar medalhões HD do HUD:', err);
+  } finally {
+    hudMedallionsLoading = false;
+  }
+}
+
+export function getProcessedHudMedallions(url?: string | null): ProcessedHudMedallions | null {
+  if (hudMedallionsCache) return hudMedallionsCache;
+  if (url && !hudMedallionsLoading) {
+    hudMedallionsLoading = true;
+    void processHudMedallionsSheet(url);
+  }
+  return null;
+}
+
+function stripOuterMagentaFloodFill(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || w < 4 || h < 4) return canvas;
+
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+
+  // Sample average outer-corner magenta
+  const corners = [
+    0,
+    (w - 1) * 4,
+    (h - 1) * w * 4,
+    ((h - 1) * w + (w - 1)) * 4,
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const idx of corners) {
+    bgR += d[idx];
+    bgG += d[idx + 1];
+    bgB += d[idx + 2];
+  }
+  bgR = Math.round(bgR / 4);
+  bgG = Math.round(bgG / 4);
+  bgB = Math.round(bgB / 4);
+
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const tryPush = (x: number, y: number) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const pos = y * w + x;
+    if (visited[pos]) return;
+    const idx = pos * 4;
+    if (!isOuterDiaryMagentaPixel(d[idx], d[idx + 1], d[idx + 2], bgR, bgG, bgB)) return;
+    visited[pos] = 1;
+    queue[tail++] = pos;
+  };
+
+  for (let x = 0; x < w; x++) {
+    tryPush(x, 0);
+    tryPush(x, h - 1);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    tryPush(0, y);
+    tryPush(w - 1, y);
+  }
+
+  while (head < tail) {
+    const pos = queue[head++];
+    const x = pos % w;
+    const y = (pos - x) / w;
+    tryPush(x - 1, y);
+    tryPush(x + 1, y);
+    tryPush(x, y - 1);
+    tryPush(x, y + 1);
+  }
+
+  // Zero alpha on outer flood-filled magenta region ONLY
+  for (let pos = 0; pos < total; pos++) {
+    if (visited[pos]) {
+      d[pos * 4 + 3] = 0;
+    }
+  }
+
+  // Soft 1-pixel despill/feather ONLY on opaque edge pixels directly touching removed outer area
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const pos = y * w + x;
+      if (visited[pos]) continue;
+      const touchesOuter =
+        (x > 0 && visited[pos - 1]) ||
+        (x + 1 < w && visited[pos + 1]) ||
+        (y > 0 && visited[pos - w]) ||
+        (y + 1 < h && visited[pos + w]);
+      if (!touchesOuter) continue;
+
+      const idx = pos * 4;
+      const r = d[idx];
+      const g = d[idx + 1];
+      const b = d[idx + 2];
+      const magentaExcess = Math.min(r, b) - g;
+      if (magentaExcess >= 26 && Math.abs(r - b) <= 85) {
+        const t = Math.min(1, (magentaExcess - 26) / 70);
+        d[idx] = Math.max(g, Math.round(r - magentaExcess * t * 0.55));
+        d[idx + 2] = Math.max(g, Math.round(b - magentaExcess * t * 0.55));
+        d[idx + 3] = Math.round(d[idx + 3] * (1 - t * 0.65));
+      }
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+async function processDiaryFrameSheet(url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const clean = stripOuterMagentaFloodFill(imageToCanvas(img));
+    diaryFrameCache = clean.toDataURL('image/png');
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao processar moldura ornamental do Diário:', err);
+  } finally {
+    diaryFrameLoading = false;
+  }
+}
+
+export function getProcessedDiaryFrame(url?: string | null): string | null {
+  if (diaryFrameCache) return diaryFrameCache;
+  if (url && !diaryFrameLoading) {
+    diaryFrameLoading = true;
+    void processDiaryFrameSheet(url);
+  }
+  return null;
 }
 
 export { mirrorCanvasHorizontal };

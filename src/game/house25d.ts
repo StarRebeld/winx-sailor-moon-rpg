@@ -1151,6 +1151,69 @@ export const CLASSROOM_3A_COORDS = {
   podium: { x: 1008, y: 334, targetHeight: 171 },
 } as const;
 
+export const CLASSROOM_3A_EMPTY_DESK_HEIGHT = 151;
+export const CLASSROOM_3A_SEATED_STUDENT_HEIGHT = 180;
+
+/**
+ * Maps each heroine to her exact row-2 empty desk during the Scene 3A class cutscene:
+ * Bunny near the cherry-blossom window (col 1), Stella beside her (col 2).
+ */
+export const CLASSROOM_3A_SEATED_DESK_IDS = {
+  bunny: 'desk_empty_stella',
+  stella: 'desk_r2c2',
+} as const;
+
+export interface Classroom3ASeatPlacement {
+  deskId: string;
+  deskX: number;
+  deskY: number;
+  deskHeight: number;
+  scale: number;
+  /** Seated heroine horizontal center positioned over the chair seat behind the desk */
+  seatX: number;
+  /** Full-sprite feet anchor Y so head & torso align with seated classmates (baseH=180) */
+  seatFeetY: number;
+  /** Draw height for bunny_3x3_dir normalized sprite frames (NORM_H=120, visible=86/120) */
+  drawHeight: number;
+  /** Expected head top Y in world pixels for proportion checks */
+  headTopY: number;
+  /** Bottom clip Y cleanly tucked inside/under the wooden desktop so legs never poke out */
+  clipBottomY: number;
+  /** Facing direction toward the blackboard on the right */
+  direction: 'right';
+}
+
+/**
+ * Computes the exact isometric chair-seat visual anchor behind an empty flipped desk
+ * (`flipX = true`, `baseH = 151`) matched to Naru/Umino/students (`baseH = 180`).
+ * Walkable aisle approach spots remain untouched in CLASSROOM_3A_COORDS.
+ */
+export function computeClassroom3ASeatPlacement(
+  desk: Pick<ClassroomDeskDef, 'id' | 'x' | 'y'>,
+  overrideScale?: number
+): Classroom3ASeatPlacement {
+  const tDepth = Math.max(0, Math.min(1, (desk.y - 250) / 410));
+  const scale = overrideScale ?? 0.88 + tDepth * 0.24;
+  const deskHeight = CLASSROOM_3A_EMPTY_DESK_HEIGHT * scale;
+  const drawHeight = 204 * scale;
+  const visibleRatio = 86 / 120; // Matches TARGET_REF_HEIGHT / NORM_H in spriteProcessor
+  const headTopY = desk.y - CLASSROOM_3A_SEATED_STUDENT_HEIGHT * scale;
+  const seatFeetY = headTopY + drawHeight * visibleRatio;
+  return {
+    deskId: desk.id,
+    deskX: desk.x,
+    deskY: desk.y,
+    deskHeight,
+    scale,
+    seatX: desk.x - 15 * scale,
+    seatFeetY,
+    drawHeight,
+    headTopY,
+    clipBottomY: desk.y - 80 * scale,
+    direction: 'right',
+  };
+}
+
 export const CLASSROOM_3A_NPCS = {
   haruna: {
     id: 'haruna' as const,

@@ -50,10 +50,10 @@ export function getEffectiveStats(unit: Unit) {
   let spd = unit.spd;
 
   for (const eff of unit.statusEffects ?? []) {
-    if (eff.id === 'cosmic_shield' || eff.id === 'water_barrier') {
+    if (eff.id === 'cosmic_shield' || eff.id === 'water_barrier' || eff.id === 'crystal_armor') {
       def += 5;
       res += 5;
-    } else if (eff.id === 'cosmic_aegis') {
+    } else if (eff.id === 'cosmic_aegis' || eff.id === 'mirror_evasion') {
       res += 6;
     } else if (eff.id === 'frozen_slow' || eff.id === 'cosmic_slow') {
       mov = Math.max(1, mov - 1);
@@ -68,6 +68,11 @@ export function getEffectiveStats(unit: Unit) {
       atk = Math.max(4, Math.round(atk * 0.75));
       mag = Math.max(4, Math.round(mag * 0.78));
       spd = Math.max(1, spd - 3);
+    } else if (eff.id === 'hypnosis') {
+      mag = Math.max(4, Math.round(mag * 0.75));
+    } else if (eff.id === 'storm_charge') {
+      mag = Math.round(mag * 1.25);
+      spd += 4;
     } else if (eff.id === 'overcharged') {
       atk = Math.round(atk * 1.35);
       mag = Math.round(mag * 1.35);
@@ -636,25 +641,28 @@ export function chooseEnemyAction(
   for (const pos of candidatePositions) {
     const minAllyDist = Math.min(...allies.map((a) => manhattanDistance(pos, a)));
 
-    // 1. Avaliar habilidades de cura (salva aliados inimigos ou o próprio conjurador feridos)
+    // 1. Avaliar habilidades de cura e buffs/escudos de suporte (alcance 0-2)
     for (const skill of enemy.skills) {
       if (skill.type !== 'heal' || enemy.mp < skill.mpCost) continue;
+      const isPureSupportBuff =
+        (skill.flatHeal === 0 || (skill.flatHeal === undefined && skill.power === 0)) &&
+        (Boolean(skill.barrierAmount) || skill.statusEffect?.kind === 'buff');
       for (const mate of enemyAllies) {
-        const hpRatio = mate.hp / Math.max(1, mate.maxHp);
-        if (hpRatio >= 0.6) continue;
         const dist = mate.id === enemy.id ? 0 : manhattanDistance(pos, mate);
-        if (dist >= skill.minRange && dist <= skill.maxRange) {
-          const healEstimate = Math.max(
-            skill.flatHeal ?? 0,
-            Math.round(getEffectiveStats(enemy).mag + skill.power)
-          );
-          const missingHp = Math.max(0, mate.maxHp - mate.hp);
-          const effectiveHeal = Math.min(missingHp, healEstimate);
-          const urgency = mate.id === enemy.id || mate.isBoss ? 1.35 : 1.1;
-          const criticalBonus = hpRatio < 0.3 ? 55 : 0;
+        if (dist < skill.minRange || dist > skill.maxRange) continue;
+
+        if (isPureSupportBuff) {
+          const alreadyActive =
+            skill.statusEffect &&
+            mate.statusEffects?.some((st) => st.id === skill.statusEffect!.id);
+          if (alreadyActive) continue;
+          const urgency = mate.id === enemy.id || mate.isBoss ? 1.2 : 1.0;
+          const hpRatio = mate.hp / Math.max(1, mate.maxHp);
+          const supportValue =
+            (skill.barrierAmount ? skill.barrierAmount * 0.9 : 14) +
+            (hpRatio < 0.75 ? 10 : 0);
           const score =
-            effectiveHeal * 1.45 * urgency +
-            criticalBonus +
+            supportValue * urgency +
             evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
           if (score > bestScore) {
             bestScore = score;
@@ -666,6 +674,32 @@ export function chooseEnemyAction(
               targetId: mate.id,
             };
           }
+          continue;
+        }
+
+        const hpRatio = mate.hp / Math.max(1, mate.maxHp);
+        if (hpRatio >= 0.6) continue;
+        const healEstimate = Math.max(
+          skill.flatHeal ?? 0,
+          Math.round(getEffectiveStats(enemy).mag + skill.power)
+        );
+        const missingHp = Math.max(0, mate.maxHp - mate.hp);
+        const effectiveHeal = Math.min(missingHp, healEstimate);
+        const urgency = mate.id === enemy.id || mate.isBoss ? 1.35 : 1.1;
+        const criticalBonus = hpRatio < 0.3 ? 55 : 0;
+        const score =
+          effectiveHeal * 1.45 * urgency +
+          criticalBonus +
+          evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
+        if (score > bestScore) {
+          bestScore = score;
+          bestDecision = {
+            enemyId: enemy.id,
+            moveTo: pos,
+            action: 'skill',
+            skill,
+            targetId: mate.id,
+          };
         }
       }
     }

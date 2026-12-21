@@ -83,7 +83,7 @@ import {
 import { getTacticalGridProjection, worldToGrid } from './game/gridProjection';
 import {
   buildCombatForecast,
-  computeTurnOrderEntries,
+  computeProjectedTurnOrder,
   findComboAlly,
   getFaceDirection,
   resolveAoeStrike,
@@ -91,6 +91,17 @@ import {
   resolveSingleTargetStrike,
   scaleEnemyDelay,
 } from './game/tacticalCombat';
+import { JournalModal } from './components/JournalModal';
+import { SceneLoadingBanner } from './components/SceneLoadingBanner';
+import {
+  CHAPTER_ASSET_PACKS,
+  getChapterPackForPhaseOrScene,
+  getPreloadQueueOrder,
+  preloadImageUrls,
+  resolveInitialChapterPack,
+  scheduleIdleTask,
+  type ChapterPackId,
+} from './game/chapterPreloader';
 import {
   PLAZA_EXIT_COOLDOWN_MS,
   findNearestWalkableSpot25D,
@@ -118,7 +129,10 @@ import {
   getProcessedTransformVfxFrames,
   waitForTransformFrames,
 } from './canvas/spriteProcessor';
-import { getJupiterTransformSteps } from './game/transformSequence';
+import {
+  getJupiterTransformSteps,
+  getTecnaTransformSteps,
+} from './game/transformSequence';
 import {
   BERYL_CASTLE_MAP,
   BUNNY_BED_TILE,
@@ -397,6 +411,11 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
+  const [showJournalModal, setShowJournalModal] = useState(false);
+  const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
+  const [isSceneLoading, setIsSceneLoading] = useState(false);
+  const loadedChapterPacksRef = useRef<Set<ChapterPackId>>(new Set());
+  const pendingChapterLoadsRef = useRef<Map<ChapterPackId, Promise<void>>>(new Map());
   const [showDialogueLog, setShowDialogueLog] = useState(false);
   const [dialogueAutoPlay, setDialogueAutoPlay] = useState(false);
   const [dialogueLog, setDialogueLog] = useState<DialogueLogEntry[]>([]);
@@ -819,104 +838,185 @@ export default function App() {
     particleBurstSignal: null,
   });
 
-  // Pré-carrega sprites, efeitos mágicos e retratos HD do Prólogo e do Capítulo 1 (Parte 1)
-  useEffect(() => {
-    getProcessedStandaloneIcon('bunny_sleeping_head', BUNNY_SLEEPING_HEAD_URL);
-    getProcessedStandaloneIcon('hanging_uniform', HANGING_UNIFORM_URL, {
-      cleanEnclosedPockets: false,
-      edgeInset: 0,
-      floodMinWhite: 240,
-      floodMaxChroma: 14,
-      cleanCoolNeutralPockets: true,
-    });
-    getProcessedEffectAssets('galaxy_sphere_loop', {
-      sheetUrl: GALAXY_SPHERE_SHEET_URL,
-      frames: 4,
-      cellAligned: true,
-    });
-    getProcessedEffectAssets('beryl_cosmic_orb_loop', {
-      sheetUrl: BERYL_ORB_SHEET_URL,
-      frames: 4,
-      cellAligned: true,
-    });
-    for (const templateId of [
-      'galaxia',
-      'mega_trix',
-      'icy',
-      'darcy',
-      'stormy',
-      'beryl',
-      'bunny_civil',
-      'bunny_pajama',
-      'luna',
-      'stella_civil',
-      'stella_uniform',
-      'ikuko',
-      'sailor_moon',
-      'stella_winx',
-      'shadow_fiend',
-    ] as const) {
+  // Carregador lazy de assets por capítulo (prioriza título + capítulo salvo ou Prólogo; demais em tempo ocioso)
+  const ensureChapterPackLoaded = useCallback((packId: ChapterPackId): Promise<void> => {
+    if (loadedChapterPacksRef.current.has(packId)) {
+      return Promise.resolve();
+    }
+    const existing = pendingChapterLoadsRef.current.get(packId);
+    if (existing) return existing;
+
+    const spec = CHAPTER_ASSET_PACKS[packId];
+    const warmUrls: string[] = [];
+
+    if (packId === 'prologue') {
+      warmUrls.push(GALAXY_SPHERE_SHEET_URL, BERYL_ORB_SHEET_URL);
+      getProcessedEffectAssets('galaxy_sphere_loop', {
+        sheetUrl: GALAXY_SPHERE_SHEET_URL,
+        frames: 4,
+        cellAligned: true,
+      });
+      getProcessedEffectAssets('beryl_cosmic_orb_loop', {
+        sheetUrl: BERYL_ORB_SHEET_URL,
+        frames: 4,
+        cellAligned: true,
+      });
+    } else if (packId === 'ch1_part1') {
+      warmUrls.push(BUNNY_SLEEPING_HEAD_URL, HANGING_UNIFORM_URL);
+      getProcessedStandaloneIcon('bunny_sleeping_head', BUNNY_SLEEPING_HEAD_URL);
+      getProcessedStandaloneIcon('hanging_uniform', HANGING_UNIFORM_URL, {
+        cleanEnclosedPockets: false,
+        edgeInset: 0,
+        floodMinWhite: 240,
+        floodMaxChroma: 14,
+        cleanCoolNeutralPockets: true,
+      });
+    } else if (packId === 'ch1_part2') {
+      warmUrls.push(
+        TRANSFORM_ASSETS.sailor_moon_transform,
+        TRANSFORM_ASSETS.sailor_moon_vfx,
+        TRANSFORM_ASSETS.stella_winx_transform,
+        TRANSFORM_ASSETS.stella_winx_vfx,
+        PORTAL_CRASH_SHEET_URL,
+        FLOATING_WARDROBE_SHEET_URL
+      );
+      getProcessedTransformFrames('sailor_moon_transform', TRANSFORM_ASSETS.sailor_moon_transform);
+      getProcessedTransformVfxFrames('sailor_moon_vfx', TRANSFORM_ASSETS.sailor_moon_vfx);
+      getProcessedTransformFrames('stella_winx_transform', TRANSFORM_ASSETS.stella_winx_transform);
+      getProcessedTransformVfxFrames('stella_winx_vfx', TRANSFORM_ASSETS.stella_winx_vfx);
+      getProcessedPortalCrashFrames('portal_crash_2a', PORTAL_CRASH_SHEET_URL);
+      getProcessedFloatingWardrobeFrames('floating_wardrobe_2c', FLOATING_WARDROBE_SHEET_URL);
+      getProcessedTokyoNpcSheets(TOKYO_NPC_ASSETS.sheet1Url, TOKYO_NPC_ASSETS.sheet2Url);
+    } else if (packId === 'ch2_zenith') {
+      warmUrls.push(TRANSFORM_ASSETS.sailor_mercury_transform);
+      getProcessedTransformFrames(
+        'sailor_mercury_transform',
+        TRANSFORM_ASSETS.sailor_mercury_transform,
+        3,
+        3,
+        false
+      );
+    } else if (packId === 'ch3_school') {
+      warmUrls.push(
+        TRANSFORM_ASSETS.sailor_jupiter_transform,
+        TRANSFORM_ASSETS.tecna_winx_transform,
+        CLASSROOM_3A_SHEET_URL
+      );
+      getProcessedTransformFrames(
+        'sailor_jupiter_transform',
+        TRANSFORM_ASSETS.sailor_jupiter_transform,
+        3,
+        3,
+        true
+      );
+      getProcessedTransformFrames(
+        'tecna_winx_transform',
+        TRANSFORM_ASSETS.tecna_winx_transform,
+        3,
+        2,
+        'magenta_outer_flood'
+      );
+      getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
+    }
+
+    for (const templateId of spec.characters) {
       const slot = CHARACTER_ASSETS[templateId];
-      if (slot?.spriteBundle) {
+      if (!slot) continue;
+      if (slot.spriteBundle) {
+        if (slot.spriteBundle.sheet1Url) warmUrls.push(slot.spriteBundle.sheet1Url);
+        if (slot.spriteBundle.sheet2Url) warmUrls.push(slot.spriteBundle.sheet2Url);
+        if (slot.spriteBundle.sheet3Url) warmUrls.push(slot.spriteBundle.sheet3Url);
         getProcessedCharacterAssets(templateId, slot.spriteBundle);
       }
-      if (slot?.portraitGridUrl) {
+      if (slot.portraitGridUrl) {
+        warmUrls.push(slot.portraitGridUrl);
         getProcessedPortraitSet(templateId, slot.portraitGridUrl);
       }
     }
-    getProcessedTransformFrames(
-      'sailor_moon_transform',
-      TRANSFORM_ASSETS.sailor_moon_transform
+
+    const claimedPrefixes = Object.values(CHAPTER_ASSET_PACKS).flatMap(
+      (p) => p.projectilePrefixes
     );
-    getProcessedTransformVfxFrames(
-      'sailor_moon_vfx',
-      TRANSFORM_ASSETS.sailor_moon_vfx
-    );
-    getProcessedTransformFrames(
-      'stella_winx_transform',
-      TRANSFORM_ASSETS.stella_winx_transform
-    );
-    getProcessedTransformVfxFrames(
-      'stella_winx_vfx',
-      TRANSFORM_ASSETS.stella_winx_vfx
-    );
-    getProcessedTransformFrames(
-      'sailor_mercury_transform',
-      TRANSFORM_ASSETS.sailor_mercury_transform,
-      3,
-      3,
-      false
-    );
-    getProcessedTransformFrames(
-      'sailor_jupiter_transform',
-      TRANSFORM_ASSETS.sailor_jupiter_transform,
-      3,
-      3,
-      true
-    );
-    getProcessedPortalCrashFrames(
-      'portal_crash_2a',
-      PORTAL_CRASH_SHEET_URL
-    );
-    getProcessedFloatingWardrobeFrames(
-      'floating_wardrobe_2c',
-      FLOATING_WARDROBE_SHEET_URL
-    );
+    for (const proj of Object.values(PROJECTILE_ASSETS)) {
+      if (!proj.processedEffectUrl) continue;
+      const matchesOwn = spec.projectilePrefixes.some((pfx) => proj.id.startsWith(pfx));
+      const isUnclaimed =
+        Boolean(spec.includeAllRemainingProjectiles) &&
+        !claimedPrefixes.some((pfx) => proj.id.startsWith(pfx));
+      if (!matchesOwn && !isUnclaimed) continue;
+      warmUrls.push(proj.processedEffectUrl);
+      getProcessedEffectAssets(proj.id, {
+        sheetUrl: proj.processedEffectUrl,
+        frames: proj.frames,
+        cellAligned: proj.cellAligned,
+        cols: proj.cols,
+        rows: proj.rows,
+        insetPx: proj.insetPx,
+        chromaKey: proj.chromaKey,
+      });
+    }
+
+    const promise = preloadImageUrls(warmUrls).finally(() => {
+      loadedChapterPacksRef.current.add(packId);
+      pendingChapterLoadsRef.current.delete(packId);
+    });
+    pendingChapterLoadsRef.current.set(packId, promise);
+    return promise;
+  }, []);
+
+  // Boot prioritário: apenas Tela de Título + capítulo salvo (ou Prólogo), depois 1 capítulo por vez em tempo ocioso
+  useEffect(() => {
     getProcessedTitleLogo(TITLE_ASSETS.logoUrl);
     getProcessedMascotsSheet(TITLE_ASSETS.mascotsSheetUrl);
-    for (const proj of Object.values(PROJECTILE_ASSETS)) {
-      if (proj.processedEffectUrl) {
-        getProcessedEffectAssets(proj.id, {
-          sheetUrl: proj.processedEffectUrl,
-          frames: proj.frames,
-          cellAligned: proj.cellAligned,
-          cols: proj.cols,
-          rows: proj.rows,
-          chromaKey: proj.chromaKey,
-        });
-      }
+
+    const priorityPack = resolveInitialChapterPack(loadSavedGame());
+    const queue = getPreloadQueueOrder(priorityPack);
+    let cancelled = false;
+    let cancelIdle: (() => void) | null = null;
+
+    const loadNext = (index: number) => {
+      if (cancelled || index >= queue.length) return;
+      const packId = queue[index];
+      void ensureChapterPackLoaded(packId).finally(() => {
+        if (cancelled || index + 1 >= queue.length) return;
+        cancelIdle = scheduleIdleTask(() => loadNext(index + 1), 1100);
+      });
+    };
+
+    // Dispara o pacote prioritário imediatamente atrás da tela de título
+    loadNext(0);
+
+    return () => {
+      cancelled = true;
+      cancelIdle?.();
+    };
+  }, [ensureChapterPackLoaded]);
+
+  // Exibe indicador discreto "Carregando cenário..." apenas se o jogador entrar em um mapa ainda não pronto
+  useEffect(() => {
+    if (screenState === 'title') {
+      setIsSceneLoading(false);
+      return;
     }
-  }, []);
+    const targetPack = getChapterPackForPhaseOrScene(battlePhase, explorationState.scene);
+    if (loadedChapterPacksRef.current.has(targetPack)) {
+      setIsSceneLoading(false);
+      return;
+    }
+    let active = true;
+    setIsSceneLoading(true);
+    const safetyTimer = setTimeout(() => {
+      if (active) setIsSceneLoading(false);
+    }, 2600);
+    void ensureChapterPackLoaded(targetPack).finally(() => {
+      clearTimeout(safetyTimer);
+      if (active) setIsSceneLoading(false);
+    });
+    return () => {
+      active = false;
+      clearTimeout(safetyTimer);
+    };
+  }, [battlePhase, ensureChapterPackLoaded, explorationState.scene, screenState]);
 
   // Sincroniza document.body.dataset.state para acessibilidade e testes
   useEffect(() => {
@@ -1822,12 +1922,12 @@ export default function App() {
             )
           );
           synthAudio.playSfx('cast');
-          const projSpec = PROJECTILE_ASSETS.stormy_descarga_eletrica;
+          const projSpec = PROJECTILE_ASSETS.stormy_raio_tempestuoso;
           projectilesRef.current = [
             ...projectilesRef.current,
             {
               id: `t3_${Date.now()}`,
-              projectileId: 'stormy_descarga_eletrica',
+              projectileId: 'stormy_raio_tempestuoso',
               fromX: 10,
               fromY: 6,
               toX: GALAXY_SPHERE_TILE.x,
@@ -3789,6 +3889,8 @@ export default function App() {
         classroomBellRung: false,
         classroomRoomId: '3a_principal',
         collectedClassroomSnacks: Array.from(collectedClassroomSnacksRef.current),
+        bunnySeated3A: false,
+        stellaSeated3A: false,
         heroProgress: heroProgressRef.current,
         nearbyPrompt: null,
         floatingWardrobe: null,
@@ -3963,6 +4065,9 @@ export default function App() {
         ]);
         if (!okBunny || activeRunIdRef.current !== runId) return;
 
+        // Bunny se senta imediatamente na cadeira da sua carteira perto da janela enquanto Stella se apresenta
+        updateExploration({ bunnySeated3A: true });
+
         // 2. Professora Haruna (neutra - Topo-Esq da folha HD 2x2)
         setHarunaPose('idle');
         const l2 = await showLine({
@@ -4027,6 +4132,9 @@ export default function App() {
         );
         if (!okStella || activeRunIdRef.current !== runId) return;
 
+        // Stella se senta na carteira vazia logo ao lado da Bunny
+        updateExploration({ stellaSeated3A: true });
+
         // Pausa breve após sentar -> exibe animação da carta da Luna sobre a ilustração 16:9 (sem HUD/legendas/caixas de diálogo)
         await sleep(360);
         if (activeRunIdRef.current !== runId) return;
@@ -4035,6 +4143,8 @@ export default function App() {
         updateExploration({
           stage: 'cutscene',
           harunaPose: 'explaining',
+          bunnySeated3A: true,
+          stellaSeated3A: true,
           toastNotification: null,
           nearbyPrompt: null,
         });
@@ -9728,6 +9838,8 @@ export default function App() {
         activeClassroomNpcId: null,
         classroomRoomId: roomId,
         collectedClassroomSnacks: collectedSnapshot,
+        bunnySeated3A: false,
+        stellaSeated3A: false,
         heroProgress: heroProgressRef.current,
         nearbyPrompt: null,
         floatingWardrobe: null,
@@ -10587,8 +10699,18 @@ export default function App() {
     async (
       runId: number,
       opts: {
-        targetTemplateId: 'bunny_civil' | 'stella_civil' | 'ami_civil' | 'makoto_civil';
-        sheetId: 'sailor_moon_transform' | 'stella_winx_transform' | 'sailor_mercury_transform' | 'sailor_jupiter_transform';
+        targetTemplateId:
+          | 'bunny_civil'
+          | 'stella_civil'
+          | 'ami_civil'
+          | 'tecna_civil'
+          | 'makoto_civil';
+        sheetId:
+          | 'sailor_moon_transform'
+          | 'stella_winx_transform'
+          | 'sailor_mercury_transform'
+          | 'sailor_jupiter_transform'
+          | 'tecna_winx_transform';
         vfxId: 'sailor_moon_vfx' | 'stella_winx_vfx' | null;
         totalFrames: 6 | 9;
         glowColor: string;
@@ -10599,6 +10721,7 @@ export default function App() {
     ): Promise<boolean> => {
       const isJupiter = opts.sheetId === 'sailor_jupiter_transform';
       const isMercury = opts.sheetId === 'sailor_mercury_transform';
+      const isTecna = opts.sheetId === 'tecna_winx_transform';
       const is3x3 = opts.totalFrames === 9;
       if (is3x3) {
         await waitForTransformFrames(
@@ -10610,10 +10733,22 @@ export default function App() {
           1500
         );
         if (activeRunIdRef.current !== runId) return false;
+      } else if (isTecna) {
+        await waitForTransformFrames(
+          opts.sheetId,
+          TRANSFORM_ASSETS[opts.sheetId],
+          3,
+          2,
+          'magenta_outer_flood',
+          2000
+        );
+        if (activeRunIdRef.current !== runId) return false;
       }
-      const center = opts.centerPx ?? { x: 640, y: is3x3 ? 545 : 500 };
+      const center = opts.centerPx ?? { x: 640, y: is3x3 ? 545 : isTecna ? 540 : 500 };
       const steps = isJupiter
         ? getJupiterTransformSteps()
+        : isTecna
+        ? getTecnaTransformSteps()
         : is3x3
         ? [
             { frameIndex: 0, duration: 360, flash: true, wave: true, sfx: 'flash' as const },
@@ -10644,12 +10779,23 @@ export default function App() {
           renderStateRef.current.shakeTrauma =
             st.frameIndex === steps.length - 1 ? 0.42 : st.frameIndex === 0 ? 0.22 : 0.28;
         }
-        if ((isJupiter || isMercury) && (st.frameIndex === 3 || st.frameIndex === 6 || st.frameIndex === 8)) {
+        if (
+          (isJupiter || isMercury) &&
+          (st.frameIndex === 3 || st.frameIndex === 6 || st.frameIndex === 8)
+        ) {
           const unit = unitsRef.current.find((u) => u.templateId === opts.targetTemplateId && u.hp > 0);
           if (unit) {
             emitBurst(unit.x, unit.y, opts.glowColor, st.frameIndex === 8 ? 28 : 22);
             if (st.frameIndex === 8) {
               emitBurst(unit.x, unit.y, isJupiter ? '#FDE047' : '#FFFFFF', 26);
+            }
+          }
+        } else if (isTecna && (st.frameIndex === 2 || st.frameIndex === 4 || st.frameIndex === 5)) {
+          const unit = unitsRef.current.find((u) => u.templateId === opts.targetTemplateId && u.hp > 0);
+          if (unit) {
+            emitBurst(unit.x, unit.y, '#2DD4BF', st.frameIndex === 5 ? 30 : 20);
+            if (st.frameIndex === 5) {
+              emitBurst(unit.x, unit.y, '#E0F2FE', 24);
             }
           }
         }
@@ -10664,13 +10810,13 @@ export default function App() {
                 vfxId: opts.vfxId,
                 frameIndex: st.frameIndex,
                 totalFrames: opts.totalFrames,
-                vfxIndex: isJupiter || isMercury ? 2 : st.frameIndex % 3,
+                vfxIndex: isJupiter || isMercury || isTecna ? 2 : st.frameIndex % 3,
                 vfxScale: 1 + 0.14 * Math.sin(t * Math.PI),
-                vfxRotation: t * Math.PI * (isJupiter || isMercury ? 0.8 : 1.1),
+                vfxRotation: t * Math.PI * (isJupiter || isMercury || isTecna ? 0.8 : 1.1),
                 vfxAlpha: opts.vfxId ? 0.85 : 0.72,
                 x: center.x,
                 y: center.y,
-                scale: opts.scale ?? (is3x3 ? 1.54 : 1.32),
+                scale: opts.scale ?? (is3x3 ? 1.54 : isTecna ? 1.48 : 1.32),
                 glowColor: opts.glowColor,
                 vignetteColor: opts.vignetteColor,
                 shockwaveProgress: st.wave ? t : 0,
@@ -11859,8 +12005,11 @@ export default function App() {
           projSpec.id.startsWith('jupiter_') ||
           projSpec.id.startsWith('stella_') ||
           projSpec.id.startsWith('sailormoon_') ||
-          projSpec.id.startsWith('galatica_');
-        // 6 quadros × 75ms = 0.45s (Júpiter, Stella, Sailor Moon & Galática) | 6 × 80ms = 0.48s (Zênite)
+          projSpec.id.startsWith('galatica_') ||
+          projSpec.id.startsWith('darcy_') ||
+          projSpec.id.startsWith('icy_') ||
+          projSpec.id.startsWith('stormy_');
+        // 6 quadros × 75ms = 0.45s (Júpiter, Stella, Sailor Moon, Galática & Trix) | 6 × 80ms = 0.48s (Zênite)
         const baseDuration = isSixFrameZenithVfx
           ? isFast75MsVfx
             ? 0.45
@@ -11976,6 +12125,60 @@ export default function App() {
               alpha: 0.42,
               color: '#4F46E5',
             };
+          }, 150);
+        } else if (projSpec.id === 'darcy_eclipse_trevas') {
+          window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            // trauma 0.494 / 1.9 = exatamente 260ms de tremor + flash índigo-escuro no frame 2 de 6
+            renderStateRef.current.shakeTrauma = Math.max(
+              renderStateRef.current.shakeTrauma,
+              0.494
+            );
+            renderStateRef.current.solarFlashSignal = {
+              until: performance.now() + 320,
+              durationMs: 320,
+              alpha: 0.46,
+              color: '#312E81',
+            };
+          }, 150);
+        } else if (projSpec.id === 'icy_nevasca_absoluta') {
+          window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            // trauma 0.513 / 1.9 = exatamente 270ms de tremor + flash ciano-gelo no frame 2 de 6
+            renderStateRef.current.shakeTrauma = Math.max(
+              renderStateRef.current.shakeTrauma,
+              0.513
+            );
+            renderStateRef.current.solarFlashSignal = {
+              until: performance.now() + 340,
+              durationMs: 340,
+              alpha: 0.44,
+              color: '#38BDF8',
+            };
+          }, 150);
+        } else if (projSpec.id === 'stormy_furia_furacao') {
+          window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            // trauma 0.532 / 1.9 = exatamente 280ms de tremor + flash elétrico índigo-dourado no frame 2 de 6
+            renderStateRef.current.shakeTrauma = Math.max(
+              renderStateRef.current.shakeTrauma,
+              0.532
+            );
+            renderStateRef.current.solarFlashSignal = {
+              until: performance.now() + 260,
+              durationMs: 260,
+              alpha: 0.44,
+              color: '#6366F1',
+            };
+            window.setTimeout(() => {
+              if (activeRunIdRef.current !== runId) return;
+              renderStateRef.current.solarFlashSignal = {
+                until: performance.now() + 180,
+                durationMs: 180,
+                alpha: 0.3,
+                color: '#FDE047',
+              };
+            }, 90);
           }, 150);
         }
 
@@ -12200,18 +12403,31 @@ export default function App() {
       const enemy = unitsRef.current.find((u) => u.id === enemyId);
       if (!enemy || enemy.hp <= 0) continue;
 
-      if (enemy.stunned || enemy.statusEffects?.some((st) => st.id === 'paralyzed')) {
+      if (
+        enemy.stunned ||
+        enemy.statusEffects?.some((st) => st.id === 'paralyzed' || st.id === 'freeze')
+      ) {
+        const isFrozen = Boolean(
+          enemy.statusEffects?.some((st) => st.id === 'freeze')
+        );
         const isParalyzed = Boolean(
           enemy.statusEffects?.some((st) => st.id === 'paralyzed')
         );
-        addPopup(enemy.x, enemy.y, isParalyzed ? 'PARALISADO!' : 'ATORDOADO!', 'system');
+        addPopup(
+          enemy.x,
+          enemy.y,
+          isFrozen ? 'CONGELADO!' : isParalyzed ? 'PARALISADO!' : 'ATORDOADO!',
+          'system'
+        );
         setUnits((prev) =>
           prev.map((u) =>
             u.id === enemy.id
               ? {
                   ...u,
                   stunned: false,
-                  statusEffects: u.statusEffects?.filter((st) => st.id !== 'paralyzed'),
+                  statusEffects: u.statusEffects?.filter(
+                    (st) => st.id !== 'paralyzed' && st.id !== 'freeze'
+                  ),
                   hasActed: true,
                 }
               : u
@@ -12390,6 +12606,36 @@ export default function App() {
         ),
         direction: 'right',
       };
+      // Ami assume imediatamente sua forma Sailor Mercury enquanto Tecna inicia sua transformação
+      const afterAmiJoin = unitsRef.current.map((u) =>
+        u.id === amiCivil.id ? sailorMercury : u
+      );
+      setUnits(afterAmiJoin);
+      unitsRef.current = afterAmiJoin;
+      renderStateRef.current.units = afterAmiJoin;
+
+      const tTransformLine = await showRooftopDialogueLine(
+        {
+          speakerId: 'tecna_civil',
+          speakerName: 'Tecna',
+          speakerTitle: 'Fada da Tecnologia',
+          portraitMood: 'battle',
+          text: 'Magic Winx!',
+        },
+        runId
+      );
+      if (!tTransformLine) return;
+
+      const tecnaOk = await playRooftopTransformOverlay(runId, {
+        targetTemplateId: 'tecna_civil',
+        sheetId: 'tecna_winx_transform',
+        vfxId: null,
+        totalFrames: 6,
+        glowColor: '#2DD4BF',
+        vignetteColor: '#042F2E',
+      });
+      if (!tecnaOk) return;
+
       const tecnaWinx: Unit = {
         ...hydrateFreshHeroFromProgress(
           createTecnaWinxUnit(tecnaTile.x, tecnaTile.y),
@@ -12399,13 +12645,7 @@ export default function App() {
       };
       const afterHeroJoin = unitsRef.current
         .filter((u) => u.id !== lunaUnit.id)
-        .map((u) =>
-          u.id === amiCivil.id
-            ? sailorMercury
-            : u.id === tecnaCivil.id
-            ? tecnaWinx
-            : u
-        );
+        .map((u) => (u.id === tecnaCivil.id ? tecnaWinx : u));
       const lac3Tile = findFreeRooftopTile(afterHeroJoin, [
         { x: 9, y: 1 },
         { x: 8, y: 0 },
@@ -12576,29 +12816,53 @@ export default function App() {
 
     // Volta para a Fase do Jogador +10 MP automático para todas as aliadas
     const nextTurn = turnNumber + 1;
+    const prevDisabledById = new Map<string, 'freeze' | 'paralyzed' | 'stun'>();
+    for (const u of unitsRef.current) {
+      if (u.faction !== 'ally' || u.hp <= 0) continue;
+      if (u.statusEffects?.some((st) => st.id === 'freeze')) {
+        prevDisabledById.set(u.id, 'freeze');
+      } else if (u.statusEffects?.some((st) => st.id === 'paralyzed')) {
+        prevDisabledById.set(u.id, 'paralyzed');
+      } else if (u.stunned) {
+        prevDisabledById.set(u.id, 'stun');
+      }
+    }
     const playerStartRaw = startFactionTurn(unitsRef.current, 'ally');
-    const paralyzedAllies = playerStartRaw.units.filter(
+    const disabledAllies = playerStartRaw.units.filter(
       (u) =>
         u.faction === 'ally' &&
         u.hp > 0 &&
-        (u.stunned || u.statusEffects?.some((st) => st.id === 'paralyzed'))
+        (u.stunned ||
+          u.statusEffects?.some((st) => st.id === 'paralyzed' || st.id === 'freeze'))
     );
     const playerUnits =
-      paralyzedAllies.length > 0
+      disabledAllies.length > 0
         ? playerStartRaw.units.map((u) =>
-            paralyzedAllies.some((p) => p.id === u.id)
+            disabledAllies.some((p) => p.id === u.id)
               ? {
                   ...u,
                   stunned: false,
-                  statusEffects: u.statusEffects?.filter((st) => st.id !== 'paralyzed'),
+                  statusEffects: u.statusEffects?.filter(
+                    (st) => st.id !== 'paralyzed' && st.id !== 'freeze'
+                  ),
                   hasMoved: true,
                   hasActed: true,
                 }
               : u
           )
         : playerStartRaw.units;
-    for (const p of paralyzedAllies) {
-      addPopup(p.x, p.y, 'PARALISADA!', 'system');
+    for (const p of disabledAllies) {
+      const reason = prevDisabledById.get(p.id);
+      addPopup(
+        p.x,
+        p.y,
+        reason === 'freeze'
+          ? 'CONGELADA!'
+          : reason === 'paralyzed'
+          ? 'PARALISADA!'
+          : 'ATORDOADA!',
+        'system'
+      );
     }
     setUnits(playerUnits);
     unitsRef.current = playerUnits;
@@ -12791,17 +13055,19 @@ export default function App() {
   }, [executeCombatAction, finishPlayerAction]);
 
   const handleSelectUnitFromStrip = useCallback((unitId: string) => {
-    if (battlePhaseRef.current !== 'player') return;
     const unit = unitsRef.current.find((u) => u.id === unitId && u.hp > 0);
     if (!unit) return;
     synthAudio.playSfx('select');
     setCombatForecast(null);
-    if (undoMoveSnapshot && undoMoveSnapshot.unitId !== unitId) {
-      setUndoMoveSnapshot(null);
+    setInspectedUnitId(unit.id);
+    if (battlePhaseRef.current === 'player') {
+      if (undoMoveSnapshot && undoMoveSnapshot.unitId !== unitId) {
+        setUndoMoveSnapshot(null);
+      }
+      setSelectedUnitId(unit.id);
+      setActionMode('select');
+      setActiveSkill(null);
     }
-    setSelectedUnitId(unit.id);
-    setActionMode('select');
-    setActiveSkill(null);
   }, [undoMoveSnapshot]);
 
   const handleBuyShopItem = useCallback(
@@ -12938,6 +13204,17 @@ export default function App() {
       // Se a previsão de combate estiver aberta, clicar em outro lugar fecha antes de continuar
       if (combatForecastRef.current) {
         setCombatForecast(null);
+      }
+
+      // 0. Modo Inspecionar (Lupa HD) -> abre cartão compacto e encerra modo automaticamente
+      if (actionMode === 'inspect') {
+        const clickedUnit = getUnitAt(unitsRef.current, tile.x, tile.y);
+        if (clickedUnit && clickedUnit.hp > 0) {
+          synthAudio.playSfx('select');
+          setInspectedUnitId(clickedUnit.id);
+          setActionMode('select');
+        }
+        return;
       }
 
       // 1. Modo Ataque Físico (Melee) -> abre Previsão de Combate
@@ -13174,8 +13451,16 @@ export default function App() {
   }, [hoveredTile, isPlazaBattle, isRooftopBattle, isTokyoBattle, isZenithBattle]);
 
   const turnOrderEntries = useMemo(
-    () => computeTurnOrderEntries(units, battlePhase),
+    () => computeProjectedTurnOrder(units, battlePhase, 6),
     [battlePhase, units]
+  );
+
+  const inspectedUnit = useMemo(
+    () =>
+      inspectedUnitId
+        ? units.find((u) => u.id === inspectedUnitId && u.hp > 0) ?? null
+        : null,
+    [inspectedUnitId, units]
   );
 
   return (
@@ -13353,9 +13638,15 @@ export default function App() {
                 onToggleEnemySpeed={handleToggleEnemySpeed}
                 hideTurnStrip={Boolean(combatForecast)}
                 isTutorialBattle={isPrologueBattle}
+                inspectedUnit={inspectedUnit}
+                onCloseInspect={() => {
+                  synthAudio.playSfx('select');
+                  setInspectedUnitId(null);
+                }}
                 onSelectMode={(mode, skill) => {
                   synthAudio.playSfx('select');
                   setCombatForecast(null);
+                  setInspectedUnitId(null);
                   if (mode === 'select') {
                     setActionMode('select');
                     setActiveSkill(null);
@@ -13448,6 +13739,7 @@ export default function App() {
                   showGallery ||
                   showShopModal ||
                   showInventoryModal ||
+                  showJournalModal ||
                   Boolean(chapterBanner)
                 }
                 onToggleAutoPlay={() => {
@@ -13484,6 +13776,12 @@ export default function App() {
                   heldDirsRef.current.clear();
                   walkGoalRef.current = null;
                   setShowInventoryModal(true);
+                }}
+                onOpenJournal={() => {
+                  synthAudio.playSfx('select');
+                  heldDirsRef.current.clear();
+                  walkGoalRef.current = null;
+                  setShowJournalModal(true);
                 }}
                 onWakeUp={handleWakeUpBunny}
                 onDirectionDown={handleDirectionDown}
@@ -13757,6 +14055,38 @@ export default function App() {
           />
         )}
 
+        <JournalModal
+          open={showJournalModal}
+          progress={{
+            mode: explorationState.active
+              ? 'exploration'
+              : isPrologueBattle
+              ? 'prologue_battle'
+              : 'tactical_battle',
+            scene: explorationState.scene,
+            scene2CMode: explorationState.scene2CMode,
+            bunnyOutfit: explorationState.bunnyOutfit,
+            toastPickedUp: explorationState.toastPickedUp,
+            talkedToMom: explorationState.talkedToMom,
+            cutsceneDone2A: explorationState.cutsceneDone2A,
+            classroomTalkedIds: explorationState.classroomTalkedIds,
+            classroomBellRung: explorationState.classroomBellRung,
+            collectedClassroomSnacks: explorationState.collectedClassroomSnacks,
+            zenithInspectedIds: explorationState.zenithInspectedIds,
+            courtyardBentoDone: explorationState.courtyardBentoDone,
+            darkPortalActive: explorationState.darkPortalActive,
+            postRooftopActive: explorationState.postRooftopActive,
+            crownMamoruMet: explorationState.crownMamoruMet,
+            crownSecretDoorOpen: explorationState.crownSecretDoorOpen,
+            baseScanned: explorationState.baseScanned,
+            battleTemplateIds: units.map((u) => u.templateId),
+          }}
+          onClose={() => {
+            synthAudio.playSfx('select');
+            setShowJournalModal(false);
+          }}
+        />
+
         {showSettings && (
           <SettingsModal
             settings={settings}
@@ -13795,6 +14125,8 @@ export default function App() {
             onClose={() => setShowSettings(false)}
           />
         )}
+
+        <SceneLoadingBanner visible={isSceneLoading} />
       </div>
     </main>
   );

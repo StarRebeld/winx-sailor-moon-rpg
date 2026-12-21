@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import {
   CLASSROOM_3A_COORDS,
   CLASSROOM_3A_DESKS,
+  CLASSROOM_3A_EMPTY_DESK_HEIGHT,
   CLASSROOM_3A_NPCS,
+  CLASSROOM_3A_SEATED_DESK_IDS,
+  CLASSROOM_3A_SEATED_STUDENT_HEIGHT,
   SCENE_3A_25D,
+  computeClassroom3ASeatPlacement,
   findPath25D,
   getClassroom3ASolidBoxes,
   getFootHitbox25D,
@@ -158,4 +162,37 @@ test('pickClassroom3ANpcByDistance picks nearest in-range NPC and ignores out-of
     ]),
     null
   );
+});
+
+test('Scene 3A seated placements anchor Bunny (window) and Stella (beside) behind their empty desks facing right', () => {
+  const bunnyDesk = CLASSROOM_3A_DESKS.find((d) => d.id === CLASSROOM_3A_SEATED_DESK_IDS.bunny);
+  const stellaDesk = CLASSROOM_3A_DESKS.find((d) => d.id === CLASSROOM_3A_SEATED_DESK_IDS.stella);
+  assert.ok(bunnyDesk && bunnyDesk.occupant === 'empty' && bunnyDesk.row === 2 && bunnyDesk.col === 1);
+  assert.ok(stellaDesk && stellaDesk.occupant === 'empty' && stellaDesk.row === 2 && stellaDesk.col === 2);
+
+  const bunnySeat = computeClassroom3ASeatPlacement(bunnyDesk);
+  const stellaSeat = computeClassroom3ASeatPlacement(stellaDesk);
+
+  for (const [label, desk, seat] of [
+    ['bunny', bunnyDesk, bunnySeat],
+    ['stella', stellaDesk, stellaSeat],
+  ] as const) {
+    assert.equal(seat.direction, 'right', `${label} must face the blackboard on the right`);
+    // Chair seat lies slightly left of flipped desk center (much closer than the aisle stand spot)
+    assert.ok(seat.seatX < desk.x && desk.x - seat.seatX < 30, `${label} seatX must rest over the chair`);
+    // Head top matches seated classmates (baseH = 180 * scale)
+    const expectedHeadTop = desk.y - CLASSROOM_3A_SEATED_STUDENT_HEIGHT * seat.scale;
+    assert.ok(Math.abs(seat.headTopY - expectedHeadTop) < 0.01, `${label} head must align with classmates`);
+    // Bottom clip sits tucked strictly behind the desk top & front apron (never poking below floor/legs)
+    assert.ok(
+      seat.clipBottomY < desk.y && seat.clipBottomY > desk.y - CLASSROOM_3A_EMPTY_DESK_HEIGHT * seat.scale,
+      `${label} clipBottomY must fall inside the desk height band`
+    );
+    // Seated feet anchor lies above desk.y so legs never drop past the desk front feet
+    assert.ok(seat.seatFeetY < desk.y && seat.seatFeetY > seat.clipBottomY);
+  }
+
+  // Row 2 col 2 is slightly closer to the camera, so Stella scales slightly larger than Bunny
+  assert.ok(stellaSeat.scale > bunnySeat.scale);
+  assert.ok(stellaSeat.seatX > bunnySeat.seatX);
 });

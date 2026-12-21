@@ -65,7 +65,12 @@ export type StatusEffectId =
   | 'overcharged'
   | 'paralyzed'
   | 'cosmic_slow'
-  | 'cosmic_aegis';
+  | 'cosmic_aegis'
+  | 'hypnosis'
+  | 'freeze'
+  | 'mirror_evasion'
+  | 'crystal_armor'
+  | 'storm_charge';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -205,12 +210,18 @@ export type HeroProgressMap = Record<HeroId, HeroProgressEntry>;
 
 export interface TransformationOverlayState {
   active: boolean;
-  targetTemplateId: 'bunny_civil' | 'stella_civil' | 'ami_civil' | 'makoto_civil';
+  targetTemplateId:
+    | 'bunny_civil'
+    | 'stella_civil'
+    | 'ami_civil'
+    | 'tecna_civil'
+    | 'makoto_civil';
   sheetId:
     | 'sailor_moon_transform'
     | 'stella_winx_transform'
     | 'sailor_mercury_transform'
-    | 'sailor_jupiter_transform';
+    | 'sailor_jupiter_transform'
+    | 'tecna_winx_transform';
   vfxId: 'sailor_moon_vfx' | 'stella_winx_vfx' | null;
   frameIndex: number; // 0..5 (or 0..8 for 3x3)
   totalFrames?: number; // 6 for 2x3, 9 for 3x3
@@ -255,7 +266,8 @@ export type ActionMode =
   | 'select'
   | 'move'
   | 'melee'
-  | 'skill';
+  | 'skill'
+  | 'inspect';
 
 export type TokyoNpcId = 'naru' | 'vendor' | 'student' | 'citizen';
 
@@ -387,6 +399,8 @@ export interface ExplorationRenderState {
   classroomBellRung?: boolean;
   classroomRoomId?: ClassroomRoomId;
   collectedClassroomSnacks?: string[];
+  bunnySeated3A?: boolean;
+  stellaSeated3A?: boolean;
   amiPose?: AmiCivilPose;
   zenithInspectedIds?: Array<'turret' | 'tecna' | 'portal'>;
   schoolFloor?: 0 | 1 | 2;
@@ -522,6 +536,9 @@ export interface TurnOrderEntry {
   spd: number;
   acted: boolean;
   stunned: boolean;
+  slotIndex?: number;
+  isRepeat?: boolean;
+  activeStatusesCount?: number;
 }
 
 export interface ComboAllyInfo {

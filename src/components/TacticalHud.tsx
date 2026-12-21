@@ -48,6 +48,8 @@ import { getEffectiveStats } from '../game/tacticalLogic';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
 import { TurnOrderStrip } from './TurnOrderStrip';
+import { HudMedallionButton } from './HudMedallionButton';
+import { UnitInspectCard } from './UnitInspectCard';
 
 type FftMenuView = 'main' | 'act' | 'magic' | 'item';
 
@@ -78,6 +80,8 @@ interface TacticalHudProps {
   heroProgress?: HeroProgressMap;
   levelUpBanner?: LevelUpBannerData | null;
   isTutorialBattle?: boolean;
+  inspectedUnit?: Unit | null;
+  onCloseInspect?: () => void;
 }
 
 function renderSkillIcon(iconKey: SkillIconKey, active = false) {
@@ -137,6 +141,8 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   heroProgress,
   levelUpBanner = null,
   isTutorialBattle = false,
+  inspectedUnit = null,
+  onCloseInspect,
 }) => {
   const [menuView, setMenuView] = useState<FftMenuView>('main');
 
@@ -161,10 +167,13 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
       ? selectedUnit.skills.find((s) => s.id === activeSkillId) ?? null
       : null;
 
+  const isInspecting = actionMode === 'inspect';
   const isTargeting = actionMode === 'melee' || actionMode === 'skill';
 
   const targetHint =
-    actionMode === 'move'
+    actionMode === 'inspect'
+      ? 'Inspecionar — toque em qualquer unidade no tabuleiro'
+      : actionMode === 'move'
       ? 'Toque numa casa azul para mover'
       : actionMode === 'melee'
       ? 'Atacar — toque no alvo'
@@ -195,10 +204,10 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           </div>
         </div>
       )}
-      {/* Barra compacta de seleção de alvo no topo-centro (deixa todo o campo de batalha livre!) */}
-      {canControlSelected && isTargeting && targetHint && (
-        <div className="pointer-events-auto absolute top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-lg bg-[#0A102B]/96 border-2 border-amber-300/90 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.72)] text-[clamp(13.5px,2.2cqh,15.5px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[92%]">
-          <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+      {/* Barra compacta de seleção de alvo ou modo Inspecionar */}
+      {((canControlSelected && isTargeting) || isInspecting) && targetHint && (
+        <div className="pointer-events-auto absolute top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-lg bg-[#0A102B]/96 border-2 border-[#E5C97B]/90 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.72)] text-[clamp(13px,2.1cqh,15px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[92%]">
+          <Sparkles className={`w-4 h-4 shrink-0 ${isInspecting ? 'text-cyan-300' : 'text-amber-300'}`} />
           <span className="truncate">{targetHint}</span>
           <button
             type="button"
@@ -206,29 +215,35 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               setMenuView('main');
               onSelectMode('select');
             }}
-            className="text-[clamp(12.5px,2cqh,14px)] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-amber-300/60 text-amber-50 font-bold cursor-pointer shrink-0 transition-colors"
+            className="text-[clamp(12px,1.9cqh,13.5px)] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-[#E5C97B]/60 text-amber-50 font-bold cursor-pointer shrink-0 transition-colors"
           >
             Cancelar
           </button>
         </div>
       )}
 
-      {/* Faixa compacta de Ordem dos Turnos no topo-centro quando não está mirando alvo */}
+      {/* Faixa compacta de Ordem dos Turnos (Timeline 6 turnos por SPD) no topo-centro */}
       {!isTargeting &&
+        !isInspecting &&
         !hideTurnStrip &&
         turnOrderEntries.length > 0 &&
         onSelectUnitFromStrip &&
         onToggleEnemySpeed && (
-          <div className="pointer-events-none hidden sm:flex absolute top-[clamp(6px,1.2cqh,11px)] left-1/2 -translate-x-1/2 z-20 justify-center">
+          <div className="pointer-events-none flex absolute top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20 justify-center">
             <TurnOrderStrip
               entries={turnOrderEntries}
-              selectedUnitId={selectedUnit?.id ?? null}
+              selectedUnitId={inspectedUnit?.id ?? selectedUnit?.id ?? null}
               enemySpeed={enemySpeed}
               onSelectUnit={onSelectUnitFromStrip}
               onToggleEnemySpeed={onToggleEnemySpeed}
             />
           </div>
         )}
+
+      {/* Cartão compacto de Inspeção de Unidade */}
+      {inspectedUnit && onCloseInspect && (
+        <UnitInspectCard unit={inspectedUnit} onClose={onCloseInspect} />
+      )}
 
       {/* Faixa Superior: Card da Unidade (Sup. Esq.) · Turno & Encerrar Turno (Sup. Dir.) */}
       <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(4px,1cqh,9px)]">
@@ -455,8 +470,20 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
         </div>
 
-        {/* Canto Superior Direito: Moedas + Indicador de Turno + Encerrar Turno + Áudio + Pausa */}
-        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.55cqw,7px)] min-w-0 shrink-0 box-border">
+        {/* Canto Superior Direito: Inspecionar (Lupa HD) + Moedas + Turno + Encerrar Turno + Áudio + Pausa */}
+        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(5px,0.65cqw,8px)] min-w-0 shrink-0 box-border">
+          <HudMedallionButton
+            id="inspect"
+            label="Inspecionar"
+            ariaLabel={isInspecting ? 'Desativar modo Inspecionar' : 'Inspecionar unidade no tabuleiro'}
+            active={isInspecting}
+            sizeClass="w-[clamp(34px,6.2cqh,46px)] h-[clamp(34px,6.2cqh,46px)]"
+            onClick={() => {
+              setMenuView('main');
+              onSelectMode(isInspecting ? 'select' : 'inspect');
+            }}
+          />
+
           {!isTutorialBattle && (
             <div
               aria-label={`Saldo: ${coins} Moedas`}

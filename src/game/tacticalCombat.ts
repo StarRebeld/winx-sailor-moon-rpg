@@ -42,17 +42,27 @@ export function upsertStatusEffect(
   ];
 }
 
-function hasBlindStatus(unit: Pick<Unit, 'statusEffects'>): boolean {
-  return Boolean(unit.statusEffects?.some((st) => st.id === 'blind'));
+function hasAccuracyPenaltyStatus(unit: Pick<Unit, 'statusEffects'>): boolean {
+  return Boolean(
+    unit.statusEffects?.some((st) => st.id === 'blind' || st.id === 'hypnosis')
+  );
+}
+
+function hasMirrorEvasion(unit?: Pick<Unit, 'statusEffects'>): boolean {
+  return Boolean(unit?.statusEffects?.some((st) => st.id === 'mirror_evasion'));
 }
 
 export function getHitChancePct(
   attacker: Pick<Unit, 'statusEffects'>,
   kind: 'melee' | 'skill',
-  skill?: Skill
+  skill?: Skill,
+  target?: Pick<Unit, 'statusEffects'>
 ): number {
   if (kind === 'skill' && skill?.guaranteedHit) return 100;
-  return hasBlindStatus(attacker) ? 70 : 100;
+  let chance = 100;
+  if (hasAccuracyPenaltyStatus(attacker)) chance -= 30;
+  if (hasMirrorEvasion(target)) chance -= 25;
+  return Math.max(5, Math.min(100, chance));
 }
 
 function consumeOvercharged(
@@ -242,7 +252,7 @@ function buildTargetPreview(
     statusChancePct: statusCfg ? Math.round(statusCfg.chance * 100) : undefined,
     knockbackTiles: kind === 'skill' ? skill?.knockbackTiles : undefined,
     guaranteedHit: kind === 'skill' ? skill?.guaranteedHit : undefined,
-    hitChancePct: getHitChancePct(attacker, kind, skill),
+    hitChancePct: getHitChancePct(attacker, kind, skill, target),
     ignoreResPct: kind === 'skill' ? skill?.ignoreResPct : undefined,
     damageReductionPct: hasFw ? 30 : undefined,
   };
@@ -383,6 +393,113 @@ export function computeTurnOrderEntries(
   return [...readyActive, ...opposing, ...actedActive];
 }
 
+/**
+ * Projects the next `maxSlots` (default 6) actual turns based on each living unit's
+ * effective SPD (reflecting buffs like Carga de Tempestade and debuffs like Lentidão Cósmica).
+ * Units whose effective SPD is high enough may appear more than once in the 6-slot strip.
+ */
+export function computeProjectedTurnOrder(
+  units: Unit[],
+  phase: BattlePhase,
+  maxSlots = 6
+): TurnOrderEntry[] {
+  const living = units.filter((u) => u.hp > 0);
+  if (living.length === 0 || maxSlots <= 0) return [];
+
+  const activeFaction = phase === 'enemy' ? 'enemy' : 'ally';
+  const THRESHOLD = 100;
+
+  const toEntry = (
+    u: Unit,
+    slotIndex: number,
+    acted: boolean,
+    isRepeat: boolean
+  ): TurnOrderEntry => ({
+    unitId: u.id,
+    templateId: u.templateId,
+    name: u.name,
+    faction: u.faction,
+    hp: u.hp,
+    maxHp: u.maxHp,
+    spd: Math.max(1, getEffectiveStats(u).spd),
+    acted,
+    stunned: Boolean(u.stunned),
+    slotIndex,
+    isRepeat,
+    activeStatusesCount: u.statusEffects?.length ?? 0,
+  });
+
+  const bySpeedDesc = (a: Unit, b: Unit) =>
+    Math.max(1, getEffectiveStats(b).spd) - Math.max(1, getEffectiveStats(a).spd) ||
+    a.name.localeCompare(b.name, 'pt-BR');
+
+  const result: TurnOrderEntry[] = [];
+  const seen = new Set<string>();
+
+  // 1. Units of the active faction that are still ready to act right now
+  const readyActive = living
+    .filter((u) => u.faction === activeFaction && !u.hasActed)
+    .sort(bySpeedDesc);
+
+  for (const u of readyActive) {
+    if (result.length >= maxSlots) return result;
+    result.push(toEntry(u, result.length, false, seen.has(u.id)));
+    seen.add(u.id);
+  }
+
+  // 2. Priority queue CT (Charge Time) projection for upcoming turns.
+  //    Opposing units that have not acted yet in this round start at CT=100 so they act
+  //    before the next cycle, while fast units accumulate CT faster and can lap slower units.
+  const sim = living.map((u) => {
+    const effSpd = Math.max(1, getEffectiveStats(u).spd);
+    const isOpposingInitial = u.faction !== activeFaction;
+    return {
+      unit: u,
+      spd: effSpd,
+      ct: isOpposingInitial ? THRESHOLD : 0,
+    };
+  });
+
+  let guard = 0;
+  while (result.length < maxSlots && guard < 120) {
+    guard++;
+
+    // Find smallest tick fraction needed for at least one unit to hit THRESHOLD
+    let minTicks = Infinity;
+    for (const s of sim) {
+      const remaining = Math.max(0, THRESHOLD - s.ct);
+      const ticks = remaining / s.spd;
+      if (ticks < minTicks) minTicks = ticks;
+    }
+
+    if (minTicks > 0 && Number.isFinite(minTicks)) {
+      for (const s of sim) {
+        s.ct += s.spd * minTicks;
+      }
+    }
+
+    // Pick highest CT ready unit (tie-break by SPD desc, then opposing before active, then name)
+    sim.sort((a, b) => {
+      if (Math.abs(b.ct - a.ct) > 1e-6) return b.ct - a.ct;
+      if (b.spd !== a.spd) return b.spd - a.spd;
+      const aOpp = a.unit.faction !== activeFaction ? 1 : 0;
+      const bOpp = b.unit.faction !== activeFaction ? 1 : 0;
+      if (bOpp !== aOpp) return bOpp - aOpp;
+      return a.unit.name.localeCompare(b.unit.name, 'pt-BR');
+    });
+
+    const next = sim[0];
+    next.ct -= THRESHOLD;
+
+    const u = next.unit;
+    const isRepeat = seen.has(u.id);
+    result.push(toEntry(u, result.length, false, isRepeat));
+    seen.add(u.id);
+  }
+
+  return result;
+}
+
 export interface StrikePopupInstruction {
   x: number;
   y: number;
@@ -451,14 +568,13 @@ export function resolveAoeStrike(
     }
   >();
 
-  const hitChance = getHitChancePct(attacker, 'skill', skill) / 100;
-
   for (const enemy of impactedEnemies) {
-    if (hitChance < 1 && rng() >= hitChance) {
+    const enemyHitChance = getHitChancePct(attacker, 'skill', skill, enemy) / 100;
+    if (enemyHitChance < 1 && rng() >= enemyHitChance) {
       popups.push({
         x: enemy.x,
         y: enemy.y,
-        text: 'ERROU!',
+        text: hasMirrorEvasion(enemy) ? 'EVADIU!' : 'ERROU!',
         kind: 'system',
       });
       continue;
@@ -481,7 +597,8 @@ export function resolveAoeStrike(
     const appliedStun =
       !defeated &&
       (Boolean(skill.stunChance && rng() < skill.stunChance) ||
-        appliedStatus?.id === 'paralyzed');
+        appliedStatus?.id === 'paralyzed' ||
+        appliedStatus?.id === 'freeze');
 
     totalDamage += s.amount;
     if (defeated) {
@@ -520,13 +637,15 @@ export function resolveAoeStrike(
       kind: s.isCrit ? 'crit' : 'damage',
     });
 
-    if (appliedStun && appliedStatus?.id !== 'paralyzed') {
+    const isNamedDisable =
+      appliedStatus?.id === 'paralyzed' || appliedStatus?.id === 'freeze';
+    if (appliedStun && !isNamedDisable) {
       popups.push({ x: enemy.x, y: enemy.y - 0.35, text: 'ATORDOADO!', kind: 'system' });
     }
     if (appliedStatus) {
       popups.push({
         x: enemy.x,
-        y: enemy.y - (appliedStun && appliedStatus.id !== 'paralyzed' ? 0.65 : 0.38),
+        y: enemy.y - (appliedStun && !isNamedDisable ? 0.65 : 0.38),
         text: `${appliedStatus.label.toUpperCase()}!`,
         kind: 'system',
       });
@@ -534,10 +653,12 @@ export function resolveAoeStrike(
         x: enemy.x,
         y: enemy.y,
         color:
-          appliedStatus.id === 'frozen_slow'
-            ? '#22D3EE'
+          appliedStatus.id === 'frozen_slow' || appliedStatus.id === 'freeze'
+            ? '#38BDF8'
             : appliedStatus.id === 'blind'
             ? '#F472B6'
+            : appliedStatus.id === 'hypnosis'
+            ? '#A855F7'
             : appliedStatus.id === 'paralyzed'
             ? '#FACC15'
             : '#F43F5E',
@@ -704,11 +825,16 @@ export function resolveHealAction(
 
   const targetCleanseCheck = cleanseUnit(target);
 
-  if (skill.isSelfBuff && amount === 0 && barrierGain === 0) {
+  if ((skill.isSelfBuff || amount === 0) && amount === 0 && barrierGain === 0) {
     bursts.push({
-      x: attacker.x,
-      y: attacker.y,
-      color: '#A3E635',
+      x: target.x,
+      y: target.y,
+      color:
+        skill.id === 'darcy_espelhos_ilusorios'
+          ? '#C084FC'
+          : skill.id === 'stormy_carga_tempestade'
+          ? '#FACC15'
+          : '#A3E635',
       count: 26,
     });
     if (selfBuffCfg) {
@@ -730,14 +856,19 @@ export function resolveHealAction(
     popups.push({
       x: target.x,
       y: target.y,
-      text: barrierGain > 0 ? `+${amount} HP · Escudo +${barrierGain}` : `+${amount} HP`,
+      text:
+        amount === 0 && barrierGain > 0
+          ? `ESCUDO +${barrierGain}`
+          : barrierGain > 0
+          ? `+${amount} HP · Escudo +${barrierGain}`
+          : `+${amount} HP`,
       kind: 'heal',
     });
     bursts.push({
       x: target.x,
       y: target.y,
       color:
-        skill.id === 'mercury_barreira_agua'
+        skill.id === 'mercury_barreira_agua' || skill.id === 'icy_armadura_cristal'
           ? '#38BDF8'
           : targetCleanseCheck.didCleanse || skill.id === 'sailormoon_cura_lunar'
           ? '#FEF08A'
@@ -841,7 +972,7 @@ export function resolveSingleTargetStrike(
   rng: () => number = Math.random,
   options: CombatResolutionOptions = {}
 ): CombatResolutionResult {
-  const hitChance = getHitChancePct(attacker, kind, skill) / 100;
+  const hitChance = getHitChancePct(attacker, kind, skill, target) / 100;
   if (hitChance < 1 && rng() >= hitChance) {
     const mpSpentMiss = kind === 'skill' && skill ? skill.mpCost : 0;
     return {
@@ -856,7 +987,14 @@ export function resolveSingleTargetStrike(
             }
           : u
       ),
-      popups: [{ x: target.x, y: target.y, text: 'ERROU!', kind: 'system' }],
+      popups: [
+        {
+          x: target.x,
+          y: target.y,
+          text: hasMirrorEvasion(target) ? 'EVADIU!' : 'ERROU!',
+          kind: 'system',
+        },
+      ],
       bursts: [],
       shakeTrauma: 0.08,
       totalDamage: 0,
@@ -907,7 +1045,8 @@ export function resolveSingleTargetStrike(
   const appliedStun =
     !defeated &&
     (Boolean(kind === 'skill' && skill?.stunChance && rng() < skill.stunChance) ||
-      appliedTargetStatus?.id === 'paralyzed');
+      appliedTargetStatus?.id === 'paralyzed' ||
+      appliedTargetStatus?.id === 'freeze');
   const appliedSelfStatus =
     kind === 'skill' &&
     skill?.statusEffect &&
@@ -957,13 +1096,15 @@ export function resolveSingleTargetStrike(
     });
   }
 
-  if (appliedStun && appliedTargetStatus?.id !== 'paralyzed') {
+  const isNamedTargetDisable =
+    appliedTargetStatus?.id === 'paralyzed' || appliedTargetStatus?.id === 'freeze';
+  if (appliedStun && !isNamedTargetDisable) {
     popups.push({ x: target.x, y: target.y - (comboAlly ? 0.62 : 0.35), text: 'ATORDOADO!', kind: 'system' });
   }
   if (appliedTargetStatus) {
     popups.push({
       x: target.x,
-      y: target.y - (appliedStun && appliedTargetStatus.id !== 'paralyzed' ? 0.85 : comboAlly ? 0.62 : 0.4),
+      y: target.y - (appliedStun && !isNamedTargetDisable ? 0.85 : comboAlly ? 0.62 : 0.4),
       text: `${appliedTargetStatus.label.toUpperCase()}!`,
       kind: 'system',
     });
@@ -971,10 +1112,12 @@ export function resolveSingleTargetStrike(
       x: target.x,
       y: target.y,
       color:
-        appliedTargetStatus.id === 'frozen_slow'
-          ? '#22D3EE'
+        appliedTargetStatus.id === 'frozen_slow' || appliedTargetStatus.id === 'freeze'
+          ? '#38BDF8'
           : appliedTargetStatus.id === 'blind'
           ? '#F472B6'
+          : appliedTargetStatus.id === 'hypnosis'
+          ? '#A855F7'
           : appliedTargetStatus.id === 'paralyzed'
           ? '#FACC15'
           : '#F43F5E',

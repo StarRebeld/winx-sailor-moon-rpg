@@ -6,7 +6,8 @@ export type EffectChromaKeyMode =
   | 'magenta_selective'
   | 'magenta_solar'
   | 'magenta_pastel'
-  | 'magenta_cosmic';
+  | 'magenta_cosmic'
+  | 'magenta_trix';
 
 export interface KeyedPixel {
   r: number;
@@ -50,8 +51,102 @@ export function isSixFrameMagentaVfx(
       chromaKey === 'magenta_selective' ||
       chromaKey === 'magenta_solar' ||
       chromaKey === 'magenta_pastel' ||
-      chromaKey === 'magenta_cosmic')
+      chromaKey === 'magenta_cosmic' ||
+      chromaKey === 'magenta_trix')
   );
+}
+
+/**
+ * Chroma-key magenta (#FF00FF) proporcional calibrado para os 12 VFX 3x2 das Trix:
+ * remove o fundo magenta puro com suavização alfa e despill seletivo preservando
+ * sombras obsidiana/índigo profundo (Darcy), névoa glacial translúcida (Icy) e
+ * relâmpagos brancos/violetas/dourados (Stormy) sem franja rosada.
+ */
+export function keyMagentaTrixPixel(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  bgR = 255,
+  bgG = 0,
+  bgB = 255
+): KeyedPixel {
+  if (a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+
+  const safeBgR = Math.max(200, bgR);
+  const safeBgG = Math.min(35, bgG);
+  const safeBgB = Math.max(200, bgB);
+
+  const dist = Math.hypot(r - safeBgR, g - safeBgG, b - safeBgB);
+  const magExcess = Math.min(r, b) - g;
+  const rbDiff = Math.abs(r - b);
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+
+  // 1. Fundo magenta puro (inclui leve drift de compressão)
+  if (
+    dist <= 52 ||
+    (r >= 192 && b >= 192 && g <= 50 && rbDiff <= 46 && magExcess >= 152)
+  ) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  // 2. Preserva 100% tons neutros/escuros (obsidiana, grafite, nuvem escura, preto)
+  //    e brancos brilhantes de núcleos elétricos e gelo
+  if (maxC <= 62 && magExcess <= 26) {
+    return { r, g, b, a };
+  }
+  if (minC >= 195 && maxC - minC <= 62) {
+    return { r, g, b, a };
+  }
+  if (magExcess <= 20) {
+    return { r, g, b, a };
+  }
+
+  // 3. Proteção de índigo profundo, safira, ciano e gelo translúcido (b domina r)
+  const isCoolTrixTone =
+    b - r >= 16 ||
+    (b - r >= 10 && b >= 105 && g >= 24 && r <= 185);
+  if (isCoolTrixTone) {
+    return { r, g, b, a };
+  }
+
+  // 4. Proteção de relâmpagos dourados / molduras douradas de espelhos (r domina b)
+  const isWarmGoldTone = r - b >= 18 && r >= 140 && g >= 85;
+  if (isWarmGoldTone) {
+    return { r, g, b, a };
+  }
+
+  // 5. Borda semi-transparente (névoa glacial, fumaça sombria e arcos elétricos)
+  const distFactor = Math.max(0, Math.min(1, (dist - 52) / 128));
+  const excessFactor = Math.max(0, Math.min(1, 1 - (magExcess - 20) / 222));
+  const fgAlpha = Math.max(0, Math.min(1, distFactor * 0.56 + excessFactor * 0.44));
+
+  if (fgAlpha <= 0.05) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  const bgAmt = 1 - fgAlpha;
+  let nr = r;
+  let ng = g;
+  let nb = b;
+  if (bgAmt > 0.08) {
+    // Despill seletivo: remove excesso quente magenta sem achatar índigo/obsidiana/gelo
+    if (b >= r) {
+      nr = Math.max(0, Math.round(nr - Math.max(0, nr - ng) * bgAmt * 0.64));
+      nb = Math.max(0, Math.round(nb - Math.max(0, nb - Math.max(ng, nr)) * bgAmt * 0.1));
+    } else {
+      nb = Math.max(0, Math.round(nb - Math.max(0, nb - ng) * bgAmt * 0.66));
+      nr = Math.max(0, Math.round(nr - Math.max(0, nr - Math.max(ng, nb)) * bgAmt * 0.22));
+    }
+  }
+
+  return {
+    r: Math.max(0, Math.min(255, Math.round(nr))),
+    g: Math.max(0, Math.min(255, Math.round(ng))),
+    b: Math.max(0, Math.min(255, Math.round(nb))),
+    a: Math.max(0, Math.min(255, Math.round(a * fgAlpha))),
+  };
 }
 
 /**
@@ -450,7 +545,10 @@ export function computeBattlePoseFeedback(
     const isHero12px =
       templateId === 'stella_winx' ||
       templateId === 'sailor_moon' ||
-      templateId === 'galaxia';
+      templateId === 'galaxia' ||
+      templateId === 'darcy' ||
+      templateId === 'icy' ||
+      templateId === 'stormy';
     const castLungeX = isHero12px ? 12 : 6;
     const castLungeY = isHero12px ? 5 : 3;
     return {
@@ -465,7 +563,12 @@ export function computeBattlePoseFeedback(
   if (animState === 'cheer') {
     // Buff / escudo / suporte: leve elevação e aura sutil na cor da unidade
     const rise = Math.min(1, t / 0.16);
-    const isStrongSupport = templateId === 'sailor_moon' || templateId === 'galaxia';
+    const isStrongSupport =
+      templateId === 'sailor_moon' ||
+      templateId === 'galaxia' ||
+      templateId === 'darcy' ||
+      templateId === 'icy' ||
+      templateId === 'stormy';
     return {
       offsetX: 0,
       offsetY: -5 * rise - Math.sin(t * 8) * 1.5,
@@ -488,3 +591,100 @@ export function computeBattlePoseFeedback(
 
   return { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, pulseAlpha: 0 };
 }
+
+/**
+ * Global chroma-key for the 2x2 HD HUD medallions sheet (ui_hud_icons_2x2.png/.jpg).
+ * Removes BOTH outer #FF00FF magenta AND enclosed magenta pockets inside the golden
+ * medallion rings and astrolabe gears, while strictly preserving warm golds, browns,
+ * sapphire blues, purple-indigo book cover, bright cyan magnifying glass lens, white
+ * sparkles/pages, and dark outlines.
+ */
+export function keyMagentaUiMedallionPixel(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  bgR = 255,
+  bgG = 0,
+  bgB = 255
+): { r: number; g: number; b: number; a: number } {
+  if (a <= 0) return { r, g, b, a: 0 };
+
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const rbMin = Math.min(r, b);
+  const magentaExcess = rbMin - g;
+
+  // Preserve dark outlines / shadows
+  if (maxC <= 64) {
+    return { r, g, b, a };
+  }
+  // Preserve white sparkles, book pages, highlights
+  if (minC >= 198 && magentaExcess < 38) {
+    return { r, g, b, a };
+  }
+  // Preserve warm golds, bronzes, and leather straps
+  if (r - b >= 22 && r >= 88 && g >= 52) {
+    return { r, g, b, a };
+  }
+  // Preserve bright cyan crystal lens glow and sky highlights
+  if (g >= 135 && b >= 160 && g >= r - 10) {
+    return { r, g, b, a };
+  }
+  // Preserve sapphire blue bag, blue gems, and deep indigo-violet celestial book cover
+  if (b > r + 10 && b >= g + 8) {
+    return { r, g, b, a };
+  }
+  if (b >= 70 && r <= 135 && g <= 115 && b >= r) {
+    return { r, g, b, a };
+  }
+
+  // Distance to sampled background magenta (tolerates JPEG compression drift)
+  const distBg = Math.hypot(r - bgR, g - bgG, b - bgB);
+  const isPureMagenta =
+    (r >= 195 && b >= 185 && g <= 85 && magentaExcess >= 115) ||
+    (distBg <= 68 && magentaExcess >= 95);
+
+  if (isPureMagenta) {
+    return { r, g, b, a: 0 };
+  }
+
+  // Smooth proportional alpha ramp + selective despill on magenta fringe pixels
+  if (magentaExcess >= 38 && r >= 130 && b >= 125 && Math.abs(r - b) <= 85 && r - b < 32) {
+    const t = Math.min(1, Math.max(0, (magentaExcess - 38) / 80));
+    const keepAlpha = Math.round(a * (1 - t * 0.96));
+    if (keepAlpha <= 10) {
+      return { r, g, b, a: 0 };
+    }
+    const spill = Math.min(r, b) - g;
+    const despillStrength = Math.min(1, t * 0.9);
+    const outR = Math.max(g, Math.round(r - spill * despillStrength * 0.45));
+    const outB = Math.max(g, Math.round(b - spill * despillStrength * 0.45));
+    return { r: outR, g, b: outB, a: keepAlpha };
+  }
+
+  return { r, g, b, a };
+}
+
+/**
+ * Predicate used exclusively during outer-border BFS flood-fill on ui_frame_diario.png/.jpg.
+ * Tolerates JPEG compression around #FF00FF while never matching gold trim or navy #0B0F26.
+ */
+export function isOuterDiaryMagentaPixel(
+  r: number,
+  g: number,
+  b: number,
+  bgR = 255,
+  bgG = 0,
+  bgB = 255
+): boolean {
+  const rbMin = Math.min(r, b);
+  const magentaExcess = rbMin - g;
+  if (magentaExcess < 70) return false;
+  if (r < 140 || b < 140 || g > 125) return false;
+  // Never eat warm gold or dark blue frame pixels
+  if (r - b > 65 || b - r > 65) return false;
+  const distBg = Math.hypot(r - bgR, g - bgG, b - bgB);
+  return distBg <= 125 || (r >= 185 && b >= 185 && g <= 90);
+}
+
