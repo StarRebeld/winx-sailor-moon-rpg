@@ -58,14 +58,6 @@ export function tileCenterToFootPx(tile: GridPoint): { x: number; y: number } {
   return unitToFootPx(tile.x, tile.y);
 }
 
-export function footPxToTile(footX: number, footY: number): GridPoint {
-  const unit = footPxToUnit(footX, footY);
-  return {
-    x: Math.round(unit.x),
-    y: Math.round(unit.y),
-  };
-}
-
 export function makeFootBox(footX: number, footY: number, hitbox: FootHitbox): SolidFootBox {
   return {
     minX: footX - hitbox.halfW,

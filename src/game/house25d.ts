@@ -996,6 +996,16 @@ export const SCENE_3A_25D: Scene25DConfig = {
         { x: 24, y: 702 },
       ],
     },
+    {
+      // Apron at the sliding wooden classroom door for walking cleanly into/out of reusable rooms
+      id: 'classroom_sliding_door_apron',
+      points: [
+        { x: 590, y: 196 },
+        { x: 748, y: 196 },
+        { x: 748, y: 268 },
+        { x: 590, y: 268 },
+      ],
+    },
   ],
   solidPolygons: [
     {
@@ -1189,6 +1199,155 @@ export function pickClassroom3ANpcByDistance(
   return best ? best.id : null;
 }
 
+export type ClassroomRoomId =
+  | '3a_principal'
+  | '1f_left'
+  | '1f_right'
+  | '2f_left'
+  | '2f_right';
+
+export type ClassroomSnackItemId = 'melonpan' | 'cereais' | 'chocolate';
+
+export interface ClassroomRoomDef {
+  id: ClassroomRoomId;
+  label: string;
+  returnScene: '3b_corredor_1f' | '3b_corredor_2f' | null;
+  returnSide: 'left' | 'right' | null;
+  snacks: readonly [
+    { deskId: string; itemId: ClassroomSnackItemId; standSpot: Vec2 },
+    { deskId: string; itemId: ClassroomSnackItemId; standSpot: Vec2 },
+  ];
+}
+
+export const CLASSROOM_REUSABLE_EXIT_DOOR = {
+  minX: 590,
+  maxX: 748,
+  minY: 196,
+  maxY: 256,
+  clickRect: { minX: 575, maxX: 758, minY: 36, maxY: 266 },
+  /** Arrival spawn strictly outside the exit trigger box so entering never bounces back out */
+  spawn: { x: 668, y: 306 },
+  signPos: { x: 668, y: 184 },
+} as const;
+
+export const CLASSROOM_SNACK_INTERACT_RADIUS = 104;
+
+export const CLASSROOM_ROOMS: Record<ClassroomRoomId, ClassroomRoomDef> = {
+  '3a_principal': {
+    id: '3a_principal',
+    label: 'Sala de Aula 3A',
+    returnScene: null,
+    returnSide: null,
+    snacks: [
+      { deskId: 'desk_empty_stella', itemId: 'melonpan', standSpot: { x: 352, y: 448 } },
+      { deskId: 'desk_r2c2', itemId: 'cereais', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '1f_left': {
+    id: '1f_left',
+    label: 'Sala 1A (1º Andar)',
+    returnScene: '3b_corredor_1f',
+    returnSide: 'left',
+    snacks: [
+      { deskId: 'desk_empty_stella', itemId: 'melonpan', standSpot: { x: 352, y: 448 } },
+      { deskId: 'desk_r2c2', itemId: 'cereais', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '1f_right': {
+    id: '1f_right',
+    label: 'Sala 1B (1º Andar)',
+    returnScene: '3b_corredor_1f',
+    returnSide: 'right',
+    snacks: [
+      { deskId: 'desk_empty_stella', itemId: 'chocolate', standSpot: { x: 352, y: 448 } },
+      { deskId: 'desk_r2c2', itemId: 'melonpan', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '2f_left': {
+    id: '2f_left',
+    label: 'Sala 2A (2º Andar)',
+    returnScene: '3b_corredor_2f',
+    returnSide: 'left',
+    snacks: [
+      { deskId: 'desk_empty_stella', itemId: 'cereais', standSpot: { x: 352, y: 448 } },
+      { deskId: 'desk_r2c2', itemId: 'chocolate', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '2f_right': {
+    id: '2f_right',
+    label: 'Sala 2B (2º Andar)',
+    returnScene: '3b_corredor_2f',
+    returnSide: 'right',
+    snacks: [
+      { deskId: 'desk_empty_stella', itemId: 'melonpan', standSpot: { x: 352, y: 448 } },
+      { deskId: 'desk_r2c2', itemId: 'chocolate', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+};
+
+export function makeClassroomSnackKey(roomId: ClassroomRoomId, deskId: string): string {
+  return `${roomId}:${deskId}`;
+}
+
+export function getClassroomDeskById(deskId: string): ClassroomDeskDef | undefined {
+  return CLASSROOM_3A_DESKS.find((d) => d.id === deskId);
+}
+
+export interface ClassroomDeskSnackEntry {
+  key: string;
+  roomId: ClassroomRoomId;
+  desk: ClassroomDeskDef;
+  itemId: ClassroomSnackItemId;
+  standSpot: Vec2;
+}
+
+export function getClassroomRoomSnacks(roomId: ClassroomRoomId): ClassroomDeskSnackEntry[] {
+  const def = CLASSROOM_ROOMS[roomId] ?? CLASSROOM_ROOMS['3a_principal'];
+  const entries: ClassroomDeskSnackEntry[] = [];
+  for (const s of def.snacks) {
+    const desk = getClassroomDeskById(s.deskId);
+    if (!desk) continue;
+    entries.push({
+      key: makeClassroomSnackKey(def.id, s.deskId),
+      roomId: def.id,
+      desk,
+      itemId: s.itemId,
+      standSpot: s.standSpot,
+    });
+  }
+  return entries;
+}
+
+export function pickNearestAvailableClassroomSnack(
+  fx: number,
+  fy: number,
+  roomId: ClassroomRoomId,
+  collectedKeys: ReadonlySet<string> | readonly string[],
+  radius = CLASSROOM_SNACK_INTERACT_RADIUS
+): ClassroomDeskSnackEntry | null {
+  const hasKey = (k: string) =>
+    collectedKeys instanceof Set ? collectedKeys.has(k) : (collectedKeys as readonly string[]).includes(k);
+  let best: { entry: ClassroomDeskSnackEntry; dist: number } | null = null;
+  for (const entry of getClassroomRoomSnacks(roomId)) {
+    if (hasKey(entry.key)) continue;
+    const dist = Math.hypot(fx - entry.desk.x, fy - entry.desk.y);
+    if (dist <= radius && (!best || dist < best.dist)) {
+      best = { entry, dist };
+    }
+  }
+  return best ? best.entry : null;
+}
+
+export function getCorridorDoorRoomId(
+  scene: '3b_corredor_1f' | '3b_corredor_2f',
+  side: 'left' | 'right'
+): ClassroomRoomId {
+  if (scene === '3b_corredor_1f') {
+    return side === 'left' ? '1f_left' : '1f_right';
+  }
+  return side === 'left' ? '2f_left' : '2f_right';
+}
+
 export const ZENITH_4B_COORDS = {
   startSpot: { x: 460, y: 495 },
   portalPos: { x: 205, y: 445, interactRadius: 112 },
@@ -1235,6 +1394,26 @@ export const SCHOOL_CH3_TRIGGERS = {
     stairsDownClick: { minX: 20, maxX: 268, minY: 85, maxY: 288 },
     stairsUp: { minX: 1012, maxX: 1265, minY: 175, maxY: 280, spawn: { x: 1085, y: 325 } },
     stairsUpClick: { minX: 1012, maxX: 1265, minY: 85, maxY: 288 },
+    /** Left wooden classroom doorway along bottom corridor edge (image_9062c27b.jpg) */
+    leftClassDoor: {
+      minX: 164,
+      maxX: 320,
+      minY: 626,
+      maxY: 702,
+      spawn: { x: 242, y: 580 },
+      signPos: { x: 242, y: 636 },
+    },
+    leftClassDoorClick: { minX: 150, maxX: 334, minY: 604, maxY: 720 },
+    /** Right wooden classroom doorway along bottom corridor edge (image_9062c27b.jpg) */
+    rightClassDoor: {
+      minX: 964,
+      maxX: 1120,
+      minY: 626,
+      maxY: 702,
+      spawn: { x: 1042, y: 580 },
+      signPos: { x: 1042, y: 636 },
+    },
+    rightClassDoorClick: { minX: 950, maxX: 1134, minY: 604, maxY: 720 },
     darkPortalPos: { x: 642, y: 425 },
   },
   courtyard: {
@@ -1413,8 +1592,8 @@ export const SCENE_3B_CORRIDOR_25D: Scene25DConfig = {
       points: [
         { x: 24, y: 226 },
         { x: 1256, y: 226 },
-        { x: 1256, y: 668 },
-        { x: 24, y: 668 },
+        { x: 1256, y: 692 },
+        { x: 24, y: 692 },
       ],
     },
     {

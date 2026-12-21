@@ -87,10 +87,6 @@ export function setCutsceneSpeedMultiplier(mult: 1 | 2): void {
   cutsceneSpeedMultiplier = mult;
 }
 
-export function getCutsceneSpeedMultiplier(): 1 | 2 {
-  return cutsceneSpeedMultiplier;
-}
-
 export function sleep(ms: number): Promise<void> {
   const scaled = Math.max(16, Math.round(ms / cutsceneSpeedMultiplier));
   return new Promise<void>((resolve) => window.setTimeout(resolve, scaled));

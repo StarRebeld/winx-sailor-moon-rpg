@@ -4,6 +4,7 @@ import {
   BUNNY_SLEEPING_HEAD_URL,
   CHARACTER_ASSETS,
   CLASSROOM_3A_SHEET_URL,
+  ECONOMY_ICONS_SHEET_URL,
   FLOATING_WARDROBE_SHEET_URL,
   GALAXY_SPHERE_SHEET_URL,
   HANGING_UNIFORM_URL,
@@ -20,9 +21,9 @@ import {
 import {
   BASE_5C_TRIGGERS,
   CENTRO_5A_TRIGGERS,
-  CLASSROOM_3A_COORDS,
   CLASSROOM_3A_DESKS,
   CLASSROOM_3A_NPCS,
+  CLASSROOM_REUSABLE_EXIT_DOOR,
   CROWN_5B_TRIGGERS,
   HOUSE_1A_COORDS,
   HOUSE_1B_COORDS,
@@ -33,10 +34,12 @@ import {
   SCENE_2D_25D,
   SCENE_2E_25D,
   SCENE_3A_25D,
+  SCHOOL_CH3_TRIGGERS,
   TOKYO_2C_EXITS,
   TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
   ZENITH_4B_COORDS,
+  getClassroomRoomSnacks,
   getDepthScale2A,
 } from '../game/house25d';
 import { isPassableTerrain } from '../game/tacticalLogic';
@@ -58,6 +61,7 @@ import {
 import {
   getProcessedCharacterAssets,
   getProcessedClassroom3ASheet,
+  getProcessedEconomyIcons,
   getProcessedEffectAssets,
   getProcessedFloatingWardrobeFrames,
   getProcessedPortalCrashFrames,
@@ -79,6 +83,11 @@ import {
   renderCinematicScreenOverlay,
   renderWorldKeyLightPool,
 } from './hd25dLighting';
+import {
+  computeBattlePoseFeedback,
+  getTrovaoSupremoCrossOffsets,
+  isSixFrameMagentaVfx,
+} from '../game/combatVfxHelpers';
 import {
   getGridDepthScale,
   getRegionQuad,
@@ -137,6 +146,12 @@ export interface CanvasRenderState {
     toX: number;
     toY: number;
     until: number;
+  } | null;
+  solarFlashSignal?: {
+    until: number;
+    durationMs: number;
+    alpha: number;
+    color: string;
   } | null;
 }
 
@@ -2091,7 +2106,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 '▲ 1º Andar',
                 expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
               );
-              drawFloorMarker(225, 646, '▼ Saída da Escola (Rua das Cerejeiras)', '#F472B6');
+              drawFloorMarker(
+                SCHOOL_CH3_TRIGGERS.hall.frontExit.signPos.x,
+                SCHOOL_CH3_TRIGGERS.hall.frontExit.signPos.y,
+                '▼ Saída da Escola (Rua das Cerejeiras)',
+                '#F472B6'
+              );
             } else if (sceneId === '3b_corredor_1f') {
               drawFloorMarker(144, 210, '▼ Descer Andar', '#93C5FD');
               drawFloorMarker(
@@ -2100,6 +2120,18 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 '▲ Subir Andar',
                 expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
               );
+              drawFloorMarker(
+                SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor.signPos.x,
+                SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor.signPos.y,
+                '▼ Sala 1A',
+                '#FDE047'
+              );
+              drawFloorMarker(
+                SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor.signPos.x,
+                SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor.signPos.y,
+                '▼ Sala 1B',
+                '#FDE047'
+              );
             } else if (sceneId === '3b_corredor_2f') {
               drawFloorMarker(144, 210, '▼ Descer Andar', '#93C5FD');
               drawFloorMarker(
@@ -2107,6 +2139,18 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 210,
                 '▲ Subir Andar',
                 expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
+              );
+              drawFloorMarker(
+                SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor.signPos.x,
+                SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor.signPos.y,
+                '▼ Sala 2A',
+                '#FDE047'
+              );
+              drawFloorMarker(
+                SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor.signPos.x,
+                SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor.signPos.y,
+                '▼ Sala 2B',
+                '#FDE047'
               );
             } else if (sceneId === '3c_patio') {
               drawFloorMarker(
@@ -2343,6 +2387,13 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         });
 
         // 2. As 3 fileiras de carteiras (+45% escala e flipX=true voltadas para o quadro negro e Haruna)
+        const activeRoomId = exp3A.classroomRoomId ?? '3a_principal';
+        const isReusableRoom = activeRoomId !== '3a_principal';
+        const collectedSnackSet = new Set(exp3A.collectedClassroomSnacks ?? []);
+        const roomSnacks = getClassroomRoomSnacks(activeRoomId);
+        const snackByDeskId = new Map(roomSnacks.map((s) => [s.desk.id, s]));
+        const econIcons = getProcessedEconomyIcons(ECONOMY_ICONS_SHEET_URL);
+
         for (const desk of CLASSROOM_3A_DESKS) {
           const sprite =
             desk.occupant === 'empty'
@@ -2356,15 +2407,94 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               : classroomSheet3A.boy;
           const baseH = desk.occupant === 'empty' ? 151 : 180;
           const bubbleId =
-            desk.occupant === 'naru'
+            !isReusableRoom && desk.occupant === 'naru'
               ? 'naru'
-              : desk.occupant === 'umino'
+              : !isReusableRoom && desk.occupant === 'umino'
               ? 'umino'
               : undefined;
+          const snackEntry = snackByDeskId.get(desk.id);
+          const showSnack = Boolean(snackEntry && !collectedSnackSet.has(snackEntry.key));
           tokyoDrawQueue.push({
             sortY: desk.y,
-            draw: () =>
-              drawClassroomSprite(sprite, desk.x, desk.y, baseH, 52, 17, bubbleId, true),
+            draw: () => {
+              drawClassroomSprite(sprite, desk.x, desk.y, baseH, 52, 17, bubbleId, true);
+              if (showSnack && snackEntry) {
+                const bob = Math.sin(now * 0.0055 + desk.x * 0.01) * 5;
+                const sx = desk.x;
+                const sy = desk.y - 84 + bob;
+                ctx.save();
+                ctx.translate(sx, sy);
+                // Brilho suave de item coletável sobre a carteira
+                const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 30);
+                glow.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
+                glow.addColorStop(0.55, 'rgba(244, 114, 182, 0.28)');
+                glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(0, 0, 30, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+                ctx.strokeStyle = 'rgba(253, 224, 71, 0.92)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, 21, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                const iconDataUrl = econIcons?.[snackEntry.itemId];
+                if (iconDataUrl) {
+                  const iconImg = loadExternalImage(iconDataUrl);
+                  if (iconImg && iconImg.complete && iconImg.naturalWidth > 0) {
+                    ctx.drawImage(iconImg, -15, -15, 30, 30);
+                  } else {
+                    ctx.fillStyle = '#FEF08A';
+                    ctx.font = 'bold 16px system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('★', 0, 1);
+                  }
+                } else {
+                  ctx.fillStyle = '#FEF08A';
+                  ctx.font = 'bold 16px system-ui, sans-serif';
+                  ctx.textAlign = 'center';
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText('★', 0, 1);
+                }
+                ctx.restore();
+              }
+            },
+          });
+        }
+
+        if (isReusableRoom) {
+          tokyoDrawQueue.push({
+            sortY: 9999,
+            draw: () => {
+              const bob = Math.sin(now * 0.005) * 4;
+              const label = '↑ Voltar ao Corredor';
+              ctx.save();
+              ctx.font = 'bold 14px system-ui, sans-serif';
+              const tw = ctx.measureText(label).width;
+              const bw = tw + 22;
+              const bh = 28;
+              ctx.translate(
+                CLASSROOM_REUSABLE_EXIT_DOOR.signPos.x,
+                CLASSROOM_REUSABLE_EXIT_DOOR.signPos.y + bob
+              );
+              ctx.fillStyle = 'rgba(11, 15, 38, 0.9)';
+              ctx.strokeStyle = '#93C5FD';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 8);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#FEF9C3';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(label, 0, 1);
+              ctx.restore();
+            },
           });
         }
 
@@ -2878,7 +3008,69 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           const breathScaleY = isIdleBreath ? 1 + breathWave * 0.024 : 1;
           const breathBobY = isIdleBreath ? breathWave * 0.8 : 0;
 
-          ctx.translate(ux + stairWobbleX, feetAnchorY + jumpOffsetY + spinLiftY + breathBobY + extraOffsetY);
+          // Sincronia de pose de combate (breve avanço + pulso sutil na cor da unidade)
+          const poseFx = computeBattlePoseFeedback(
+            unit.animState,
+            unit.direction,
+            unit.animTimer,
+            isExploration,
+            unit.templateId
+          );
+          if (poseFx.pulseAlpha > 0.01) {
+            const isStellaSolarCast =
+              unit.templateId === 'stella_winx' && unit.animState === 'cast';
+            const isSailorMoonCast =
+              unit.templateId === 'sailor_moon' && unit.animState === 'cast';
+            const isSailorMoonSupport =
+              unit.templateId === 'sailor_moon' && unit.animState === 'cheer';
+            const isGalaxiaCast =
+              unit.templateId === 'galaxia' && unit.animState === 'cast';
+            const isGalaxiaSupport =
+              unit.templateId === 'galaxia' && unit.animState === 'cheer';
+            const auraColor = isStellaSolarCast
+              ? '#FFD700'
+              : isSailorMoonCast
+              ? '#FFB6C1'
+              : isSailorMoonSupport
+              ? '#FEF08A'
+              : isGalaxiaCast
+              ? '#60A5FA'
+              : isGalaxiaSupport
+              ? '#FFD700'
+              : assetSlot.palette.aura;
+            const accentColor = isStellaSolarCast
+              ? '#FFF8DC'
+              : isSailorMoonCast
+              ? '#FEF08A'
+              : isSailorMoonSupport
+              ? '#E2E8F0'
+              : isGalaxiaCast
+              ? '#FFD700'
+              : isGalaxiaSupport
+              ? '#FEF08A'
+              : assetSlot.palette.accent;
+            drawMagicBloomHalo(
+              ctx,
+              ux + poseFx.offsetX,
+              feetAnchorY + poseFx.offsetY - drawH * 0.44,
+              drawH *
+                (isStellaSolarCast ||
+                isSailorMoonCast ||
+                isSailorMoonSupport ||
+                isGalaxiaCast ||
+                isGalaxiaSupport
+                  ? 0.74
+                  : 0.66),
+              auraColor,
+              accentColor,
+              poseFx.pulseAlpha
+            );
+          }
+
+          ctx.translate(
+            ux + stairWobbleX + poseFx.offsetX,
+            feetAnchorY + jumpOffsetY + spinLiftY + breathBobY + extraOffsetY + poseFx.offsetY
+          );
           if (extraRot !== 0) {
             ctx.translate(0, -drawH * 0.42);
             ctx.rotate(extraRot);
@@ -2886,7 +3078,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           }
           const dirFlip = resolved.flipX ? -1 : 1;
           const safeSpinX = Math.abs(spinScaleX) < 0.08 ? (spinScaleX < 0 ? -0.08 : 0.08) : spinScaleX;
-          ctx.scale(dirFlip * safeSpinX * extraScaleX, breathScaleY * extraScaleY);
+          ctx.scale(
+            dirFlip * safeSpinX * extraScaleX * poseFx.scaleX,
+            breathScaleY * extraScaleY * poseFx.scaleY
+          );
           if (resolved.canvas instanceof HTMLCanvasElement) {
             if (
               isExploration &&
@@ -2963,9 +3158,68 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           const sy = cfg.margin + animSpec.row * (cfg.frameHeight + cfg.spacing);
 
           const drawSize = 50;
-          ctx.translate(ux, uy - 4);
+          const fallbackPoseFx = computeBattlePoseFeedback(
+            unit.animState,
+            unit.direction,
+            unit.animTimer,
+            isExploration,
+            unit.templateId
+          );
+          if (fallbackPoseFx.pulseAlpha > 0.01) {
+            const isStellaSolarCast =
+              unit.templateId === 'stella_winx' && unit.animState === 'cast';
+            const isSailorMoonCast =
+              unit.templateId === 'sailor_moon' && unit.animState === 'cast';
+            const isSailorMoonSupport =
+              unit.templateId === 'sailor_moon' && unit.animState === 'cheer';
+            const isGalaxiaCast =
+              unit.templateId === 'galaxia' && unit.animState === 'cast';
+            const isGalaxiaSupport =
+              unit.templateId === 'galaxia' && unit.animState === 'cheer';
+            const auraColor = isStellaSolarCast
+              ? '#FFD700'
+              : isSailorMoonCast
+              ? '#FFB6C1'
+              : isSailorMoonSupport
+              ? '#FEF08A'
+              : isGalaxiaCast
+              ? '#60A5FA'
+              : isGalaxiaSupport
+              ? '#FFD700'
+              : assetSlot.palette.aura;
+            const accentColor = isStellaSolarCast
+              ? '#FFF8DC'
+              : isSailorMoonCast
+              ? '#FEF08A'
+              : isSailorMoonSupport
+              ? '#E2E8F0'
+              : isGalaxiaCast
+              ? '#FFD700'
+              : isGalaxiaSupport
+              ? '#FEF08A'
+              : assetSlot.palette.accent;
+            drawMagicBloomHalo(
+              ctx,
+              ux + fallbackPoseFx.offsetX,
+              uy - 4 + fallbackPoseFx.offsetY,
+              drawSize *
+                (isStellaSolarCast ||
+                isSailorMoonCast ||
+                isSailorMoonSupport ||
+                isGalaxiaCast ||
+                isGalaxiaSupport
+                  ? 1.0
+                  : 0.9),
+              auraColor,
+              accentColor,
+              fallbackPoseFx.pulseAlpha
+            );
+          }
+          ctx.translate(ux + fallbackPoseFx.offsetX, uy - 4 + fallbackPoseFx.offsetY);
           if (unit.direction === 'left') {
-            ctx.scale(-1, 1);
+            ctx.scale(-1 * fallbackPoseFx.scaleX, fallbackPoseFx.scaleY);
+          } else {
+            ctx.scale(fallbackPoseFx.scaleX, fallbackPoseFx.scaleY);
           }
           ctx.drawImage(
             sheetSource,
@@ -4020,7 +4274,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       // 5. Projéteis & Efeitos Mágicos (3 Frames & 6 Frames 3x2)
       for (const proj of state.projectiles) {
         const spec =
-          PROJECTILE_ASSETS[proj.projectileId] ?? PROJECTILE_ASSETS.galaxia_feixe_estelar;
+          PROJECTILE_ASSETS[proj.projectileId] ?? PROJECTILE_ASSETS.galatica_orbe_estelar;
         const processedEffect = spec.processedEffectUrl
           ? getProcessedEffectAssets(spec.id, {
               sheetUrl: spec.processedEffectUrl,
@@ -4032,11 +4286,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             })
           : null;
 
-        // VFX oficiais 3x2 (6 quadros com chroma-key magenta suave) para Sailor Mercury & Tecna
+        // VFX oficiais 3x2 (6 quadros com chroma-key magenta padrão ou seletivo)
         if (
           processedEffect &&
-          processedEffect.frames.length >= 6 &&
-          spec.chromaKey === 'magenta'
+          isSixFrameMagentaVfx(spec.chromaKey, processedEffect.frames.length)
         ) {
           const p = Math.max(0, Math.min(0.9999, proj.progress));
           const frameIdx = Math.min(
@@ -4215,6 +4468,293 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             drawFrameAt(toW.x, toW.y - drawH * 0.26, drawW, drawH, {
               bloomAlpha: 0.56,
               bloomScale: 0.62,
+            });
+          } else if (spec.id === 'jupiter_ciclone_petalas') {
+            // Orientado da Sailor Júpiter em direção ao cone frontal (espelha se o alvo estiver à esquerda)
+            const rawDx = toW.x - fromW.x;
+            const rawDy = toW.y - fromW.y;
+            const rawTilt = aimLeft
+              ? -Math.atan2(rawDy, Math.max(12, Math.abs(rawDx)))
+              : Math.atan2(rawDy, Math.max(12, Math.abs(rawDx)));
+            const tilt = Math.max(-0.5, Math.min(0.5, rawTilt));
+            const cx = fromW.x + rawDx * 0.92;
+            const cy = fromW.y + rawDy * 0.92 - 22;
+            const drawW = refSpan * 3.05;
+            const drawH = drawW / aspect;
+            drawFrameAt(cx, cy, drawW, drawH, {
+              flipX: aimLeft,
+              rotation: tilt,
+              bloomAlpha: 0.34,
+              bloomScale: 0.5,
+            });
+          } else if (spec.id === 'jupiter_carga_estatica') {
+            // Centralizado sobre os pés da própria Sailor Júpiter ao ativar o buff
+            const drawW = refSpan * 2.25;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.30, drawW, drawH, {
+              bloomAlpha: 0.42,
+              bloomScale: 0.52,
+            });
+          } else if (spec.id === 'jupiter_punho_relampago') {
+            // Centralizado sobre o inimigo atingido no momento do impacto (antes do empurrão)
+            const drawW = refSpan * 2.55;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.16, drawW, drawH, {
+              flipX: aimLeft,
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.52 : 0.34,
+              bloomScale: 0.54,
+            });
+          } else if (spec.id === 'jupiter_trovao_supremo') {
+            // Suprema: nuvem ampla central + raios sincronizados nas 5 casas em cruz (+)
+            if (frameIdx <= 1) {
+              const cloudW = refSpan * 4.25;
+              const cloudH = cloudW / aspect;
+              drawFrameAt(toW.x, toW.y - cloudH * 0.40, cloudW, cloudH, {
+                bloomAlpha: 0.46,
+                bloomScale: 0.58,
+              });
+            } else if (frameIdx <= 3) {
+              // Nuvem ampla de tempestade no topo da cruz (recorte superior do quadro 1)
+              const cloudSource = processedEffect.frames[1];
+              if (cloudSource) {
+                const cloudW = refSpan * 4.6;
+                const cloudCropH = Math.max(1, Math.round(cloudSource.height * 0.42));
+                const cloudH = (cloudCropH / Math.max(1, cloudSource.width)) * cloudW;
+                ctx.save();
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.globalAlpha = 0.88 * Math.min(1, fade * 1.15);
+                ctx.drawImage(
+                  cloudSource,
+                  0,
+                  0,
+                  cloudSource.width,
+                  cloudCropH,
+                  toW.x - cloudW / 2,
+                  toW.y - refSpan * 2.35,
+                  cloudW,
+                  cloudH
+                );
+                ctx.restore();
+              }
+              // Pilares de raios nas 5 casas da cruz (+)
+              for (const off of getTrovaoSupremoCrossOffsets()) {
+                const isCenter = off.dx === 0 && off.dy === 0;
+                const tileW = gridCenterToWorld(
+                  { x: proj.toX + off.dx, y: proj.toY + off.dy },
+                  gridProj
+                );
+                const pillarW = refSpan * (isCenter ? 2.55 : 1.92);
+                const pillarH = pillarW / aspect;
+                drawFrameAt(
+                  tileW.x,
+                  tileW.y - pillarH * 0.28,
+                  pillarW,
+                  pillarH,
+                  {
+                    bloomAlpha: isCenter ? 0.52 : 0.3,
+                    bloomScale: isCenter ? 0.58 : 0.45,
+                  }
+                );
+              }
+            } else {
+              // Dissipação dos anéis elétricos nas 5 casas da cruz (+)
+              for (const off of getTrovaoSupremoCrossOffsets()) {
+                const isCenter = off.dx === 0 && off.dy === 0;
+                const tileW = gridCenterToWorld(
+                  { x: proj.toX + off.dx, y: proj.toY + off.dy },
+                  gridProj
+                );
+                const sparkW = refSpan * (isCenter ? 2.95 : 1.48);
+                const sparkH = sparkW / aspect;
+                drawFrameAt(
+                  tileW.x,
+                  tileW.y - sparkH * 0.22,
+                  sparkW,
+                  sparkH,
+                  {
+                    bloomAlpha: isCenter ? 0.36 : 0.2,
+                    bloomScale: 0.46,
+                  }
+                );
+              }
+            }
+          } else if (spec.id === 'stella_flash_solar') {
+            // Centro do alvo com clarão dourado intenso e escala 1.35x
+            const drawW = refSpan * 2.15 * 1.35;
+            const drawH = drawW / aspect;
+            const peakBoost = frameIdx === 2 ? 0.72 : frameIdx === 1 || frameIdx === 3 ? 0.56 : 0.36;
+            drawFrameAt(toW.x, toW.y - drawH * 0.16, drawW, drawH, {
+              bloomAlpha: peakBoost,
+              bloomScale: frameIdx === 2 ? 0.66 : 0.54,
+            });
+          } else if (spec.id === 'stella_raio_solaria') {
+            // Feixe direcional da Stella ao alvo com rotação Math.atan2 (compensa diagonal nativa -45°)
+            const rawDx = toW.x - fromW.x;
+            const rawDy = toW.y - fromW.y;
+            const beamDist = Math.hypot(rawDx, rawDy);
+            const targetAngle = Math.atan2(rawDy, rawDx);
+            const diagCompRotation = targetAngle - Math.PI / 4;
+            if (frameIdx === 0) {
+              const drawW = refSpan * 1.85;
+              drawFrameAt(fromW.x, fromW.y - 22, drawW, drawW / aspect, {
+                bloomAlpha: 0.45,
+                bloomScale: 0.5,
+              });
+            } else if (frameIdx <= 3) {
+              const midT = frameIdx === 1 ? 0.46 : frameIdx === 2 ? 0.58 : 0.68;
+              const drawW = Math.max(refSpan * 2.4, beamDist * 1.05 + refSpan * 0.55);
+              const drawH = drawW / aspect;
+              drawFrameAt(
+                fromW.x + rawDx * midT,
+                fromW.y + rawDy * midT - 20,
+                drawW,
+                drawH,
+                {
+                  rotation: diagCompRotation,
+                  bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.58 : 0.44,
+                  bloomScale: 0.55,
+                }
+              );
+            } else {
+              const drawW = refSpan * 2.1;
+              drawFrameAt(toW.x, toW.y - 20, drawW, drawW / aspect, {
+                bloomAlpha: frameIdx === 4 ? 0.36 : 0.22,
+              });
+            }
+          } else if (spec.id === 'stella_chuva_estrelas') {
+            // Efeito descendente iniciando 40px acima do centro da área alvo até o impacto
+            const descentProgress = Math.min(1, p / 0.48);
+            const dropOffsetY = -40 * (1 - descentProgress);
+            const drawW = refSpan * 3.05;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.14 + dropOffsetY, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.54 : 0.38,
+              bloomScale: 0.56,
+            });
+          } else if (spec.id === 'stella_explosao_solar') {
+            // Suprema (35 MP): escala ampliada 1.8x sobre a área 3x3 afetada
+            const drawW = refSpan * 2.15 * 1.8;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.26, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.68 : 0.46,
+              bloomScale: 0.66,
+            });
+          } else if (spec.id === 'sailormoon_tiara') {
+            // Projétil cortante em arco da Sailor Moon até o alvo (arte nativa aponta para a direita: 0°)
+            const rawDx = toW.x - fromW.x;
+            const rawDy = toW.y - fromW.y;
+            const targetAngle = Math.atan2(rawDy, rawDx);
+            if (frameIdx === 0) {
+              const drawW = refSpan * 1.65 * 1.35;
+              drawFrameAt(fromW.x, fromW.y - 24, drawW, drawW / aspect, {
+                bloomAlpha: 0.44,
+                bloomScale: 0.5,
+              });
+            } else if (frameIdx <= 2) {
+              const midT = frameIdx === 1 ? 0.46 : 0.88;
+              const drawW = refSpan * 1.95 * 1.35;
+              const drawH = drawW / aspect;
+              drawFrameAt(
+                fromW.x + rawDx * midT,
+                fromW.y + rawDy * midT - 24,
+                drawW,
+                drawH,
+                {
+                  rotation: targetAngle,
+                  bloomAlpha: frameIdx === 2 ? 0.62 : 0.46,
+                  bloomScale: 0.56,
+                }
+              );
+            } else {
+              const drawW = refSpan * 1.88 * 1.35;
+              const drawH = drawW / aspect;
+              drawFrameAt(toW.x, toW.y - 22, drawW, drawH, {
+                bloomAlpha: frameIdx === 3 ? 0.58 : 0.34,
+                bloomScale: 0.54,
+              });
+            }
+          } else if (spec.id === 'sailormoon_supersonic') {
+            // Onda sonora concêntrica centralizada na própria Sailor Moon (área 3x3), escala 1.5x
+            const drawW = refSpan * 2.15 * 1.5;
+            const drawH = drawW / aspect;
+            drawFrameAt(fromW.x, fromW.y - 18, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.56 : 0.36,
+              bloomScale: 0.58,
+            });
+          } else if (spec.id === 'sailormoon_cura_lunar') {
+            // Pilar lunar de cura e purificação centralizado sobre os pés da aliada, escala 1.4x
+            const drawW = refSpan * 1.85 * 1.4;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.34, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.58 : 0.4,
+              bloomScale: 0.58,
+            });
+          } else if (spec.id === 'sailormoon_suprema_prisma') {
+            // Suprema (35 MP): escala ampliada 1.85x sobre o alvo/área 3x3 após o Cut-In HD
+            const drawW = refSpan * 2.15 * 1.85;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.22, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.72 : 0.48,
+              bloomScale: 0.68,
+            });
+          } else if (spec.id === 'galatica_orbe_estelar') {
+            // Projétil cósmico direcional da Galática até o alvo (arte nativa aponta para a direita: 0°)
+            const rawDx = toW.x - fromW.x;
+            const rawDy = toW.y - fromW.y;
+            const targetAngle = Math.atan2(rawDy, rawDx);
+            if (frameIdx === 0) {
+              const drawW = refSpan * 1.6 * 1.35;
+              drawFrameAt(fromW.x, fromW.y - 24, drawW, drawW / aspect, {
+                bloomAlpha: 0.46,
+                bloomScale: 0.52,
+              });
+            } else if (frameIdx <= 2) {
+              const midT = frameIdx === 1 ? 0.42 : 0.88;
+              const drawW = refSpan * 1.92 * 1.35;
+              const drawH = drawW / aspect;
+              drawFrameAt(
+                fromW.x + rawDx * midT,
+                fromW.y + rawDy * midT - 24,
+                drawW,
+                drawH,
+                {
+                  rotation: targetAngle,
+                  bloomAlpha: frameIdx === 2 ? 0.62 : 0.48,
+                  bloomScale: 0.58,
+                }
+              );
+            } else {
+              const drawW = refSpan * 1.95 * 1.35;
+              const drawH = drawW / aspect;
+              drawFrameAt(toW.x, toW.y - 22, drawW, drawH, {
+                bloomAlpha: frameIdx === 3 ? 0.64 : 0.34,
+                bloomScale: 0.56,
+              });
+            }
+          } else if (spec.id === 'galatica_corrente_nebulas') {
+            // Correntes douradas e safira envolvendo o alvo (Lentidão Cósmica), escala 1.45x
+            const drawW = refSpan * 1.95 * 1.45;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.16, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.58 : 0.38,
+              bloomScale: 0.58,
+            });
+          } else if (spec.id === 'galatica_egide_galaxia') {
+            // Domo constelar de suporte sobre os pés de Galática e cada aliada adjacente, escala 1.45x
+            const drawW = refSpan * 1.9 * 1.45;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.2, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.6 : 0.42,
+              bloomScale: 0.6,
+            });
+          } else if (spec.id === 'galatica_suprema_esfera') {
+            // Suprema (35 MP): escala ampliada 1.9x sobre a área 3x3 após o Cut-In HD
+            const drawW = refSpan * 2.15 * 1.9;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.18, drawW, drawH, {
+              bloomAlpha: frameIdx === 2 || frameIdx === 3 ? 0.74 : 0.5,
+              bloomScale: 0.7,
             });
           }
           continue;
@@ -4601,18 +5141,20 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 ? Math.round((ts + th) * 0.72)
                 : ts;
             const targetW =
-              spec.id === 'galaxia_chuva_meteoros' ||
+              spec.id === 'galatica_suprema_esfera' ||
               spec.id === 'darcy_nevoa_pesadelos' ||
               spec.id === 'icy_nevasca_cortante' ||
               spec.id === 'stormy_nuvem_trovejante'
                 ? refSpan * 3.05
-                : spec.id === 'moon_tempestade_luas' ||
-                  spec.id === 'stella_explosao_estelar'
+                : spec.id === 'sailormoon_suprema_prisma' ||
+                  spec.id === 'stella_chuva_estrelas'
                 ? refSpan * 2.95
-                : spec.id === 'moon_choro_supersonico'
+                : spec.id === 'stella_explosao_solar'
+                ? refSpan * 2.15 * 1.8
+                : spec.id === 'stella_flash_solar'
+                ? refSpan * 2.15 * 1.35
+                : spec.id === 'sailormoon_supersonic'
                 ? refSpan * 2.4
-                : spec.id === 'stella_escudo_solaria'
-                ? refSpan * 1.75
                 : spec.id === 'darcy_eclipse_trevas'
                 ? refSpan * 2.85
                 : spec.id === 'stormy_tornado_raios'
@@ -4677,8 +5219,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             const isSupreme =
               spec.id === 'icy_zero_absoluto' ||
               spec.id === 'stormy_furia_tempestade' ||
-              spec.id === 'moon_tiara_acao' ||
-              spec.id === 'stella_sol_reluzente';
+              spec.id === 'sailormoon_suprema_prisma' ||
+              spec.id === 'sailormoon_tiara' ||
+              spec.id === 'stella_explosao_solar';
             const baseSpan =
               frameIdx === 2
                 ? refSpan * (isSupreme ? 2.55 : 1.75)
@@ -4833,6 +5376,50 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
 
       // 8. Acabamento cinematográfico 2.5D pré-cacheado em espaço de tela (vinheta suave + haze atmosférico)
       renderCinematicScreenOverlay(ctx, state.map.id, WORLD_WIDTH, WORLD_HEIGHT);
+
+      // Flash dourado solar / prismático suave (Stella & Sailor Moon)
+      const solarFlash = state.solarFlashSignal;
+      if (solarFlash && solarFlash.until > now) {
+        const remain = Math.max(0, solarFlash.until - now);
+        const ratio = Math.min(1, remain / Math.max(1, solarFlash.durationMs));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (solarFlash.color === '#F5D0FE') {
+          const prism = ctx.createRadialGradient(
+            WORLD_WIDTH * 0.5,
+            WORLD_HEIGHT * 0.45,
+            60,
+            WORLD_WIDTH * 0.5,
+            WORLD_HEIGHT * 0.45,
+            WORLD_WIDTH * 0.72
+          );
+          prism.addColorStop(0, '#FFFFFF');
+          prism.addColorStop(0.35, '#FBCFE8');
+          prism.addColorStop(0.68, '#BAE6FD');
+          prism.addColorStop(1, '#E9D5FF');
+          ctx.fillStyle = prism;
+        } else if (solarFlash.color === '#4F46E5') {
+          // Pulso cósmico dourado-índigo da Suprema Colapso da Esfera Galáctica
+          const cosmic = ctx.createRadialGradient(
+            WORLD_WIDTH * 0.5,
+            WORLD_HEIGHT * 0.46,
+            40,
+            WORLD_WIDTH * 0.5,
+            WORLD_HEIGHT * 0.46,
+            WORLD_WIDTH * 0.76
+          );
+          cosmic.addColorStop(0, '#FEF08A');
+          cosmic.addColorStop(0.28, '#FFD700');
+          cosmic.addColorStop(0.62, '#4F46E5');
+          cosmic.addColorStop(1, '#1E1B4B');
+          ctx.fillStyle = cosmic;
+        } else {
+          ctx.fillStyle = solarFlash.color;
+        }
+        ctx.globalAlpha = solarFlash.alpha * ratio * ratio;
+        ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+        ctx.restore();
+      }
       } catch (err) {
         console.error('Canvas drawFrame error:', err);
       } finally {

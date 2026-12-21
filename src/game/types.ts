@@ -63,7 +63,9 @@ export type StatusEffectId =
   | 'system_overload'
   | 'blind'
   | 'overcharged'
-  | 'paralyzed';
+  | 'paralyzed'
+  | 'cosmic_slow'
+  | 'cosmic_aegis';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -108,6 +110,7 @@ export interface Skill {
   guaranteedHit?: boolean;
   ignoreResPct?: number;
   castPose?: 'cast' | 'shield' | 'dash' | 'melee';
+  cleanseDebuffs?: boolean;
   statusEffect?: SkillStatusEffectConfig;
 }
 
@@ -257,6 +260,12 @@ export type ActionMode =
 export type TokyoNpcId = 'naru' | 'vendor' | 'student' | 'citizen';
 
 export type ClassroomNpcId = 'haruna' | 'naru' | 'umino' | 'stella';
+export type ClassroomRoomId =
+  | '3a_principal'
+  | '1f_left'
+  | '1f_right'
+  | '2f_left'
+  | '2f_right';
 
 export type HarunaPose = 'idle' | 'explaining' | 'angry';
 
@@ -376,6 +385,8 @@ export interface ExplorationRenderState {
   activeClassroomNpcId?: ClassroomNpcId | null;
   classroomTalkedIds?: ClassroomNpcId[];
   classroomBellRung?: boolean;
+  classroomRoomId?: ClassroomRoomId;
+  collectedClassroomSnacks?: string[];
   amiPose?: AmiCivilPose;
   zenithInspectedIds?: Array<'turret' | 'tecna' | 'portal'>;
   schoolFloor?: 0 | 1 | 2;
@@ -647,6 +658,8 @@ export interface SavedExplorationSnapshot {
   crownMamoruMet?: boolean;
   crownSecretDoorOpen?: boolean;
   baseScanned?: boolean;
+  classroomRoomId?: ClassroomRoomId;
+  collectedClassroomSnacks?: string[];
 }
 
 export interface SavedGameState {

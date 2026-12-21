@@ -1,0 +1,490 @@
+import type { Direction, SpriteAnimState } from './types';
+
+export type EffectChromaKeyMode =
+  | 'white'
+  | 'magenta'
+  | 'magenta_selective'
+  | 'magenta_solar'
+  | 'magenta_pastel'
+  | 'magenta_cosmic';
+
+export interface KeyedPixel {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+export interface BattlePoseFeedback {
+  offsetX: number;
+  offsetY: number;
+  scaleX: number;
+  scaleY: number;
+  pulseAlpha: number;
+}
+
+export interface GridOffset {
+  dx: number;
+  dy: number;
+}
+
+const TROVAO_SUPREMO_CROSS_OFFSETS: ReadonlyArray<GridOffset> = [
+  { dx: 0, dy: 0 },
+  { dx: 1, dy: 0 },
+  { dx: -1, dy: 0 },
+  { dx: 0, dy: 1 },
+  { dx: 0, dy: -1 },
+];
+
+export function getTrovaoSupremoCrossOffsets(): ReadonlyArray<GridOffset> {
+  return TROVAO_SUPREMO_CROSS_OFFSETS;
+}
+
+export function isSixFrameMagentaVfx(
+  chromaKey: EffectChromaKeyMode | undefined,
+  frames: number
+): boolean {
+  return (
+    frames === 6 &&
+    (chromaKey === 'magenta' ||
+      chromaKey === 'magenta_selective' ||
+      chromaKey === 'magenta_solar' ||
+      chromaKey === 'magenta_pastel' ||
+      chromaKey === 'magenta_cosmic')
+  );
+}
+
+/**
+ * Chroma-key magenta (#FF00FF) cósmico para os 4 VFX da Galática.
+ * Remove o fundo magenta puro com suavização de borda preservando tons
+ * dourados, azul-safira, índigo profundo, violeta frio, ciano e estrelas brancas.
+ */
+export function keyMagentaCosmicPixel(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  bgR = 255,
+  bgG = 0,
+  bgB = 255
+): KeyedPixel {
+  if (a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+
+  const safeBgR = Math.max(200, bgR);
+  const safeBgG = Math.min(35, bgG);
+  const safeBgB = Math.max(200, bgB);
+
+  const dist = Math.hypot(r - safeBgR, g - safeBgG, b - safeBgB);
+  const magExcess = Math.min(r, b) - g;
+  const rbDiff = Math.abs(r - b);
+
+  // 1. Fundo magenta puro (com margem segura para compressão JPEG)
+  if (
+    dist <= 50 ||
+    (r >= 195 && b >= 195 && g <= 48 && rbDiff <= 45 && magExcess >= 158)
+  ) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  // 2. Preserva 100% pixels dourados, amarelos, laranjas, cianos, verdes e brancos
+  if (magExcess <= 18) {
+    return { r, g, b, a };
+  }
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  if (minC >= 200 && maxC - minC <= 58) {
+    return { r, g, b, a };
+  }
+
+  // 3. Proteção explícita dos braços de nebulosa azul-safira, índigo profundo e violeta frio
+  //    (em #FF00FF, r ≈ b e g ≈ 0; em índigo/safira, b domina r significativamente)
+  const isCoolCosmicBlue =
+    b - r >= 24 ||
+    (b - r >= 12 && b >= 115 && g >= 28 && r <= 185);
+  if (isCoolCosmicBlue) {
+    return { r, g, b, a };
+  }
+
+  // 4. Proteção de ouro estelar translúcido sobre magenta (r domina b)
+  const isWarmGoldGlow = r - b >= 24 && r >= 160 && g >= 90;
+  if (isWarmGoldGlow) {
+    return { r, g, b, a };
+  }
+
+  // 5. Borda semi-transparente contaminada por magenta (suavização alfa + despill)
+  const distFactor = Math.max(0, Math.min(1, (dist - 50) / 130));
+  const excessFactor = Math.max(0, Math.min(1, 1 - (magExcess - 18) / 225));
+  const fgAlpha = Math.max(0, Math.min(1, distFactor * 0.58 + excessFactor * 0.42));
+
+  if (fgAlpha <= 0.05) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  const bgAmt = 1 - fgAlpha;
+  let nr = r;
+  let ng = g;
+  let nb = b;
+  if (bgAmt > 0.08) {
+    // Em vez de puxar azul para baixo (o que mataria índigo/safira), reduz o excesso quente magenta
+    const isBlueSide = b >= r;
+    if (isBlueSide) {
+      nr = Math.max(0, Math.round(nr - Math.max(0, nr - ng) * bgAmt * 0.62));
+      nb = Math.max(0, Math.round(nb - Math.max(0, nb - Math.max(ng, nr)) * bgAmt * 0.12));
+    } else {
+      nb = Math.max(0, Math.round(nb - Math.max(0, nb - ng) * bgAmt * 0.65));
+      nr = Math.max(0, Math.round(nr - Math.max(0, nr - Math.max(ng, nb)) * bgAmt * 0.2));
+    }
+  }
+
+  return {
+    r: Math.max(0, Math.min(255, Math.round(nr))),
+    g: Math.max(0, Math.min(255, Math.round(ng))),
+    b: Math.max(0, Math.min(255, Math.round(nb))),
+    a: Math.max(0, Math.min(255, Math.round(a * fgAlpha))),
+  };
+}
+
+/**
+ * Chroma-key magenta (#FF00FF) com suavização alfa proporcional à distância
+ * do magenta para preservar halos rosa-pastel translúcidos, ondas sônicas,
+ * fitas peroladas e cristais prismáticos arco-íris da Sailor Moon.
+ */
+export function keyMagentaPastelPixel(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  bgR = 255,
+  bgG = 0,
+  bgB = 255
+): KeyedPixel {
+  if (a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+
+  const safeBgR = Math.max(200, bgR);
+  const safeBgG = Math.min(35, bgG);
+  const safeBgB = Math.max(200, bgB);
+
+  const dist = Math.hypot(r - safeBgR, g - safeBgG, b - safeBgB);
+  // 1. Fundo magenta puro (com margem suave para evitar recorte duro)
+  if (dist <= 44) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  // 2. Preserva 100% tons frios/dourados/arco-íris (ciano, azul, verde, amarelo, branco)
+  const magExcess = Math.min(r, b) - g;
+  if (magExcess <= 22) {
+    return { r, g, b, a };
+  }
+
+  // 3. Altas luzes pastel / peroladas / brancas (preserva suavidade sem halo magenta)
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  if (minC >= 195 && maxC - minC <= 62) {
+    return { r, g, b, a };
+  }
+
+  // 4. Suavização alfa proporcional à distância do magenta (#FF00FF)
+  const distFactor = Math.max(0, Math.min(1, (dist - 44) / 118));
+  const excessFactor = Math.max(0, Math.min(1, 1 - (magExcess - 22) / 225));
+  // Combina distância euclidiana e excesso de magenta para proteger halos pastel translúcidos
+  const blended = Math.max(0, Math.min(1, distFactor * 0.62 + excessFactor * 0.38));
+
+  // Halos rosa-pastel brilhantes (g moderado/alto) ganham piso suave de opacidade para não sumirem
+  const isBrightPastel = g >= 115 && dist > 110;
+  const fgAlpha = isBrightPastel
+    ? Math.max(0.55, Math.min(1, blended * 1.18))
+    : Math.max(0, Math.min(1, blended));
+
+  if (fgAlpha <= 0.04) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  // Unmixing gentil apenas em pixels com forte influência magenta (mantém rosa-pastel quente!)
+  const bgAmt = 1 - fgAlpha;
+  let nr = r;
+  let ng = g;
+  let nb = b;
+  if (bgAmt > 0.08 && magExcess > 48) {
+    // Reduz a saturação neon magenta preservando brilho perolado/pastel
+    const trim = bgAmt * 0.52;
+    nb = Math.max(ng, nb - (nb - ng) * trim * 0.82);
+    nr = Math.max(ng, nr - (nr - ng) * trim * 0.32);
+  }
+
+  return {
+    r: Math.max(0, Math.min(255, Math.round(nr))),
+    g: Math.max(0, Math.min(255, Math.round(ng))),
+    b: Math.max(0, Math.min(255, Math.round(nb))),
+    a: Math.max(0, Math.min(255, Math.round(a * fgAlpha))),
+  };
+}
+
+/**
+ * Chroma-key magenta solar (#FF00FF) com suavização de borda:
+ * remove o fundo magenta puro e pixels de transição rosados
+ * (r - g > 70 && b - g > 70), preservando 100% dos tons dourados,
+ * laranjas, amarelos e brancos brilhantes das magias solares (onde r >= g >= b).
+ */
+export function keyMagentaSolarPixel(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  bgR = 255,
+  bgG = 0,
+  bgB = 255
+): KeyedPixel {
+  if (a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+
+  const safeBgR = Math.max(200, bgR);
+  const safeBgG = Math.min(35, bgG);
+  const safeBgB = Math.max(200, bgB);
+
+  const dist = Math.hypot(r - safeBgR, g - safeBgG, b - safeBgB);
+  const rbDiff = Math.abs(r - b);
+  const minRB = Math.min(r, b);
+
+  // 1. Fundo magenta puro (inclui drift leve de compressão JPEG)
+  if (
+    dist <= 52 ||
+    (minRB >= 182 && g <= 55 && rbDiff <= 48 && minRB - g >= 152)
+  ) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  // 2. Preserva integralmente tons dourados, laranjas, amarelos e brancos puros
+  const rMinusG = r - g;
+  const bMinusG = b - g;
+  if (bMinusG <= 18) {
+    return { r, g, b, a };
+  }
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  if (minC >= 210 && maxC - minC <= 50) {
+    return { r, g, b, a };
+  }
+
+  // 3. Pixels de transição rosados / contaminados por magenta (regra explícita r-g>70 && b-g>70)
+  const isPinkTransition = rMinusG > 70 && bMinusG > 70;
+  if (isPinkTransition) {
+    const pinkStrength = Math.min(1, Math.max((bMinusG - 70) / 145, (rMinusG - 70) / 185));
+    if (pinkStrength >= 0.72 && g < 72) {
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    // Unmixing suave mantendo o brilho dourado/laranja sem contorno rosa
+    const bgAmt = Math.min(1, 0.28 + pinkStrength * 0.72);
+    const fgAlpha = Math.max(0, 1 - bgAmt);
+    if (fgAlpha <= 0.05) {
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    const inv = 1 / Math.max(0.2, fgAlpha);
+    const nr = Math.min(255, Math.max(0, (r - bgAmt * safeBgR * 0.65) * inv * 0.85 + r * 0.15));
+    const ng = Math.min(255, Math.max(0, g * 1.04));
+    // Puxa o azul para baixo do verde para eliminar qualquer resquício rosa/magenta
+    const nb = Math.min(ng * 0.78, Math.max(0, b - (bMinusG + 12) * 0.88));
+    return {
+      r: Math.round(nr),
+      g: Math.round(ng),
+      b: Math.round(nb),
+      a: Math.max(0, Math.min(255, Math.round(a * fgAlpha))),
+    };
+  }
+
+  // 4. Transição bem suave em bordas pálidas (b acima de g entre 19 e 70)
+  const softExcess = Math.max(0, bMinusG - 18);
+  const softFactor = Math.min(1, softExcess / 90);
+  const fgAlpha = Math.max(0.18, 1 - softFactor * 0.55);
+  const cleanB = Math.max(0, Math.round(b - softExcess * 0.75));
+  return {
+    r: Math.max(0, Math.min(255, r)),
+    g: Math.max(0, Math.min(255, g)),
+    b: Math.max(0, Math.min(255, Math.min(cleanB, g))),
+    a: Math.max(0, Math.min(255, Math.round(a * fgAlpha))),
+  };
+}
+
+/**
+ * Chroma-key seletivo por pixel para folhas em fundo magenta puro (#FF00FF)
+ * que também contêm rosas e pétalas cor-de-rosa/coral.
+ *
+ * Princípio:
+ * - Magenta puro de estúdio tem R e B altos/próximos e G muito baixo (ex.: 255, 0, 255).
+ * - Pétalas rosa/coral/carmim têm R bem acima de B (quente) e/ou G moderado/alto,
+ *   com excesso de azul (B - G) significativamente menor que o fundo magenta.
+ * - Vento verde, brilhos brancos/dourados e partículas frias permanecem intactos.
+ */
+export function keyMagentaSelectivePixel(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  bgR = 255,
+  bgG = 0,
+  bgB = 255
+): KeyedPixel {
+  if (a <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+
+  const safeBgR = Math.max(200, bgR);
+  const safeBgG = Math.min(35, bgG);
+  const safeBgB = Math.max(200, bgB);
+
+  const dist = Math.hypot(r - safeBgR, g - safeBgG, b - safeBgB);
+  const rbDiff = Math.abs(r - b);
+  const minRB = Math.min(r, b);
+  const magExcess = minRB - g;
+  const blueExcess = b - g;
+  const warmth = r - b;
+
+  // 1. Fundo magenta puro (inclui pequenas variações de compressão JPEG)
+  if (
+    dist <= 54 ||
+    (minRB >= 180 && g <= 52 && rbDiff <= 46 && magExcess >= 158)
+  ) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  // 2. Preserva 100% pixels verdes, cianos, dourados e brancos puros
+  if (magExcess <= 0) {
+    return { r, g, b, a };
+  }
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  if (minC >= 205 && maxC - minC <= 55) {
+    return { r, g, b, a };
+  }
+
+  // 3. Proteção explícita das rosas, pétalas rosa/coral e espinhos avermelhados:
+  //    - Quente nítido (r muito acima de b)
+  //    - Ou rosa natural (r > b e excesso de azul abaixo do limiar de contaminação magenta)
+  //    - Ou vermelho/rosa sombreado (b baixo, nunca confunde com #FF00FF)
+  const isProtectedRosePetal =
+    warmth >= 50 ||
+    (warmth >= 16 && blueExcess < 105) ||
+    (r >= 135 && b <= 150 && warmth >= 28) ||
+    (g >= 115 && blueExcess < 92 && warmth >= 8);
+
+  if (isProtectedRosePetal) {
+    return { r, g, b, a };
+  }
+
+  // 4. Borda semi-transparente contaminada por magenta (entre pétala/vento e #FF00FF)
+  const bgAmt = Math.min(1, Math.max(magExcess / 238, (blueExcess - 90) / 150));
+  const smoothBg =
+    bgAmt < 0.08 ? bgAmt * 0.6 : Math.min(1, (bgAmt - 0.04) / 0.88);
+  const fgAlpha = Math.max(0, Math.min(1, 1 - smoothBg));
+
+  if (fgAlpha <= 0.04) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+
+  const inv = 1 / Math.max(0.18, fgAlpha);
+  let nr = (r - smoothBg * safeBgR) * inv;
+  let ng = (g - smoothBg * safeBgG) * inv;
+  let nb = (b - smoothBg * safeBgB) * inv;
+
+  if (warmth > 12) {
+    // Borda de pétala rosa: remove excesso de azul/violeta mantendo o tom quente rosado
+    const maxSafeB = Math.max(ng, nr - 28);
+    if (nb > maxSafeB) {
+      nb = maxSafeB + (nb - maxSafeB) * 0.25;
+    }
+  } else {
+    // Borda de vento verde / brilho branco: despill anti-borda-magenta clássico
+    if (smoothBg > 0.14 && nr > ng + 6) {
+      nr = ng + (nr - ng) * 0.18;
+    }
+    if (smoothBg > 0.35 && nr > ng) {
+      nr = ng;
+    }
+    if (smoothBg > 0.28 && nb > ng + 10) {
+      nb = ng + (nb - ng) * 0.35;
+    }
+  }
+
+  return {
+    r: Math.max(0, Math.min(255, Math.round(nr))),
+    g: Math.max(0, Math.min(255, Math.round(ng))),
+    b: Math.max(0, Math.min(255, Math.round(nb))),
+    a: Math.max(0, Math.min(255, Math.round(a * fgAlpha))),
+  };
+}
+
+/**
+ * Calcula o breve avanço direcional, micro-escala e pulso luminoso sutil
+ * para sincronizar qualquer unidade (heroína ou vilã) durante ataques e magias.
+ */
+export function computeBattlePoseFeedback(
+  animState: SpriteAnimState,
+  direction: Direction,
+  animTimer: number,
+  isExploration: boolean,
+  templateId?: string
+): BattlePoseFeedback {
+  if (isExploration) {
+    return { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, pulseAlpha: 0 };
+  }
+
+  const t = Number.isFinite(animTimer) && animTimer > 0 ? animTimer : 0;
+  const dirX = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
+  const dirY = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;
+  const pulseWave = 0.65 + 0.35 * Math.sin(t * 16);
+
+  if (animState === 'melee') {
+    // Avanço firme em direção ao alvo e sustentação durante o impacto
+    const advance = Math.min(1, t / 0.11);
+    const eased = 1 - Math.pow(1 - advance, 3);
+    const settle = t > 0.34 ? Math.max(0.45, 1 - (t - 0.34) * 1.4) : 1;
+    const mag = eased * settle;
+    return {
+      offsetX: dirX * 14 * mag,
+      offsetY: dirY * 6 * mag - Math.sin(Math.min(1, t / 0.24) * Math.PI) * 3,
+      scaleX: 1 + 0.05 * mag,
+      scaleY: 1 - 0.03 * mag,
+      pulseAlpha: 0.34 * Math.min(1, t / 0.08 + 0.25) * pulseWave,
+    };
+  }
+
+  if (animState === 'cast') {
+    const advance = Math.min(1, t / 0.14);
+    const eased = 1 - Math.pow(1 - advance, 3);
+    const isHero12px =
+      templateId === 'stella_winx' ||
+      templateId === 'sailor_moon' ||
+      templateId === 'galaxia';
+    const castLungeX = isHero12px ? 12 : 6;
+    const castLungeY = isHero12px ? 5 : 3;
+    return {
+      offsetX: dirX * castLungeX * eased,
+      offsetY: dirY * castLungeY * eased - Math.sin(t * 7) * 1.8,
+      scaleX: 1 + (isHero12px ? 0.04 : 0.025) * eased,
+      scaleY: 1 + (isHero12px ? 0.04 : 0.03) * eased,
+      pulseAlpha: (isHero12px ? 0.52 : 0.38) * Math.min(1, t / 0.1 + 0.2) * pulseWave,
+    };
+  }
+
+  if (animState === 'cheer') {
+    // Buff / escudo / suporte: leve elevação e aura sutil na cor da unidade
+    const rise = Math.min(1, t / 0.16);
+    const isStrongSupport = templateId === 'sailor_moon' || templateId === 'galaxia';
+    return {
+      offsetX: 0,
+      offsetY: -5 * rise - Math.sin(t * 8) * 1.5,
+      scaleX: 1 + 0.03 * rise,
+      scaleY: 1 + 0.035 * rise,
+      pulseAlpha: (isStrongSupport ? 0.5 : 0.42) * Math.min(1, t / 0.1 + 0.2) * pulseWave,
+    };
+  }
+
+  if (animState === 'jump') {
+    const advance = Math.min(1, t / 0.12);
+    return {
+      offsetX: dirX * 9 * advance,
+      offsetY: -Math.sin(Math.min(1, t / 0.35) * Math.PI) * 10,
+      scaleX: 1.03,
+      scaleY: 0.98,
+      pulseAlpha: 0.32 * pulseWave,
+    };
+  }
+
+  return { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, pulseAlpha: 0 };
+}

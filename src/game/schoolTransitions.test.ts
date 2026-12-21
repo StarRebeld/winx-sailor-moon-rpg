@@ -1,18 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CLASSROOM_REUSABLE_EXIT_DOOR,
+  CLASSROOM_ROOMS,
   SCHOOL_CH3_TRIGGERS,
   SCENE_2A_25D,
+  SCENE_3A_25D,
   SCENE_3B_HALL_25D,
   SCENE_3B_CORRIDOR_25D,
   SCENE_3C_COURTYARD_25D,
   SCENE_3D_ROOFTOP_25D,
   TOKYO_2C_EXITS,
   findPath25D,
+  getClassroom3ASolidBoxes,
+  getClassroomRoomSnacks,
+  getCorridorDoorRoomId,
   getFootHitbox25D,
+  isFootBlocked25D,
   isPointWalkable25D,
+  pickNearestAvailableClassroomSnack,
   pointInRect,
 } from './house25d.ts';
+import { SHOP_CATALOG } from './economy.ts';
+import { normalizeSavedGameState } from './saveAndNpc.ts';
 
 test('Juuban School transition spawns are walkable and strictly outside their trigger boxes', () => {
   // Hall Térreo
@@ -194,4 +204,163 @@ test('Rua das Cerejeiras return spawn from Hall Térreo is walkable and outside 
     false,
     'Return spot must be strictly outside schoolBridge to avoid re-entering school'
   );
+  // Hall frontExit signPos must align with trigger horizontal center
+  const frontCenter =
+    (SCHOOL_CH3_TRIGGERS.hall.frontExit.minX + SCHOOL_CH3_TRIGGERS.hall.frontExit.maxX) / 2;
+  assert.equal(SCHOOL_CH3_TRIGGERS.hall.frontExit.signPos.x, frontCenter);
+});
+
+test('1F and 2F corridor left/right doors connect bidirectionally to reusable classrooms without trigger loops', () => {
+  const hbCorridor = getFootHitbox25D('3b_corredor_1f');
+  const hbClass = getFootHitbox25D('3a_sala');
+  const deskBoxes = getClassroom3ASolidBoxes();
+
+  const { leftClassDoor, rightClassDoor, leftClassDoorClick, rightClassDoorClick } =
+    SCHOOL_CH3_TRIGGERS.corridor;
+
+  for (const [name, door, clickRect] of [
+    ['leftClassDoor', leftClassDoor, leftClassDoorClick],
+    ['rightClassDoor', rightClassDoor, rightClassDoorClick],
+  ] as const) {
+    assert.equal(
+      isPointWalkable25D(door.spawn.x, door.spawn.y, SCENE_3B_CORRIDOR_25D),
+      true,
+      `Corridor ${name} return spawn must be walkable`
+    );
+    assert.equal(
+      pointInRect(door.spawn.x, door.spawn.y, door),
+      false,
+      `Corridor ${name} return spawn must sit strictly outside trigger box`
+    );
+    const doorMidX = (door.minX + door.maxX) / 2;
+    const doorTargetY = 656;
+    assert.equal(pointInRect(doorMidX, doorTargetY, door), true);
+    assert.equal(pointInRect(doorMidX, doorTargetY, clickRect), true);
+    const pathToDoor = findPath25D(640, 420, doorMidX, doorTargetY, hbCorridor, SCENE_3B_CORRIDOR_25D);
+    assert.ok(pathToDoor.length > 0, `Expected path from corridor center to ${name}`);
+  }
+
+  // Room ID mappings for 1F and 2F left/right doors
+  assert.equal(getCorridorDoorRoomId('3b_corredor_1f', 'left'), '1f_left');
+  assert.equal(getCorridorDoorRoomId('3b_corredor_1f', 'right'), '1f_right');
+  assert.equal(getCorridorDoorRoomId('3b_corredor_2f', 'left'), '2f_left');
+  assert.equal(getCorridorDoorRoomId('3b_corredor_2f', 'right'), '2f_right');
+
+  for (const roomId of ['1f_left', '1f_right', '2f_left', '2f_right'] as const) {
+    const def = CLASSROOM_ROOMS[roomId];
+    assert.ok(def.returnScene === '3b_corredor_1f' || def.returnScene === '3b_corredor_2f');
+    assert.ok(def.returnSide === 'left' || def.returnSide === 'right');
+  }
+
+  // Reusable classroom sliding exit door spawn is walkable, clear of desks, and outside exit trigger
+  assert.equal(
+    isFootBlocked25D(
+      CLASSROOM_REUSABLE_EXIT_DOOR.spawn.x,
+      CLASSROOM_REUSABLE_EXIT_DOOR.spawn.y,
+      hbClass,
+      SCENE_3A_25D,
+      deskBoxes
+    ),
+    false
+  );
+  assert.equal(
+    pointInRect(
+      CLASSROOM_REUSABLE_EXIT_DOOR.spawn.x,
+      CLASSROOM_REUSABLE_EXIT_DOOR.spawn.y,
+      CLASSROOM_REUSABLE_EXIT_DOOR
+    ),
+    false,
+    'Reusable classroom spawn must not overlap its exit door trigger'
+  );
+  assert.equal(pointInRect(668, 232, CLASSROOM_REUSABLE_EXIT_DOOR), true);
+  assert.equal(pointInRect(668, 232, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect), true);
+
+  const pathToExit = findPath25D(
+    CLASSROOM_REUSABLE_EXIT_DOOR.spawn.x,
+    CLASSROOM_REUSABLE_EXIT_DOOR.spawn.y,
+    668,
+    232,
+    hbClass,
+    SCENE_3A_25D,
+    deskBoxes
+  );
+  assert.ok(pathToExit.length > 0, 'Expected walkable path back to sliding exit door');
+});
+
+test('Each classroom room has 2 unique collectible catalog snacks reachable from the door and tracked per room', () => {
+  const catalogIds = new Set(SHOP_CATALOG.map((s) => s.id));
+  const hbClass = getFootHitbox25D('3a_sala');
+  const deskBoxes = getClassroom3ASolidBoxes();
+  const allKeys = new Set<string>();
+
+  for (const roomId of ['3a_principal', '1f_left', '1f_right', '2f_left', '2f_right'] as const) {
+    const snacks = getClassroomRoomSnacks(roomId);
+    assert.equal(snacks.length, 2, `Room ${roomId} must have exactly 2 desk snacks`);
+    for (const entry of snacks) {
+      assert.equal(catalogIds.has(entry.itemId), true, `Snack ${entry.itemId} must be in SHOP_CATALOG`);
+      assert.equal(allKeys.has(entry.key), false, `Snack key ${entry.key} must be globally unique`);
+      allKeys.add(entry.key);
+      assert.equal(
+        isFootBlocked25D(entry.standSpot.x, entry.standSpot.y, hbClass, SCENE_3A_25D, deskBoxes),
+        false,
+        `Snack standSpot for ${entry.key} must be walkable`
+      );
+      const pathToSnack = findPath25D(
+        CLASSROOM_REUSABLE_EXIT_DOOR.spawn.x,
+        CLASSROOM_REUSABLE_EXIT_DOOR.spawn.y,
+        entry.standSpot.x,
+        entry.standSpot.y,
+        hbClass,
+        SCENE_3A_25D,
+        deskBoxes
+      );
+      assert.ok(pathToSnack.length > 0, `Expected path to snack desk ${entry.key}`);
+    }
+  }
+
+  // Collecting a snack in 1f_left hides it in 1f_left while keeping 2f_left available
+  const first1F = getClassroomRoomSnacks('1f_left')[0];
+  const pickedBefore = pickNearestAvailableClassroomSnack(
+    first1F.standSpot.x,
+    first1F.standSpot.y,
+    '1f_left',
+    []
+  );
+  assert.equal(pickedBefore?.key, first1F.key);
+
+  const pickedAfter = pickNearestAvailableClassroomSnack(
+    first1F.standSpot.x,
+    first1F.standSpot.y,
+    '1f_left',
+    [first1F.key]
+  );
+  assert.equal(pickedAfter, null);
+
+  const otherRoomStillAvailable = pickNearestAvailableClassroomSnack(
+    first1F.standSpot.x,
+    first1F.standSpot.y,
+    '2f_left',
+    [first1F.key]
+  );
+  assert.ok(otherRoomStillAvailable && otherRoomStillAvailable.roomId === '2f_left');
+});
+
+test('normalizeSavedGameState deduplicates collectedClassroomSnacks and preserves valid classroomRoomId', () => {
+  const normalized = normalizeSavedGameState({
+    units: [{ id: 'u1', templateId: 'bunny_civil' }],
+    exploration: {
+      scene: '3a_sala',
+      bunnyOutfit: 'uniform',
+      bunnyPos: { x: 668, y: 306, dir: 'down' },
+      toastPickedUp: true,
+      talkedToMom: true,
+      classroomRoomId: '2f_right',
+      collectedClassroomSnacks: ['1f_left:desk_empty_stella', '1f_left:desk_empty_stella', '', 42],
+    },
+  });
+  assert.ok(normalized?.exploration);
+  assert.equal(normalized!.exploration!.classroomRoomId, '2f_right');
+  assert.deepEqual(normalized!.exploration!.collectedClassroomSnacks, [
+    '1f_left:desk_empty_stella',
+  ]);
 });

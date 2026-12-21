@@ -243,22 +243,34 @@ test('checkBattleOutcome detects ongoing, victory, and defeat states', () => {
   assert.equal(checkBattleOutcome(enemies), 'defeat');
 });
 
-test('Galaxia has all 4 magic skills and Chuva de Meteoros covers all 3 Trix in 3x3 AoE', () => {
+test('Galaxia has all 4 cosmic skills and Colapso da Esfera Galáctica covers all 3 Trix in 3x3 AoE', () => {
   const galaxia = createGalaxiaUnit();
   assert.equal(galaxia.skills.length, 4);
   assert.deepEqual(
     galaxia.skills.map((s) => [s.name, s.mpCost, s.maxRange]),
     [
-      ['Feixe Estelar', 15, 5],
-      ['Esfera Cósmica', 25, 5],
-      ['Chuva de Meteoros', 35, 5],
-      ['Supernova Galáctica', 50, 6],
+      ['Orbe Estelar', 15, 5],
+      ['Corrente de Nébulas', 20, 5],
+      ['Égide da Galáxia', 25, 0],
+      ['Colapso da Esfera Galáctica', 35, 5],
     ]
   );
 
-  const meteors = galaxia.skills[2];
-  assert.equal(meteors.type, 'aoe');
-  assert.equal(meteors.aoeRadius, 1);
+  const nebulaChains = galaxia.skills[1];
+  assert.equal(nebulaChains.statusEffect?.id, 'cosmic_slow');
+  assert.equal(nebulaChains.statusEffect?.turns, 2);
+
+  const aegis = galaxia.skills[2];
+  assert.equal(aegis.type, 'heal');
+  assert.equal(aegis.aoeTargetAllies, true);
+  assert.equal(aegis.aoeRadius, 1);
+  assert.equal(aegis.statusEffect?.id, 'cosmic_aegis');
+  assert.ok((aegis.barrierAmount ?? 0) > 0);
+
+  const supreme = galaxia.skills[3];
+  assert.equal(supreme.type, 'aoe');
+  assert.equal(supreme.isSupreme, true);
+  assert.equal(supreme.aoeRadius, 1);
 
   const aoeTiles = computeAoeTiles(9, 6, 1, GOLDEN_HALL_MAP);
   assert.equal(aoeTiles.some((t) => t.x === 9 && t.y === 5), true);
@@ -672,36 +684,42 @@ test('Scene 2B Tokyo Battle: 10x6 grid, Sailor Moon & Fairy Stella movesets, 3 S
     createShadowFiendUnit(3, 7, 4),
   ];
 
-  // Sailor Moon: 4 skills, 4th is SUPREMA
+  // Sailor Moon: 4 classic skills (15/20/25/35 MP), 4th is SUPREMA
   assert.equal(sailorMoon.templateId, 'sailor_moon');
   assert.equal(sailorMoon.skills.length, 4);
   assert.deepEqual(
     sailorMoon.skills.map((s) => [s.name, s.mpCost, s.isSupreme]),
     [
-      ['Brilho Estelar', 15, false],
-      ['Choro Supersônico', 25, false],
-      ['Tempestade de Luas Crescentes', 35, false],
-      ['Tiara Lunar, Ação!', 50, true],
+      ['Tiara Lunar: Ação!', 15, false],
+      ['Onda Sônica de Choro', 20, false],
+      ['Luz Restauradora da Lua', 25, false],
+      ['Pelo Poder do Prisma Lunar!', 35, true],
     ]
   );
+  assert.equal(sailorMoon.skills[0].knockbackTiles, 1);
+  assert.ok((sailorMoon.skills[0].stunChance ?? 0) > 0);
+  assert.equal(sailorMoon.skills[1].type, 'aoe');
   assert.ok((sailorMoon.skills[1].stunChance ?? 0) > 0);
-  assert.equal(sailorMoon.skills[2].type, 'aoe');
+  assert.equal(sailorMoon.skills[2].type, 'heal');
+  assert.equal(sailorMoon.skills[2].cleanseDebuffs, true);
+  assert.equal(sailorMoon.skills[3].type, 'aoe');
 
-  // Fairy Stella: 4 skills, heal+barrier, 4th is SUPREMA
+  // Fairy Stella: 4 solar skills (Flash Solar w/ blind, Raio de Solária, Chuva de Estrelas 3x3, Explosão Solar SUPREMA 35 MP)
   assert.equal(fairyStella.templateId, 'stella_winx');
   assert.equal(fairyStella.skills.length, 4);
   assert.deepEqual(
     fairyStella.skills.map((s) => [s.name, s.mpCost, s.isSupreme]),
     [
-      ['Raio Solar', 15, false],
-      ['Escudo de Luz de Solaria', 25, false],
-      ['Explosão Estelar', 35, false],
-      ['Sol Reluzente!', 50, true],
+      ['Flash Solar', 15, false],
+      ['Raio de Solária', 20, false],
+      ['Chuva de Estrelas', 25, false],
+      ['Explosão Solar', 35, true],
     ]
   );
-  assert.equal(fairyStella.skills[1].type, 'heal');
-  assert.ok((fairyStella.skills[1].barrierAmount ?? 0) > 0);
+  assert.equal(fairyStella.skills[0].statusEffect?.id, 'blind');
+  assert.equal(fairyStella.skills[1].type, 'damage');
   assert.equal(fairyStella.skills[2].type, 'aoe');
+  assert.equal(fairyStella.skills[3].type, 'aoe');
 
   // 3 Dimensional Shadow Fiends
   assert.equal(fiends.length, 3);

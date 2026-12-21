@@ -18,6 +18,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { CLASSROOM_ROOMS, getClassroomRoomSnacks } from '../game/house25d';
 import type {
   Direction,
   ExplorationDialogue,
@@ -167,8 +168,12 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   const is5C = exploration.scene === '5c_base';
   const isCrownArc = is5A || is5B || is5C;
   const isCh3School = is3BHall || is3BCor1 || is3BCor2 || is3CPatio || is3DRooftop;
+  const activeClassroomRoomId = exploration.classroomRoomId ?? '3a_principal';
+  const isReusableClassroom = is3A && activeClassroomRoomId !== '3a_principal';
   const is2C = is2A && Boolean(exploration.scene2CMode);
-  const canSwitchDuo = (is2C || is2D || is2E || isCh3School || isCrownArc) && Boolean(onSwitchLeader);
+  const canSwitchDuo =
+    (is2C || is2D || is2E || isCh3School || isReusableClassroom || isCrownArc) &&
+    Boolean(onSwitchLeader);
   const activeLeader = exploration.activeLeader === 'stella' ? 'stella' : 'bunny';
   const showControls = exploration.stage === 'free_roam' && !dialogue;
 
@@ -196,6 +201,22 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
       ]
     : is3A
     ? (() => {
+        const roomSnacks = getClassroomRoomSnacks(activeClassroomRoomId);
+        const collectedSet = new Set(exploration.collectedClassroomSnacks ?? []);
+        const collectedCount = roomSnacks.filter((s) => collectedSet.has(s.key)).length;
+        const snacksDone = collectedCount >= roomSnacks.length;
+        if (isReusableClassroom) {
+          return [
+            {
+              label: `Lanchinhos nas carteiras (${collectedCount}/${roomSnacks.length})`,
+              done: snacksDone,
+            },
+            {
+              label: 'Voltar ao corredor pela porta deslizante',
+              done: false,
+            },
+          ];
+        }
         const talked = exploration.classroomTalkedIds ?? [];
         const harunaDone = talked.includes('haruna');
         const classmatesCount = (['naru', 'umino', 'stella'] as const).filter((id) =>
@@ -211,6 +232,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
           {
             label: `Conversar com Naru, Umino e Stella (${classmatesCount}/3)`,
             done: classmatesDone,
+          },
+          {
+            label: `Lanchinhos nas carteiras (${collectedCount}/${roomSnacks.length})`,
+            done: snacksDone,
           },
           ...(bellRung
             ? [
@@ -414,7 +439,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 : is2D
                 ? 'Cena 2D · Praça Comercial'
                 : is3A
-                ? 'Cena 3A · Sala de Aula Juuban'
+                ? isReusableClassroom
+                  ? CLASSROOM_ROOMS[activeClassroomRoomId].label
+                  : 'Cena 3A · Sala de Aula Juuban'
                 : is4B
                 ? 'Cena 4B · Plataforma de Zênite'
                 : is4A

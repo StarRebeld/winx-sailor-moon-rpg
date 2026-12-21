@@ -2,6 +2,11 @@ import type { SolidFootBox, FootHitbox } from './explorationPhysics';
 import { isFootBlocked25D, type Scene25DConfig, type Vec2 } from './house25d';
 import { INITIAL_COINS, getDefaultInventory } from './economy';
 import { normalizeHeroProgress } from './progression';
+import {
+  createGalaxiaCosmicSkills,
+  createSailorMoonClassicSkills,
+  createStellaSolarSkills,
+} from './scenarios';
 import type {
   InventoryItem,
   SavedGameState,
@@ -48,14 +53,89 @@ export function restoreCoinsAfterRetry(
   return Math.max(0, Math.floor(currentCoins));
 }
 
+const LEGACY_STELLA_SKILL_IDS = new Set([
+  'stella_raio_solar',
+  'stella_escudo_solaria',
+  'stella_explosao_estelar',
+  'stella_sol_reluzente',
+]);
+
+/**
+ * Migra automaticamente habilidades antigas da Stella (Magic Winx) para o novo
+ * kit solar (Flash Solar, Raio de Solária, Chuva de Estrelas e Explosão Solar),
+ * preservando HP, MP, nível, XP, posição, barreiras e status da unidade.
+ */
+export function migrateLegacyStellaSkills(unit: Unit): Unit {
+  if (!unit || unit.templateId !== 'stella_winx') return unit;
+  const hasLegacy =
+    Array.isArray(unit.skills) &&
+    unit.skills.some((sk) => sk && LEGACY_STELLA_SKILL_IDS.has(sk.id));
+  if (!hasLegacy) return unit;
+  return {
+    ...unit,
+    skills: createStellaSolarSkills(),
+  };
+}
+
+const LEGACY_SAILOR_MOON_SKILL_IDS = new Set([
+  'moon_brilho_estelar',
+  'moon_choro_supersonico',
+  'moon_tempestade_luas',
+  'moon_tiara_acao',
+]);
+
+/**
+ * Migra automaticamente habilidades antigas da Sailor Moon para o novo
+ * kit clássico (Tiara Lunar: Ação!, Onda Sônica de Choro, Luz Restauradora da Lua
+ * e Pelo Poder do Prisma Lunar!), preservando HP, MP, nível, XP, posição e status.
+ */
+export function migrateLegacySailorMoonSkills(unit: Unit): Unit {
+  if (!unit || unit.templateId !== 'sailor_moon') return unit;
+  const hasLegacy =
+    Array.isArray(unit.skills) &&
+    unit.skills.some((sk) => sk && LEGACY_SAILOR_MOON_SKILL_IDS.has(sk.id));
+  if (!hasLegacy) return unit;
+  return {
+    ...unit,
+    skills: createSailorMoonClassicSkills(),
+  };
+}
+
+const LEGACY_GALAXIA_SKILL_IDS = new Set([
+  'galaxia_feixe_estelar',
+  'galaxia_esfera_cosmica',
+  'galaxia_chuva_meteoros',
+  'galaxia_supernova',
+]);
+
+/**
+ * Migra automaticamente habilidades antigas da Galática para o novo kit cósmico
+ * (Orbe Estelar, Corrente de Nébulas, Égide da Galáxia e Colapso da Esfera Galáctica),
+ * preservando HP, MP, nível, XP, posição, barreiras e status.
+ */
+export function migrateLegacyGalaxiaSkills(unit: Unit): Unit {
+  if (!unit || unit.templateId !== 'galaxia') return unit;
+  const hasLegacy =
+    Array.isArray(unit.skills) &&
+    unit.skills.some((sk) => sk && LEGACY_GALAXIA_SKILL_IDS.has(sk.id));
+  if (!hasLegacy) return unit;
+  return {
+    ...unit,
+    skills: createGalaxiaCosmicSkills(),
+  };
+}
+
 /**
  * Safely hydrates either legacy v1 saves or unified v2 saves from localStorage.
  */
 export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
-  const units = Array.isArray(obj.units) ? (obj.units as Unit[]) : null;
-  if (!units || units.length === 0) return null;
+  const rawUnits = Array.isArray(obj.units) ? (obj.units as Unit[]) : null;
+  if (!rawUnits || rawUnits.length === 0) return null;
+  const units = rawUnits.map((u) =>
+    migrateLegacyGalaxiaSkills(migrateLegacySailorMoonSkills(migrateLegacyStellaSkills(u)))
+  );
 
   const isPrologueBattle = Boolean(
     obj.isPrologueBattle ?? (obj.prologueCompleted === false)
@@ -124,7 +204,31 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     coins,
     inventory,
     heroProgress: normalizeHeroProgress(obj.heroProgress),
-    exploration: (obj.exploration as SavedGameState['exploration']) ?? null,
+    exploration: (() => {
+      const rawExp = obj.exploration as SavedGameState['exploration'];
+      if (!rawExp || typeof rawExp !== 'object') return null;
+      const validRoomIds = new Set([
+        '3a_principal',
+        '1f_left',
+        '1f_right',
+        '2f_left',
+        '2f_right',
+      ]);
+      const rawSnacks = (rawExp as { collectedClassroomSnacks?: unknown }).collectedClassroomSnacks;
+      const collectedClassroomSnacks = Array.isArray(rawSnacks)
+        ? Array.from(new Set(rawSnacks.filter((s): s is string => typeof s === 'string' && s.length > 0)))
+        : [];
+      const rawRoom = (rawExp as { classroomRoomId?: unknown }).classroomRoomId;
+      const classroomRoomId =
+        typeof rawRoom === 'string' && validRoomIds.has(rawRoom)
+          ? (rawRoom as NonNullable<SavedGameState['exploration']>['classroomRoomId'])
+          : undefined;
+      return {
+        ...rawExp,
+        ...(classroomRoomId ? { classroomRoomId } : {}),
+        collectedClassroomSnacks,
+      };
+    })(),
     units,
     metrics: {
       turns: typeof metricsRaw.turns === 'number' ? metricsRaw.turns : turnNumber,

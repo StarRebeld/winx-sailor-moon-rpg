@@ -614,6 +614,25 @@ export function resolveHealAction(
   const popups: StrikePopupInstruction[] = [];
   const bursts: StrikeBurstInstruction[] = [];
 
+  const cleanseUnit = (u: Unit): { nextEffects: Unit['statusEffects']; nextStunned: boolean; didCleanse: boolean } => {
+    const rawEffects = u.statusEffects ?? [];
+    if (!skill.cleanseDebuffs) {
+      return {
+        nextEffects: rawEffects,
+        nextStunned: Boolean(u.stunned),
+        didCleanse: false,
+      };
+    }
+    const filtered = rawEffects.filter((st) => st.kind !== 'debuff');
+    const removedDebuff = filtered.length < rawEffects.length;
+    const removedStun = Boolean(u.stunned);
+    return {
+      nextEffects: filtered,
+      nextStunned: false,
+      didCleanse: removedDebuff || removedStun,
+    };
+  };
+
   if (skill.aoeTargetAllies) {
     const radius = Math.max(1, skill.aoeRadius ?? 1);
     const shieldedIds = new Set<string>();
@@ -621,10 +640,11 @@ export function resolveHealAction(
       if (ally.faction !== attacker.faction || ally.hp <= 0) continue;
       if (manhattanDistance(attacker, ally) <= radius) {
         shieldedIds.add(ally.id);
+        const cleanseCheck = cleanseUnit(ally);
         bursts.push({
           x: ally.x,
           y: ally.y,
-          color: '#4ADE80',
+          color: cleanseCheck.didCleanse ? '#FEF08A' : '#4ADE80',
           count: 18,
         });
         popups.push({
@@ -633,6 +653,14 @@ export function resolveHealAction(
           text: targetBuffCfg ? `${targetBuffCfg.label.toUpperCase()}!` : 'ESCUDO!',
           kind: 'heal',
         });
+        if (cleanseCheck.didCleanse) {
+          popups.push({
+            x: ally.x,
+            y: ally.y - 0.36,
+            text: 'PURIFICADA!',
+            kind: 'system',
+          });
+        }
       }
     }
 
@@ -640,17 +668,22 @@ export function resolveHealAction(
       const isCaster = u.id === attacker.id;
       const isShielded = shieldedIds.has(u.id);
       if (!isCaster && !isShielded) return u;
+      const cleansed = isShielded
+        ? cleanseUnit(u)
+        : { nextEffects: u.statusEffects ?? [], nextStunned: Boolean(u.stunned), didCleanse: false };
+      let nextEffects = cleansed.nextEffects;
+      if (isShielded && targetBuffCfg) {
+        nextEffects = upsertStatusEffect(nextEffects, targetBuffCfg);
+      } else if (isCaster && selfBuffCfg) {
+        nextEffects = upsertStatusEffect(nextEffects, selfBuffCfg);
+      }
       return {
         ...u,
         mp: isCaster ? Math.max(0, u.mp - skill.mpCost) : u.mp,
         hp: isShielded ? Math.min(u.maxHp, u.hp + amount) : u.hp,
         barrierHp: isShielded ? (u.barrierHp ?? 0) + barrierGain : u.barrierHp,
-        statusEffects:
-          isShielded && targetBuffCfg
-            ? upsertStatusEffect(u.statusEffects, targetBuffCfg)
-            : isCaster && selfBuffCfg
-            ? upsertStatusEffect(u.statusEffects, selfBuffCfg)
-            : u.statusEffects,
+        stunned: cleansed.nextStunned,
+        statusEffects: nextEffects,
         hasActed: isCaster ? true : u.hasActed,
         animState: isCaster ? ('idle' as const) : u.animState,
       };
@@ -668,6 +701,8 @@ export function resolveHealAction(
       comboAllyUsed: null,
     };
   }
+
+  const targetCleanseCheck = cleanseUnit(target);
 
   if (skill.isSelfBuff && amount === 0 && barrierGain === 0) {
     bursts.push({
@@ -701,9 +736,25 @@ export function resolveHealAction(
     bursts.push({
       x: target.x,
       y: target.y,
-      color: skill.id === 'mercury_barreira_agua' ? '#38BDF8' : barrierGain > 0 ? '#FDE047' : '#34D399',
-      count: 22,
+      color:
+        skill.id === 'mercury_barreira_agua'
+          ? '#38BDF8'
+          : targetCleanseCheck.didCleanse || skill.id === 'sailormoon_cura_lunar'
+          ? '#FEF08A'
+          : barrierGain > 0
+          ? '#FDE047'
+          : '#34D399',
+      count: targetCleanseCheck.didCleanse ? 28 : 22,
     });
+
+    if (targetCleanseCheck.didCleanse) {
+      popups.push({
+        x: target.x,
+        y: target.y - 0.42,
+        text: 'PURIFICADA!',
+        kind: 'system',
+      });
+    }
 
     if (selfBuffCfg) {
       popups.push({
@@ -715,7 +766,7 @@ export function resolveHealAction(
     } else if (targetBuffCfg) {
       popups.push({
         x: target.x,
-        y: target.y - 0.42,
+        y: target.y - (targetCleanseCheck.didCleanse ? 0.72 : 0.42),
         text: `${targetBuffCfg.label.toUpperCase()}!`,
         kind: 'system',
       });
@@ -724,15 +775,18 @@ export function resolveHealAction(
 
   const nextUnits = units.map((u) => {
     if (u.id === attacker.id && u.id === target.id) {
+      const cleansed = cleanseUnit(u);
+      const nextEffects = selfBuffCfg
+        ? upsertStatusEffect(cleansed.nextEffects, selfBuffCfg)
+        : targetBuffCfg
+        ? upsertStatusEffect(cleansed.nextEffects, targetBuffCfg)
+        : cleansed.nextEffects;
       return {
         ...u,
         hp: Math.min(u.maxHp, u.hp + amount),
         barrierHp: (u.barrierHp ?? 0) + barrierGain,
-        statusEffects: selfBuffCfg
-          ? upsertStatusEffect(u.statusEffects, selfBuffCfg)
-          : targetBuffCfg
-          ? upsertStatusEffect(u.statusEffects, targetBuffCfg)
-          : u.statusEffects,
+        stunned: cleansed.nextStunned,
+        statusEffects: nextEffects,
         mp: Math.max(0, u.mp - skill.mpCost),
         hasActed: true,
         animState: 'idle' as const,
@@ -750,13 +804,15 @@ export function resolveHealAction(
       };
     }
     if (u.id === target.id) {
+      const cleansed = cleanseUnit(u);
       return {
         ...u,
         hp: Math.min(u.maxHp, u.hp + amount),
         barrierHp: (u.barrierHp ?? 0) + barrierGain,
+        stunned: cleansed.nextStunned,
         statusEffects: targetBuffCfg
-          ? upsertStatusEffect(u.statusEffects, targetBuffCfg)
-          : u.statusEffects,
+          ? upsertStatusEffect(cleansed.nextEffects, targetBuffCfg)
+          : cleansed.nextEffects,
       };
     }
     return u;

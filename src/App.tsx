@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { synthAudio } from './audio/synthAudio';
 import { getSkillCastSfx, getSkillSpecificSfx, resolveBgmMode } from './audio/audioProfiles';
+import { isSixFrameMagentaVfx } from './game/combatVfxHelpers';
 import {
   TacticalBattleCanvas,
   type CanvasRenderState,
@@ -55,6 +56,7 @@ import {
   COINS_STORAGE_KEY,
   INITIAL_COINS,
   INVENTORY_STORAGE_KEY,
+  SHOP_CATALOG,
   addItemToInventory,
   applyItemToUnit,
   buyShopItem,
@@ -192,6 +194,8 @@ import {
   CENTRO_5A_TRIGGERS,
   CLASSROOM_3A_COORDS,
   CLASSROOM_3A_NPCS,
+  CLASSROOM_REUSABLE_EXIT_DOOR,
+  CLASSROOM_ROOMS,
   CROWN_5B_TRIGGERS,
   HOUSE_1A_COORDS,
   HOUSE_1B_COORDS,
@@ -210,12 +214,16 @@ import {
   ZENITH_4B_COORDS,
   findPath25D,
   getClassroom3ASolidBoxes,
+  getClassroomRoomSnacks,
+  getCorridorDoorRoomId,
   getFootHitbox25D,
   getScene25DConfig,
   getTokyo2CSolidBoxes,
   pickClassroom3ANpcByDistance,
+  pickNearestAvailableClassroomSnack,
   pointInRect,
   resolveAxisSeparatedMove25D,
+  type ClassroomRoomId,
   type Vec2,
 } from './game/house25d';
 import {
@@ -227,7 +235,6 @@ import {
   computeSkillAoeTiles,
   findPath,
   getUnitAt,
-  isPassableTerrain,
   startFactionTurn,
 } from './game/tacticalLogic';
 import type {
@@ -246,7 +253,6 @@ import type {
   GameSettings,
   GridPoint,
   HarunaPose,
-  HeroId,
   HeroProgressMap,
   InventoryItem,
   LevelUpBannerData,
@@ -288,6 +294,11 @@ type ExplorationInteractKind =
   | 'npc_student'
   | 'npc_citizen'
   | 'classroom_door'
+  | 'classroom_exit'
+  | 'classroom_snack_desk_1'
+  | 'classroom_snack_desk_2'
+  | 'corridor_class_left'
+  | 'corridor_class_right'
   | 'classroom_haruna'
   | 'classroom_naru'
   | 'classroom_umino'
@@ -628,7 +639,7 @@ export default function App() {
         : explorationState.scene === '2e_escola'
         ? 'Cena 2E · Escola Juuban'
         : explorationState.scene === '3a_sala'
-        ? 'Cena 3A · Sala de Aula'
+        ? CLASSROOM_ROOMS[activeClassroomRoomIdRef.current]?.label ?? 'Cena 3A · Sala de Aula'
         : explorationState.scene === '4a_zenite'
         ? 'Cena 4A · Plataforma de Zênite'
         : explorationState.scene === '4b_zenite'
@@ -780,6 +791,11 @@ export default function App() {
   const harunaDefaultPoseRef = useRef<HarunaPose>('idle');
   const classroomTalkedIdsRef = useRef<Set<ClassroomNpcId>>(new Set());
   const classroomBellRungRef = useRef<boolean>(false);
+  const activeClassroomRoomIdRef = useRef<ClassroomRoomId>('3a_principal');
+  const collectedClassroomSnacksRef = useRef<Set<string>>(new Set());
+  const startReusableClassroomSceneRef = useRef<
+    (roomId: ClassroomRoomId, entryOverride?: Vec2) => void
+  >(() => {});
 
   const renderStateRef = useRef<CanvasRenderState>({
     map: GOLDEN_HALL_MAP,
@@ -1111,6 +1127,10 @@ export default function App() {
         crownMamoruMet: overrides?.crownMamoruMet ?? crownMamoruMetRef.current,
         crownSecretDoorOpen: overrides?.crownSecretDoorOpen ?? crownSecretDoorOpenRef.current,
         baseScanned: overrides?.baseScanned ?? baseScannedRef.current,
+        classroomRoomId: overrides?.classroomRoomId ?? activeClassroomRoomIdRef.current,
+        collectedClassroomSnacks:
+          overrides?.collectedClassroomSnacks ??
+          Array.from(collectedClassroomSnacksRef.current),
       };
       saveProgress(unitsRef.current, 1, metricsRef.current, {
         isTokyoBattle: false,
@@ -2113,6 +2133,28 @@ export default function App() {
         return null;
       }
       if (exp.scene === '3a_sala') {
+        const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
+        const isReusable = roomId !== '3a_principal';
+        if (
+          isReusable &&
+          (pointInRect(fx, fy, CLASSROOM_REUSABLE_EXIT_DOOR) ||
+            pointInRect(fx, fy, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect))
+        ) {
+          return '↑ Voltar ao Corredor';
+        }
+        const nearSnack = pickNearestAvailableClassroomSnack(
+          fx,
+          fy,
+          roomId,
+          collectedClassroomSnacksRef.current
+        );
+        if (isReusable) {
+          if (nearSnack) {
+            const def = SHOP_CATALOG.find((s) => s.id === nearSnack.itemId);
+            return `Pegar ${def?.name ?? 'lanche'} na carteira`;
+          }
+          return null;
+        }
         const picked = pickClassroom3ANpcByDistance([
           {
             id: 'haruna',
@@ -2135,6 +2177,16 @@ export default function App() {
             radius: CLASSROOM_3A_NPCS.stella.interactRadius,
           },
         ]);
+        if (nearSnack) {
+          const snackDist = Math.hypot(fx - nearSnack.desk.x, fy - nearSnack.desk.y);
+          const npcDist = picked
+            ? Math.hypot(fx - CLASSROOM_3A_NPCS[picked].x, fy - CLASSROOM_3A_NPCS[picked].y)
+            : Infinity;
+          if (snackDist <= npcDist + 16) {
+            const def = SHOP_CATALOG.find((s) => s.id === nearSnack.itemId);
+            return `Pegar ${def?.name ?? 'lanche'} na carteira`;
+          }
+        }
         if (picked === 'haruna') {
           return classroomBellRungRef.current
             ? 'Concluir Cena 3A · Professora Haruna'
@@ -2182,11 +2234,15 @@ export default function App() {
       if (exp.scene === '3b_corredor_1f') {
         if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) return '▼ Descer Andar';
         if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) return '▲ Subir Andar';
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor)) return '▼ Sala 1A';
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor)) return '▼ Sala 1B';
         return null;
       }
       if (exp.scene === '3b_corredor_2f') {
         if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) return '▼ Descer Andar';
         if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) return '▲ Subir Andar';
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor)) return '▼ Sala 2A';
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor)) return '▼ Sala 2B';
         return null;
       }
       if (exp.scene === '3c_patio') {
@@ -2364,6 +2420,8 @@ export default function App() {
     const freshProgress = createDefaultHeroProgress();
     const freshInv = getDefaultInventory();
     battleStartCoinsRef.current = null;
+    activeClassroomRoomIdRef.current = '3a_principal';
+    collectedClassroomSnacksRef.current.clear();
     heroProgressRef.current = freshProgress;
     setHeroProgress(freshProgress);
     coinsRef.current = INITIAL_COINS;
@@ -3650,6 +3708,7 @@ export default function App() {
       nearbyClassroomNpcRef.current = null;
       classroomTalkedIdsRef.current.clear();
       classroomBellRungRef.current = false;
+      activeClassroomRoomIdRef.current = '3a_principal';
 
       getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
 
@@ -3728,6 +3787,8 @@ export default function App() {
         activeClassroomNpcId: null,
         classroomTalkedIds: [],
         classroomBellRung: false,
+        classroomRoomId: '3a_principal',
+        collectedClassroomSnacks: Array.from(collectedClassroomSnacksRef.current),
         heroProgress: heroProgressRef.current,
         nearbyPrompt: null,
         floatingWardrobe: null,
@@ -3745,6 +3806,8 @@ export default function App() {
         bunnyOutfit: 'uniform',
         stellaOutfit: 'uniform',
         activeLeader: 'bunny',
+        classroomRoomId: '3a_principal',
+        collectedClassroomSnacks: Array.from(collectedClassroomSnacksRef.current),
       });
 
       if (isResume) return;
@@ -4622,10 +4685,6 @@ export default function App() {
     const portalUnit = footPxToUnit(
       TOKYO_STREET_COORDS.skyPortal.x,
       TOKYO_STREET_COORDS.skyPortal.y
-    );
-    const stellaCrash = footPxToUnit(
-      TOKYO_STREET_COORDS.stellaCrashFoot.x,
-      TOKYO_STREET_COORDS.stellaCrashFoot.y
     );
     const bunnyAfter = footPxToUnit(
       TOKYO_STREET_COORDS.bunnyAfterCrash.x,
@@ -5525,6 +5584,82 @@ export default function App() {
 
       if (kind === 'classroom_door') {
         startChapter1Scene3A();
+        return;
+      }
+
+      if (kind === 'classroom_exit') {
+        const roomDef = CLASSROOM_ROOMS[activeClassroomRoomIdRef.current];
+        if (roomDef?.returnScene && roomDef.returnSide) {
+          const returnSpawn =
+            roomDef.returnSide === 'left'
+              ? SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor.spawn
+              : SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor.spawn;
+          ch3TransitionCooldownUntilRef.current = performance.now() + 700;
+          startChapter3SchoolSceneRef.current(roomDef.returnScene, returnSpawn);
+        }
+        return;
+      }
+
+      if (kind === 'classroom_snack_desk_1' || kind === 'classroom_snack_desk_2') {
+        const roomId = activeClassroomRoomIdRef.current;
+        const roomSnacks = getClassroomRoomSnacks(roomId);
+        const idx = kind === 'classroom_snack_desk_1' ? 0 : 1;
+        const entry = roomSnacks[idx];
+        if (!entry || collectedClassroomSnacksRef.current.has(entry.key)) return;
+        const itemDef = SHOP_CATALOG.find((s) => s.id === entry.itemId);
+        if (!itemDef) return;
+        collectedClassroomSnacksRef.current.add(entry.key);
+        const collectedSnapshot = Array.from(collectedClassroomSnacksRef.current);
+        const nextInv = addItemToInventory(battleInventoryRef.current, {
+          id: itemDef.id,
+          name: itemDef.name,
+          healHp: itemDef.healHp,
+          healMp: itemDef.healMp,
+          price: itemDef.price,
+          iconKey: itemDef.iconKey,
+          description: itemDef.description,
+        });
+        battleInventoryRef.current = nextInv;
+        setBattleInventory(nextInv);
+        const fxPt = footPxToUnit(entry.desk.x, entry.desk.y - 44);
+        synthAudio.playSfx('coin');
+        emitBurst(fxPt.x, fxPt.y, '#FACC15', 18);
+        addPopup(fxPt.x, fxPt.y, `+${itemDef.name}`, 'heal');
+        const toastMsg = `Você encontrou ${itemDef.name} na carteira! Guardado na Mochila.`;
+        updateExploration((prev) => {
+          const next: ExplorationRenderState = {
+            ...prev,
+            inventory: nextInv,
+            collectedClassroomSnacks: collectedSnapshot,
+            toastNotification: toastMsg,
+          };
+          const bunny = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
+          if (bunny) {
+            const f = unitToFootPx(bunny.renderX, bunny.renderY);
+            next.nearbyPrompt = computeNearbyPromptPx(f.x, f.y, next);
+          }
+          return next;
+        });
+        showExplorationToast(toastMsg, 2800);
+        const leader = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
+        const foot = leader
+          ? unitToFootPx(leader.renderX, leader.renderY)
+          : CLASSROOM_REUSABLE_EXIT_DOOR.spawn;
+        saveUnifiedExplorationState('3a_sala', foot, bunnyPosRef.current.dir, {
+          scene2CMode: roomId !== '3a_principal',
+          classroomRoomId: roomId,
+          collectedClassroomSnacks: collectedSnapshot,
+        });
+        return;
+      }
+
+      if (kind === 'corridor_class_left' || kind === 'corridor_class_right') {
+        if (exp.scene === '3b_corredor_1f' || exp.scene === '3b_corredor_2f') {
+          const side = kind === 'corridor_class_left' ? 'left' : 'right';
+          const targetRoom = getCorridorDoorRoomId(exp.scene, side);
+          ch3TransitionCooldownUntilRef.current = performance.now() + 700;
+          startReusableClassroomSceneRef.current(targetRoom);
+        }
         return;
       }
 
@@ -6460,6 +6595,30 @@ export default function App() {
     }
 
     if (exp.scene === '3a_sala') {
+      const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
+      const isReusable = roomId !== '3a_principal';
+      if (
+        isReusable &&
+        (pointInRect(f.x, f.y, CLASSROOM_REUSABLE_EXIT_DOOR) ||
+          pointInRect(f.x, f.y, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect))
+      ) {
+        triggerExplorationInteractionAt('classroom_exit');
+        return;
+      }
+      const nearSnack = pickNearestAvailableClassroomSnack(
+        f.x,
+        f.y,
+        roomId,
+        collectedClassroomSnacksRef.current
+      );
+      const snackIdx = nearSnack
+        ? getClassroomRoomSnacks(roomId).findIndex((s) => s.key === nearSnack.key)
+        : -1;
+      if (isReusable) {
+        if (snackIdx === 0) triggerExplorationInteractionAt('classroom_snack_desk_1');
+        else if (snackIdx === 1) triggerExplorationInteractionAt('classroom_snack_desk_2');
+        return;
+      }
       const picked = pickClassroom3ANpcByDistance([
         {
           id: 'haruna',
@@ -6482,6 +6641,18 @@ export default function App() {
           radius: CLASSROOM_3A_NPCS.stella.interactRadius,
         },
       ]);
+      if (nearSnack && snackIdx >= 0) {
+        const snackDist = Math.hypot(f.x - nearSnack.desk.x, f.y - nearSnack.desk.y);
+        const npcDist = picked
+          ? Math.hypot(f.x - CLASSROOM_3A_NPCS[picked].x, f.y - CLASSROOM_3A_NPCS[picked].y)
+          : Infinity;
+        if (snackDist <= npcDist + 16) {
+          triggerExplorationInteractionAt(
+            snackIdx === 0 ? 'classroom_snack_desk_1' : 'classroom_snack_desk_2'
+          );
+          return;
+        }
+      }
       if (picked === 'haruna') triggerExplorationInteractionAt('classroom_haruna');
       else if (picked === 'naru') triggerExplorationInteractionAt('classroom_naru');
       else if (picked === 'umino') triggerExplorationInteractionAt('classroom_umino');
@@ -6527,6 +6698,10 @@ export default function App() {
         triggerExplorationInteractionAt('ch3_to_hall');
       } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) {
         triggerExplorationInteractionAt('ch3_to_2f');
+      } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor)) {
+        triggerExplorationInteractionAt('corridor_class_left');
+      } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor)) {
+        triggerExplorationInteractionAt('corridor_class_right');
       }
       return;
     }
@@ -6535,6 +6710,10 @@ export default function App() {
         triggerExplorationInteractionAt('ch3_to_1f');
       } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) {
         triggerExplorationInteractionAt('ch3_to_rooftop');
+      } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor)) {
+        triggerExplorationInteractionAt('corridor_class_left');
+      } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor)) {
+        triggerExplorationInteractionAt('corridor_class_right');
       }
       return;
     }
@@ -6851,6 +7030,37 @@ export default function App() {
         const sceneCfg = getScene25DConfig('3a_sala');
         const hb = getFootHitbox25D('3a_sala');
         const deskBoxes = getClassroom3ASolidBoxes();
+        const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
+        const isReusable = roomId !== '3a_principal';
+
+        // Clique na porta deslizante para voltar ao corredor (salas reutilizáveis)
+        if (isReusable && pointInRect(wx, wy, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect)) {
+          walkBunnyToWorldPoint({ x: 668, y: 232 }, 'classroom_exit');
+          return;
+        }
+
+        // Clique direto em lanchinho disponível sobre a carteira
+        const roomSnacks = getClassroomRoomSnacks(roomId);
+        for (let i = 0; i < roomSnacks.length; i++) {
+          const entry = roomSnacks[i];
+          if (collectedClassroomSnacksRef.current.has(entry.key)) continue;
+          const distIcon = Math.hypot(wx - entry.desk.x, wy - (entry.desk.y - 86));
+          const distDesk = Math.hypot(wx - entry.desk.x, wy - (entry.desk.y - 38));
+          if (distIcon < 44 || distDesk < 54) {
+            const spot = findNearestWalkableSpot25D(entry.standSpot, hb, sceneCfg, deskBoxes);
+            walkBunnyToWorldPoint(
+              spot,
+              i === 0 ? 'classroom_snack_desk_1' : 'classroom_snack_desk_2'
+            );
+            return;
+          }
+        }
+
+        if (isReusable) {
+          walkBunnyToWorldPoint({ x: wx, y: wy });
+          return;
+        }
+
         if (
           Math.hypot(
             wx - CLASSROOM_3A_NPCS.haruna.x,
@@ -6985,6 +7195,14 @@ export default function App() {
             { x: 1138, y: 242 },
             exp.scene === '3b_corredor_1f' ? 'ch3_to_2f' : 'ch3_to_rooftop'
           );
+          return;
+        }
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.corridor.leftClassDoorClick)) {
+          walkBunnyToWorldPoint({ x: 242, y: 656 }, 'corridor_class_left');
+          return;
+        }
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.corridor.rightClassDoorClick)) {
+          walkBunnyToWorldPoint({ x: 1042, y: 656 }, 'corridor_class_right');
           return;
         }
         walkBunnyToWorldPoint({ x: wx, y: wy });
@@ -7945,31 +8163,57 @@ export default function App() {
         }
 
         if (exp.scene === '3a_sala') {
-          const nextNearby = pickClassroom3ANpcByDistance([
-            {
-              id: 'haruna',
-              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.haruna.x, resolved.y - CLASSROOM_3A_NPCS.haruna.y),
-              radius: CLASSROOM_3A_NPCS.haruna.interactRadius,
-            },
-            {
-              id: 'naru',
-              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.naru.x, resolved.y - CLASSROOM_3A_NPCS.naru.y),
-              radius: CLASSROOM_3A_NPCS.naru.interactRadius,
-            },
-            {
-              id: 'umino',
-              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.umino.x, resolved.y - CLASSROOM_3A_NPCS.umino.y),
-              radius: CLASSROOM_3A_NPCS.umino.interactRadius,
-            },
-            {
-              id: 'stella',
-              dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.stella.x, resolved.y - CLASSROOM_3A_NPCS.stella.y),
-              radius: CLASSROOM_3A_NPCS.stella.interactRadius,
-            },
-          ]);
-          if (nextNearby !== nearbyClassroomNpcRef.current) {
-            nearbyClassroomNpcRef.current = nextNearby;
-            updateExploration({ nearbyClassroomNpcId: nextNearby });
+          const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
+          const isReusable = roomId !== '3a_principal';
+          if (
+            isReusable &&
+            now >= ch3TransitionCooldownUntilRef.current &&
+            pointInRect(resolved.x, resolved.y, CLASSROOM_REUSABLE_EXIT_DOOR)
+          ) {
+            const roomDef = CLASSROOM_ROOMS[roomId];
+            if (roomDef?.returnScene && roomDef.returnSide) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              ch3TransitionCooldownUntilRef.current = now + 700;
+              const returnSpawn =
+                roomDef.returnSide === 'left'
+                  ? SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor.spawn
+                  : SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor.spawn;
+              startChapter3SchoolSceneRef.current(roomDef.returnScene, returnSpawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+          }
+          if (!isReusable) {
+            const nextNearby = pickClassroom3ANpcByDistance([
+              {
+                id: 'haruna',
+                dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.haruna.x, resolved.y - CLASSROOM_3A_NPCS.haruna.y),
+                radius: CLASSROOM_3A_NPCS.haruna.interactRadius,
+              },
+              {
+                id: 'naru',
+                dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.naru.x, resolved.y - CLASSROOM_3A_NPCS.naru.y),
+                radius: CLASSROOM_3A_NPCS.naru.interactRadius,
+              },
+              {
+                id: 'umino',
+                dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.umino.x, resolved.y - CLASSROOM_3A_NPCS.umino.y),
+                radius: CLASSROOM_3A_NPCS.umino.interactRadius,
+              },
+              {
+                id: 'stella',
+                dist: Math.hypot(resolved.x - CLASSROOM_3A_NPCS.stella.x, resolved.y - CLASSROOM_3A_NPCS.stella.y),
+                radius: CLASSROOM_3A_NPCS.stella.interactRadius,
+              },
+            ]);
+            if (nextNearby !== nearbyClassroomNpcRef.current) {
+              nearbyClassroomNpcRef.current = nextNearby;
+              updateExploration({ nearbyClassroomNpcId: nextNearby });
+            }
+          } else if (nearbyClassroomNpcRef.current !== null) {
+            nearbyClassroomNpcRef.current = null;
+            updateExploration({ nearbyClassroomNpcId: null });
           }
         }
 
@@ -8014,6 +8258,20 @@ export default function App() {
               rafId = requestAnimationFrame(tick);
               return;
             }
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startReusableClassroomSceneRef.current(getCorridorDoorRoomId('3b_corredor_1f', 'left'));
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startReusableClassroomSceneRef.current(getCorridorDoorRoomId('3b_corredor_1f', 'right'));
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
           } else if (exp.scene === '3b_corredor_2f') {
             if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) {
               walkGoalRef.current = null;
@@ -8026,6 +8284,20 @@ export default function App() {
               walkGoalRef.current = null;
               heldDirsRef.current.clear();
               startChapter3SchoolSceneRef.current('3d_telhado', SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.leftClassDoor)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startReusableClassroomSceneRef.current(getCorridorDoorRoomId('3b_corredor_2f', 'left'));
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.rightClassDoor)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startReusableClassroomSceneRef.current(getCorridorDoorRoomId('3b_corredor_2f', 'right'));
               rafId = requestAnimationFrame(tick);
               return;
             }
@@ -9354,6 +9626,144 @@ export default function App() {
   );
   startChapter3SchoolSceneRef.current = startChapter3SchoolScene;
 
+  const startReusableClassroomScene = useCallback(
+    (roomId: ClassroomRoomId, entryOverride?: Vec2) => {
+      const runId = activeRunIdRef.current + 1;
+      activeRunIdRef.current = runId;
+      clearEnemyPhaseTimer();
+      dialogueResolverRef.current = null;
+      heldDirsRef.current.clear();
+      walkGoalRef.current = null;
+      setExplorationDialogue(null);
+      setShowLunaLetter(false);
+      setCutInData(null);
+      setShowShopModal(false);
+      setShowInventoryModal(false);
+      setPrologueBattleMode(false);
+      setTokyoBattleMode(false);
+      setPlazaBattleMode(false);
+      setZenithBattleMode(false);
+      setRooftopBattleMode(false);
+      setScene2BVictory(false);
+      setFinalWhiteFade(false);
+      activeTokyoNpcRef.current = null;
+      nearbyTokyoNpcRef.current = null;
+      activeClassroomNpcRef.current = null;
+      nearbyClassroomNpcRef.current = null;
+      activeClassroomRoomIdRef.current = roomId;
+      ch3TransitionCooldownUntilRef.current = performance.now() + 650;
+
+      getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
+
+      const sceneCfg = getScene25DConfig('3a_sala');
+      const hb = getFootHitbox25D('3a_sala');
+      const deskBoxes = getClassroom3ASolidBoxes();
+      const startFoot = findNearestWalkableSpot25D(
+        entryOverride ?? CLASSROOM_REUSABLE_EXIT_DOOR.spawn,
+        hb,
+        sceneCfg,
+        deskBoxes
+      );
+      const stellaRaw: Vec2 = { x: startFoot.x + 42, y: startFoot.y + 18 };
+      const stellaStartFoot = findNearestWalkableSpot25D(stellaRaw, hb, sceneCfg, deskBoxes);
+      const bSpot = footPxToUnit(startFoot.x, startFoot.y);
+      const sSpot = footPxToUnit(stellaStartFoot.x, stellaStartFoot.y);
+
+      const bunnyUnit: Unit = {
+        ...hydrateFreshHeroFromProgress(
+          createBunnyCivilUnit(bSpot.x, bSpot.y),
+          heroProgressRef.current
+        ),
+        renderX: bSpot.x,
+        renderY: bSpot.y,
+        animState: 'idle',
+        direction: 'down',
+      };
+      const stellaUnit: Unit = {
+        ...hydrateFreshHeroFromProgress(
+          createStellaCivilUnit(sSpot.x, sSpot.y),
+          heroProgressRef.current
+        ),
+        renderX: sSpot.x,
+        renderY: sSpot.y,
+        animState: 'idle',
+        direction: 'down',
+      };
+
+      harunaPoseRef.current = 'explaining';
+      harunaDefaultPoseRef.current = 'explaining';
+
+      const nextCast = [bunnyUnit, stellaUnit];
+      setUnits(nextCast);
+      unitsRef.current = nextCast;
+      renderStateRef.current.units = nextCast;
+      renderStateRef.current.map = CLASSROOM_3A_MAP;
+      renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1.0 };
+
+      bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: 'down', animState: 'idle' };
+      followerPosRef.current = { x: sSpot.x, y: sSpot.y, dir: 'down', animState: 'idle' };
+      activeLeaderRef.current = 'bunny';
+      leaderTrailRef.current = [startFoot];
+      lastPromptRef.current = null;
+
+      const roomDef = CLASSROOM_ROOMS[roomId];
+      const floorNum: 0 | 1 | 2 = roomDef.returnScene === '3b_corredor_2f' ? 2 : 1;
+      const collectedSnapshot = Array.from(collectedClassroomSnacksRef.current);
+
+      updateExploration((prev) => ({
+        ...prev,
+        active: true,
+        scene: '3a_sala',
+        stage: 'free_roam',
+        bunnyOutfit: 'uniform',
+        stellaOutfit: 'uniform',
+        activeLeader: 'bunny',
+        scene2CMode: true,
+        tokyoNpcState: null,
+        plazaMonsters: [],
+        schoolStudents: [],
+        schoolFloor: floorNum,
+        harunaPose: 'explaining',
+        nearbyClassroomNpcId: null,
+        activeClassroomNpcId: null,
+        classroomRoomId: roomId,
+        collectedClassroomSnacks: collectedSnapshot,
+        heroProgress: heroProgressRef.current,
+        nearbyPrompt: null,
+        floatingWardrobe: null,
+        transformOverlay: null,
+        bunnyBrooch: null,
+        portalCrashBeat: null,
+      }));
+      updateBattlePhase('chapter3_school');
+      setScreenState('playing');
+      synthAudio.setBgmMode(ch3DarkPortalActiveRef.current ? 'battle' : 'exploration');
+      synthAudio.playSfx('select');
+      showExplorationToast(roomDef.label, 2400);
+
+      saveUnifiedExplorationState('3a_sala', startFoot, 'down', {
+        scene2CMode: true,
+        bunnyOutfit: 'uniform',
+        stellaOutfit: 'uniform',
+        activeLeader: 'bunny',
+        classroomRoomId: roomId,
+        collectedClassroomSnacks: collectedSnapshot,
+      });
+    },
+    [
+      clearEnemyPhaseTimer,
+      saveUnifiedExplorationState,
+      setPlazaBattleMode,
+      setPrologueBattleMode,
+      setTokyoBattleMode,
+      setZenithBattleMode,
+      showExplorationToast,
+      updateBattlePhase,
+      updateExploration,
+    ]
+  );
+  startReusableClassroomSceneRef.current = startReusableClassroomScene;
+
   const startCrownArcScene = useCallback(
     (
       scene: '5a_centro' | '5b_crown' | '5c_base',
@@ -10634,6 +11044,7 @@ export default function App() {
       !resumeTokyo
     ) {
       const snap = savedGame.exploration;
+      collectedClassroomSnacksRef.current = new Set(snap.collectedClassroomSnacks ?? []);
       setUnits(savedGame.units);
       unitsRef.current = savedGame.units;
       if (snap.scene === '2d_praca') {
@@ -10649,7 +11060,17 @@ export default function App() {
         return;
       }
       if (snap.scene === '3a_sala') {
-        startChapter1Scene3A({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
+        if (snap.classroomRoomId && snap.classroomRoomId !== '3a_principal') {
+          ch3CourtyardBentoDoneRef.current = Boolean(snap.courtyardBentoDone);
+          ch3DarkPortalActiveRef.current = Boolean(snap.darkPortalActive);
+          ch3PostRooftopActiveRef.current = Boolean(snap.postRooftopActive);
+          startReusableClassroomSceneRef.current(snap.classroomRoomId, {
+            x: snap.bunnyPos.x,
+            y: snap.bunnyPos.y,
+          });
+        } else {
+          startChapter1Scene3A({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
+        }
         return;
       }
       if (
@@ -11139,7 +11560,7 @@ export default function App() {
       renderStateRef.current.shakeTrauma = 0.85;
       const newProjectiles: ActiveProjectile[] = livingEnemies.map((en, idx) => ({
         id: `cosmic_wave_${Date.now()}_${idx}`,
-        projectileId: 'galaxia_supernova',
+        projectileId: 'galatica_suprema_esfera',
         fromX: revivedGalaxia.x,
         fromY: revivedGalaxia.y,
         toX: en.x,
@@ -11373,7 +11794,7 @@ export default function App() {
       const animPose =
         kind === 'melee' || skill?.castPose === 'melee'
           ? ('melee' as const)
-          : skill?.castPose === 'shield'
+          : skill?.castPose === 'shield' || skill?.type === 'heal'
           ? ('cheer' as const)
           : skill?.castPose === 'dash'
           ? ('jump' as const)
@@ -11429,12 +11850,21 @@ export default function App() {
         synthAudio.playSfx(sfxToPlay);
         const projSpec =
           PROJECTILE_ASSETS[skill.projectileId] ??
-          PROJECTILE_ASSETS.galaxia_feixe_estelar;
-        const isSixFrameZenithVfx =
-          projSpec.chromaKey === 'magenta' && projSpec.frames === 6;
-        // 6 quadros × 80ms = 0.48s (fluido entre 70ms e 90ms por quadro)
+          PROJECTILE_ASSETS.galatica_orbe_estelar;
+        const isSixFrameZenithVfx = isSixFrameMagentaVfx(
+          projSpec.chromaKey,
+          projSpec.frames
+        );
+        const isFast75MsVfx =
+          projSpec.id.startsWith('jupiter_') ||
+          projSpec.id.startsWith('stella_') ||
+          projSpec.id.startsWith('sailormoon_') ||
+          projSpec.id.startsWith('galatica_');
+        // 6 quadros × 75ms = 0.45s (Júpiter, Stella, Sailor Moon & Galática) | 6 × 80ms = 0.48s (Zênite)
         const baseDuration = isSixFrameZenithVfx
-          ? 0.48
+          ? isFast75MsVfx
+            ? 0.45
+            : 0.48
           : skill.isSupreme
           ? 0.88
           : projSpec.smooth
@@ -11449,9 +11879,10 @@ export default function App() {
             ? Math.max(0.24, baseDuration * 0.58)
             : baseDuration;
         const nowStamp = Date.now();
-        // Firewall Hexagonal exibe o domo verde simultaneamente nos pés de Tecna e cada aliada adjacente protegida
+        // Firewall Hexagonal e Égide da Galáxia exibem o domo simultaneamente na conjuradora e cada aliada adjacente
         const shieldTargets =
-          skill.id === 'tecna_firewall_digital'
+          skill.id === 'tecna_firewall_digital' ||
+          skill.id === 'galatica_egide_galaxia'
             ? unitsRef.current.filter(
                 (u) =>
                   u.faction === attacker.faction &&
@@ -11489,6 +11920,65 @@ export default function App() {
               ];
         projectilesRef.current = [...projectilesRef.current, ...newProjectiles];
         renderStateRef.current.projectiles = projectilesRef.current;
+
+        // Sincronia de impacto no frame 2 de 6 (~150ms) para as magias solares da Stella
+        if (projSpec.id === 'stella_flash_solar') {
+          window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            renderStateRef.current.solarFlashSignal = {
+              until: performance.now() + 260,
+              durationMs: 260,
+              alpha: 0.44,
+              color: '#FFD700',
+            };
+          }, 150);
+        } else if (projSpec.id === 'stella_explosao_solar') {
+          window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            // trauma 0.475 / 1.9 = exatamente 250ms de tremor suave
+            renderStateRef.current.shakeTrauma = Math.max(
+              renderStateRef.current.shakeTrauma,
+              0.475
+            );
+            renderStateRef.current.solarFlashSignal = {
+              until: performance.now() + 320,
+              durationMs: 320,
+              alpha: 0.36,
+              color: '#FFD700',
+            };
+          }, 150);
+        } else if (projSpec.id === 'sailormoon_suprema_prisma') {
+          window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            // trauma 0.475 / 1.9 = exatamente 250ms de tremor suave + flash prismático
+            renderStateRef.current.shakeTrauma = Math.max(
+              renderStateRef.current.shakeTrauma,
+              0.475
+            );
+            renderStateRef.current.solarFlashSignal = {
+              until: performance.now() + 320,
+              durationMs: 320,
+              alpha: 0.38,
+              color: '#F5D0FE',
+            };
+          }, 150);
+        } else if (projSpec.id === 'galatica_suprema_esfera') {
+          window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            // trauma 0.532 / 1.9 = exatamente 280ms de tremor suave + pulso dourado-índigo
+            renderStateRef.current.shakeTrauma = Math.max(
+              renderStateRef.current.shakeTrauma,
+              0.532
+            );
+            renderStateRef.current.solarFlashSignal = {
+              until: performance.now() + 360,
+              durationMs: 360,
+              alpha: 0.42,
+              color: '#4F46E5',
+            };
+          }, 150);
+        }
+
         await sleep(Math.round(projDuration * 1000));
       }
 
@@ -13284,6 +13774,8 @@ export default function App() {
               const freshProgress = createDefaultHeroProgress();
               setSavedGame(null);
               battleStartCoinsRef.current = null;
+              activeClassroomRoomIdRef.current = '3a_principal';
+              collectedClassroomSnacksRef.current.clear();
               defeatedPlazaMonsterIdsRef.current = [];
               activePlazaMonsterIdRef.current = null;
               heroProgressRef.current = freshProgress;
@@ -13296,6 +13788,8 @@ export default function App() {
                 ...prev,
                 inventory: freshInv,
                 heroProgress: freshProgress,
+                classroomRoomId: '3a_principal',
+                collectedClassroomSnacks: [],
               }));
             }}
             onClose={() => setShowSettings(false)}

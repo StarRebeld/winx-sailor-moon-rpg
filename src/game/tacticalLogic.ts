@@ -53,7 +53,9 @@ export function getEffectiveStats(unit: Unit) {
     if (eff.id === 'cosmic_shield' || eff.id === 'water_barrier') {
       def += 5;
       res += 5;
-    } else if (eff.id === 'frozen_slow') {
+    } else if (eff.id === 'cosmic_aegis') {
+      res += 6;
+    } else if (eff.id === 'frozen_slow' || eff.id === 'cosmic_slow') {
       mov = Math.max(1, mov - 1);
       spd = Math.max(1, spd - 4);
     } else if (eff.id === 'armor_break') {

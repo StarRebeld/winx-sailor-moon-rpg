@@ -1,5 +1,12 @@
 import type { Direction, PortraitMood, SpriteAnimState } from '../game/types';
 import { sliceTransformGridRects } from '../game/transformSequence';
+import {
+  keyMagentaCosmicPixel,
+  keyMagentaPastelPixel,
+  keyMagentaSelectivePixel,
+  keyMagentaSolarPixel,
+  type EffectChromaKeyMode,
+} from '../game/combatVfxHelpers';
 
 export interface ProcessedCharacterAssets {
   idle: Record<Direction, HTMLCanvasElement>;
@@ -66,7 +73,7 @@ export interface EffectSheetConfig {
   cellAligned?: boolean;
   cols?: number;
   rows?: number;
-  chromaKey?: 'white' | 'magenta';
+  chromaKey?: EffectChromaKeyMode;
 }
 
 interface BBox {
@@ -1547,14 +1554,14 @@ async function processHero3x3Sheet(
       right: isJupiter ? [dash, idleRight, dash] : [idleRight, walk1, dash],
       up: isJupiter ? [dash, idleRight, dash] : [idleRight, walk1, dash],
     },
-    melee: [melee, melee, idleRight],
+    melee: [melee, melee, melee],
     cast: [cast, cast, cast],
     damage: [damage],
     guard: [guard],
     defeat: [defeat],
     extraPoses: isJupiter
       ? {
-          cheer: [walk1],
+          cheer: [shield],
           jump: [dash],
           talk: [cast],
           angry: [melee],
@@ -1940,6 +1947,342 @@ function stripMagentaBackground(src: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
+/**
+ * Chroma-key seletivo para VFX em fundo magenta puro (#FF00FF) contendo
+ * elementos rosa/coral (ex.: Ciclone de Pétalas de Rosa da Sailor Júpiter):
+ * protege rosas e pétalas quentes, remove o magenta puro e aplica defringe
+ * suave de 1px apenas nas bordas adjacentes à transparência.
+ */
+function stripMagentaSelectiveBackground(src: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  const w = out.width;
+  const h = out.height;
+
+  const corners = [
+    [4, 4],
+    [Math.max(0, w - 5), 4],
+    [4, Math.max(0, h - 5)],
+    [Math.max(0, w - 5), Math.max(0, h - 5)],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of corners) {
+    const cp = (cy * w + cx) * 4;
+    bgR += d[cp];
+    bgG += d[cp + 1];
+    bgB += d[cp + 2];
+  }
+  bgR /= corners.length;
+  bgG /= corners.length;
+  bgB /= corners.length;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const keyed = keyMagentaSelectivePixel(
+      d[i],
+      d[i + 1],
+      d[i + 2],
+      d[i + 3],
+      bgR,
+      bgG,
+      bgB
+    );
+    d[i] = keyed.r;
+    d[i + 1] = keyed.g;
+    d[i + 2] = keyed.b;
+    d[i + 3] = keyed.a;
+  }
+
+  // Defringe suave de 1px apenas em pixels de borda tocando o fundo transparente
+  const alphaSnap = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) {
+    alphaSnap[p] = d[p * 4 + 3];
+  }
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      const a = alphaSnap[idx];
+      if (a === 0) continue;
+      const touchesTransparent =
+        alphaSnap[idx - 1] === 0 ||
+        alphaSnap[idx + 1] === 0 ||
+        alphaSnap[idx - w] === 0 ||
+        alphaSnap[idx + w] === 0;
+      if (!touchesTransparent) continue;
+      const p4 = idx * 4;
+      const r = d[p4];
+      const g = d[p4 + 1];
+      const b = d[p4 + 2];
+      const rbDiff = Math.abs(r - b);
+      // Remove halo residual magenta (azul e vermelho muito acima do verde, quase neutros entre si)
+      if (b > g + 72 && r > g + 60 && rbDiff < 42) {
+        d[p4 + 3] = Math.round(a * 0.42);
+        d[p4 + 2] = Math.max(g, Math.round(b * 0.72));
+        if (r > g + 95 && b > g + 85) {
+          d[p4] = Math.max(g, Math.round(r * 0.85));
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+/**
+ * Chroma-key magenta solar (#FF00FF) para VFX da Stella (Magic Winx):
+ * remove fundo magenta puro e pixels de transição rosados (r - g > 70 && b - g > 70),
+ * preservando tons dourados, laranjas, amarelos e brancos brilhantes sem halo rosa.
+ */
+function stripMagentaSolarBackground(src: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  const w = out.width;
+  const h = out.height;
+
+  const corners = [
+    [4, 4],
+    [Math.max(0, w - 5), 4],
+    [4, Math.max(0, h - 5)],
+    [Math.max(0, w - 5), Math.max(0, h - 5)],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of corners) {
+    const cp = (cy * w + cx) * 4;
+    bgR += d[cp];
+    bgG += d[cp + 1];
+    bgB += d[cp + 2];
+  }
+  bgR /= corners.length;
+  bgG /= corners.length;
+  bgB /= corners.length;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const keyed = keyMagentaSolarPixel(
+      d[i],
+      d[i + 1],
+      d[i + 2],
+      d[i + 3],
+      bgR,
+      bgG,
+      bgB
+    );
+    d[i] = keyed.r;
+    d[i + 1] = keyed.g;
+    d[i + 2] = keyed.b;
+    d[i + 3] = keyed.a;
+  }
+
+  // Suavização quente de borda (1px adjacente à transparência) para zero halo rosa
+  const alphaSnap = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) {
+    alphaSnap[p] = d[p * 4 + 3];
+  }
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      const a = alphaSnap[idx];
+      if (a === 0) continue;
+      const touchesTransparent =
+        alphaSnap[idx - 1] === 0 ||
+        alphaSnap[idx + 1] === 0 ||
+        alphaSnap[idx - w] === 0 ||
+        alphaSnap[idx + w] === 0;
+      if (!touchesTransparent) continue;
+      const p4 = idx * 4;
+      const r = d[p4];
+      const g = d[p4 + 1];
+      const b = d[p4 + 2];
+      if (b > g + 8) {
+        d[p4 + 2] = Math.max(0, Math.round(g * 0.65));
+        d[p4 + 3] = Math.round(a * (b - g > 48 ? 0.35 : 0.68));
+      } else if (r - g > 110 && b > 50) {
+        d[p4 + 2] = Math.round(b * 0.45);
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+/**
+ * Chroma-key magenta (#FF00FF) com suavização alfa proporcional à distância
+ * do magenta para preservar halos rosa-pastel translúcidos, ondas sônicas,
+ * fitas peroladas e cristais prismáticos da Sailor Moon.
+ */
+function stripMagentaPastelBackground(src: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  const w = out.width;
+  const h = out.height;
+
+  const corners = [
+    [4, 4],
+    [Math.max(0, w - 5), 4],
+    [4, Math.max(0, h - 5)],
+    [Math.max(0, w - 5), Math.max(0, h - 5)],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of corners) {
+    const cp = (cy * w + cx) * 4;
+    bgR += d[cp];
+    bgG += d[cp + 1];
+    bgB += d[cp + 2];
+  }
+  bgR /= corners.length;
+  bgG /= corners.length;
+  bgB /= corners.length;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const keyed = keyMagentaPastelPixel(
+      d[i],
+      d[i + 1],
+      d[i + 2],
+      d[i + 3],
+      bgR,
+      bgG,
+      bgB
+    );
+    d[i] = keyed.r;
+    d[i + 1] = keyed.g;
+    d[i + 2] = keyed.b;
+    d[i + 3] = keyed.a;
+  }
+
+  // Suavização gentil de borda (1px adjacente ao fundo transparente) mantendo o pastel
+  const alphaSnap = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) {
+    alphaSnap[p] = d[p * 4 + 3];
+  }
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      const a = alphaSnap[idx];
+      if (a === 0) continue;
+      const touchesTransparent =
+        alphaSnap[idx - 1] === 0 ||
+        alphaSnap[idx + 1] === 0 ||
+        alphaSnap[idx - w] === 0 ||
+        alphaSnap[idx + w] === 0;
+      if (!touchesTransparent) continue;
+      const p4 = idx * 4;
+      const r = d[p4];
+      const g = d[p4 + 1];
+      const b = d[p4 + 2];
+      if (Math.min(r, b) - g > 95) {
+        d[p4 + 3] = Math.round(a * 0.45);
+        d[p4 + 2] = Math.max(g, Math.round(b * 0.8));
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+/**
+ * Chroma-key magenta (#FF00FF) cósmico preservando tons dourados, azul-safira,
+ * índigo profundo, ciano e estrelas brancas da Galática sem contorno rosa.
+ */
+function stripMagentaCosmicBackground(src: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  const w = out.width;
+  const h = out.height;
+
+  const corners = [
+    [4, 4],
+    [Math.max(0, w - 5), 4],
+    [4, Math.max(0, h - 5)],
+    [Math.max(0, w - 5), Math.max(0, h - 5)],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of corners) {
+    const cp = (cy * w + cx) * 4;
+    bgR += d[cp];
+    bgG += d[cp + 1];
+    bgB += d[cp + 2];
+  }
+  bgR /= corners.length;
+  bgG /= corners.length;
+  bgB /= corners.length;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const keyed = keyMagentaCosmicPixel(
+      d[i],
+      d[i + 1],
+      d[i + 2],
+      d[i + 3],
+      bgR,
+      bgG,
+      bgB
+    );
+    d[i] = keyed.r;
+    d[i + 1] = keyed.g;
+    d[i + 2] = keyed.b;
+    d[i + 3] = keyed.a;
+  }
+
+  // Suavização gentil de borda (1px adjacente ao fundo transparente) preservando índigo/safira
+  const alphaSnap = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) {
+    alphaSnap[p] = d[p * 4 + 3];
+  }
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      const a = alphaSnap[idx];
+      if (a === 0) continue;
+      const touchesTransparent =
+        alphaSnap[idx - 1] === 0 ||
+        alphaSnap[idx + 1] === 0 ||
+        alphaSnap[idx - w] === 0 ||
+        alphaSnap[idx + w] === 0;
+      if (!touchesTransparent) continue;
+      const p4 = idx * 4;
+      const r = d[p4];
+      const g = d[p4 + 1];
+      const b = d[p4 + 2];
+      // Apenas suaviza se houver contaminação magenta simétrica (r e b altos com g baixo)
+      if (Math.min(r, b) - g > 92 && Math.abs(r - b) < 30) {
+        d[p4 + 3] = Math.round(a * 0.48);
+        d[p4] = Math.max(g, Math.round(r * 0.8));
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
 async function processEffectSheet(
   effectId: string,
   config: EffectSheetConfig
@@ -1947,15 +2290,23 @@ async function processEffectSheet(
   try {
     const img = await loadRawImage(config.sheetUrl);
     const rawCanvas = imageToCanvas(img);
-    const isMagenta = config.chromaKey === 'magenta';
-    const clean = isMagenta
-      ? stripMagentaBackground(rawCanvas)
-      : stripWhiteBackground(rawCanvas, {
-          cleanEnclosedPockets: false,
-          edgeInset: config.cellAligned ? 2 : 0,
-          floodMinWhite: config.cellAligned ? 242 : 228,
-          floodMaxChroma: config.cellAligned ? 14 : 30,
-        });
+    const clean =
+      config.chromaKey === 'magenta_cosmic'
+        ? stripMagentaCosmicBackground(rawCanvas)
+        : config.chromaKey === 'magenta_pastel'
+        ? stripMagentaPastelBackground(rawCanvas)
+        : config.chromaKey === 'magenta_solar'
+        ? stripMagentaSolarBackground(rawCanvas)
+        : config.chromaKey === 'magenta_selective'
+        ? stripMagentaSelectiveBackground(rawCanvas)
+        : config.chromaKey === 'magenta'
+        ? stripMagentaBackground(rawCanvas)
+        : stripWhiteBackground(rawCanvas, {
+            cleanEnclosedPockets: false,
+            edgeInset: config.cellAligned ? 2 : 0,
+            floodMinWhite: config.cellAligned ? 242 : 228,
+            floodMaxChroma: config.cellAligned ? 14 : 30,
+          });
 
     // Grade 2D (ex.: 3 colunas × 2 linhas = 6 quadros em ordem de leitura)
     if (config.cols && config.rows && config.cols > 0 && config.rows > 0) {
@@ -3873,7 +4224,6 @@ export interface ProcessedAmiCivilSheet {
 }
 
 let amiCivilCache: ProcessedAmiCivilSheet | null = null;
-let amiCivilLoading = false;
 
 async function processAmiCivilBundle(
   templateId: string,
@@ -4171,24 +4521,6 @@ async function processTecnaCivilBundle(
   notifyAssetListeners();
 }
 
-export function getProcessedAmiCivilSheet(url?: string | null): ProcessedAmiCivilSheet | null {
-  if (amiCivilCache) return amiCivilCache;
-  if (url && !amiCivilLoading) {
-    amiCivilLoading = true;
-    void processAmiCivilBundle('ami_civil', {
-      layout: 'ami_3x3',
-      sheet1Url: url,
-      smooth: true,
-      supersample: 2,
-    })
-      .catch((err) => console.warn('Falha ao processar sprite sheet de Ami Civil:', err))
-      .finally(() => {
-        amiCivilLoading = false;
-      });
-  }
-  return null;
-}
-
 export interface ProcessedZenithEnemiesSheet {
   drone: {
     idle: HTMLCanvasElement;
@@ -4275,8 +4607,8 @@ async function processZenithEnemyBundle(
         right: [idleRight, idleRight, idleRight],
         up: [idleRight, idleRight, idleRight],
       },
-      melee: [laser, laser, idleRight],
-      cast: [laser, laser, idleRight],
+      melee: [laser, laser, laser],
+      cast: [laser, laser, laser],
       damage: [damage],
       guard: [idleRight],
       defeat: [defeat],
@@ -4317,8 +4649,8 @@ async function processZenithEnemyBundle(
         right: [idleRight, idleRight, idleRight],
         up: [idleRight, idleRight, idleRight],
       },
-      melee: [slash, slash, idleRight],
-      cast: [slash, slash, idleRight],
+      melee: [slash, slash, slash],
+      cast: [slash, slash, slash],
       damage: [damage],
       guard: [idleRight],
       defeat: [defeat],

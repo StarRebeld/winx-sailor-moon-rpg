@@ -320,7 +320,7 @@ export function getProjectileSpriteSheet(projectileId: string): HTMLCanvasElemen
   if (cached) return cached;
 
   const spec: ProjectileAssetSlot =
-    PROJECTILE_ASSETS[projectileId] ?? PROJECTILE_ASSETS.galaxia_feixe_estelar;
+    PROJECTILE_ASSETS[projectileId] ?? PROJECTILE_ASSETS.galatica_orbe_estelar;
 
   const fw = spec.frameWidth;
   const fh = spec.frameHeight;

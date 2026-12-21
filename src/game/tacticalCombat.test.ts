@@ -6,6 +6,7 @@ import {
   createFairyStellaUnit,
   createGalaxiaUnit,
   createPrologueBattleEnemies,
+  createSailorMercuryUnit,
   createSailorMoonUnit,
   createShadowFiendUnit,
 } from './scenarios';
@@ -68,8 +69,8 @@ test('buildCombatForecast previews melee combo damage, AoE targets, and heal bar
   assert.ok(meleeForecast.targets[0].maxDamage >= meleeForecast.targets[0].minDamage);
   assert.ok(meleeForecast.targets[0].critChancePct > 0);
 
-  // AoE skill (Tempestade de Luas Crescentes) hits both fiends centered at (4, 3)
-  const aoeSkill = sailor.skills[2];
+  // AoE skill (Pelo Poder do Prisma Lunar!) hits both fiends centered at (4, 3)
+  const aoeSkill = sailor.skills[3];
   const aoeForecast = buildCombatForecast(
     {
       attackerId: sailor.id,
@@ -86,8 +87,22 @@ test('buildCombatForecast previews melee combo damage, AoE targets, and heal bar
   assert.equal(aoeForecast.targets.length, 2);
   assert.equal(aoeForecast.comboAlly, null);
 
-  // Heal skill (Escudo de Luz de Solaria)
-  const healSkill = stella.skills[1];
+  // Heal + barrier forecast (using synthetic heal skill so Stella's new solar kit stays independent)
+  const healSkill = {
+    id: 'test_heal_barrier',
+    name: 'Escudo de Luz Teste',
+    iconKey: 'shield' as const,
+    mpCost: 20,
+    minRange: 0,
+    maxRange: 3,
+    power: 28,
+    type: 'heal' as const,
+    isSupreme: false,
+    projectileId: 'stella_flash_solar',
+    description: 'Cura e barreira de teste.',
+    quote: 'Proteção!',
+    barrierAmount: 20,
+  };
   const woundedSailor = { ...sailor, hp: 50 };
   const healForecast = buildCombatForecast(
     { attackerId: stella.id, targetId: sailor.id, kind: 'skill', skill: healSkill },
@@ -149,7 +164,7 @@ test('resolveSingleTargetStrike applies combo bonus, barrier absorption, and coi
 test('resolveAoeStrike and resolveHealAction handle multi-target damage and barrier healing', () => {
   const galaxia = createGalaxiaUnit();
   const enemies = createPrologueBattleEnemies();
-  const aoeSkill = galaxia.skills[2]; // Chuva de Meteoros
+  const aoeSkill = galaxia.skills[3]; // Colapso da Esfera Galáctica
   const aoeRes = resolveAoeStrike(
     [galaxia, ...enemies],
     galaxia,
@@ -166,18 +181,33 @@ test('resolveAoeStrike and resolveHealAction handle multi-target damage and barr
   );
 
   const stella = createFairyStellaUnit(2, 1);
+  const mercury = createSailorMercuryUnit(2, 0);
   const sailor = { ...createSailorMoonUnit(2, 2), hp: 40 };
   const healRes = resolveHealAction(
-    [stella, sailor],
-    stella,
+    [mercury, sailor],
+    mercury,
     sailor,
-    stella.skills[1],
+    { ...mercury.skills[2], barrierAmount: 20 },
     TOKYO_BATTLE_MAP,
     () => 0.5
   );
   const healedSailor = healRes.nextUnits.find((u) => u.id === sailor.id)!;
   assert.ok(healedSailor.hp > 40);
   assert.ok((healedSailor.barrierHp ?? 0) > 0);
+  assert.ok(healedSailor.statusEffects?.some((s) => s.id === 'water_barrier'));
+
+  const fiend = createShadowFiendUnit(1, 3, 1);
+  const flashRes = resolveSingleTargetStrike(
+    [stella, fiend],
+    stella,
+    fiend,
+    'skill',
+    TOKYO_BATTLE_MAP,
+    stella.skills[0],
+    () => 0.1
+  );
+  const blindedFiend = flashRes.nextUnits.find((u) => u.id === fiend.id)!;
+  assert.ok(blindedFiend.statusEffects?.some((s) => s.id === 'blind'));
 });
 
 test('disableRewards suppresses coins, XP, and reward popups for tutorial single-target and AoE strikes', () => {
@@ -200,7 +230,7 @@ test('disableRewards suppresses coins, XP, and reward popups for tutorial single
   assert.equal(singleRes.xpGained, 0);
   assert.ok(!singleRes.popups.some((p) => p.text.includes('XP') || p.text.includes('Moedas')));
 
-  const aoeSkill = galaxia.skills[2];
+  const aoeSkill = galaxia.skills[3];
   const weakenedCluster = createPrologueBattleEnemies().map((enemy) => ({
     ...enemy,
     hp: 1,
