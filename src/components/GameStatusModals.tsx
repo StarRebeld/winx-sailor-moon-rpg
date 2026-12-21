@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Home,
   Play,
@@ -9,9 +9,18 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
-import type { BattleMetrics } from '../game/types';
+import {
+  computeBattleRank,
+  formatLevelLabel,
+  HERO_PORTRAIT_TEMPLATES,
+  HERO_SHORT_NAMES,
+  MAX_LEVEL,
+  XP_PER_LEVEL,
+} from '../game/progression';
+import type { BattleMetrics, HeroId, HeroProgressMap } from '../game/types';
 import { EconomyIcon } from './EconomyIcon';
 import { MenuMascot } from './MenuMascot';
+import { PortraitAvatar } from './PortraitAvatar';
 
 interface PauseModalProps {
   restartLabel?: string;
@@ -337,6 +346,7 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
 interface OutcomeModalProps {
   outcome: 'victory' | 'defeat';
   metrics: BattleMetrics;
+  heroProgress?: HeroProgressMap;
   isTokyoBattle?: boolean;
   isZenithBattle?: boolean;
   isRooftopBattle?: boolean;
@@ -348,6 +358,7 @@ interface OutcomeModalProps {
 export const OutcomeModal: React.FC<OutcomeModalProps> = ({
   outcome,
   metrics,
+  heroProgress,
   isTokyoBattle = false,
   isZenithBattle = false,
   isRooftopBattle = false,
@@ -357,79 +368,202 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
 }) => {
   const isVictory = outcome === 'victory';
   const showCoinReward = isVictory && !hideRewards;
+  const rankInfo = isVictory ? computeBattleRank(metrics) : null;
+  const xpEarned = metrics.xpEarned ?? 0;
+
+  const [barsReady, setBarsReady] = useState(false);
+  useEffect(() => {
+    setBarsReady(false);
+    const rafId = window.requestAnimationFrame(() => setBarsReady(true));
+    return () => window.cancelAnimationFrame(rafId);
+  }, [outcome, xpEarned]);
+
+  const summaryHeroIds: HeroId[] = (() => {
+    const ids = new Set<HeroId>(metrics.partyHeroIds ?? ['bunny', 'stella']);
+    if (metrics.levelUpsByHero) {
+      for (const k of Object.keys(metrics.levelUpsByHero) as HeroId[]) {
+        if ((metrics.levelUpsByHero[k] ?? 0) > 0) ids.add(k);
+      }
+    }
+    return Array.from(ids);
+  })();
+
+  const showXpSummary = showCoinReward && Boolean(heroProgress);
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-4"
+      className="absolute inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-4 animate-modal-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-label={isVictory ? 'Vitória na Arena Tática' : 'Derrota'}
     >
-      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-amber-300/50 p-4 sm:p-5 shadow-2xl text-center space-y-3 sm:space-y-4">
-        <div className="flex flex-col items-center gap-1.5">
-          {isVictory ? (
-            <Trophy className="w-8 h-8 sm:w-9 sm:h-9 text-amber-300" />
-          ) : (
-            <ShieldAlert className="w-8 h-8 sm:w-9 sm:h-9 text-rose-400" />
-          )}
-          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-amber-100 leading-tight">
-            {isVictory ? 'Vitória Dimensional!' : 'As Sombras Prevaleceram'}
-          </h2>
-          <p className="text-[13px] sm:text-sm text-slate-200 leading-snug">
-            {isVictory
-              ? isRooftopBattle
-                ? 'As Sailor Senshi e as Fadas Winx derrotaram Darcy no telhado da Escola Juuban — e Sailor Júpiter despertou!'
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#0B0F26] border border-amber-300/50 p-3.5 sm:p-5 shadow-2xl text-center space-y-2.5 sm:space-y-3.5 animate-modal-panel-in">
+        {/* Topo compacto: Ícone/Título + Medalha de Rank (S/A/B/C) na vitória */}
+        <div className="flex items-center justify-center gap-3 text-left">
+          <div className="flex-1 min-w-0 flex flex-col items-center sm:items-start gap-1 text-center sm:text-left">
+            <div className="flex items-center justify-center sm:justify-start gap-1.5">
+              {isVictory ? (
+                <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300 shrink-0" />
+              ) : (
+                <ShieldAlert className="w-5 h-5 sm:w-6 sm:h-6 text-rose-400 shrink-0" />
+              )}
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-amber-100 leading-tight truncate">
+                {isVictory ? 'Vitória Dimensional!' : 'As Sombras Prevaleceram'}
+              </h2>
+            </div>
+            <p className="text-[12.5px] sm:text-[13.5px] text-slate-200 leading-snug">
+              {isVictory
+                ? isRooftopBattle
+                  ? 'Darcy foi derrotada no telhado — e Sailor Júpiter despertou!'
+                  : isZenithBattle
+                  ? 'Drones corrompidos neutralizados na Plataforma de Zênite!'
+                  : isTokyoBattle
+                  ? 'Demônios das Sombras derrotados na Rua das Cerejeiras!'
+                  : 'Galática conteve as irmãs Trix e protegeu o Salão Dourado!'
+                : isRooftopBattle
+                ? 'Darcy e seus lacaios dominaram o telhado da Escola Juuban. Reagrupe a equipe e tente novamente.'
                 : isZenithBattle
-                ? 'Sailor Mercury e Tecna neutralizaram os drones corrompidos na Plataforma de Zênite!'
+                ? 'Os drones corrompidos dominaram o perímetro. Reagrupe Sailor Mercury e Tecna e tente novamente.'
                 : isTokyoBattle
-                ? 'Sailor Moon e Stella derrotaram os Demônios das Sombras na Rua das Cerejeiras!'
-                : 'Galática conteve as irmãs Trix e protegeu o Salão Dourado!'
-              : isRooftopBattle
-              ? 'Darcy e seus lacaios dominaram o telhado da Escola Juuban. Reagrupe a equipe e tente novamente.'
-              : isZenithBattle
-              ? 'Os drones corrompidos dominaram o perímetro. Reagrupe Sailor Mercury e Tecna e tente novamente.'
-              : isTokyoBattle
-              ? 'Os Demônios das Sombras venceram o confronto. Reagrupe Sailor Moon e Stella e tente novamente.'
-              : 'As bruxas Trix dominaram a fenda. Reagrupe suas forças e tente novamente.'}
-          </p>
+                ? 'Os Demônios das Sombras venceram o confronto. Reagrupe Sailor Moon e Stella e tente novamente.'
+                : 'As bruxas Trix dominaram a fenda. Reagrupe suas forças e tente novamente.'}
+            </p>
+          </div>
+
+          {rankInfo && (
+            <div
+              aria-label={`Rank ${rankInfo.rank}: ${rankInfo.label}`}
+              className="shrink-0 flex flex-col items-center gap-0.5"
+            >
+              <div
+                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl border-2 flex items-center justify-center font-display text-2xl sm:text-3xl font-extrabold leading-none ${rankInfo.badgeClass}`}
+              >
+                {rankInfo.rank}
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200/90 leading-none">
+                {rankInfo.label}
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className={`grid ${showCoinReward ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 font-mono-nums`}>
-          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
-            <div className="text-[12.5px] sm:text-[13px] text-slate-300">Turnos</div>
-            <div className="text-base sm:text-lg font-bold text-amber-200">{metrics.turns}</div>
+        {/* Métricas compactas */}
+        <div className={`grid ${showCoinReward ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-1.5 sm:gap-2 font-mono-nums`}>
+          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-1.5 px-2">
+            <div className="text-[11px] sm:text-[12px] text-slate-300 leading-tight">Turnos</div>
+            <div className="text-[15px] sm:text-lg font-bold text-amber-200 leading-tight">{metrics.turns}</div>
           </div>
-          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
-            <div className="text-[12.5px] sm:text-[13px] text-slate-300">Dano Total</div>
-            <div className="text-base sm:text-lg font-bold text-rose-300">
+          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-1.5 px-2">
+            <div className="text-[11px] sm:text-[12px] text-slate-300 leading-tight">Dano</div>
+            <div className="text-[15px] sm:text-lg font-bold text-rose-300 leading-tight">
               {metrics.damageDealt}
             </div>
           </div>
-          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
-            <div className="text-[12.5px] sm:text-[13px] text-slate-300">Habilidades</div>
-            <div className="text-base sm:text-lg font-bold text-sky-300">
+          <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-1.5 px-2">
+            <div className="text-[11px] sm:text-[12px] text-slate-300 leading-tight">Magias</div>
+            <div className="text-[15px] sm:text-lg font-bold text-sky-300 leading-tight">
               {metrics.skillsCast}
             </div>
           </div>
           {showCoinReward && (
-            <div className="rounded-xl bg-[#241B08] border border-amber-300/60 py-2 px-2">
-              <div className="text-[12.5px] sm:text-[13px] text-amber-200 flex items-center justify-center gap-1">
+            <div className="rounded-xl bg-[#241B08] border border-amber-300/60 py-1.5 px-2">
+              <div className="text-[11px] sm:text-[12px] text-amber-200 flex items-center justify-center gap-1 leading-tight">
                 <EconomyIcon id="coin" className="w-3.5 h-3.5" alt="Moedas" />
                 <span>Moedas</span>
               </div>
-              <div className="text-base sm:text-lg font-bold text-amber-300">
+              <div className="text-[15px] sm:text-lg font-bold text-amber-300 leading-tight">
                 +{metrics.coinsEarned ?? 0}
               </div>
             </div>
           )}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
+        {/* Resumo compacto de XP e Subidas de Nível por Heroína */}
+        {showXpSummary && heroProgress && (
+          <div className="rounded-xl bg-[#101637]/95 border border-[#E5C97B]/40 px-2.5 py-2 text-left space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-[12px] leading-none">
+              <span className="font-display font-bold uppercase tracking-wider text-amber-200/95">
+                Experiência da Equipe
+              </span>
+              {xpEarned > 0 && (
+                <span className="font-mono-nums font-extrabold text-cyan-300 tabular-nums">
+                  +{xpEarned} XP
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              {summaryHeroIds.map((heroId) => {
+                const entry = heroProgress[heroId];
+                if (!entry) return null;
+                const isMax = entry.level >= MAX_LEVEL;
+                const xpPct = isMax
+                  ? 100
+                  : Math.max(0, Math.min(100, (entry.xp / XP_PER_LEVEL) * 100));
+                const levelsGained = metrics.levelUpsByHero?.[heroId] ?? 0;
+
+                return (
+                  <div key={heroId} className="flex items-center gap-2 min-w-0">
+                    <div
+                      className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg overflow-hidden border shrink-0 bg-[#0A0E24] ${
+                        levelsGained > 0
+                          ? 'border-amber-300 shadow-[0_0_10px_rgba(250,204,21,0.5)]'
+                          : 'border-[#E5C97B]/45'
+                      }`}
+                    >
+                      <PortraitAvatar
+                        templateId={HERO_PORTRAIT_TEMPLATES[heroId]}
+                        name={HERO_SHORT_NAMES[heroId]}
+                        mood="neutral"
+                      />
+                    </div>
+
+                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-1.5 leading-none">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[12.5px] sm:text-[13px] font-bold text-slate-100 truncate">
+                            {HERO_SHORT_NAMES[heroId]}
+                          </span>
+                          {levelsGained > 0 && (
+                            <span className="text-[9.5px] font-extrabold tracking-wide px-1.5 py-[2px] rounded bg-amber-400/25 text-amber-200 border border-amber-300/75 shrink-0 leading-none">
+                              {levelsGained > 1 ? `UP ×${levelsGained}!` : 'LEVEL UP!'}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono-nums text-[11px] font-semibold text-amber-200/90 shrink-0">
+                          {formatLevelLabel(entry.level, true)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 leading-none">
+                        <div className="relative flex-1 h-1.5 rounded-full bg-slate-950/90 overflow-hidden">
+                          <div
+                            className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ease-out ${
+                              levelsGained > 0
+                                ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-200'
+                                : 'bg-gradient-to-r from-sky-500 via-cyan-400 to-amber-300'
+                            }`}
+                            style={{ width: `${barsReady ? xpPct : 0}%` }}
+                          />
+                        </div>
+                        <span className="font-mono-nums text-[10.5px] font-bold tabular-nums text-sky-200 shrink-0 min-w-[40px] text-right">
+                          {isMax ? 'MÁX' : `${entry.xp}/${XP_PER_LEVEL}`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row gap-2 pt-0.5">
           <button
             type="button"
             data-start="true"
             onClick={onReplay}
-            className="flex-1 min-h-[40px] sm:min-h-[44px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="flex-1 min-h-[40px] sm:min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
             <span>{isVictory ? 'Jogar Novamente' : 'Tentar Novamente'}</span>
@@ -438,7 +572,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
           <button
             type="button"
             onClick={onReturnTitle}
-            className="flex-1 min-h-[40px] sm:min-h-[44px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="flex-1 min-h-[40px] sm:min-h-[42px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <Home className="w-4 h-4" />
             <span>Voltar ao Menu</span>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Backpack, ChevronLeft, X } from 'lucide-react';
 import { formatItemEffectLabel } from '../game/economy';
 import type { HeroProgressMap, InventoryItem, Unit } from '../game/types';
@@ -6,6 +6,7 @@ import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
 
 interface InventoryModalProps {
+  open?: boolean;
   coins: number;
   inventory: InventoryItem[];
   allies: Unit[];
@@ -17,6 +18,7 @@ interface InventoryModalProps {
 }
 
 export const InventoryModal: React.FC<InventoryModalProps> = ({
+  open = true,
   coins,
   inventory,
   allies,
@@ -27,6 +29,27 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 }) => {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [isRendered, setIsRendered] = useState(open);
+  const [isClosing, setIsClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setIsRendered(true);
+      setIsClosing(false);
+      setSelectedItemId(null);
+      setFeedback(null);
+      return;
+    }
+    if (!isRendered) return;
+    setIsClosing(true);
+    const timer = window.setTimeout(() => {
+      setIsRendered(false);
+      setIsClosing(false);
+    }, 190);
+    return () => window.clearTimeout(timer);
+  }, [open, isRendered]);
+
+  if (!isRendered) return null;
 
   const isZenith =
     activeChapter === 'chapter2_zenith' ||
@@ -64,12 +87,25 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/74 flex items-center justify-center p-2.5 sm:p-4"
+      className={`absolute inset-0 z-50 bg-black/74 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 ${
+        isClosing
+          ? 'animate-modal-backdrop-out pointer-events-none'
+          : 'animate-modal-backdrop-in'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label="Itens e Mochila"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!isClosing) onClose();
+      }}
     >
-      <div className="w-full max-w-[min(560px,94cqw)] max-h-[92cqh] flex flex-col overflow-hidden rounded-2xl bg-[#0B0F26]/97 border-2 border-[#E5C97B]/80 shadow-[0_14px_40px_rgba(0,0,0,0.82)]">
+      <div
+        className={`w-full max-w-[min(560px,94cqw)] max-h-[92cqh] flex flex-col overflow-hidden rounded-2xl bg-[#0B0F26]/97 border-2 border-[#E5C97B]/80 shadow-[0_14px_40px_rgba(0,0,0,0.82)] ${
+          isClosing ? 'animate-modal-panel-out' : 'animate-modal-panel-in'
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Cabeçalho */}
         <div className="shrink-0 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-[#12193B] border-b border-[#E5C97B]/40 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -96,7 +132,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
         </div>
 
         {/* Corpo rolável */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2.5 sm:p-3.5 space-y-2">
+        <div
+          key={activeItem ? `targets-${activeItem.id}` : 'items'}
+          className="flex-1 min-h-0 overflow-y-auto px-3 py-2.5 sm:p-3.5 space-y-2 animate-modal-view-in"
+        >
           {!activeItem ? (
             usableItems.length === 0 ? (
               <div className="py-6 text-center text-[13.5px] sm:text-sm text-slate-300">

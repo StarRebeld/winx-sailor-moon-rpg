@@ -467,6 +467,40 @@ export function computeAttackThreatTiles(
   return Array.from(threatMap.values());
 }
 
+/**
+ * Calcula a Zona de Perigo combinada de todos os inimigos vivos no tabuleiro
+ * (casas que podem ser alcançadas ou atingidas no próximo turno inimigo).
+ */
+export function computeEnemyDangerZoneTiles(
+  units: Unit[],
+  map: MapConfig
+): GridPoint[] {
+  const enemies = units.filter((u) => u.faction === 'enemy' && u.hp > 0);
+  if (enemies.length === 0) return [];
+
+  const zoneMap = new Map<string, GridPoint>();
+  for (const enemy of enemies) {
+    const virtualEnemy: Unit = { ...enemy, hasMoved: false };
+    const reachable = computeReachableTiles(virtualEnemy, units, map);
+    const threat = computeAttackThreatTiles(virtualEnemy, reachable, map);
+
+    for (const p of reachable) {
+      const key = `${p.x},${p.y}`;
+      if (!zoneMap.has(key)) zoneMap.set(key, p);
+    }
+    for (const p of threat) {
+      const key = `${p.x},${p.y}`;
+      if (!zoneMap.has(key)) zoneMap.set(key, p);
+    }
+    const selfKey = `${enemy.x},${enemy.y}`;
+    if (!zoneMap.has(selfKey)) {
+      zoneMap.set(selfKey, { x: enemy.x, y: enemy.y });
+    }
+  }
+
+  return Array.from(zoneMap.values());
+}
+
 function getTerrainDefenseBonus(terrain: TerrainType | undefined): number {
   if (terrain === 'galaxy_sphere') return 3;
   if (terrain === 'star_rune') return 2;

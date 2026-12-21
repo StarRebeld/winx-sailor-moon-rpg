@@ -8,6 +8,16 @@ import {
   normalizeBgmMode,
 } from './audioProfiles';
 
+const ALL_BGM_MODES: ReadonlyArray<BgmMode> = [
+  'title_prologue',
+  'exploration',
+  'juuban_school',
+  'crown_arcade',
+  'battle',
+  'rooftop_crisis',
+  'tactical_boss',
+];
+
 interface TrackChannel {
   gain: GainNode;
   nextStepTime: number;
@@ -107,7 +117,7 @@ class SynthAudioEngine {
       this.noiseBuffer = buf;
 
       // One gain channel per scene track so we can smoothly crossfade without abrupt cuts
-      (['title_prologue', 'exploration', 'battle'] as BgmMode[]).forEach((mode) => {
+      ALL_BGM_MODES.forEach((mode) => {
         const gain = this.ctx!.createGain();
         gain.gain.setValueAtTime(0, this.ctx!.currentTime);
         gain.connect(this.bgmBus!);
@@ -161,7 +171,7 @@ class SynthAudioEngine {
   private applyCrossfade(target: BgmMode, fadeSeconds = 0.85) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    (['title_prologue', 'exploration', 'battle'] as BgmMode[]).forEach((mode) => {
+    ALL_BGM_MODES.forEach((mode) => {
       const ch = this.trackChannels[mode];
       if (!ch) return;
       const isTarget = this.settings.bgmEnabled && this.isBgmRequested && mode === target;
@@ -205,7 +215,7 @@ class SynthAudioEngine {
     const lookAheadSec = 0.16;
     const now = ctx.currentTime;
 
-    (['title_prologue', 'exploration', 'battle'] as BgmMode[]).forEach((mode) => {
+    ALL_BGM_MODES.forEach((mode) => {
       const ch = this.trackChannels[mode];
       if (!ch) return;
       // Only synthesize notes for the active track or tracks still gently fading out
@@ -264,10 +274,82 @@ class SynthAudioEngine {
       if (pul === 1) {
         this.playSoftShaker(channel.gain, time, 0.025);
       }
+    } else if (mode === 'juuban_school') {
+      // Chamber orchestral school theme: breathy flute, harp arpeggios & warm strings
+      if (mel) {
+        this.playFluteLeadNote(channel.gain, mel, time, stepSec * 2.1, 0.14, 0.34);
+      }
+      if (har) {
+        this.playHarpPluck(channel.gain, har, time, stepSec * 1.9, 0.072, 0.32);
+      }
+      if (bas) {
+        this.playStringEnsembleNote(channel.gain, bas, time, stepSec * 3.7, 0.095, 0.24);
+      }
+      if (pul === 1) {
+        this.playSoftShaker(channel.gain, time, 0.018);
+      }
+    } else if (mode === 'crown_arcade') {
+      // Sleek neon-orchestral Crown & Secret Base: celesta lead, harp pulses & warm string pad
+      if (mel) {
+        this.playMusicBoxNote(channel.gain, mel, time, stepSec * 2.4, 0.14, 0.38);
+      }
+      if (har) {
+        this.playElectricPianoNote(channel.gain, har, time, stepSec * 1.6, 0.068, 0.28);
+      }
+      if (bas) {
+        this.playWarmBass(channel.gain, bas, time, stepSec * 1.4, 0.13);
+      }
+      if (idx % 16 === 0 && bas) {
+        this.playStringEnsembleNote(channel.gain, bas * 2, time, stepSec * 7.2, 0.055, 0.28);
+      }
+      if (pul === 2) {
+        this.playSoftKick(channel.gain, time, 0.11);
+      } else if (pul === 1) {
+        this.playSoftShaker(channel.gain, time, 0.022);
+      }
+    } else if (mode === 'rooftop_crisis') {
+      // Dramatic orchestral confrontation: dark organ/brass lead, tense strings ostinato & timpani
+      if (mel) {
+        this.playOrganLeadNote(channel.gain, mel, time, stepSec * 2.0, 0.12, 0.32);
+        if (idx % 8 === 0) {
+          this.playBrassHornNote(channel.gain, mel * 0.5, time, stepSec * 3.2, 0.09, 0.22);
+        }
+      }
+      if (har) {
+        this.playStringEnsembleNote(channel.gain, har, time, stepSec * 1.05, 0.065, 0.2);
+      }
+      if (bas) {
+        this.playBattleBass(channel.gain, bas, time, stepSec * 0.92, 0.155);
+      }
+      if (pul === 2) {
+        this.playTimpaniHit(channel.gain, bas ?? 65.41, time, 0.17);
+      } else if (pul === 1) {
+        this.playSnareTick(channel.gain, time, 0.048);
+      }
+    } else if (mode === 'tactical_boss') {
+      // Epic orchestral boss battle: soaring brass + lush strings + timpani & snare march
+      if (mel) {
+        this.playBrassHornNote(channel.gain, mel, time, stepSec * 2.1, 0.115, 0.28);
+        this.playStringEnsembleNote(channel.gain, mel, time, stepSec * 1.9, 0.072, 0.3);
+      }
+      if (har) {
+        this.playHarpPluck(channel.gain, har, time, stepSec * 1.3, 0.065, 0.24);
+      }
+      if (bas) {
+        this.playBattleBass(channel.gain, bas, time, stepSec * 0.96, 0.165);
+      }
+      if (pul === 2) {
+        this.playTimpaniHit(channel.gain, bas ?? 73.42, time, 0.18);
+      } else if (pul === 1) {
+        this.playSnareTick(channel.gain, time, 0.052);
+      }
     } else {
       // Rhythmic heroic JRPG tactical battle
       if (mel) {
         this.playHeroicLeadNote(channel.gain, mel, time, stepSec * 1.9, 0.135, 0.26);
+        if (idx % 4 === 0) {
+          this.playStringEnsembleNote(channel.gain, mel, time, stepSec * 2.4, 0.055, 0.28);
+        }
       }
       if (har) {
         this.playHarpPluck(channel.gain, har, time, stepSec * 1.4, 0.068, 0.2);
@@ -608,6 +690,215 @@ class SynthAudioEngine {
     src.stop(time + 0.065);
   }
 
+  private playStringEnsembleNote(
+    dest: AudioNode,
+    freq: number,
+    time: number,
+    dur: number,
+    peak: number,
+    echoSend = 0.24
+  ) {
+    const ctx = this.ctx!;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq * 0.996, time);
+    osc2.frequency.setValueAtTime(freq * 1.004, time);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(2200, Math.max(520, freq * 3.2)), time);
+    filter.frequency.linearRampToValueAtTime(Math.min(2800, Math.max(680, freq * 4.1)), time + dur * 0.35);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.6), time + dur);
+
+    const attack = Math.min(0.14, dur * 0.26);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peak, time + attack);
+    gain.gain.setValueAtTime(peak * 0.82, time + Math.max(attack, dur * 0.62));
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    this.connectWithEcho(gain, dest, echoSend);
+
+    osc1.start(time);
+    osc2.start(time);
+    osc1.stop(time + dur + 0.04);
+    osc2.stop(time + dur + 0.04);
+  }
+
+  private playBrassHornNote(
+    dest: AudioNode,
+    freq: number,
+    time: number,
+    dur: number,
+    peak: number,
+    echoSend = 0.26
+  ) {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const sub = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    sub.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, time);
+    sub.frequency.setValueAtTime(freq * 1.0025, time);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(3000, freq * 1.8), time);
+    filter.frequency.linearRampToValueAtTime(Math.min(3200, freq * 4.5), time + Math.min(0.09, dur * 0.25));
+    filter.frequency.exponentialRampToValueAtTime(Math.max(460, freq * 1.7), time + dur);
+
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peak, time + 0.042);
+    gain.gain.setValueAtTime(peak * 0.78, time + dur * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    osc.connect(filter);
+    sub.connect(filter);
+    filter.connect(gain);
+    this.connectWithEcho(gain, dest, echoSend);
+
+    osc.start(time);
+    sub.start(time);
+    osc.stop(time + dur + 0.04);
+    sub.stop(time + dur + 0.04);
+  }
+
+  private playFluteLeadNote(
+    dest: AudioNode,
+    freq: number,
+    time: number,
+    dur: number,
+    peak: number,
+    echoSend = 0.34
+  ) {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(5.2, time);
+    lfoGain.gain.setValueAtTime(Math.min(6, freq * 0.008), time);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(3600, freq * 4.2), time);
+
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peak, time + 0.055);
+    gain.gain.setValueAtTime(peak * 0.78, time + Math.max(0.08, dur * 0.65));
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    this.connectWithEcho(gain, dest, echoSend);
+
+    osc.start(time);
+    lfo.start(time);
+    osc.stop(time + dur + 0.03);
+    lfo.stop(time + dur + 0.03);
+  }
+
+  private playOrganLeadNote(
+    dest: AudioNode,
+    freq: number,
+    time: number,
+    dur: number,
+    peak: number,
+    echoSend = 0.32
+  ) {
+    const ctx = this.ctx!;
+    const fund = ctx.createOscillator();
+    const fifth = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    fund.type = 'triangle';
+    fifth.type = 'sawtooth';
+    fund.frequency.setValueAtTime(freq, time);
+    fifth.frequency.setValueAtTime(freq * 1.498, time);
+
+    const fifthGain = ctx.createGain();
+    fifthGain.gain.setValueAtTime(0.32, time);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(2600, freq * 3.4), time);
+
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peak, time + 0.02);
+    gain.gain.setValueAtTime(peak * 0.8, time + dur * 0.5);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    fund.connect(filter);
+    fifth.connect(fifthGain);
+    fifthGain.connect(filter);
+    filter.connect(gain);
+    this.connectWithEcho(gain, dest, echoSend);
+
+    fund.start(time);
+    fifth.start(time);
+    fund.stop(time + dur + 0.04);
+    fifth.stop(time + dur + 0.04);
+  }
+
+  private playTimpaniHit(dest: AudioNode, bassFreq: number, time: number, peak: number) {
+    const ctx = this.ctx!;
+    const pitch = Math.max(58, Math.min(130, bassFreq));
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch * 1.45, time);
+    osc.frequency.exponentialRampToValueAtTime(pitch, time + 0.14);
+
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peak, time + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.34);
+
+    osc.connect(gain);
+    this.connectWithEcho(gain, dest, 0.18);
+
+    osc.start(time);
+    osc.stop(time + 0.36);
+  }
+
+  private playSnareTick(dest: AudioNode, time: number, peak: number) {
+    if (!this.noiseBuffer) return;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2100, time);
+    filter.Q.setValueAtTime(1.1, time);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peak, time + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.085);
+
+    src.connect(filter);
+    filter.connect(gain);
+    this.connectWithEcho(gain, dest, 0.12);
+
+    src.start(time);
+    src.stop(time + 0.095);
+  }
+
   public setBgmMode(mode: LegacyBgmMode) {
     const normalized = normalizeBgmMode(mode);
     const changed = normalized !== this.currentMode || !this.isBgmRequested;
@@ -632,7 +923,7 @@ class SynthAudioEngine {
       this.applyCrossfade(this.currentMode, 0.25);
       // Force all channels down immediately when muted
       const now = this.ctx.currentTime;
-      (['title_prologue', 'exploration', 'battle'] as BgmMode[]).forEach((mode) => {
+      ALL_BGM_MODES.forEach((mode) => {
         const ch = this.trackChannels[mode];
         if (!ch) return;
         ch.gain.gain.cancelScheduledValues(now);
@@ -818,6 +1109,22 @@ class SynthAudioEngine {
           playTone(f, f * 1.05, 0.28, 'sine', 0.14 + idx * 0.05, 0.36, 0.46);
         });
         break;
+      case 'jupiter_thunder':
+        // Sailor Jupiter: roaring thunderclap + crackling emerald lightning arcs
+        playNoiseBurst(0.42, 'bandpass', 3200, 380, 0, 0.78, 0.34);
+        playTone(130.81, 52.0, 0.46, 'sawtooth', 0.03, 0.62, 0.26);
+        [1567.98, 1975.53, 1318.51, 2349.32].forEach((f, idx) => {
+          playTone(f, f * 0.72, 0.11, 'square', idx * 0.045, 0.22, 0.36);
+        });
+        playTone(587.33, 1174.66, 0.28, 'triangle', 0.09, 0.4, 0.38);
+        break;
+      case 'darcy_illusion':
+        // Darcy / Trix: eerie descending illusion chord + violet shadow whoosh
+        playNoiseBurst(0.44, 'bandpass', 1800, 320, 0, 0.56, 0.36);
+        playTone(466.16, 233.08, 0.42, 'sawtooth', 0, 0.32, 0.38);
+        playTone(622.25, 311.13, 0.46, 'triangle', 0.05, 0.38, 0.42);
+        playTone(349.23, 196.0, 0.5, 'sine', 0.08, 0.44, 0.45);
+        break;
       case 'tecna_skill':
         // Tecna: digital emerald laser arpeggio + hex shield resonance
         [523.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, idx) => {
@@ -880,6 +1187,19 @@ class SynthAudioEngine {
         // Heavy low impact
         playTone(175, 58, 0.17, 'sawtooth', 0, 0.68, 0.12);
         playNoiseBurst(0.11, 'lowpass', 950, 240, 0, 0.58, 0.08);
+        break;
+      case 'critical_hit':
+        // Dramatic orchestral impact + metallic shimmer + low timpani boom
+        playTone(146.83, 48, 0.34, 'sawtooth', 0, 0.78, 0.22);
+        playNoiseBurst(0.28, 'highpass', 2600, 1200, 0, 0.62, 0.36);
+        playTone(1046.5, 523.25, 0.28, 'triangle', 0.03, 0.52, 0.38);
+        playTone(1567.98, 783.99, 0.32, 'sine', 0.06, 0.46, 0.42);
+        break;
+      case 'guard_shield':
+        // Resonant crystalline barrier chime for defensive/shield skills
+        playTone(392.0, 783.99, 0.26, 'sine', 0, 0.48, 0.36);
+        playTone(587.33, 1174.66, 0.3, 'triangle', 0.04, 0.42, 0.4);
+        playTone(1567.98, 1567.98, 0.34, 'sine', 0.08, 0.28, 0.46);
         break;
       case 'enemy_defeat':
         // Heavy impact followed by shimmering magical dissipation
@@ -948,6 +1268,64 @@ class SynthAudioEngine {
           playTone(freq * 2, freq * 2, dur * 0.72, 'triangle', delay, 0.14, 0.36);
           playTone(freq * 3, freq * 3, dur * 0.45, 'sine', delay, 0.06, 0.2);
         });
+        break;
+      }
+      case 'bento_cheer': {
+        // Warm cozy courtyard harp & glockenspiel sparkle for Makoto's bento scene
+        [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51].forEach((f, idx) => {
+          playTone(f, f * 1.01, 0.28, idx % 2 === 0 ? 'sine' : 'triangle', idx * 0.055, 0.48, 0.38);
+        });
+        break;
+      }
+      case 'dark_portal': {
+        // Ominous dimensional rift rumble + dissonant dark organ swell
+        this.duckBgm(0.28, 1500);
+        playNoiseBurst(0.6, 'bandpass', 620, 140, 0, 0.72, 0.38);
+        playTone(110.0, 65.41, 0.82, 'sawtooth', 0, 0.48, 0.34);
+        playTone(155.56, 130.81, 0.78, 'triangle', 0.08, 0.36, 0.4);
+        playTone(233.08, 207.65, 0.72, 'sine', 0.14, 0.3, 0.44);
+        break;
+      }
+      case 'transformation_fanfare': {
+        // Soaring orchestral magical transformation arpeggio + brass-bell bloom
+        this.duckBgm(0.32, 1800);
+        [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98].forEach((f, idx) => {
+          playTone(f, f * 1.01, 0.34, 'triangle', idx * 0.055, 0.46, 0.44);
+          playTone(f * 0.5, f * 0.5, 0.38, 'sine', idx * 0.055, 0.24, 0.32);
+        });
+        playTone(1975.53, 1975.53, 0.62, 'sine', 0.38, 0.34, 0.48);
+        break;
+      }
+      case 'arcade_chime': {
+        // Crisp retro-neon arcade unlock melody for Salão Crown secret terminal
+        [659.25, 880.0, 1174.66, 1318.51, 1760.0].forEach((f, idx) => {
+          playTone(f, f, 0.12, 'square', idx * 0.06, 0.19, 0.28);
+          playTone(f * 0.5, f * 0.5, 0.16, 'triangle', idx * 0.06, 0.26, 0.24);
+        });
+        break;
+      }
+      case 'terminal_scan': {
+        // Holographic Base Secreta radar sweep + crystalline confirm triad
+        playTone(440, 1760, 0.36, 'sine', 0, 0.32, 0.38);
+        playNoiseBurst(0.28, 'bandpass', 1400, 3600, 0.04, 0.26, 0.3);
+        [587.33, 880.0, 1318.51].forEach((f, idx) => {
+          playTone(f, f, 0.26, 'triangle', 0.26 + idx * 0.06, 0.34, 0.4);
+        });
+        break;
+      }
+      case 'tactical_turn_ally': {
+        // Noble brass horn + bright chime announcing Ally Turn
+        this.duckBgm(0.55, 750);
+        playTone(392.0, 392.0, 0.14, 'triangle', 0, 0.46, 0.28);
+        playTone(587.33, 587.33, 0.18, 'triangle', 0.09, 0.52, 0.32);
+        playTone(783.99, 783.99, 0.34, 'sine', 0.18, 0.54, 0.38);
+        break;
+      }
+      case 'tactical_turn_enemy': {
+        // Low ominous timpani + muted minor brass announcing Enemy Turn
+        this.duckBgm(0.55, 800);
+        playTone(130.81, 98.0, 0.3, 'sawtooth', 0, 0.42, 0.24);
+        playTone(233.08, 196.0, 0.32, 'triangle', 0.08, 0.44, 0.28);
         break;
       }
       case 'victory': {

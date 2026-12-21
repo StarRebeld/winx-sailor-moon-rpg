@@ -244,6 +244,7 @@ import {
   checkBattleOutcome,
   chooseEnemyAction,
   computeAttackThreatTiles,
+  computeEnemyDangerZoneTiles,
   computeRangeTiles,
   computeReachableTiles,
   computeSkillAoeTiles,
@@ -267,6 +268,7 @@ import type {
   GameSettings,
   GridPoint,
   HarunaPose,
+  HeroId,
   HeroProgressMap,
   InventoryItem,
   LevelUpBannerData,
@@ -413,6 +415,7 @@ export default function App() {
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
+  const [showDangerZone, setShowDangerZone] = useState(false);
   const [isSceneLoading, setIsSceneLoading] = useState(false);
   const loadedChapterPacksRef = useRef<Set<ChapterPackId>>(new Set());
   const pendingChapterLoadsRef = useRef<Map<ChapterPackId, Promise<void>>>(new Map());
@@ -1055,6 +1058,12 @@ export default function App() {
             screenState,
             battlePhase: battlePhaseRef.current,
             explorationActive: explorationRef.current.active,
+            explorationScene: explorationRef.current.scene,
+            isRooftopBattle: isRooftopBattleRef.current,
+            isBossBattle: unitsRef.current.some(
+              (u) => u.faction === 'enemy' && u.hp > 0 && Boolean(u.isBoss)
+            ),
+            darkPortalActive: ch3DarkPortalActiveRef.current,
           })
         );
       }
@@ -1068,14 +1077,29 @@ export default function App() {
   }, [screenState]);
 
   // Transição suave (crossfade) entre trilhas conforme a cena ativa do jogo
+  const hasActiveBoss = units.some(
+    (u) => u.faction === 'enemy' && u.hp > 0 && Boolean(u.isBoss)
+  );
   useEffect(() => {
     const mode = resolveBgmMode({
       screenState,
       battlePhase,
       explorationActive: explorationState.active,
+      explorationScene: explorationState.scene,
+      isRooftopBattle,
+      isBossBattle: hasActiveBoss,
+      darkPortalActive: explorationState.darkPortalActive,
     });
     synthAudio.setBgmMode(mode);
-  }, [battlePhase, explorationState.active, screenState]);
+  }, [
+    battlePhase,
+    explorationState.active,
+    explorationState.darkPortalActive,
+    explorationState.scene,
+    hasActiveBoss,
+    isRooftopBattle,
+    screenState,
+  ]);
 
   // Animação contínua de projéteis e popups fora do React render loop
   useEffect(() => {
@@ -1419,6 +1443,33 @@ export default function App() {
     units,
   ]);
 
+  const dangerZoneTiles = useMemo(() => {
+    if (
+      !showDangerZone ||
+      (battlePhase !== 'player' && battlePhase !== 'enemy' && battlePhase !== 'animating')
+    ) {
+      return [];
+    }
+    const activeBattleMap = isRooftopBattle
+      ? JUUBAN_TELHADO_MAP
+      : isZenithBattle
+      ? ZENITH_BATTLE_MAP
+      : isPlazaBattle
+      ? PLAZA_BATTLE_MAP
+      : isTokyoBattle
+      ? TOKYO_BATTLE_MAP
+      : GOLDEN_HALL_MAP;
+    return computeEnemyDangerZoneTiles(units, activeBattleMap);
+  }, [
+    battlePhase,
+    isPlazaBattle,
+    isRooftopBattle,
+    isTokyoBattle,
+    isZenithBattle,
+    showDangerZone,
+    units,
+  ]);
+
   useEffect(() => {
     if (battlePhase !== 'player' || screenState !== 'playing') {
       setCombatForecast(null);
@@ -1456,6 +1507,12 @@ export default function App() {
           : explorationState.scene === '3d_telhado'
           ? JUUBAN_TELHADO_MAP
           : HALL_TERREO_MAP
+        : battlePhase === 'chapter4_crown'
+        ? explorationState.scene === '5b_crown'
+          ? SALAO_CROWN_MAP
+          : explorationState.scene === '5c_base'
+          ? BASE_SECRETA_MAP
+          : CENTRO_TOQUIO_MAP
         : isRooftopBattle
         ? JUUBAN_TELHADO_MAP
         : isZenithBattle
@@ -1529,6 +1586,7 @@ export default function App() {
     renderStateRef.current.attackStyle = actionMode === 'skill' ? 'skill' : 'melee';
     renderStateRef.current.aoePreviewTiles = tileHighlights.aoePreviewTiles;
     renderStateRef.current.threatTiles = tileHighlights.threatTiles;
+    renderStateRef.current.dangerZoneTiles = dangerZoneTiles;
     renderStateRef.current.healTiles = tileHighlights.healTiles;
     renderStateRef.current.gridOpacity = settings.gridOpacity;
     renderStateRef.current.cameraZoomEnabled = settings.cameraZoomEnabled;
@@ -1543,10 +1601,12 @@ export default function App() {
   }, [
     actionMode,
     battlePhase,
+    dangerZoneTiles,
     explorationState,
     heroProgress,
     hoveredTile,
     isPlazaBattle,
+    isRooftopBattle,
     isTokyoBattle,
     isZenithBattle,
     prologueIndex,
@@ -9556,6 +9616,17 @@ export default function App() {
       nearbyTokyoNpcRef.current = null;
       ch3TransitionCooldownUntilRef.current = performance.now() + 650;
 
+      // Ao entrar no Telhado com o portal de Darcy ativo (pré-batalha), dispara
+      // automaticamente a cutscene de confronto, transformações e batalha 10×6.
+      if (
+        scene === '3d_telhado' &&
+        ch3DarkPortalActiveRef.current &&
+        !ch3PostRooftopActiveRef.current
+      ) {
+        startChapter3RooftopBattleRef.current();
+        return;
+      }
+
       const sceneCfg = getScene25DConfig(scene);
       const hb = getFootHitbox25D(scene);
       const defaultEntry: Vec2 =
@@ -9694,7 +9765,9 @@ export default function App() {
       }));
       updateBattlePhase('chapter3_school');
       setScreenState('playing');
-      synthAudio.setBgmMode(ch3DarkPortalActiveRef.current ? 'battle' : 'exploration');
+      synthAudio.setBgmMode(
+        ch3DarkPortalActiveRef.current ? 'rooftop_crisis' : 'juuban_school'
+      );
       synthAudio.playSfx('select');
 
       if (options?.showIntroToast !== false) {
@@ -9849,7 +9922,9 @@ export default function App() {
       }));
       updateBattlePhase('chapter3_school');
       setScreenState('playing');
-      synthAudio.setBgmMode(ch3DarkPortalActiveRef.current ? 'battle' : 'exploration');
+      synthAudio.setBgmMode(
+        ch3DarkPortalActiveRef.current ? 'rooftop_crisis' : 'juuban_school'
+      );
       synthAudio.playSfx('select');
       showExplorationToast(roomDef.label, 2400);
 
@@ -10021,7 +10096,7 @@ export default function App() {
       }));
       updateBattlePhase('chapter4_crown');
       setScreenState('playing');
-      synthAudio.setBgmMode('exploration');
+      synthAudio.setBgmMode('crown_arcade');
       synthAudio.playSfx('select');
 
       if (options?.showIntroToast !== false) {
@@ -10138,7 +10213,7 @@ export default function App() {
     }));
     updateBattlePhase('chapter3_school');
     setScreenState('playing');
-    synthAudio.setBgmMode('exploration');
+    synthAudio.setBgmMode('juuban_school');
 
     const showLine = (line: ExplorationDialogue): Promise<boolean> => {
       if (activeRunIdRef.current !== runId) return Promise.resolve(false);
@@ -10376,7 +10451,7 @@ export default function App() {
       }
       synthAudio.playSfx('select');
       await sleep(220);
-      synthAudio.playSfx('cast');
+      synthAudio.playSfx('arcade_chime');
       crownSecretDoorOpenRef.current = true;
       updateExploration({ crownSecretDoorOpen: true });
       if (
@@ -10425,7 +10500,7 @@ export default function App() {
     };
 
     const run = async () => {
-      synthAudio.playSfx('tecna_pulse');
+      synthAudio.playSfx('terminal_scan');
       if (
         !(await showLine({
           speakerId: 'tecna_civil',
@@ -10583,6 +10658,7 @@ export default function App() {
     ];
 
     void (async () => {
+      synthAudio.playSfx('bento_cheer');
       for (const line of lines) {
         const ok = await showLine(line);
         if (!ok) return;
@@ -10591,8 +10667,8 @@ export default function App() {
       // Portal sombrio de Darcy irrompe no centro do pátio / escola!
       ch3CourtyardBentoDoneRef.current = true;
       ch3DarkPortalActiveRef.current = true;
-      synthAudio.playSfx('flash');
-      synthAudio.setBgmMode('battle');
+      synthAudio.playSfx('dark_portal');
+      synthAudio.setBgmMode('rooftop_crisis');
       const pPos = SCHOOL_CH3_TRIGGERS.courtyard.darkPortalPos;
       const pUnit = footPxToUnit(pPos.x, pPos.y);
       emitBurst(pUnit.x, pUnit.y, '#C084FC', 28);
@@ -10769,6 +10845,7 @@ export default function App() {
             { frameIndex: 4, duration: 300, flash: false, wave: false, sfx: null },
             { frameIndex: 5, duration: 540, flash: true, wave: true, sfx: 'flash' as const },
           ];
+      synthAudio.playSfx('transformation_fanfare');
       for (const st of steps) {
         if (activeRunIdRef.current !== runId) return false;
         if (st.flash) {
@@ -10904,6 +10981,8 @@ export default function App() {
     updateExploration({
       ...INACTIVE_EXPLORATION,
       scene: '3d_telhado',
+      darkPortalActive: true,
+      darkPortalPos: SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos,
       transformOverlay: null,
     });
     setTurnNumber(1);
@@ -10923,7 +11002,7 @@ export default function App() {
     updateBattlePhase('animating');
     setScreenState('playing');
     synthAudio.unlock();
-    synthAudio.startBgm('battle');
+    synthAudio.startBgm('rooftop_crisis');
 
     void (async () => {
       await mostrarBannerCapitulo(
@@ -11007,6 +11086,10 @@ export default function App() {
       unitsRef.current = readyUnits;
       renderStateRef.current.units = readyUnits;
       setSelectedUnitId(stellaWinx.id);
+      updateExploration({
+        darkPortalActive: false,
+        darkPortalPos: null,
+      });
       updateBattlePhase('player');
       saveProgress(readyUnits, 1, initMetrics, {
         isTokyoBattle: false,
@@ -11988,12 +12071,13 @@ export default function App() {
         await sleep(scaleEnemyDelay(360, speedMode));
       } else if (skill) {
         const sfxToPlay =
-          attacker.templateId === 'sailor_mercury' || attacker.templateId === 'tecna_winx'
-            ? getSkillSpecificSfx(attacker.templateId, skill.id)
-            : skill.type === 'heal'
+          skill.type === 'heal'
             ? 'cast'
-            : getSkillCastSfx(attacker.templateId);
+            : getSkillSpecificSfx(attacker.templateId, skill.id);
         synthAudio.playSfx(sfxToPlay);
+        if (skill.isSelfBuff) {
+          window.setTimeout(() => synthAudio.playSfx('guard_shield'), 90);
+        }
         const projSpec =
           PROJECTILE_ASSETS[skill.projectileId] ??
           PROJECTILE_ASSETS.galatica_orbe_estelar;
@@ -12227,6 +12311,9 @@ export default function App() {
       if (!result) return;
 
       // Efeito visual extra + elo luminoso quando uma aliada entra em Combo em Dupla!
+      if (result.comboAllyUsed || result.popups.some((p) => p.kind === 'crit')) {
+        synthAudio.playSfx('critical_hit');
+      }
       if (result.comboAllyUsed) {
         const partner = unitsRef.current.find((u) => u.id === result!.comboAllyUsed!.unitId);
         if (partner) {
@@ -12249,8 +12336,45 @@ export default function App() {
         }
       }
 
-      if (result.shakeTrauma > 0) {
-        renderStateRef.current.shakeTrauma = result.shakeTrauma;
+      const hasCrit =
+        Boolean(result.comboAllyUsed) || result.popups.some((p) => p.kind === 'crit');
+      const isHealImpact = kind === 'skill' && skill?.type === 'heal';
+      const isDefeatImpact = result.defeatedCount > 0;
+      const impactIntensity = isHealImpact
+        ? 'heal'
+        : isDefeatImpact
+        ? 'defeat'
+        : hasCrit
+        ? 'crit'
+        : 'normal';
+      const impactColor = isHealImpact
+        ? '#34D399'
+        : isDefeatImpact
+        ? '#FB7185'
+        : hasCrit
+        ? '#FACC15'
+        : '#FDA4AF';
+      const impactAnchor =
+        result.bursts[0] ?? (target ? { x: target.x, y: target.y } : centerTile);
+      const impactDurationMs = isDefeatImpact ? 520 : hasCrit ? 460 : 380;
+      const nowPerf = performance.now();
+      renderStateRef.current.impactFeedbackSignal = {
+        id: nowPerf + Math.random(),
+        x: impactAnchor.x,
+        y: impactAnchor.y,
+        color: impactColor,
+        intensity: impactIntensity,
+        until: nowPerf + impactDurationMs,
+        durationMs: impactDurationMs,
+      };
+      if (!isHealImpact && (isDefeatImpact || hasCrit)) {
+        renderStateRef.current.hitstopUntil = nowPerf + (isDefeatImpact ? 76 : 54);
+      }
+
+      const traumaFloor = isDefeatImpact ? 0.58 : hasCrit ? 0.48 : 0;
+      const finalTrauma = Math.max(result.shakeTrauma, traumaFloor);
+      if (finalTrauma > 0) {
+        renderStateRef.current.shakeTrauma = finalTrauma;
       }
       for (const b of result.bursts) {
         emitBurst(b.x, b.y, b.color, b.count);
@@ -12265,9 +12389,16 @@ export default function App() {
           setCoins((c) => c + result!.coinsGained);
           window.setTimeout(() => synthAudio.playSfx('coin'), 170);
         }
+        let gainedXpThisAction = 0;
+        let levelUpsThisAction: Array<{ heroId: HeroId; levelsGained: number }> = [];
         if (!tutorialNoRewards && result.xpGained > 0) {
+          gainedXpThisAction = result.xpGained;
           const prevProg = heroProgressRef.current;
           const xpRes = grantPartyXp(prevProg, result.xpGained);
+          levelUpsThisAction = xpRes.levelUps.map((lv) => ({
+            heroId: lv.heroId,
+            levelsGained: lv.levelsGained,
+          }));
           heroProgressRef.current = xpRes.progress;
           setHeroProgress(xpRes.progress);
           nextUnits = nextUnits.map((u) => {
@@ -12308,15 +12439,30 @@ export default function App() {
             }
           }
         }
-        setMetrics((m) => ({
-          ...m,
-          damageDealt: m.damageDealt + result!.totalDamage,
-          skillsCast: m.skillsCast + (kind === 'skill' ? 1 : 0),
-          enemiesDefeated: m.enemiesDefeated + result!.defeatedCount,
-          coinsEarned: tutorialNoRewards
-            ? m.coinsEarned ?? 0
-            : (m.coinsEarned ?? 0) + result!.coinsGained,
-        }));
+        setMetrics((m) => {
+          const nextLevelUps =
+            levelUpsThisAction.length > 0
+              ? { ...(m.levelUpsByHero ?? {}) }
+              : m.levelUpsByHero;
+          if (nextLevelUps) {
+            for (const lv of levelUpsThisAction) {
+              nextLevelUps[lv.heroId] = (nextLevelUps[lv.heroId] ?? 0) + lv.levelsGained;
+            }
+          }
+          return {
+            ...m,
+            damageDealt: m.damageDealt + result!.totalDamage,
+            skillsCast: m.skillsCast + (kind === 'skill' ? 1 : 0),
+            enemiesDefeated: m.enemiesDefeated + result!.defeatedCount,
+            coinsEarned: tutorialNoRewards
+              ? m.coinsEarned ?? 0
+              : (m.coinsEarned ?? 0) + result!.coinsGained,
+            xpEarned: tutorialNoRewards
+              ? m.xpEarned ?? 0
+              : (m.xpEarned ?? 0) + gainedXpThisAction,
+            levelUpsByHero: nextLevelUps,
+          };
+        });
       }
 
       setUnits(nextUnits);
@@ -12368,6 +12514,7 @@ export default function App() {
     }
 
     updateBattlePhase('enemy');
+    synthAudio.playSfx('tactical_turn_enemy');
     setSelectedUnitId(null);
     setActionMode('select');
     setActiveSkill(null);
@@ -12867,6 +13014,7 @@ export default function App() {
     setUnits(playerUnits);
     unitsRef.current = playerUnits;
     setTurnNumber(nextTurn);
+    synthAudio.playSfx('tactical_turn_ally');
     const updatedMetrics: BattleMetrics = { ...metricsRef.current, turns: nextTurn };
     metricsRef.current = updatedMetrics;
     setMetrics(updatedMetrics);
@@ -13427,6 +13575,12 @@ export default function App() {
             screenState,
             battlePhase: battlePhaseRef.current,
             explorationActive: explorationRef.current.active,
+            explorationScene: explorationRef.current.scene,
+            isRooftopBattle: isRooftopBattleRef.current,
+            isBossBattle: unitsRef.current.some(
+              (u) => u.faction === 'enemy' && u.hp > 0 && Boolean(u.isBoss)
+            ),
+            darkPortalActive: ch3DarkPortalActiveRef.current,
           })
         );
       } else {
@@ -13480,6 +13634,7 @@ export default function App() {
         {screenState === 'title' ? (
           <TitleScreen
             hasSave={Boolean(savedGame)}
+            savedGame={savedGame}
             bgmEnabled={settings.bgmEnabled}
             onStartPrologue={startPrologue}
             onContinue={handleContinueSaved}
@@ -13636,6 +13791,11 @@ export default function App() {
                 enemySpeed={settings.enemySpeed ?? 1}
                 onSelectUnitFromStrip={handleSelectUnitFromStrip}
                 onToggleEnemySpeed={handleToggleEnemySpeed}
+                showDangerZone={showDangerZone}
+                onToggleDangerZone={() => {
+                  synthAudio.playSfx('select');
+                  setShowDangerZone((v) => !v);
+                }}
                 hideTurnStrip={Boolean(combatForecast)}
                 isTutorialBattle={isPrologueBattle}
                 inspectedUnit={inspectedUnit}
@@ -13969,6 +14129,7 @@ export default function App() {
           <OutcomeModal
             outcome={battleOutcome}
             metrics={metrics}
+            heroProgress={heroProgress}
             isTokyoBattle={!isRooftopBattle && !isZenithBattle && (isTokyoBattle || isPlazaBattle)}
             isZenithBattle={!isRooftopBattle && isZenithBattle}
             isRooftopBattle={isRooftopBattle}
@@ -13997,15 +14158,14 @@ export default function App() {
           <CharacterGalleryModal onClose={() => setShowGallery(false)} />
         )}
 
-        {showDialogueLog && (
-          <DialogueLogModal
-            entries={dialogueLog}
-            onClose={() => {
-              synthAudio.playSfx('select');
-              setShowDialogueLog(false);
-            }}
-          />
-        )}
+        <DialogueLogModal
+          open={showDialogueLog}
+          entries={dialogueLog}
+          onClose={() => {
+            synthAudio.playSfx('select');
+            setShowDialogueLog(false);
+          }}
+        />
 
         {showShopModal && (
           <ShopModal
@@ -14033,27 +14193,26 @@ export default function App() {
           />
         )}
 
-        {showInventoryModal && !(isPrologueBattle && !explorationState.active) && (
-          <InventoryModal
-            coins={coins}
-            inventory={battleInventory}
-            allies={units.filter((u) => u.faction === 'ally')}
-            heroProgress={heroProgress}
-            mode={explorationState.active ? 'explore' : 'battle'}
-            activeChapter={
-              isZenithBattle ||
-              explorationState.scene === '4a_zenite' ||
-              explorationState.scene === '4b_zenite'
-                ? 'chapter2_zenith'
-                : 'chapter1'
-            }
-            onUseItemOnAlly={handleUseInventoryItemOnAlly}
-            onClose={() => {
-              synthAudio.playSfx('select');
-              setShowInventoryModal(false);
-            }}
-          />
-        )}
+        <InventoryModal
+          open={showInventoryModal && !(isPrologueBattle && !explorationState.active)}
+          coins={coins}
+          inventory={battleInventory}
+          allies={units.filter((u) => u.faction === 'ally')}
+          heroProgress={heroProgress}
+          mode={explorationState.active ? 'explore' : 'battle'}
+          activeChapter={
+            isZenithBattle ||
+            explorationState.scene === '4a_zenite' ||
+            explorationState.scene === '4b_zenite'
+              ? 'chapter2_zenith'
+              : 'chapter1'
+          }
+          onUseItemOnAlly={handleUseInventoryItemOnAlly}
+          onClose={() => {
+            synthAudio.playSfx('select');
+            setShowInventoryModal(false);
+          }}
+        />
 
         <JournalModal
           open={showJournalModal}

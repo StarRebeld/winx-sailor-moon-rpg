@@ -88,7 +88,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     : 'w-[clamp(62px,18.5cqh,106px)] h-[clamp(62px,18.5cqh,106px)]';
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-30 w-full max-w-full max-h-[34cqh] box-border px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,0.8cqh,8px)] pointer-events-none flex flex-col justify-end gap-[clamp(2px,0.5cqh,5px)]">
+    <div className="absolute inset-x-0 bottom-0 z-30 w-full max-w-full max-h-[34cqh] box-border px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,0.8cqh,8px)] pointer-events-none flex flex-col justify-end gap-[clamp(2px,0.5cqh,5px)] animate-dialogue-in">
       {/* Barra superior discreta da caixa de cena: indicador + Auto + Log + Pular */}
       <div className="w-full max-w-[min(97cqw,1080px)] mx-auto box-border flex items-center justify-between gap-2 pointer-events-auto shrink-0">
         <span className="min-w-0 truncate px-[clamp(8px,1.1cqw,12px)] py-[clamp(3px,0.5cqh,5px)] rounded-md bg-[#0D1026]/90 border border-purple-400/40 text-[clamp(13px,2.1cqh,15px)] font-semibold text-amber-100/95 shadow leading-tight">
@@ -151,7 +151,8 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
         <div className="relative w-full max-w-[min(97cqw,1080px)] mx-auto box-border flex items-end gap-[clamp(7px,1.1cqw,14px)] pointer-events-auto shrink-0 min-h-0">
           {/* Retrato HD proporcional à altura da caixa */}
           <div
-            className={`${leftPortraitSizeClass} rounded-xl overflow-hidden border-2 shadow-[0_8px_22px_rgba(0,0,0,0.72)] shrink-0 ${
+            key={`${beat.speakerId}-${beat.portraitMood ?? 'neutral'}`}
+            className={`${leftPortraitSizeClass} rounded-xl overflow-hidden border-2 shadow-[0_8px_22px_rgba(0,0,0,0.72)] shrink-0 animate-dialogue-portrait-pop ${
               isEnemy
                 ? 'border-fuchsia-400/75 bg-[#150A24]'
                 : 'border-amber-300/80 bg-[#0B0E22]'
@@ -206,7 +207,8 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
 
           {beat.reactionPortrait && (
             <div
-              className="w-[clamp(56px,17cqh,96px)] h-[clamp(56px,17cqh,96px)] rounded-xl overflow-hidden border-2 border-fuchsia-400/80 bg-[#150A24] shadow-[0_8px_22px_rgba(168,85,247,0.45)] shrink-0"
+              key={`react-${beat.reactionPortrait.templateId}-${beat.reactionPortrait.mood}`}
+              className="w-[clamp(56px,17cqh,96px)] h-[clamp(56px,17cqh,96px)] rounded-xl overflow-hidden border-2 border-fuchsia-400/80 bg-[#150A24] shadow-[0_8px_22px_rgba(168,85,247,0.45)] shrink-0 animate-dialogue-portrait-pop"
               aria-label={`Reação de ${beat.reactionPortrait.name}`}
             >
               <PortraitAvatar

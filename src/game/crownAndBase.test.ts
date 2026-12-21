@@ -152,6 +152,24 @@ test('Salão Crown pathfinding connects entrance, Mamoru counter zone, Sailor V,
   assert.ok(pathToSailorV.length > 0);
 });
 
+test('Base Secreta spawn and followers are safely separated from the exit hitbox', () => {
+  const spawn = BASE_5C_TRIGGERS.fromCrownSpawn;
+  const exit = BASE_5C_TRIGGERS.toCrownExit;
+  const stella = { x: spawn.x - 44, y: spawn.y + 10 };
+  const luna = { x: spawn.x + 42, y: spawn.y + 10 };
+
+  const inExit = (p: { x: number; y: number }) =>
+    p.x >= exit.minX && p.x <= exit.maxX && p.y >= exit.minY && p.y <= exit.maxY;
+
+  assert.equal(inExit(spawn), false);
+  assert.equal(inExit(stella), false);
+  assert.equal(inExit(luna), false);
+  assert.ok(spawn.x - exit.maxX >= 100);
+  assert.ok(isPointWalkable25D(spawn.x, spawn.y, SCENE_5C_BASE_25D));
+  assert.ok(isPointWalkable25D(stella.x, stella.y, SCENE_5C_BASE_25D));
+  assert.ok(isPointWalkable25D(luna.x, luna.y, SCENE_5C_BASE_25D));
+});
+
 test('Base Secreta pathfinding connects door spawn to central computer terminals', () => {
   const hb = getFootHitbox25D('5c_base');
   assert.ok(

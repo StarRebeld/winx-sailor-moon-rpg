@@ -1,4 +1,5 @@
 import type {
+  BattleMetrics,
   HeroId,
   HeroProgressEntry,
   HeroProgressMap,
@@ -210,6 +211,66 @@ export const HERO_DISPLAY_NAMES: Record<HeroId, string> = {
   tecna: 'Tecna',
   makoto: 'Makoto / Sailor Júpiter',
 };
+
+export const HERO_SHORT_NAMES: Record<HeroId, string> = {
+  bunny: 'Sailor Moon',
+  stella: 'Stella',
+  ami: 'Sailor Mercury',
+  tecna: 'Tecna',
+  makoto: 'Sailor Júpiter',
+};
+
+export const HERO_PORTRAIT_TEMPLATES: Record<HeroId, string> = {
+  bunny: 'sailor_moon',
+  stella: 'stella_winx',
+  ami: 'sailor_mercury',
+  tecna: 'tecna_winx',
+  makoto: 'sailor_jupiter',
+};
+
+export type BattleRankLetter = 'S' | 'A' | 'B' | 'C';
+
+export interface BattleRankInfo {
+  rank: BattleRankLetter;
+  label: string;
+  badgeClass: string;
+}
+
+export function computeBattleRank(metrics: Pick<BattleMetrics, 'turns' | 'skillsCast'>): BattleRankInfo {
+  const turns = Math.max(1, metrics.turns);
+  const skills = Math.max(0, metrics.skillsCast);
+
+  if (turns <= 4 || (turns <= 5 && skills >= 2)) {
+    return {
+      rank: 'S',
+      label: 'Impecável',
+      badgeClass:
+        'bg-gradient-to-br from-amber-300 via-yellow-200 to-amber-500 text-[#090B1A] border-amber-100 shadow-[0_0_16px_rgba(250,204,21,0.5)]',
+    };
+  }
+  if (turns <= 7) {
+    return {
+      rank: 'A',
+      label: 'Excelente',
+      badgeClass:
+        'bg-gradient-to-br from-sky-300 via-cyan-200 to-sky-500 text-[#061224] border-sky-100 shadow-[0_0_12px_rgba(56,189,248,0.4)]',
+    };
+  }
+  if (turns <= 10) {
+    return {
+      rank: 'B',
+      label: 'Boa Luta',
+      badgeClass:
+        'bg-gradient-to-br from-emerald-300 to-emerald-500 text-[#061A14] border-emerald-100',
+    };
+  }
+  return {
+    rank: 'C',
+    label: 'Concluída',
+    badgeClass:
+      'bg-slate-700/90 text-slate-100 border-slate-400/70',
+  };
+}
 
 /**
  * Grants XP equally to the active playable party heroines (defaulting to Bunny & Stella)

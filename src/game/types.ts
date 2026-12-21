@@ -615,6 +615,9 @@ export interface BattleMetrics {
   skillsCast: number;
   enemiesDefeated: number;
   coinsEarned?: number;
+  xpEarned?: number;
+  levelUpsByHero?: Partial<Record<HeroId, number>>;
+  partyHeroIds?: HeroId[];
 }
 
 export type ExplorationSceneId =

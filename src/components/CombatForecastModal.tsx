@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Heart,
@@ -39,12 +39,27 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onCancel, onConfirm]);
 
+  const [previewSettled, setPreviewSettled] = useState(false);
+
+  const forecastKey = `${forecast.attackerTemplateId}:${forecast.actionName}:${forecast.targets
+    .map((t) => `${t.unitId}:${t.projectedHpMin}-${t.projectedHpMax}`)
+    .join(',')}:${forecast.healPreview ? `${forecast.healPreview.unitId}:${forecast.healPreview.projectedHp}` : ''}`;
+
+  useEffect(() => {
+    setPreviewSettled(false);
+    const rafId = window.requestAnimationFrame(() => {
+      setPreviewSettled(true);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [forecastKey]);
+
   const isHeal = forecast.actionKind === 'heal';
   const isAoe = forecast.actionKind === 'aoe';
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-[clamp(8px,2cqh,16px)] left-1/2 -translate-x-1/2 z-30 w-[clamp(306px,50cqw,520px)] max-w-[95%] max-h-[84cqh] flex flex-col rounded-xl bg-gradient-to-b from-[#121B46]/97 to-[#090D26]/98 border-2 border-[#E5C97B]/90 shadow-[0_12px_36px_rgba(0,0,0,0.85),inset_0_0_0_1px_rgba(255,255,255,0.14)] p-[clamp(9px,1.5cqh,14px)] backdrop-blur-md"
+      key={forecastKey}
+      className="pointer-events-auto absolute bottom-[clamp(8px,2cqh,16px)] left-1/2 -translate-x-1/2 z-30 w-[clamp(306px,50cqw,520px)] max-w-[95%] max-h-[84cqh] flex flex-col rounded-xl bg-gradient-to-b from-[#121B46]/97 to-[#090D26]/98 border-2 border-[#E5C97B]/90 shadow-[0_12px_36px_rgba(0,0,0,0.85),inset_0_0_0_1px_rgba(255,255,255,0.14)] p-[clamp(9px,1.5cqh,14px)] backdrop-blur-md animate-forecast-in"
       role="dialog"
       aria-label="Previsão de Combate"
     >
@@ -154,6 +169,26 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
               )}
             </div>
           </div>
+          {forecast.healPreview.healAmount > 0 && (() => {
+            const hp = forecast.healPreview;
+            const safeMax = Math.max(1, hp.maxHp);
+            const curPct = Math.max(0, Math.min(100, (hp.currentHp / safeMax) * 100));
+            const projectedPct = Math.max(curPct, Math.min(100, (hp.projectedHp / safeMax) * 100));
+            return (
+              <div className="mt-2 relative h-1.5 rounded-full bg-slate-950/90 overflow-hidden">
+                {/* Segmento previsto de cura com brilho suave */}
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-emerald-400 to-teal-200 transition-[width] duration-500 ease-out animate-forecast-heal-shimmer"
+                  style={{ width: `${previewSettled ? projectedPct : curPct}%` }}
+                />
+                {/* HP atual */}
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-emerald-600 to-emerald-400"
+                  style={{ width: `${curPct}%` }}
+                />
+              </div>
+            );
+          })()}
           {forecast.healPreview.affectsAdjacentAllies && (
             <div className="mt-1 text-[clamp(12px,1.85cqh,13.5px)] text-emerald-200 font-semibold">
               Área: conjuradora e aliadas adjacentes (2 turnos)
@@ -197,7 +232,7 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                           {t.name}
                         </span>
                         {t.willDefeatGuaranteed ? (
-                          <span className="text-[clamp(10.5px,1.6cqh,12px)] font-extrabold px-1.5 rounded bg-rose-500/35 text-rose-200 border border-rose-300/75 shrink-0">
+                          <span className="text-[clamp(10.5px,1.6cqh,12px)] font-extrabold px-1.5 rounded bg-rose-500/35 text-rose-100 border border-rose-300/80 shrink-0 animate-forecast-lethal-pulse">
                             ABATE!
                           </span>
                         ) : t.willDefeatLikely ? (
@@ -224,19 +259,22 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                   </div>
                 </div>
 
-                {/* Barra de HP antes -> depois */}
-                <div className="mt-1.5 relative h-2 rounded-sm bg-slate-950 overflow-hidden">
+                {/* Barra de HP antes -> depois com recuo suave e pulso no dano previsto */}
+                <div className="mt-1.5 relative h-2 rounded-full bg-slate-950/90 overflow-hidden">
+                  {/* Faixa de dano garantido (pulsa suavemente mostrando o que será perdido) */}
                   <div
-                    className="absolute inset-y-0 left-0 bg-rose-500/75"
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500 to-rose-400 animate-forecast-damage-sweep"
                     style={{ width: `${curPct}%` }}
                   />
+                  {/* Faixa incerta entre dano mínimo e máximo */}
                   <div
-                    className="absolute inset-y-0 left-0 bg-amber-300/55"
-                    style={{ width: `${afterPct}%` }}
+                    className="absolute inset-y-0 left-0 rounded-full bg-amber-300/70 transition-[width] duration-500 ease-out"
+                    style={{ width: `${previewSettled ? afterPct : curPct}%` }}
                   />
+                  {/* HP restante garantido */}
                   <div
-                    className="absolute inset-y-0 left-0 bg-emerald-400"
-                    style={{ width: `${afterMinPct}%` }}
+                    className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-[width] duration-500 ease-out"
+                    style={{ width: `${previewSettled ? afterMinPct : curPct}%` }}
                   />
                 </div>
 
@@ -302,14 +340,14 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#141A3B] hover:bg-[#1F2756] border border-slate-400/60 text-slate-100 font-bold text-[clamp(13.5px,2.2cqh,15.5px)] cursor-pointer transition-colors"
+          className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#141A3B] hover:bg-[#1F2756] motion-safe:active:scale-[0.98] border border-slate-400/60 text-slate-100 font-bold text-[clamp(13.5px,2.2cqh,15.5px)] cursor-pointer transition-all"
         >
           Cancelar
         </button>
         <button
           type="button"
           onClick={onConfirm}
-          className="flex-[1.35] min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:brightness-105 text-[#090B1A] font-display font-extrabold text-[clamp(13.5px,2.2cqh,15.5px)] flex items-center justify-center gap-1.5 shadow-[0_3px_14px_rgba(250,204,21,0.38)] cursor-pointer transition-all"
+          className="flex-[1.35] min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:brightness-105 motion-safe:active:scale-[0.98] text-[#090B1A] font-display font-extrabold text-[clamp(13.5px,2.2cqh,15.5px)] flex items-center justify-center gap-1.5 shadow-[0_3px_14px_rgba(250,204,21,0.38)] cursor-pointer transition-all"
         >
           {isHeal ? (
             <Sparkles className="w-4 h-4 shrink-0" />

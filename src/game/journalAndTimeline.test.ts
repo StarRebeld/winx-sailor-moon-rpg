@@ -12,7 +12,9 @@ import {
 } from './combatVfxHelpers';
 import {
   computeJournalMissions,
+  getUnlockedBestiaryIds,
   getUnlockedCharacterIds,
+  JOURNAL_BESTIARY,
   JOURNAL_CHARACTERS,
   JOURNAL_STATUS_GUIDE,
 } from './journalData';
@@ -174,4 +176,47 @@ test('Journal missions and codex unlock progression accurately across Prologue t
   });
   assert.match(crownOpen.primary.title, /Base Secreta/i);
   assert.equal(crownOpen.secondary[1].done, true);
+});
+
+test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, and progressive unlocks', () => {
+  assert.equal(JOURNAL_BESTIARY.length, 8);
+  const expectedIds = [
+    'shadow_fiend',
+    'zenith_drone',
+    'darcy',
+    'icy',
+    'stormy',
+    'zenith_robot',
+    'mega_trix',
+    'beryl',
+  ];
+  assert.deepEqual(
+    JOURNAL_BESTIARY.map((e) => e.id),
+    expectedIds
+  );
+
+  for (const entry of JOURNAL_BESTIARY) {
+    assert.ok(entry.stats.hp > 0);
+    assert.ok(entry.stats.mov > 0);
+    assert.ok(entry.stats.spd > 0);
+    assert.ok(entry.rewards.xp > 0);
+    assert.ok(entry.rewards.coins > 0);
+    assert.ok(entry.skills.length >= 1);
+    assert.ok(entry.weakness.length > 0);
+    assert.ok(entry.strategy.length > 0);
+  }
+
+  const prologueBestiary = getUnlockedBestiaryIds({ mode: 'prologue_battle' });
+  assert.equal(prologueBestiary.has('darcy'), true);
+  assert.equal(prologueBestiary.has('mega_trix'), true);
+  assert.equal(prologueBestiary.has('beryl'), true);
+  assert.equal(prologueBestiary.has('shadow_fiend'), false);
+  assert.equal(prologueBestiary.has('zenith_drone'), false);
+
+  const streetBestiary = getUnlockedBestiaryIds({ mode: 'exploration', scene: '2a_tokyo' });
+  assert.equal(streetBestiary.has('shadow_fiend'), true);
+  assert.equal(streetBestiary.has('zenith_robot'), false);
+
+  const zenithBestiary = getUnlockedBestiaryIds({ mode: 'exploration', scene: '4b_zenite' });
+  assert.equal(zenithBestiary.size, 8);
 });

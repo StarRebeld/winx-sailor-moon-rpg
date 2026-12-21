@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollText, X } from 'lucide-react';
 import type { Faction } from '../game/types';
 
@@ -13,33 +13,61 @@ export interface DialogueLogEntry {
 }
 
 interface DialogueLogModalProps {
+  open?: boolean;
   entries: DialogueLogEntry[];
   onClose: () => void;
 }
 
 export const DialogueLogModal: React.FC<DialogueLogModalProps> = ({
+  open = true,
   entries,
   onClose,
 }) => {
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const [isRendered, setIsRendered] = useState(open);
+  const [isClosing, setIsClosing] = useState(false);
 
   useEffect(() => {
+    if (open) {
+      setIsRendered(true);
+      setIsClosing(false);
+      return;
+    }
+    if (!isRendered) return;
+    setIsClosing(true);
+    const timer = window.setTimeout(() => {
+      setIsRendered(false);
+      setIsClosing(false);
+    }, 190);
+    return () => window.clearTimeout(timer);
+  }, [open, isRendered]);
+
+  useEffect(() => {
+    if (!open || !isRendered) return;
     scrollEndRef.current?.scrollIntoView({ behavior: 'auto' });
-  }, [entries.length]);
+  }, [entries.length, open, isRendered]);
+
+  if (!isRendered) return null;
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/78 backdrop-blur-[2px] flex items-center justify-center p-[clamp(8px,2cqh,16px)]"
+      className={`absolute inset-0 z-50 bg-black/78 backdrop-blur-[2px] flex items-center justify-center p-[clamp(8px,2cqh,16px)] ${
+        isClosing
+          ? 'animate-modal-backdrop-out pointer-events-none'
+          : 'animate-modal-backdrop-in'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label="Histórico de Falas"
       onClick={(e) => {
         e.stopPropagation();
-        onClose();
+        if (!isClosing) onClose();
       }}
     >
       <div
-        className="w-full max-w-[min(640px,94cqw)] max-h-[86cqh] rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B]/75 shadow-[0_18px_48px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden"
+        className={`w-full max-w-[min(640px,94cqw)] max-h-[86cqh] rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B]/75 shadow-[0_18px_48px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden ${
+          isClosing ? 'animate-modal-panel-out' : 'animate-modal-panel-in'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 border-b border-[#E5C97B]/30 bg-gradient-to-r from-[#111942] to-[#0B0F26] flex items-center justify-between gap-2 shrink-0">

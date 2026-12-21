@@ -17,7 +17,89 @@ import {
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
 import { TITLE_ASSETS } from '../config/assetRegistry';
+import type { SavedGameState } from '../game/types';
+import { EconomyIcon } from './EconomyIcon';
 import { MenuMascot } from './MenuMascot';
+
+function getSavedGameSummary(saved: SavedGameState): {
+  chapterLabel: string;
+  level: number | null;
+  coins: number | null;
+} {
+  let chapterLabel = 'Prólogo';
+  const scene = saved.exploration?.scene;
+
+  if (scene) {
+    switch (scene) {
+      case '1a_quarto':
+      case '1b_terreo':
+        chapterLabel = 'Cap. 1 · Casa da Bunny';
+        break;
+      case '2a_tokyo':
+        chapterLabel = 'Cap. 1 · Tóquio';
+        break;
+      case '2d_praca':
+        chapterLabel = 'Cap. 1 · Praça';
+        break;
+      case '2e_escola':
+      case '3a_sala':
+        chapterLabel = 'Cap. 1 · Escola Juuban';
+        break;
+      case '4a_zenite':
+      case '4b_zenite':
+        chapterLabel = 'Cap. 2 · Zênite';
+        break;
+      case '3b_hall':
+      case '3b_corredor_1f':
+      case '3b_corredor_2f':
+      case '3c_patio':
+      case '3d_telhado':
+        chapterLabel = 'Cap. 3 · Escola Juuban';
+        break;
+      case '5a_centro':
+        chapterLabel = 'Cap. 3 · Centro';
+        break;
+      case '5b_crown':
+        chapterLabel = 'Cap. 3 · Salão Crown';
+        break;
+      case '5c_base':
+        chapterLabel = 'Cap. 3 · Base Secreta';
+        break;
+      default:
+        chapterLabel = 'Campanha';
+        break;
+    }
+  } else if (saved.isRooftopBattle || saved.mapId === 'escola_telhado_battle') {
+    chapterLabel = 'Cap. 3 · Telhado';
+  } else if (saved.isZenithBattle || saved.mapId === 'plataforma_zenite_battle') {
+    chapterLabel = 'Cap. 2 · Zênite';
+  } else if (saved.isPlazaBattle || saved.mapId === 'praca_comercial_battle') {
+    chapterLabel = 'Cap. 1 · Praça';
+  } else if (saved.isTokyoBattle || saved.mapId === 'rua_toquio_battle') {
+    chapterLabel = 'Cap. 1 · Tóquio';
+  } else if (saved.isPrologueBattle) {
+    chapterLabel = 'Prólogo · Arena';
+  } else if (saved.prologueCompleted) {
+    chapterLabel = 'Cap. 1 · Campanha';
+  }
+
+  let level: number | null = null;
+  if (saved.heroProgress) {
+    const levels = Object.values(saved.heroProgress)
+      .map((entry) => entry?.level)
+      .filter((lv): lv is number => typeof lv === 'number' && Number.isFinite(lv) && lv >= 1);
+    if (levels.length > 0) {
+      level = Math.max(...levels);
+    }
+  }
+
+  const coins =
+    typeof saved.coins === 'number' && Number.isFinite(saved.coins) && saved.coins >= 0
+      ? Math.floor(saved.coins)
+      : null;
+
+  return { chapterLabel, level, coins };
+}
 
 export interface TitleSceneShortcut {
   id: string;
@@ -29,6 +111,7 @@ export interface TitleSceneShortcut {
 
 interface TitleScreenProps {
   hasSave: boolean;
+  savedGame?: SavedGameState | null;
   bgmEnabled: boolean;
   onStartPrologue: () => void;
   onContinue: () => void;
@@ -40,6 +123,7 @@ interface TitleScreenProps {
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasSave,
+  savedGame = null,
   bgmEnabled,
   onStartPrologue,
   onContinue,
@@ -48,6 +132,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onToggleAudio,
   sceneShortcuts,
 }) => {
+  const saveSummary = hasSave && savedGame ? getSavedGameSummary(savedGame) : null;
   const [bgError, setBgError] = useState(false);
   const [showSceneSelect, setShowSceneSelect] = useState(false);
   const [logoCanvas, setLogoCanvas] = useState<HTMLCanvasElement | null>(() =>
@@ -327,14 +412,36 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 type="button"
                 disabled={!hasSave}
                 onClick={onContinue}
-                className={`min-h-[clamp(32px,6.2cqh,40px)] px-3.5 rounded-lg border text-[clamp(13.5px,2.15cqh,15px)] font-display font-bold tracking-wide transition-all flex items-center justify-center gap-2 ${
+                className={`min-h-[clamp(32px,6.2cqh,40px)] px-3 py-1.5 rounded-lg border text-[clamp(13.5px,2.15cqh,15px)] font-display font-bold tracking-wide transition-all flex flex-col items-center justify-center ${
                   hasSave
                     ? 'bg-[#142054]/92 hover:bg-[#1E2F75] border-[#E5C97B]/60 text-amber-50 cursor-pointer'
                     : 'bg-[#0C122D]/68 border-slate-600/45 text-slate-400/80 cursor-not-allowed'
                 }`}
               >
-                <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>Continuar</span>
+                <span className="flex items-center justify-center gap-2 leading-none">
+                  <RotateCcw className="w-4 h-4 shrink-0" />
+                  <span>Continuar</span>
+                </span>
+                {saveSummary && (
+                  <span className="mt-1 max-w-full flex items-center justify-center gap-1.5 font-sans text-[10.5px] font-medium tracking-normal text-amber-200/85 leading-none truncate">
+                    <span className="truncate">{saveSummary.chapterLabel}</span>
+                    {saveSummary.level !== null && (
+                      <>
+                        <span className="opacity-50 shrink-0">·</span>
+                        <span className="font-mono-nums shrink-0">Nv. {saveSummary.level}</span>
+                      </>
+                    )}
+                    {saveSummary.coins !== null && (
+                      <>
+                        <span className="opacity-50 shrink-0">·</span>
+                        <span className="inline-flex items-center gap-0.5 font-mono-nums shrink-0">
+                          <EconomyIcon id="coin" className="w-2.5 h-2.5" alt="" />
+                          <span>{saveSummary.coins}</span>
+                        </span>
+                      </>
+                    )}
+                  </span>
+                )}
               </button>
 
               <button

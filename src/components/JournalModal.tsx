@@ -4,8 +4,12 @@ import {
   CheckCircle2,
   Circle,
   Compass,
+  Crown,
+  Flame,
   Lock,
   Shield,
+  Skull,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -16,10 +20,13 @@ import {
 import { UI_FRAME_DIARY_URL } from '../config/assetRegistry';
 import {
   computeJournalMissions,
+  getUnlockedBestiaryIds,
   getUnlockedCharacterIds,
+  JOURNAL_BESTIARY,
   JOURNAL_CHARACTERS,
   JOURNAL_STATUS_GUIDE,
   JOURNAL_TACTICAL_RULES,
+  type BestiaryCategory,
   type JournalCampaignProgressInput,
   type JournalTabId,
 } from '../game/journalData';
@@ -40,6 +47,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<JournalTabId>(initialTab);
   const [selectedCharId, setSelectedCharId] = useState<string>('sailor_moon');
+  const [bestiaryFilter, setBestiaryFilter] = useState<BestiaryCategory>('all');
+  const [selectedBestiaryId, setSelectedBestiaryId] = useState<string>('darcy');
   const [, setVersion] = useState(0);
 
   useEffect(() => {
@@ -74,19 +83,37 @@ export const JournalModal: React.FC<JournalModalProps> = ({
     JOURNAL_CHARACTERS.find((c) => c.id === selectedCharId) ?? JOURNAL_CHARACTERS[0];
   const isActiveCharUnlocked = unlockedIds.has(activeChar.id);
 
+  const unlockedBestiaryIds = getUnlockedBestiaryIds(progress);
+  const unlockedBestiaryCount = JOURNAL_BESTIARY.filter((e) =>
+    unlockedBestiaryIds.has(e.id)
+  ).length;
+  const filteredBestiary = JOURNAL_BESTIARY.filter((entry) =>
+    bestiaryFilter === 'all' ? true : entry.tier === bestiaryFilter
+  );
+  const activeBestiary =
+    filteredBestiary.find((e) => e.id === selectedBestiaryId) ??
+    filteredBestiary[0] ??
+    JOURNAL_BESTIARY[0];
+  const isActiveBestiaryUnlocked = unlockedBestiaryIds.has(activeBestiary.id);
+
   const tabs: Array<{ id: JournalTabId; label: string; icon: React.ReactNode }> = [
-    { id: 'missions', label: 'Missões Ativas', icon: <Compass className="w-4 h-4 shrink-0" /> },
+    { id: 'missions', label: 'Missões', icon: <Compass className="w-4 h-4 shrink-0" /> },
     {
       id: 'characters',
       label: `Personagens (${unlockedCount}/${JOURNAL_CHARACTERS.length})`,
       icon: <Users className="w-4 h-4 shrink-0" />,
     },
-    { id: 'guide', label: 'Guia Tático & Status', icon: <Shield className="w-4 h-4 shrink-0" /> },
+    {
+      id: 'bestiary',
+      label: `Bestiário (${unlockedBestiaryCount}/${JOURNAL_BESTIARY.length})`,
+      icon: <Skull className="w-4 h-4 shrink-0" />,
+    },
+    { id: 'guide', label: 'Guia Tático', icon: <Shield className="w-4 h-4 shrink-0" /> },
   ];
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-sm p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-sm p-2 sm:p-4 animate-modal-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-label="Diário de Missões"
@@ -95,7 +122,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
       }}
     >
       {/* Container mantendo proporção confortável 16:9 mobile & desktop */}
-      <div className="relative w-full max-w-[min(96vw,1080px)] h-[min(92vh,640px)] flex items-center justify-center">
+      <div className="relative w-full max-w-[min(96vw,1080px)] h-[min(92vh,640px)] flex items-center justify-center animate-modal-panel-in">
         {/* Moldura ornamental HD processada com flood-fill externo */}
         {frameUrl ? (
           <img
@@ -176,7 +203,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           </div>
 
           {/* Conteúdo rolável */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4">
+          <div key={activeTab} className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4 animate-modal-view-in">
             {/* ABA 1: MISSÕES ATIVAS */}
             {activeTab === 'missions' && (
               <div className="space-y-4 pt-1">
@@ -364,7 +391,281 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               </div>
             )}
 
-            {/* ABA 3: GUIA TÁTICO & STATUS */}
+            {/* ABA 3: BESTIÁRIO */}
+            {activeTab === 'bestiary' && (
+              <div className="space-y-3 pt-1">
+                {/* Filtros de categoria */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: `Todos (${JOURNAL_BESTIARY.length})` },
+                        {
+                          id: 'monster',
+                          label: `Monstros (${JOURNAL_BESTIARY.filter((e) => e.tier === 'monster').length})`,
+                        },
+                        {
+                          id: 'boss',
+                          label: `Chefes (${JOURNAL_BESTIARY.filter((e) => e.tier === 'boss').length})`,
+                        },
+                      ] as const
+                    ).map((filter) => {
+                      const active = bestiaryFilter === filter.id;
+                      return (
+                        <button
+                          key={filter.id}
+                          type="button"
+                          onClick={() => setBestiaryFilter(filter.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[12.5px] sm:text-[13.5px] font-bold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-purple-400/30 text-amber-100 border border-purple-300/80'
+                              : 'bg-[#10173A]/85 hover:bg-[#192457] text-slate-300 border border-slate-600/35'
+                          }`}
+                        >
+                          {filter.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="text-[12.5px] font-mono-nums text-amber-200/85">
+                    {unlockedBestiaryCount}/{JOURNAL_BESTIARY.length} catalogados
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.35fr)] gap-3.5">
+                  {/* Lista / Grade de monstros e chefes */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-2 gap-2 content-start">
+                    {filteredBestiary.map((entry) => {
+                      const isUnlocked = unlockedBestiaryIds.has(entry.id);
+                      const isSelected = entry.id === activeBestiary.id;
+                      const isBoss = entry.tier === 'boss';
+                      return (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          onClick={() => setSelectedBestiaryId(entry.id)}
+                          className={`relative rounded-xl p-2 flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-[#22194A] ring-2 ring-[#E5C97B]'
+                              : 'bg-[#10173A]/85 hover:bg-[#1A204C] border border-slate-600/35'
+                          }`}
+                        >
+                          {isBoss && isUnlocked && (
+                            <Crown
+                              className="w-3.5 h-3.5 text-amber-300 absolute top-1.5 right-1.5 drop-shadow"
+                              aria-label="Chefe"
+                            />
+                          )}
+                          <div
+                            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden relative flex items-center justify-center ${
+                              isBoss ? 'bg-[#190D2E] border border-amber-300/35' : 'bg-[#070B1E]'
+                            }`}
+                          >
+                            {isUnlocked ? (
+                              <PortraitAvatar
+                                templateId={entry.templateId}
+                                name={entry.name}
+                                mood="battle"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center bg-[#060919] relative">
+                                <div className="w-full h-full opacity-20 brightness-0 invert-[0.18]">
+                                  <PortraitAvatar
+                                    templateId={entry.templateId}
+                                    name="Bloqueado"
+                                    mood="neutral"
+                                  />
+                                </div>
+                                <Lock className="w-5 h-5 text-slate-400 absolute" />
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[12px] font-bold leading-tight text-center truncate w-full ${
+                              isUnlocked
+                                ? isBoss
+                                  ? 'text-amber-200'
+                                  : 'text-purple-200'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {isUnlocked ? entry.name : '???'}
+                          </span>
+                          <span className="text-[10.5px] leading-none text-slate-400 truncate w-full text-center">
+                            {isUnlocked ? (isBoss ? 'Chefe' : 'Monstro') : 'Bloqueado'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Ficha detalhada do monstro / chefe */}
+                  <div
+                    key={activeBestiary.id}
+                    className="rounded-xl bg-[#111536]/92 border border-purple-400/45 p-3.5 sm:p-4 flex flex-col gap-3 animate-modal-view-in"
+                  >
+                    {isActiveBestiaryUnlocked ? (
+                      <>
+                        {/* Cabeçalho da ficha */}
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={`w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shrink-0 border-2 ${
+                              activeBestiary.tier === 'boss'
+                                ? 'border-amber-300/85 bg-[#1B0E32]'
+                                : 'border-purple-400/70 bg-[#070B1E]'
+                            }`}
+                          >
+                            <PortraitAvatar
+                              templateId={activeBestiary.templateId}
+                              name={activeBestiary.name}
+                              mood="battle"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-[17px] sm:text-[19px] font-bold text-amber-100 leading-tight">
+                                {activeBestiary.name}
+                              </h3>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wide ${
+                                  activeBestiary.tier === 'boss'
+                                    ? 'bg-amber-400/20 border border-amber-300/60 text-amber-200'
+                                    : 'bg-purple-500/20 border border-purple-300/50 text-purple-200'
+                                }`}
+                              >
+                                {activeBestiary.tier === 'boss' ? 'Chefe' : 'Monstro Sombrio'}
+                              </span>
+                            </div>
+                            <p className="text-[13px] text-slate-300 leading-snug">
+                              {activeBestiary.title} · {activeBestiary.factionLabel}
+                            </p>
+                            <p className="text-[12.5px] font-semibold text-purple-300 leading-snug">
+                              {activeBestiary.element}
+                            </p>
+                            <div className="flex items-center gap-3 pt-0.5 flex-wrap text-[12px]">
+                              <span className="flex items-center gap-0.5 text-amber-300" title={`Ameaça ${activeBestiary.threatLevel}/5`}>
+                                {Array.from({ length: 5 }).map((_, idx) => (
+                                  <Flame
+                                    key={idx}
+                                    className={`w-3.5 h-3.5 ${
+                                      idx < activeBestiary.threatLevel
+                                        ? 'text-rose-400 fill-rose-400/80'
+                                        : 'text-slate-600'
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                              <span className="font-mono-nums text-emerald-300 font-semibold">
+                                +{activeBestiary.rewards.xp} XP · +{activeBestiary.rewards.coins} Moedas
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Atributos numéricos */}
+                        <div className="grid grid-cols-4 gap-1.5 font-mono-nums text-center">
+                          {(
+                            [
+                              { label: 'HP', value: activeBestiary.stats.hp, color: 'text-emerald-300' },
+                              { label: 'MP', value: activeBestiary.stats.mp, color: 'text-sky-300' },
+                              { label: 'ATK', value: activeBestiary.stats.atk, color: 'text-rose-300' },
+                              { label: 'MAG', value: activeBestiary.stats.mag, color: 'text-purple-300' },
+                              { label: 'DEF', value: activeBestiary.stats.def, color: 'text-amber-200' },
+                              { label: 'RES', value: activeBestiary.stats.res, color: 'text-cyan-300' },
+                              { label: 'MOV', value: activeBestiary.stats.mov, color: 'text-slate-200' },
+                              { label: 'SPD', value: activeBestiary.stats.spd, color: 'text-yellow-300' },
+                            ] as const
+                          ).map((st) => (
+                            <div
+                              key={st.label}
+                              className="rounded-lg bg-[#090D24]/90 border border-slate-600/35 py-1 px-1.5"
+                            >
+                              <div className="text-[10.5px] font-bold text-slate-400 leading-tight">
+                                {st.label}
+                              </div>
+                              <div className={`text-[13.5px] font-extrabold leading-tight ${st.color}`}>
+                                {st.value}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Descrição e local */}
+                        <div className="space-y-1.5 border-t border-purple-300/20 pt-2">
+                          <div className="text-[12.5px] text-slate-300">
+                            <span className="font-semibold text-[#E5C97B]">Localização:</span>{' '}
+                            {activeBestiary.habitat}
+                          </div>
+                          <p className="text-[13.5px] sm:text-[14px] text-slate-200 leading-relaxed">
+                            {activeBestiary.lore}
+                          </p>
+                        </div>
+
+                        {/* Habilidades */}
+                        <div className="space-y-1.5">
+                          <div className="text-[12.5px] font-semibold text-[#E5C97B]">
+                            Habilidades Conhecidas
+                          </div>
+                          <div className="space-y-1.5">
+                            {activeBestiary.skills.map((sk) => (
+                              <div
+                                key={sk.name}
+                                className={`rounded-lg px-2.5 py-2 border ${
+                                  sk.isSupreme
+                                    ? 'bg-[#21153F]/95 border-amber-300/50'
+                                    : 'bg-[#0B102B]/90 border-slate-600/35'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="flex items-center gap-1.5 text-[13px] sm:text-[13.5px] font-bold text-amber-100">
+                                    {sk.isSupreme && (
+                                      <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                    )}
+                                    {sk.name}
+                                  </span>
+                                  <span className="text-[11.5px] font-mono-nums text-sky-300 shrink-0">
+                                    {sk.mpCost} MP · Alc. {sk.range}
+                                  </span>
+                                </div>
+                                <p className="text-[12.5px] text-slate-300 leading-snug mt-0.5">
+                                  {sk.summary}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Fraquezas e estratégia */}
+                        <div className="rounded-lg bg-[#0A1730]/85 border border-emerald-400/30 px-3 py-2 space-y-1">
+                          <div className="text-[12.5px] text-emerald-200 leading-snug">
+                            <span className="font-bold text-emerald-300">Fraqueza:</span>{' '}
+                            {activeBestiary.weakness}
+                          </div>
+                          <div className="text-[12.5px] text-slate-200 leading-snug">
+                            <span className="font-bold text-amber-200">Dica tática:</span>{' '}
+                            {activeBestiary.strategy}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-center py-8 gap-2.5">
+                        <div className="w-16 h-16 rounded-full bg-[#070B1E] border border-slate-600/60 flex items-center justify-center">
+                          <Lock className="w-7 h-7 text-slate-400" />
+                        </div>
+                        <h3 className="text-[16px] sm:text-[18px] font-bold text-slate-200">
+                          {activeBestiary.silhouetteLabel}
+                        </h3>
+                        <p className="text-[14px] text-slate-400 max-w-xs leading-relaxed">
+                          Registro ainda bloqueado no Bestiário. {activeBestiary.unlockHint}.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ABA 4: GUIA TÁTICO & STATUS */}
             {activeTab === 'guide' && (
               <div className="space-y-4 pt-1">
                 <section aria-label="Regras Táticas Essenciais">

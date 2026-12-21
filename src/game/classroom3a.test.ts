@@ -190,6 +190,12 @@ test('Scene 3A seated placements anchor Bunny (window) and Stella (beside) behin
     );
     // Seated feet anchor lies above desk.y so legs never drop past the desk front feet
     assert.ok(seat.seatFeetY < desk.y && seat.seatFeetY > seat.clipBottomY);
+    // Visible height from head top down to clipBottomY preserves head, face, torso, and arms
+    const visibleHeight = seat.clipBottomY - seat.headTopY;
+    assert.ok(
+      visibleHeight >= 120 * seat.scale,
+      `${label} visible seated height must preserve torso and arms above the desk`
+    );
   }
 
   // Row 2 col 2 is slightly closer to the camera, so Stella scales slightly larger than Bunny

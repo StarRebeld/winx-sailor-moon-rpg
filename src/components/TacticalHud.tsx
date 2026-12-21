@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Backpack,
   Check,
@@ -6,12 +6,14 @@ import {
   ChevronLeft,
   ChevronRight,
   EyeOff,
+  FastForward,
   Flame,
   Footprints,
   Heart,
   Moon,
   Pause,
   Shield,
+  ShieldAlert,
   ShieldOff,
   SkipForward,
   Snowflake,
@@ -38,16 +40,13 @@ import type {
   Unit,
 } from '../game/types';
 import {
-  MAX_LEVEL,
-  XP_PER_LEVEL,
   formatLevelLabel,
   formatLevelUpGains,
   templateToHeroId,
 } from '../game/progression';
-import { getEffectiveStats } from '../game/tacticalLogic';
+import { AnimatedStatBar } from './AnimatedStatBar';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
-import { TurnOrderStrip } from './TurnOrderStrip';
 import { HudMedallionButton } from './HudMedallionButton';
 import { UnitInspectCard } from './UnitInspectCard';
 
@@ -82,6 +81,8 @@ interface TacticalHudProps {
   isTutorialBattle?: boolean;
   inspectedUnit?: Unit | null;
   onCloseInspect?: () => void;
+  showDangerZone?: boolean;
+  onToggleDangerZone?: () => void;
 }
 
 function renderSkillIcon(iconKey: SkillIconKey, active = false) {
@@ -115,14 +116,12 @@ function renderSkillIcon(iconKey: SkillIconKey, active = false) {
 }
 
 export const TacticalHud: React.FC<TacticalHudProps> = ({
-  turnNumber,
   phase,
   selectedUnit,
   actionMode,
   activeSkillId,
   inventory,
   coins,
-  hoveredTerrain,
   bgmEnabled,
   onSelectMode,
   onOpenInventory,
@@ -133,26 +132,69 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   hideMove = false,
   canUndoMove = false,
   onUndoMove,
-  turnOrderEntries = [],
   enemySpeed = 1,
-  onSelectUnitFromStrip,
   onToggleEnemySpeed,
-  hideTurnStrip = false,
   heroProgress,
   levelUpBanner = null,
   isTutorialBattle = false,
   inspectedUnit = null,
   onCloseInspect,
+  showDangerZone = false,
+  onToggleDangerZone,
 }) => {
   const [menuView, setMenuView] = useState<FftMenuView>('main');
+  const [hpFlash, setHpFlash] = useState<'none' | 'loss' | 'gain'>('none');
+  const [mpFlash, setMpFlash] = useState<'none' | 'loss' | 'gain'>('none');
+  const hpFlashTimerRef = useRef<number | null>(null);
+  const hpFlashRafRef = useRef<number | null>(null);
+  const mpFlashTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hpFlashTimerRef.current !== null) window.clearTimeout(hpFlashTimerRef.current);
+      if (hpFlashRafRef.current !== null) window.cancelAnimationFrame(hpFlashRafRef.current);
+      if (mpFlashTimerRef.current !== null) window.clearTimeout(mpFlashTimerRef.current);
+    };
+  }, []);
 
   // Reset submenu whenever unit selection, turn phase, or completed action state changes
   useEffect(() => {
     setMenuView('main');
   }, [selectedUnit?.id, phase, selectedUnit?.hasActed]);
 
+  useEffect(() => {
+    if (hpFlashTimerRef.current !== null) window.clearTimeout(hpFlashTimerRef.current);
+    if (hpFlashRafRef.current !== null) window.cancelAnimationFrame(hpFlashRafRef.current);
+    if (mpFlashTimerRef.current !== null) window.clearTimeout(mpFlashTimerRef.current);
+    setHpFlash('none');
+    setMpFlash('none');
+  }, [selectedUnit?.id]);
+
+  const handleHpDelta = useCallback((delta: number) => {
+    if (hpFlashTimerRef.current !== null) window.clearTimeout(hpFlashTimerRef.current);
+    if (hpFlashRafRef.current !== null) window.cancelAnimationFrame(hpFlashRafRef.current);
+    const nextFlash = delta < 0 ? 'loss' : 'gain';
+    setHpFlash('none');
+    hpFlashRafRef.current = window.requestAnimationFrame(() => {
+      setHpFlash(nextFlash);
+      hpFlashRafRef.current = null;
+    });
+    hpFlashTimerRef.current = window.setTimeout(() => {
+      setHpFlash('none');
+      hpFlashTimerRef.current = null;
+    }, 560);
+  }, []);
+
+  const handleMpDelta = useCallback((delta: number) => {
+    if (mpFlashTimerRef.current !== null) window.clearTimeout(mpFlashTimerRef.current);
+    setMpFlash(delta < 0 ? 'loss' : 'gain');
+    mpFlashTimerRef.current = window.setTimeout(() => {
+      setMpFlash('none');
+      mpFlashTimerRef.current = null;
+    }, 520);
+  }, []);
+
   const isPlayerTurn = phase === 'player';
-  const eff = selectedUnit ? getEffectiveStats(selectedUnit) : null;
   const usableItems = inventory.filter((it) => it.quantity > 0);
   const canControlSelected =
     isPlayerTurn &&
@@ -222,35 +264,43 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
         </div>
       )}
 
-      {/* Faixa compacta de Ordem dos Turnos (Timeline 6 turnos por SPD) no topo-centro */}
-      {!isTargeting &&
-        !isInspecting &&
-        !hideTurnStrip &&
-        turnOrderEntries.length > 0 &&
-        onSelectUnitFromStrip &&
-        onToggleEnemySpeed && (
-          <div className="pointer-events-none flex absolute top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20 justify-center">
-            <TurnOrderStrip
-              entries={turnOrderEntries}
-              selectedUnitId={inspectedUnit?.id ?? selectedUnit?.id ?? null}
-              enemySpeed={enemySpeed}
-              onSelectUnit={onSelectUnitFromStrip}
-              onToggleEnemySpeed={onToggleEnemySpeed}
-            />
+      {/* Faixa discreta e fina no topo central indicando apenas a fase atual */}
+      {!isTargeting && !isInspecting && (
+        <div className="pointer-events-none flex absolute top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20 justify-center">
+          <div
+            aria-live="polite"
+            className={`px-3.5 py-1 rounded-full border backdrop-blur-sm shadow-md font-display text-[clamp(10.5px,1.7cqh,12.5px)] font-bold uppercase tracking-[0.18em] leading-none whitespace-nowrap transition-colors ${
+              phase === 'enemy'
+                ? 'bg-[rgba(42,14,36,0.78)] border-rose-400/60 text-rose-200'
+                : 'bg-[rgba(11,15,38,0.78)] border-[#E5C97B]/65 text-amber-100'
+            }`}
+          >
+            {phase === 'enemy' ? 'TURNO INIMIGO' : 'TURNO DAS ALIADAS'}
           </div>
-        )}
+        </div>
+      )}
 
       {/* Cartão compacto de Inspeção de Unidade */}
       {inspectedUnit && onCloseInspect && (
         <UnitInspectCard unit={inspectedUnit} onClose={onCloseInspect} />
       )}
 
-      {/* Faixa Superior: Card da Unidade (Sup. Esq.) · Turno & Encerrar Turno (Sup. Dir.) */}
-      <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(4px,1cqh,9px)]">
-        <div className="pointer-events-auto min-w-0 w-[clamp(210px,28cqw,305px)] max-w-[46%] box-border">
+      {/* Faixa Superior: Cartão Minimalista da Unidade (Sup. Esq.) · Controles Compactos (Sup. Dir.) */}
+      <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(5px,1cqh,9px)]">
+        <div className="pointer-events-auto min-w-0 w-[clamp(206px,26cqw,264px)] max-w-[44%] box-border">
           {selectedUnit ? (
-            <div className="w-full max-h-[clamp(78px,19cqh,116px)] box-border rounded-xl bg-[#0B0F26]/92 border border-amber-300/50 px-[clamp(7px,0.9cqw,11px)] py-[clamp(5px,0.8cqh,8px)] shadow-xl flex items-center gap-[clamp(7px,0.8cqw,10px)] overflow-y-auto backdrop-blur-sm">
-              <div className="w-[clamp(38px,8.5cqh,52px)] h-[clamp(38px,8.5cqh,52px)] rounded-lg overflow-hidden border border-amber-300/70 shrink-0 bg-[#121738]">
+            <div
+              className={`w-full box-border rounded-xl bg-[rgba(11,15,38,0.78)] border border-[#E5C97B]/65 px-2.5 py-2 shadow-[0_8px_22px_rgba(0,0,0,0.52)] flex items-center gap-2.5 backdrop-blur-sm ${
+                hpFlash === 'loss' ? 'animate-card-hit-flash border-rose-400/75' : ''
+              }`}
+            >
+              <div
+                className={`w-12 h-12 rounded-lg overflow-hidden border shrink-0 bg-[#121738] ${
+                  selectedUnit.faction === 'ally'
+                    ? 'border-[#E5C97B]/90'
+                    : 'border-purple-400/90'
+                }`}
+              >
                 <PortraitAvatar
                   templateId={selectedUnit.templateId}
                   name={selectedUnit.name}
@@ -264,170 +314,103 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 />
               </div>
 
-              <div className="flex-1 min-w-0 leading-tight">
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="font-display text-[clamp(13.5px,2.2cqh,15.5px)] font-bold uppercase text-amber-100 truncate">
+              <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5">
+                {/* Linha 1: Nome em branco nítido + nível discreto à direita */}
+                <div className="flex items-baseline justify-between gap-2 min-w-0 leading-none">
+                  <span className="font-sans text-[13.5px] font-bold text-white truncate">
                     {selectedUnit.name}
                   </span>
-                  <span className="text-[clamp(11px,1.7cqh,12.5px)] font-bold text-amber-200/90 shrink-0">
-                    {selectedUnit.faction === 'ally' ? 'ALIADA' : 'INIMIGA'}
-                  </span>
-                </div>
-
-                <div className="mt-1 space-y-[3px]">
-                  <div className="flex items-center gap-1.5 text-[clamp(12px,1.85cqh,13.5px)] font-mono-nums leading-none">
-                    <span className="inline-flex items-center gap-[3px] text-emerald-300 shrink-0 font-bold">
-                      <span className="relative inline-flex items-center justify-center w-3 h-3 shrink-0">
-                        <Heart
-                          aria-hidden="true"
-                          className="animate-hud-hp-icon w-3 h-3 text-emerald-300 fill-emerald-400/80"
-                        />
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 12 12"
-                          className="animate-chapter-star pointer-events-none absolute -top-0.5 -right-1 w-1.5 h-1.5 text-amber-200"
-                          style={{ animationDuration: '2.4s', animationDelay: '0.2s' }}
-                          fill="currentColor"
-                        >
-                          <path d="M6 0c.3 2.7 1.2 4.1 6 6-4.8 1.9-5.7 3.3-6 6-.3-2.7-1.2-4.1-6-6 4.8-1.9 5.7-3.3 6-6Z" />
-                        </svg>
-                      </span>
-                      <span>HP</span>
-                    </span>
-                    <div className="flex-1 h-1.5 bg-slate-900 rounded-sm overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-400 transition-all"
-                        style={{
-                          width: `${Math.max(
-                            0,
-                            Math.min(
-                              100,
-                              (selectedUnit.hp / selectedUnit.maxHp) * 100
-                            )
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                    <span className="text-slate-50 font-bold text-right shrink-0">
-                      {selectedUnit.hp}/{selectedUnit.maxHp}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-[clamp(12px,1.85cqh,13.5px)] font-mono-nums leading-none">
-                    <span className="inline-flex items-center gap-[3px] text-sky-300 shrink-0 font-bold">
-                      <span className="relative inline-flex items-center justify-center w-3 h-3 shrink-0">
-                        <Sparkles
-                          aria-hidden="true"
-                          className="animate-hud-mp-icon w-3 h-3 text-sky-300"
-                        />
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 12 12"
-                          className="animate-chapter-star pointer-events-none absolute -top-0.5 -right-1 w-1.5 h-1.5 text-amber-200"
-                          style={{ animationDuration: '2.2s', animationDelay: '1.1s' }}
-                          fill="currentColor"
-                        >
-                          <path d="M6 0c.3 2.7 1.2 4.1 6 6-4.8 1.9-5.7 3.3-6 6-.3-2.7-1.2-4.1-6-6 4.8-1.9 5.7-3.3 6-6Z" />
-                        </svg>
-                      </span>
-                      <span>MP</span>
-                    </span>
-                    <div className="flex-1 h-1.5 bg-slate-900 rounded-sm overflow-hidden">
-                      <div
-                        className="h-full bg-sky-400 transition-all"
-                        style={{
-                          width: `${Math.max(
-                            0,
-                            Math.min(
-                              100,
-                              (selectedUnit.mp / selectedUnit.maxMp) * 100
-                            )
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                    <span className="text-slate-50 font-bold text-right shrink-0">
-                      {selectedUnit.mp}/{selectedUnit.maxMp}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-1 flex items-center justify-between gap-1 text-[clamp(11.5px,1.75cqh,13px)] font-mono-nums leading-none">
-                  <span className="text-sky-300 font-semibold whitespace-nowrap shrink-0">
-                    +10 MP/t
-                    {selectedUnit.barrierHp && selectedUnit.barrierHp > 0
-                      ? ` · Escudo ${selectedUnit.barrierHp}`
-                      : ''}
-                  </span>
-                  {eff && (
-                    <span className="text-slate-200 hidden lg:inline whitespace-nowrap shrink-0">
-                      ATQ {eff.atk} · MAG {eff.mag} · MOV {eff.mov}
-                    </span>
-                  )}
-                </div>
-
-                {(() => {
-                  if (isTutorialBattle) return null;
-                  const heroId =
-                    selectedUnit.faction === 'ally'
-                      ? templateToHeroId(selectedUnit.templateId)
-                      : null;
-                  if (!heroId) return null;
-                  const entry = heroProgress?.[heroId];
-                  const lvl = entry?.level ?? selectedUnit.level ?? 1;
-                  const xp = entry?.xp ?? selectedUnit.xp ?? 0;
-                  const isMax = lvl >= MAX_LEVEL;
-                  const xpPct = isMax ? 100 : Math.max(0, Math.min(100, (xp / XP_PER_LEVEL) * 100));
-                  return (
-                    <div className="mt-1 flex items-center gap-1.5 text-[clamp(11.5px,1.75cqh,13px)] font-mono-nums leading-none">
-                      <span className="text-amber-300 font-bold shrink-0">
+                  {(() => {
+                    if (isTutorialBattle || selectedUnit.faction !== 'ally') return null;
+                    const heroId = templateToHeroId(selectedUnit.templateId);
+                    if (!heroId) return null;
+                    const entry = heroProgress?.[heroId];
+                    const lvl = entry?.level ?? selectedUnit.level ?? 1;
+                    return (
+                      <span className="font-mono-nums text-[11px] font-semibold text-amber-200/85 shrink-0">
                         {formatLevelLabel(lvl)}
                       </span>
-                      <div className="flex-1 h-1.5 bg-slate-900 rounded-sm overflow-hidden">
-                        <div
-                          className="h-full bg-amber-300 transition-all"
-                          style={{ width: `${xpPct}%` }}
-                        />
-                      </div>
-                      {!isMax && (
-                        <span className="text-amber-100 shrink-0">
-                          {xp}/{XP_PER_LEVEL}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })()}
+                    );
+                  })()}
+                </div>
+
+                {/* Linha 2: Barra fina de HP (8px, gradiente esmeralda) + valores alinhados à direita */}
+                <div className="flex items-center gap-2 leading-none">
+                  <AnimatedStatBar
+                    unitKey={selectedUnit.id}
+                    kind="hp"
+                    value={selectedUnit.hp}
+                    max={selectedUnit.maxHp}
+                    heightClass="h-2"
+                    onDelta={handleHpDelta}
+                  />
+                  <span
+                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[44px] text-right transition-colors duration-200 ${
+                      hpFlash === 'loss'
+                        ? 'text-rose-300'
+                        : hpFlash === 'gain'
+                        ? 'text-emerald-200'
+                        : 'text-white'
+                    }`}
+                  >
+                    {selectedUnit.hp}/{selectedUnit.maxHp}
+                  </span>
+                </div>
+
+                {/* Linha 3: Barra fina de MP (8px, gradiente azul-safira) + valores alinhados à direita */}
+                <div className="flex items-center gap-2 leading-none">
+                  <AnimatedStatBar
+                    unitKey={selectedUnit.id}
+                    kind="mp"
+                    value={selectedUnit.mp}
+                    max={selectedUnit.maxMp}
+                    heightClass="h-2"
+                    onDelta={handleMpDelta}
+                  />
+                  <span
+                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[44px] text-right transition-colors duration-200 ${
+                      mpFlash === 'gain'
+                        ? 'text-cyan-200'
+                        : mpFlash === 'loss'
+                        ? 'text-sky-300'
+                        : 'text-sky-100'
+                    }`}
+                  >
+                    {selectedUnit.mp}/{selectedUnit.maxMp}
+                  </span>
+                </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-[#0B0F26]/90 border border-purple-300/45 px-[clamp(9px,1.1cqw,13px)] py-[clamp(6px,1cqh,8px)] text-[clamp(13.5px,2.15cqh,15px)] font-bold text-slate-100 truncate shadow-lg">
-              {phase === 'enemy'
-                ? 'Turno Inimigo em andamento...'
-                : 'Toque em uma aliada no mapa'}
+            <div className="rounded-xl bg-[rgba(11,15,38,0.78)] border border-[#E5C97B]/45 px-3 py-2 text-[12.5px] font-medium text-slate-100 truncate shadow-lg backdrop-blur-sm">
+              {phase === 'enemy' ? 'Aguardando ação inimiga...' : 'Selecione uma aliada'}
             </div>
           )}
 
+          {/* Apenas ícones compactos de status ativos abaixo do cartão */}
           {selectedUnit?.statusEffects && selectedUnit.statusEffects.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1 max-h-[12cqh] overflow-y-auto">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
               {selectedUnit.statusEffects.map((st) => {
                 const isBuff = st.kind === 'buff';
                 return (
                   <div
                     key={st.id}
-                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[clamp(11.5px,1.75cqh,13px)] font-bold shadow ${
+                    title={`${st.label} (${st.turnsRemaining}t)`}
+                    aria-label={`${st.label}: ${st.turnsRemaining} ${st.turnsRemaining === 1 ? 'turno' : 'turnos'}`}
+                    className={`inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono-nums font-bold shadow backdrop-blur-sm ${
                       st.id === 'cosmic_shield'
-                        ? 'bg-[#2B220B]/94 border-amber-300/85 text-amber-200'
+                        ? 'bg-[rgba(43,34,11,0.86)] border-amber-300/75 text-amber-200'
                         : st.id === 'frozen_slow'
-                        ? 'bg-[#092335]/94 border-cyan-300/85 text-cyan-200'
+                        ? 'bg-[rgba(9,35,53,0.86)] border-cyan-300/75 text-cyan-200'
                         : st.id === 'overcharged'
-                        ? 'bg-[#1A2E05]/94 border-lime-300/85 text-lime-200'
+                        ? 'bg-[rgba(26,46,5,0.86)] border-lime-300/75 text-lime-200'
                         : st.id === 'paralyzed'
-                        ? 'bg-[#2F2105]/94 border-yellow-300/85 text-yellow-200'
+                        ? 'bg-[rgba(47,33,5,0.86)] border-yellow-300/75 text-yellow-200'
                         : st.id === 'blind'
-                        ? 'bg-[#31102D]/94 border-pink-300/85 text-pink-200'
+                        ? 'bg-[rgba(49,16,45,0.86)] border-pink-300/75 text-pink-200'
                         : isBuff
-                        ? 'bg-[#0B2A22]/94 border-emerald-300/85 text-emerald-200'
-                        : 'bg-[#2D0D20]/94 border-rose-400/85 text-rose-200'
+                        ? 'bg-[rgba(11,42,34,0.86)] border-emerald-300/75 text-emerald-200'
+                        : 'bg-[rgba(45,13,32,0.86)] border-rose-400/75 text-rose-200'
                     }`}
                   >
                     {st.id === 'cosmic_shield' ? (
@@ -443,34 +426,15 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     ) : (
                       <ShieldOff className="w-3 h-3 text-rose-300 shrink-0" />
                     )}
-                    <span className="truncate">{st.label}</span>
-                    <span className="font-mono-nums opacity-90">
-                      {st.turnsRemaining}t
-                    </span>
+                    <span className="leading-none">{st.turnsRemaining}t</span>
                   </div>
                 );
               })}
             </div>
           )}
-
-          {hoveredTerrain && hoveredTerrain !== 'floor' && (
-            <div className="mt-1 inline-block max-w-full truncate text-[clamp(12px,1.85cqh,13.5px)] font-semibold text-amber-200 bg-[#0B0F26]/90 px-2.5 py-0.5 rounded border border-amber-300/45 shadow">
-              {hoveredTerrain === 'galaxy_sphere'
-                ? 'Esfera Galáxia (+3 DEF/RES)'
-                : hoveredTerrain === 'star_rune'
-                ? 'Runa Estelar (+2 DEF/RES)'
-                : hoveredTerrain === 'magic_orb'
-                ? 'Orbe Mágico Sombrio'
-                : hoveredTerrain === 'throne'
-                ? 'Trono (Bloqueado)'
-                : hoveredTerrain === 'pillar'
-                ? 'Pilar / Cristal (Bloqueado)'
-                : 'Área Bloqueada'}
-            </div>
-          )}
         </div>
 
-        {/* Canto Superior Direito: Inspecionar (Lupa HD) + Moedas + Turno + Encerrar Turno + Áudio + Pausa */}
+        {/* Canto Superior Direito: Inspecionar (Lupa HD) + Moedas + 1×/2× + Encerrar Turno + Áudio + Pausa */}
         <div className="pointer-events-auto flex items-center justify-end gap-[clamp(5px,0.65cqw,8px)] min-w-0 shrink-0 box-border">
           <HudMedallionButton
             id="inspect"
@@ -487,7 +451,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           {!isTutorialBattle && (
             <div
               aria-label={`Saldo: ${coins} Moedas`}
-              className="h-[clamp(28px,5.2cqh,38px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg bg-[#0B0F26]/92 border border-amber-300/70 text-amber-200 font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
+              className="h-[clamp(28px,5.2cqh,38px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg bg-[rgba(11,15,38,0.78)] backdrop-blur-sm border border-[#E5C97B]/65 text-amber-200 font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
             >
               <EconomyIcon
                 id="coin"
@@ -498,25 +462,47 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             </div>
           )}
 
-          <div
-            className={`min-h-[clamp(28px,5.2cqh,38px)] flex items-center px-[clamp(8px,1cqw,12px)] py-[clamp(3px,0.6cqh,5px)] rounded-lg border text-[clamp(13px,2.1cqh,15px)] font-display font-bold tracking-wide shadow-lg whitespace-nowrap shrink-0 ${
-              phase === 'enemy'
-                ? 'bg-[#2A0E24]/92 border-rose-400/70 text-rose-200'
-                : 'bg-[#0C1436]/92 border-amber-300/60 text-amber-100'
-            }`}
-          >
-            {phase === 'enemy' ? (
-              <>
-                <span className="hidden md:inline">Turno </span>
-                <span>T{turnNumber} · Inimigo</span>
-              </>
-            ) : (
-              <>
-                <span className="hidden md:inline">Turno </span>
-                <span>T{turnNumber} · Jogador</span>
-              </>
-            )}
-          </div>
+          {onToggleDangerZone && (
+            <button
+              type="button"
+              onClick={onToggleDangerZone}
+              aria-pressed={showDangerZone}
+              aria-label={
+                showDangerZone
+                  ? 'Ocultar Zona de Perigo inimiga'
+                  : 'Mostrar Zona de Perigo inimiga'
+              }
+              title={
+                showDangerZone
+                  ? 'Zona de Perigo ativa — toque para ocultar'
+                  : 'Mostrar alcance combinado dos inimigos'
+              }
+              className={`h-[clamp(28px,5.2cqh,38px)] w-[clamp(28px,5.2cqh,38px)] rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-all backdrop-blur-sm ${
+                showDangerZone
+                  ? 'bg-rose-600/85 border-rose-300 text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]'
+                  : 'bg-[rgba(11,15,38,0.78)] hover:bg-[#1E2A64] border-[#E5C97B]/50 text-rose-200/90'
+              }`}
+            >
+              <ShieldAlert className="w-[clamp(14px,2.2cqh,16.5px)] h-[clamp(14px,2.2cqh,16.5px)] shrink-0" />
+            </button>
+          )}
+
+          {onToggleEnemySpeed && (
+            <button
+              type="button"
+              onClick={onToggleEnemySpeed}
+              aria-label={`Velocidade do turno inimigo: ${enemySpeed}x`}
+              title={enemySpeed === 2 ? 'Turno inimigo rápido (2×)' : 'Turno inimigo normal (1×)'}
+              className={`h-[clamp(28px,5.2cqh,38px)] px-2 rounded-lg border font-mono-nums text-[clamp(11.5px,1.8cqh,13.5px)] font-extrabold flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors backdrop-blur-sm ${
+                enemySpeed === 2
+                  ? 'bg-amber-400/95 border-amber-200 text-[#090B1A]'
+                  : 'bg-[rgba(11,15,38,0.78)] hover:bg-[#1E2A64] border-[#E5C97B]/50 text-amber-100'
+              }`}
+            >
+              <FastForward className="w-3 h-3 shrink-0" />
+              <span>{enemySpeed}×</span>
+            </button>
+          )}
 
           <button
             type="button"

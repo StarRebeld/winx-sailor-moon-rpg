@@ -2,6 +2,7 @@ import React from 'react';
 import { Shield, X } from 'lucide-react';
 import { getEffectiveStats } from '../game/tacticalLogic';
 import type { Unit } from '../game/types';
+import { AnimatedStatBar } from './AnimatedStatBar';
 import { PortraitAvatar } from './PortraitAvatar';
 
 interface UnitInspectCardProps {
@@ -17,8 +18,6 @@ export const UnitInspectCard: React.FC<UnitInspectCardProps> = ({
 
   const eff = getEffectiveStats(unit);
   const isAlly = unit.faction === 'ally';
-  const hpPct = Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100));
-  const mpPct = Math.max(0, Math.min(100, (unit.mp / Math.max(1, unit.maxMp)) * 100));
 
   const statRows: Array<{ label: string; base: number; value: number }> = [
     { label: 'ATK', base: unit.atk, value: eff.atk },
@@ -85,10 +84,14 @@ export const UnitInspectCard: React.FC<UnitInspectCardProps> = ({
               ) : null}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden mt-0.5">
-            <div
-              className={`h-full ${isAlly ? 'bg-emerald-400' : 'bg-rose-400'}`}
-              style={{ width: `${hpPct}%` }}
+          <div className="mt-0.5 flex">
+            <AnimatedStatBar
+              unitKey={unit.id}
+              kind="hp"
+              value={unit.hp}
+              max={unit.maxHp}
+              heightClass="h-1.5"
+              fillClassName={isAlly ? 'bg-gradient-to-r from-emerald-500 to-emerald-300' : 'bg-gradient-to-r from-rose-500 to-rose-300'}
             />
           </div>
         </div>
@@ -100,8 +103,14 @@ export const UnitInspectCard: React.FC<UnitInspectCardProps> = ({
               {unit.mp}/{unit.maxMp}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden mt-0.5">
-            <div className="h-full bg-sky-400" style={{ width: `${mpPct}%` }} />
+          <div className="mt-0.5 flex">
+            <AnimatedStatBar
+              unitKey={unit.id}
+              kind="mp"
+              value={unit.mp}
+              max={unit.maxMp}
+              heightClass="h-1.5"
+            />
           </div>
         </div>
       </div>

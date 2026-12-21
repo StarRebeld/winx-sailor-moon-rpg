@@ -1205,11 +1205,11 @@ export function computeClassroom3ASeatPlacement(
     deskY: desk.y,
     deskHeight,
     scale,
-    seatX: desk.x - 15 * scale,
+    seatX: desk.x - 18 * scale,
     seatFeetY,
     drawHeight,
     headTopY,
-    clipBottomY: desk.y - 80 * scale,
+    clipBottomY: desk.y - 54 * scale,
     direction: 'right',
   };
 }
@@ -1952,13 +1952,13 @@ export const SCENE_5B_CROWN_25D: Scene25DConfig = {
 };
 
 export const BASE_5C_TRIGGERS = {
-  fromCrownSpawn: { x: 318, y: 486 },
+  fromCrownSpawn: { x: 460, y: 512 },
   toCrownExit: {
     minX: 170,
-    maxX: 345,
-    minY: 455,
-    maxY: 575,
-    signPos: { x: 245, y: 518 },
+    maxX: 310,
+    minY: 465,
+    maxY: 565,
+    signPos: { x: 240, y: 515 },
   },
   tecnaPos: { x: 545, y: 322, interactRadius: 96 },
   amiPos: { x: 765, y: 322, interactRadius: 96 },

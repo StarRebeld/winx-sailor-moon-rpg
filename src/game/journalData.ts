@@ -1,7 +1,49 @@
 import type { ExplorationRenderState, StatusEffectId } from './types';
 import { getClassroomRoomSnacks } from './house25d';
 
-export type JournalTabId = 'missions' | 'characters' | 'guide';
+export type JournalTabId = 'missions' | 'characters' | 'bestiary' | 'guide';
+
+export type BestiaryCategory = 'all' | 'monster' | 'boss';
+
+export interface JournalBestiarySkill {
+  name: string;
+  mpCost: number;
+  range: string;
+  summary: string;
+  isSupreme?: boolean;
+}
+
+export interface JournalBestiaryEntry {
+  id: string;
+  templateId: string;
+  name: string;
+  title: string;
+  tier: 'monster' | 'boss';
+  factionLabel: string;
+  element: string;
+  habitat: string;
+  threatLevel: 1 | 2 | 3 | 4 | 5;
+  rewards: {
+    xp: number;
+    coins: number;
+  };
+  stats: {
+    hp: number;
+    mp: number;
+    atk: number;
+    mag: number;
+    def: number;
+    res: number;
+    mov: number;
+    spd: number;
+  };
+  weakness: string;
+  strategy: string;
+  lore: string;
+  skills: JournalBestiarySkill[];
+  unlockHint: string;
+  silhouetteLabel: string;
+}
 
 export interface JournalMissionItem {
   id: string;
@@ -192,6 +234,354 @@ export const JOURNAL_CHARACTERS: JournalCharacterEntry[] = [
   },
 ];
 
+export const JOURNAL_BESTIARY: JournalBestiaryEntry[] = [
+  {
+    id: 'shadow_fiend',
+    templateId: 'shadow_fiend',
+    name: 'Demônio das Sombras',
+    title: 'Criatura Dimensional',
+    tier: 'monster',
+    factionLabel: 'Horda das Sombras',
+    element: 'Trevas · Energia Sombria',
+    habitat: 'Rua das Cerejeiras · Praça Comercial · Telhado Juuban (Lacaio)',
+    threatLevel: 2,
+    rewards: { xp: 35, coins: 15 },
+    stats: {
+      hp: 62,
+      mp: 40,
+      atk: 14,
+      mag: 15,
+      def: 7,
+      res: 7,
+      mov: 3,
+      spd: 11,
+    },
+    weakness: 'Luz Lunar e ataques solares concentrados',
+    strategy:
+      'Costuma atacar à distância com Orbe Sombrio. Avance em dupla para ativar Combo e derrubá-lo antes que acumule dano.',
+    lore: 'Criatura nascida da fenda dimensional que persegue o poder do portal de Solária. Na Escola Juuban surge também como Lacaio Sombrio reforçado (68 HP) escoltando Darcy.',
+    skills: [
+      {
+        name: 'Orbe Sombrio',
+        mpCost: 15,
+        range: '1–3',
+        summary: 'Esfera de energia roxa sombria (Poder 18).',
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 1 · Rua das Cerejeiras / Praça Comercial',
+    silhouetteLabel: 'Criatura Sombria',
+  },
+  {
+    id: 'zenith_drone',
+    templateId: 'zenith_drone',
+    name: 'Drone Voador',
+    title: 'Drone Corrompido',
+    tier: 'monster',
+    factionLabel: 'Forças de Zênite Corrompidas',
+    element: 'Tecnologia · Laser',
+    habitat: 'Plataforma de Zênite (Capítulo 2)',
+    threatLevel: 2,
+    rewards: { xp: 35, coins: 15 },
+    stats: {
+      hp: 58,
+      mp: 40,
+      atk: 14,
+      mag: 15,
+      def: 7,
+      res: 7,
+      mov: 4,
+      spd: 13,
+    },
+    weakness: 'Descargas elétricas e ataques de longo alcance',
+    strategy:
+      'Sua alta mobilidade (MOV 4) e SPD 13 permitem flanquear rapidamente. Proteja aliadas com Firewall Digital ou Barreira de Água.',
+    lore: 'Drone de patrulha automatizado de Zênite cujos circuitos foram corrompidos por uma anomalia mágica vinda da fenda dimensional.',
+    skills: [
+      {
+        name: 'Disparo Laser',
+        mpCost: 12,
+        range: '1–3',
+        summary: 'Feixe laser vermelho de alta precisão (Poder 16).',
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 2 · Zênite',
+    silhouetteLabel: 'Drone Hostil',
+  },
+  {
+    id: 'darcy',
+    templateId: 'darcy',
+    name: 'Darcy',
+    title: 'Bruxa das Ilusões Sombrias',
+    tier: 'boss',
+    factionLabel: 'Trio Trix',
+    element: 'Trevas · Ilusão',
+    habitat: 'Salão Dourado (Prólogo) · Telhado da Escola Juuban (Cap. 3)',
+    threatLevel: 4,
+    rewards: { xp: 80, coins: 100 },
+    stats: {
+      hp: 155,
+      mp: 80,
+      atk: 10,
+      mag: 15,
+      def: 13,
+      res: 14,
+      mov: 3,
+      spd: 13,
+    },
+    weakness: 'Purificação Lunar e golpes físicos diretos de alto impacto',
+    strategy:
+      'Priorize encerrar Hipnose rapidamente com cura lunar e evite agrupar a equipe quando Darcy estiver próxima de 35 MP para o Eclipse das Trevas.',
+    lore: 'A mais astuta das Trix. No Prólogo atua com 34 HP ao lado das irmãs, mas no Telhado da Escola Juuban assume papel de chefe (155 HP, DEF 13, RES 14) comandando o portal sombrio.',
+    skills: [
+      {
+        name: 'Olhar Hipnótico',
+        mpCost: 15,
+        range: '1–3',
+        summary: 'Espiral sombria com chance de Hipnose (−30% acerto e −25% MAG por 2 turnos).',
+      },
+      {
+        name: 'Estilhaços de Escuridão',
+        mpCost: 20,
+        range: '1–3',
+        summary: 'Dispara estilhaços perfurantes de obsidiana sombria (Poder 16).',
+      },
+      {
+        name: 'Espelhos Ilusórios',
+        mpCost: 25,
+        range: '0–2',
+        summary: 'Concede +25% de Evasão e +6 RES por 2 turnos em si ou aliada.',
+      },
+      {
+        name: 'Eclipse das Trevas',
+        mpCost: 35,
+        range: '1–4 (3×3)',
+        summary: 'Suprema sombria que detona um eclipse devastador em área 3×3.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrada no Prólogo · Salão Dourado',
+    silhouetteLabel: 'Bruxa das Ilusões',
+  },
+  {
+    id: 'icy',
+    templateId: 'icy',
+    name: 'Icy',
+    title: 'Bruxa do Gelo Glacial',
+    tier: 'boss',
+    factionLabel: 'Trio Trix',
+    element: 'Gelo · Cristal',
+    habitat: 'Salão Dourado da Galática (Prólogo)',
+    threatLevel: 4,
+    rewards: { xp: 80, coins: 100 },
+    stats: {
+      hp: 36,
+      mp: 80,
+      atk: 12,
+      mag: 16,
+      def: 7,
+      res: 10,
+      mov: 3,
+      spd: 12,
+    },
+    weakness: 'Ataques mágicos de área e controle de velocidade',
+    strategy:
+      'Quebre a Armadura de Cristal (+20 escudo, +5 DEF/RES) com golpes concentrados e mantenha distância da Prisão Glacial para não perder turnos.',
+    lore: 'Líder implacável das Trix e bruxa do gelo absoluto. Usa cristais glaciais tanto para imobilizar adversárias quanto para reforçar a própria defesa.',
+    skills: [
+      {
+        name: 'Lança de Gelo',
+        mpCost: 15,
+        range: '1–3',
+        summary: 'Lança glacial perfurante em alta velocidade (Poder 12).',
+      },
+      {
+        name: 'Prisão Glacial',
+        mpCost: 20,
+        range: '1–3',
+        summary: 'Chance de Congelamento (70%) que bloqueia ações por 1 turno.',
+      },
+      {
+        name: 'Armadura de Cristal',
+        mpCost: 25,
+        range: '0–2',
+        summary: 'Ergue Barreira +20 HP, +5 DEF e +5 RES por 2 turnos.',
+      },
+      {
+        name: 'Nevasca Absoluta',
+        mpCost: 35,
+        range: '1–4 (3×3)',
+        summary: 'Suprema glacial em área 3×3 com rajadas absolutas.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrada no Prólogo · Salão Dourado',
+    silhouetteLabel: 'Bruxa do Gelo',
+  },
+  {
+    id: 'stormy',
+    templateId: 'stormy',
+    name: 'Stormy',
+    title: 'Bruxa da Tempestade Elétrica',
+    tier: 'boss',
+    factionLabel: 'Trio Trix',
+    element: 'Raio · Vento',
+    habitat: 'Salão Dourado da Galática (Prólogo)',
+    threatLevel: 4,
+    rewards: { xp: 80, coins: 100 },
+    stats: {
+      hp: 36,
+      mp: 80,
+      atk: 13,
+      mag: 15,
+      def: 7,
+      res: 8,
+      mov: 3,
+      spd: 14,
+    },
+    weakness: 'Defesa mágica baixa (RES 8) e lentidão na Timeline',
+    strategy:
+      'Atenção à Carga de Tempestade (+4 SPD e +25% MAG): ela pode agir duas vezes seguidas na Timeline se não for desacelerada ou derrotada primeiro.',
+    lore: 'Tempestuosa, impulsiva e veloz, é a força mais explosiva das Trix. Combina relâmpagos paralisantes com ciclones que quebram formações.',
+    skills: [
+      {
+        name: 'Raio Tempestuoso',
+        mpCost: 15,
+        range: '1–3',
+        summary: 'Relâmpago com chance de Paralisia (55%) por 1 turno.',
+      },
+      {
+        name: 'Ciclone Elétrico',
+        mpCost: 20,
+        range: '1–3',
+        summary: 'Tornado elétrico que empurra o alvo 1 casa para trás.',
+      },
+      {
+        name: 'Carga de Tempestade',
+        mpCost: 25,
+        range: '0–2',
+        summary: 'Aumenta SPD em +4 e MAG em +25% por 2 turnos.',
+      },
+      {
+        name: 'Fúria do Furacão',
+        mpCost: 35,
+        range: '1–4 (3×3)',
+        summary: 'Suprema elétrica em área 3×3 de caos tempestuoso.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrada no Prólogo · Salão Dourado',
+    silhouetteLabel: 'Bruxa dos Raios',
+  },
+  {
+    id: 'zenith_robot',
+    templateId: 'zenith_robot',
+    name: 'Robô Guarda Pesado',
+    title: 'Unidade de Elite Corrompida',
+    tier: 'boss',
+    factionLabel: 'Forças de Zênite Corrompidas',
+    element: 'Plasma · Blindagem',
+    habitat: 'Plataforma de Zênite (Capítulo 2)',
+    threatLevel: 4,
+    rewards: { xp: 80, coins: 100 },
+    stats: {
+      hp: 88,
+      mp: 45,
+      atk: 19,
+      mag: 16,
+      def: 11,
+      res: 9,
+      mov: 3,
+      spd: 10,
+    },
+    weakness: 'Ataques mágicos de Tecna e Sailor Mercury (RES 9 < DEF 11)',
+    strategy:
+      'Seu Corte de Plasma tem alcance curto (1–2). Use ataques à distância para mantê-lo fora do alcance e explore sua velocidade baixa (SPD 10).',
+    lore: 'Unidade pesada blindada de Zênite armada com garras de plasma vermelhas após ser hackeada pela energia anômala da fenda.',
+    skills: [
+      {
+        name: 'Corte de Plasma',
+        mpCost: 16,
+        range: '1–2',
+        summary: 'Arco cortante de plasma energético (Poder 20).',
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 2 · Zênite',
+    silhouetteLabel: 'Guardião Blindado',
+  },
+  {
+    id: 'mega_trix',
+    templateId: 'mega_trix',
+    name: 'Mega Trix',
+    title: 'Imperatriz da Fusão Sombria',
+    tier: 'boss',
+    factionLabel: 'Fusão das Trix',
+    element: 'Gelo · Ilusão · Tempestade',
+    habitat: 'Salão Dourado da Galática (Prólogo)',
+    threatLevel: 5,
+    rewards: { xp: 80, coins: 100 },
+    stats: {
+      hp: 120,
+      mp: 80,
+      atk: 20,
+      mag: 22,
+      def: 12,
+      res: 12,
+      mov: 3,
+      spd: 14,
+    },
+    weakness: 'Energia cósmica combinada e escudos de resistência',
+    strategy:
+      'Equilibra ATK 20, MAG 22 e alcance longo (1–4). Use barreiras antes de entrar na linha de tiro do Vórtice das Três.',
+    lore: 'Fusão instável e monumental de Icy, Darcy e Stormy amplificada pelas fendas dimensionais que invadiram o Salão Dourado.',
+    skills: [
+      {
+        name: 'Vórtice das Três',
+        mpCost: 20,
+        range: '1–4',
+        summary: 'Gelo, ilusão e tempestade fundidos em um único golpe (Poder 18).',
+      },
+    ],
+    unlockHint: 'Encontrada no Prólogo · Salão Dourado',
+    silhouetteLabel: 'Fusão Sombria',
+  },
+  {
+    id: 'beryl',
+    templateId: 'beryl',
+    name: 'Rainha Beryl',
+    title: 'Soberana do Reino Sombrio',
+    tier: 'boss',
+    factionLabel: 'Reino Sombrio',
+    element: 'Trevas · Magia Negra',
+    habitat: 'Castelo da Rainha Beryl (Prólogo · Cena 2)',
+    threatLevel: 5,
+    rewards: { xp: 80, coins: 100 },
+    stats: {
+      hp: 90,
+      mp: 80,
+      atk: 15,
+      mag: 22,
+      def: 11,
+      res: 15,
+      mov: 3,
+      spd: 14,
+    },
+    weakness: 'Ataques físicos diretos (DEF 11 < RES 15)',
+    strategy:
+      'Extremamente resistente à magia (RES 15). Quando enfrentada, priorize golpes físicos pesados e reduza o ritmo com Lentidão Cósmica.',
+    lore: 'Rainha das trevas derrotada pelas Sailor Senshi que forja uma aliança dimensional secreta com o trio Trix para reconquistar a luz.',
+    skills: [
+      {
+        name: 'Domínio Sombrio',
+        mpCost: 25,
+        range: '1–4',
+        summary: 'Energia sombria concentrada do Reino Sombrio (Poder 20).',
+      },
+    ],
+    unlockHint: 'Encontrada no Prólogo · Castelo da Rainha Beryl',
+    silhouetteLabel: 'Soberana Sombria',
+  },
+];
+
 export const JOURNAL_STATUS_GUIDE: JournalStatusGuideEntry[] = [
   {
     id: 'blind',
@@ -355,6 +745,33 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
     if (tid === 'stormy') unlocked.add('stormy');
     if (tid === 'luna' || tid === 'luna_clean') unlocked.add('luna');
     if (tid === 'mamoru_civil') unlocked.add('mamoru');
+  }
+
+  return unlocked;
+}
+
+export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set<string> {
+  const stage = getCampaignStageOrder(input);
+  const unlocked = new Set<string>(['darcy', 'icy', 'stormy', 'mega_trix', 'beryl']);
+
+  if (stage >= 2) {
+    unlocked.add('shadow_fiend');
+  }
+  if (stage >= 4) {
+    unlocked.add('zenith_drone');
+    unlocked.add('zenith_robot');
+  }
+
+  const battleIds = input.battleTemplateIds ?? [];
+  for (const tid of battleIds) {
+    if (tid === 'shadow_fiend') unlocked.add('shadow_fiend');
+    if (tid === 'zenith_drone') unlocked.add('zenith_drone');
+    if (tid === 'zenith_robot') unlocked.add('zenith_robot');
+    if (tid === 'darcy') unlocked.add('darcy');
+    if (tid === 'icy') unlocked.add('icy');
+    if (tid === 'stormy') unlocked.add('stormy');
+    if (tid === 'mega_trix') unlocked.add('mega_trix');
+    if (tid === 'beryl') unlocked.add('beryl');
   }
 
   return unlocked;

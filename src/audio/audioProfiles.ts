@@ -1,6 +1,13 @@
-import type { BattlePhase, GameScreenState } from '../game/types';
+import type { BattlePhase, ExplorationSceneId, GameScreenState } from '../game/types';
 
-export type BgmMode = 'title_prologue' | 'exploration' | 'battle';
+export type BgmMode =
+  | 'title_prologue'
+  | 'exploration'
+  | 'juuban_school'
+  | 'crown_arcade'
+  | 'battle'
+  | 'rooftop_crisis'
+  | 'tactical_boss';
 export type LegacyBgmMode = BgmMode | 'title';
 
 export type SfxKind =
@@ -15,6 +22,8 @@ export type SfxKind =
   | 'mercury_skill'
   | 'mercury_bubbles'
   | 'mercury_wave'
+  | 'jupiter_thunder'
+  | 'darcy_illusion'
   | 'tecna_skill'
   | 'tecna_laser'
   | 'tecna_pulse'
@@ -25,6 +34,8 @@ export type SfxKind =
   | 'cutin'
   | 'flash'
   | 'hit'
+  | 'critical_hit'
+  | 'guard_shield'
   | 'enemy_defeat'
   | 'coin'
   | 'heal'
@@ -33,6 +44,13 @@ export type SfxKind =
   | 'level_up'
   | 'chapter_banner'
   | 'school_bell'
+  | 'bento_cheer'
+  | 'dark_portal'
+  | 'transformation_fanfare'
+  | 'arcade_chime'
+  | 'terminal_scan'
+  | 'tactical_turn_ally'
+  | 'tactical_turn_enemy'
   | 'victory'
   | 'defeat';
 
@@ -84,8 +102,20 @@ export function resolveBgmMode(params: {
   screenState: GameScreenState;
   battlePhase: BattlePhase;
   explorationActive: boolean;
+  explorationScene?: ExplorationSceneId;
+  isRooftopBattle?: boolean;
+  isBossBattle?: boolean;
+  darkPortalActive?: boolean;
 }): BgmMode {
-  const { screenState, battlePhase, explorationActive } = params;
+  const {
+    screenState,
+    battlePhase,
+    explorationActive,
+    explorationScene,
+    isRooftopBattle,
+    isBossBattle,
+    darkPortalActive,
+  } = params;
   if (screenState === 'title') {
     return 'title_prologue';
   }
@@ -93,9 +123,24 @@ export function resolveBgmMode(params: {
     return 'title_prologue';
   }
   if (explorationActive) {
+    if (battlePhase === 'chapter3_school') {
+      if (explorationScene === '3d_telhado' && darkPortalActive) {
+        return 'rooftop_crisis';
+      }
+      return 'juuban_school';
+    }
+    if (battlePhase === 'chapter4_crown') {
+      return 'crown_arcade';
+    }
     return 'exploration';
   }
   if (screenState === 'playing' || screenState === 'paused') {
+    if (isRooftopBattle) {
+      return 'rooftop_crisis';
+    }
+    if (isBossBattle) {
+      return 'tactical_boss';
+    }
     return 'battle';
   }
   return 'title_prologue';
@@ -173,12 +218,22 @@ export function shouldPlayDialogueBlip(
 
 export function getSkillCastSfx(
   attackerTemplateId: string
-): 'moon_skill' | 'stella_skill' | 'mercury_skill' | 'tecna_skill' | 'drone_laser' | 'robot_slash' | 'cast' {
+):
+  | 'moon_skill'
+  | 'stella_skill'
+  | 'mercury_skill'
+  | 'jupiter_thunder'
+  | 'darcy_illusion'
+  | 'tecna_skill'
+  | 'drone_laser'
+  | 'robot_slash'
+  | 'cast' {
   if (attackerTemplateId === 'sailor_moon') return 'moon_skill';
   if (attackerTemplateId === 'stella_winx') return 'stella_skill';
   if (attackerTemplateId === 'sailor_mercury') return 'mercury_skill';
+  if (attackerTemplateId === 'sailor_jupiter') return 'jupiter_thunder';
+  if (attackerTemplateId === 'darcy' || attackerTemplateId === 'stormy') return 'darcy_illusion';
   if (attackerTemplateId === 'tecna_winx') return 'tecna_skill';
-  if (attackerTemplateId === 'sailor_jupiter') return 'tecna_skill';
   if (attackerTemplateId === 'zenith_drone') return 'drone_laser';
   if (attackerTemplateId === 'zenith_robot') return 'robot_slash';
   return 'cast';
@@ -193,6 +248,8 @@ export function getSkillSpecificSfx(
     return 'mercury_wave';
   }
   if (skillId === 'mercury_barreira_agua') return 'mercury_bubbles';
+  if (skillId?.startsWith('jupiter_')) return 'jupiter_thunder';
+  if (skillId?.startsWith('darcy_')) return 'darcy_illusion';
   if (skillId === 'tecna_raio_tecnologico') return 'tecna_laser';
   if (
     skillId === 'tecna_firewall_digital' ||
@@ -206,38 +263,49 @@ export function getSkillSpecificSfx(
 
 // Note frequency helpers (A4 = 440 Hz equal temperament)
 const NOTE_HZ = {
+  G2: 98.0,
+  Ab2: 103.83,
   A2: 110.0,
   Bb2: 116.54,
   B2: 123.47,
   C3: 130.81,
   D3: 146.83,
+  Eb3: 155.56,
   E3: 164.81,
   F3: 174.61,
+  Fs3: 185.0,
   G3: 196.0,
+  Ab3: 207.65,
   A3: 220.0,
   Bb3: 233.08,
   B3: 246.94,
   C4: 261.63,
   D4: 293.66,
+  Eb4: 311.13,
   E4: 329.63,
   F4: 349.23,
   Fs4: 369.99,
   G4: 392.0,
+  Ab4: 415.3,
   A4: 440.0,
   Bb4: 466.16,
   B4: 493.88,
   C5: 523.25,
   D5: 587.33,
+  Eb5: 622.25,
   E5: 659.25,
   F5: 698.46,
   Fs5: 739.99,
   G5: 783.99,
+  Ab5: 830.61,
   A5: 880.0,
   Bb5: 932.33,
   B5: 987.77,
   C6: 1046.5,
   D6: 1174.66,
+  Eb6: 1244.51,
   E6: 1318.51,
+  F6: 1396.91,
 } as const;
 
 const N = null;
@@ -339,6 +407,134 @@ export const BGM_TRACKS: Record<BgmMode, BgmTrackScore> = {
     pulse: [
       2, 0, 1, 0, 2, 0, 1, 0,
       2, 0, 1, 0, 2, 1, 1, 0,
+    ],
+  },
+
+  // Orquestral de câmara suave para a Escola Juuban (Fá maior: flauta, cordas e harpa)
+  juuban_school: {
+    id: 'juuban_school',
+    stepMs: 285,
+    melody: [
+      NOTE_HZ.A4, N, NOTE_HZ.C5, NOTE_HZ.F5, NOTE_HZ.E5, N, NOTE_HZ.D5, NOTE_HZ.C5,
+      NOTE_HZ.D5, N, NOTE_HZ.A4, N, NOTE_HZ.F4, N, N, N,
+      NOTE_HZ.Bb4, N, NOTE_HZ.D5, NOTE_HZ.F5, NOTE_HZ.G5, N, NOTE_HZ.F5, NOTE_HZ.E5,
+      NOTE_HZ.C5, N, NOTE_HZ.D5, NOTE_HZ.E5, NOTE_HZ.G5, N, N, N,
+      NOTE_HZ.F5, N, NOTE_HZ.G5, NOTE_HZ.A5, NOTE_HZ.G5, N, NOTE_HZ.F5, NOTE_HZ.E5,
+      NOTE_HZ.D5, N, NOTE_HZ.E5, NOTE_HZ.F5, NOTE_HZ.A4, N, N, N,
+      NOTE_HZ.G4, N, NOTE_HZ.Bb4, NOTE_HZ.D5, NOTE_HZ.C5, N, NOTE_HZ.E5, NOTE_HZ.G5,
+      NOTE_HZ.F5, N, NOTE_HZ.E5, NOTE_HZ.D5, NOTE_HZ.F5, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.F3, NOTE_HZ.C4, NOTE_HZ.A3, NOTE_HZ.C4, NOTE_HZ.F3, NOTE_HZ.C4, NOTE_HZ.A3, NOTE_HZ.C4,
+      NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.F3, NOTE_HZ.A3, NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.F3, NOTE_HZ.A3,
+      NOTE_HZ.Bb2, NOTE_HZ.F3, NOTE_HZ.D3, NOTE_HZ.F3, NOTE_HZ.Bb2, NOTE_HZ.F3, NOTE_HZ.D3, NOTE_HZ.F3,
+      NOTE_HZ.C3, NOTE_HZ.G3, NOTE_HZ.E3, NOTE_HZ.G3, NOTE_HZ.C3, NOTE_HZ.G3, NOTE_HZ.E3, NOTE_HZ.G3,
+    ],
+    bass: [
+      NOTE_HZ.F3, N, N, N, NOTE_HZ.C3, N, N, N,
+      NOTE_HZ.D3, N, N, N, NOTE_HZ.A2, N, N, N,
+      NOTE_HZ.Bb2, N, N, N, NOTE_HZ.F3, N, N, N,
+      NOTE_HZ.C3, N, N, N, NOTE_HZ.G2, N, N, N,
+    ],
+    pulse: [
+      0, 0, 1, 0, 0, 0, 1, 0,
+      0, 0, 1, 0, 0, 0, 1, 0,
+    ],
+  },
+
+  // Mistério neon-orquestral para o Centro Comercial, Fliperama Crown e Base Secreta (Mi menor)
+  crown_arcade: {
+    id: 'crown_arcade',
+    stepMs: 235,
+    melody: [
+      NOTE_HZ.E5, N, NOTE_HZ.G5, NOTE_HZ.B5, NOTE_HZ.A5, N, NOTE_HZ.G5, N,
+      NOTE_HZ.Fs5, N, NOTE_HZ.E5, NOTE_HZ.D5, NOTE_HZ.E5, N, N, N,
+      NOTE_HZ.C5, N, NOTE_HZ.E5, NOTE_HZ.G5, NOTE_HZ.B5, N, NOTE_HZ.A5, NOTE_HZ.G5,
+      NOTE_HZ.Fs5, N, NOTE_HZ.D5, NOTE_HZ.B4, NOTE_HZ.D5, N, N, N,
+      NOTE_HZ.G5, N, NOTE_HZ.A5, NOTE_HZ.B5, NOTE_HZ.E6, N, NOTE_HZ.B5, N,
+      NOTE_HZ.C6, N, NOTE_HZ.B5, NOTE_HZ.A5, NOTE_HZ.G5, N, N, N,
+      NOTE_HZ.A5, N, NOTE_HZ.G5, NOTE_HZ.Fs5, NOTE_HZ.E5, N, NOTE_HZ.G5, NOTE_HZ.A5,
+      NOTE_HZ.B5, N, NOTE_HZ.Fs5, NOTE_HZ.D5, NOTE_HZ.E5, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.E3, NOTE_HZ.B3, NOTE_HZ.G3, NOTE_HZ.B3, NOTE_HZ.E3, NOTE_HZ.B3, NOTE_HZ.G3, NOTE_HZ.B3,
+      NOTE_HZ.C3, NOTE_HZ.G3, NOTE_HZ.E3, NOTE_HZ.G3, NOTE_HZ.C3, NOTE_HZ.G3, NOTE_HZ.E3, NOTE_HZ.G3,
+      NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.Fs3, NOTE_HZ.A3, NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.Fs3, NOTE_HZ.A3,
+      NOTE_HZ.B2, NOTE_HZ.Fs3, NOTE_HZ.D3, NOTE_HZ.Fs3, NOTE_HZ.B2, NOTE_HZ.Fs3, NOTE_HZ.D3, NOTE_HZ.Fs3,
+    ],
+    bass: [
+      NOTE_HZ.E3, N, NOTE_HZ.E3, N, NOTE_HZ.B2, N, NOTE_HZ.E3, N,
+      NOTE_HZ.C3, N, NOTE_HZ.C3, N, NOTE_HZ.G2, N, NOTE_HZ.C3, N,
+      NOTE_HZ.D3, N, NOTE_HZ.D3, N, NOTE_HZ.A2, N, NOTE_HZ.D3, N,
+      NOTE_HZ.B2, N, NOTE_HZ.B2, N, NOTE_HZ.Fs3, N, NOTE_HZ.B2, N,
+    ],
+    pulse: [
+      2, 0, 1, 0, 0, 1, 1, 0,
+      2, 0, 1, 0, 0, 1, 1, 0,
+    ],
+  },
+
+  // Orquestral dramático para o Portal Sombrio e a Batalha de Darcy no Telhado (Dó menor)
+  rooftop_crisis: {
+    id: 'rooftop_crisis',
+    stepMs: 185,
+    melody: [
+      NOTE_HZ.C5, N, NOTE_HZ.Eb5, NOTE_HZ.G5, NOTE_HZ.Ab5, N, NOTE_HZ.G5, NOTE_HZ.Eb5,
+      NOTE_HZ.F5, N, NOTE_HZ.D5, NOTE_HZ.Eb5, NOTE_HZ.C5, N, NOTE_HZ.G4, N,
+      NOTE_HZ.Ab5, N, NOTE_HZ.G5, NOTE_HZ.F5, NOTE_HZ.Eb5, N, NOTE_HZ.F5, NOTE_HZ.G5,
+      NOTE_HZ.B4, N, NOTE_HZ.D5, NOTE_HZ.G5, NOTE_HZ.F5, N, NOTE_HZ.Eb5, NOTE_HZ.D5,
+      NOTE_HZ.C6, N, NOTE_HZ.Bb5, NOTE_HZ.Ab5, NOTE_HZ.G5, N, NOTE_HZ.Eb5, NOTE_HZ.C5,
+      NOTE_HZ.F5, N, NOTE_HZ.Ab5, NOTE_HZ.C6, NOTE_HZ.B5, N, NOTE_HZ.G5, N,
+      NOTE_HZ.Eb6, N, NOTE_HZ.D6, NOTE_HZ.C6, NOTE_HZ.B5, N, NOTE_HZ.G5, NOTE_HZ.F5,
+      NOTE_HZ.G5, N, NOTE_HZ.D5, NOTE_HZ.B4, NOTE_HZ.C5, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.C4, NOTE_HZ.Eb4, NOTE_HZ.G4, NOTE_HZ.Eb4, NOTE_HZ.C4, NOTE_HZ.Eb4, NOTE_HZ.G4, NOTE_HZ.Eb4,
+      NOTE_HZ.Ab3, NOTE_HZ.C4, NOTE_HZ.Eb4, NOTE_HZ.C4, NOTE_HZ.Ab3, NOTE_HZ.C4, NOTE_HZ.Eb4, NOTE_HZ.C4,
+      NOTE_HZ.F3, NOTE_HZ.Ab3, NOTE_HZ.C4, NOTE_HZ.Ab3, NOTE_HZ.F3, NOTE_HZ.Ab3, NOTE_HZ.C4, NOTE_HZ.Ab3,
+      NOTE_HZ.G3, NOTE_HZ.B3, NOTE_HZ.D4, NOTE_HZ.B3, NOTE_HZ.G3, NOTE_HZ.B3, NOTE_HZ.F4, NOTE_HZ.D4,
+    ],
+    bass: [
+      NOTE_HZ.C3, NOTE_HZ.C3, N, NOTE_HZ.C3, NOTE_HZ.G2, N, NOTE_HZ.C3, N,
+      NOTE_HZ.Ab2, NOTE_HZ.Ab2, N, NOTE_HZ.Ab2, NOTE_HZ.Eb3, N, NOTE_HZ.Ab2, N,
+      NOTE_HZ.F3, NOTE_HZ.F3, N, NOTE_HZ.F3, NOTE_HZ.C3, N, NOTE_HZ.F3, N,
+      NOTE_HZ.G2, NOTE_HZ.G2, N, NOTE_HZ.G2, NOTE_HZ.D3, N, NOTE_HZ.G2, N,
+    ],
+    pulse: [
+      2, 1, 1, 2, 0, 1, 2, 1,
+      2, 1, 1, 2, 1, 1, 2, 0,
+    ],
+  },
+
+  // Orquestral épico de metais, cordas e tímpanos para chefes e batalhas decisivas (Ré menor)
+  tactical_boss: {
+    id: 'tactical_boss',
+    stepMs: 190,
+    melody: [
+      NOTE_HZ.D5, N, NOTE_HZ.F5, NOTE_HZ.A5, NOTE_HZ.D6, N, NOTE_HZ.C6, NOTE_HZ.A5,
+      NOTE_HZ.Bb5, N, NOTE_HZ.A5, NOTE_HZ.G5, NOTE_HZ.A5, N, NOTE_HZ.F5, N,
+      NOTE_HZ.G5, N, NOTE_HZ.Bb5, NOTE_HZ.D6, NOTE_HZ.C6, N, NOTE_HZ.A5, NOTE_HZ.F5,
+      NOTE_HZ.E5, N, NOTE_HZ.G5, NOTE_HZ.A5, NOTE_HZ.G5, N, NOTE_HZ.E5, N,
+      NOTE_HZ.F6, N, NOTE_HZ.E6, NOTE_HZ.D6, NOTE_HZ.C6, N, NOTE_HZ.Bb5, NOTE_HZ.A5,
+      NOTE_HZ.Bb5, N, NOTE_HZ.C6, NOTE_HZ.D6, NOTE_HZ.E6, N, NOTE_HZ.C6, N,
+      NOTE_HZ.D6, N, NOTE_HZ.A5, NOTE_HZ.F5, NOTE_HZ.G5, N, NOTE_HZ.Bb5, NOTE_HZ.A5,
+      NOTE_HZ.A5, N, NOTE_HZ.G5, NOTE_HZ.E5, NOTE_HZ.D5, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.D4, NOTE_HZ.A4, NOTE_HZ.F4, NOTE_HZ.A4, NOTE_HZ.D4, NOTE_HZ.A4, NOTE_HZ.F4, NOTE_HZ.A4,
+      NOTE_HZ.Bb3, NOTE_HZ.F4, NOTE_HZ.D4, NOTE_HZ.F4, NOTE_HZ.Bb3, NOTE_HZ.F4, NOTE_HZ.D4, NOTE_HZ.F4,
+      NOTE_HZ.F3, NOTE_HZ.C4, NOTE_HZ.A3, NOTE_HZ.C4, NOTE_HZ.F3, NOTE_HZ.C4, NOTE_HZ.A3, NOTE_HZ.C4,
+      NOTE_HZ.A3, NOTE_HZ.E4, NOTE_HZ.C4, NOTE_HZ.E4, NOTE_HZ.A3, NOTE_HZ.E4, NOTE_HZ.G4, NOTE_HZ.E4,
+    ],
+    bass: [
+      NOTE_HZ.D3, NOTE_HZ.D3, N, NOTE_HZ.D3, NOTE_HZ.A2, N, NOTE_HZ.D3, N,
+      NOTE_HZ.Bb2, NOTE_HZ.Bb2, N, NOTE_HZ.Bb2, NOTE_HZ.F3, N, NOTE_HZ.Bb2, N,
+      NOTE_HZ.F3, NOTE_HZ.F3, N, NOTE_HZ.F3, NOTE_HZ.C3, N, NOTE_HZ.F3, N,
+      NOTE_HZ.A2, NOTE_HZ.A2, N, NOTE_HZ.A2, NOTE_HZ.E3, N, NOTE_HZ.A2, N,
+    ],
+    pulse: [
+      2, 0, 1, 2, 0, 1, 2, 1,
+      2, 1, 1, 2, 1, 1, 2, 0,
     ],
   },
 };

@@ -1,10 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlarmClock,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   CheckCircle2,
   ChevronRight,
   Circle,
@@ -86,8 +82,6 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   onOpenInventory,
   onOpenJournal,
   onWakeUp,
-  onDirectionDown,
-  onDirectionUp,
   onDirectionsClear,
   onInteract,
   onSwitchLeader,
@@ -97,11 +91,30 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   onOpenPause,
 }) => {
   const [visibleChars, setVisibleChars] = useState(0);
+  const [showMoveHint, setShowMoveHint] = useState(false);
+  const [renderedDialogue, setRenderedDialogue] = useState<ExplorationDialogue | null>(dialogue);
+  const [isDialogueClosing, setIsDialogueClosing] = useState(false);
 
   const fullText = dialogue?.text ?? '';
   const isFinished = !dialogue || visibleChars >= fullText.length;
 
   useEffect(() => {
+    if (dialogue) {
+      setRenderedDialogue(dialogue);
+      setIsDialogueClosing(false);
+      return;
+    }
+    if (!renderedDialogue) return;
+    setIsDialogueClosing(true);
+    const timer = window.setTimeout(() => {
+      setRenderedDialogue(null);
+      setIsDialogueClosing(false);
+    }, 190);
+    return () => window.clearTimeout(timer);
+  }, [dialogue, renderedDialogue]);
+
+  useEffect(() => {
+    if (!dialogue) return;
     setVisibleChars(0);
   }, [dialogue?.speakerId, dialogue?.text, dialogue?.portraitMood]);
 
@@ -145,13 +158,43 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
   useEffect(() => onDirectionsClear, [onDirectionsClear]);
 
-  const startHold = (dir: Direction) => {
-    onDirectionDown(dir);
-  };
+  const showControls = exploration.stage === 'free_roam' && !dialogue;
 
-  const endHold = (dir: Direction) => {
-    onDirectionUp(dir);
-  };
+  useEffect(() => {
+    if (!showControls) {
+      setShowMoveHint(false);
+      return;
+    }
+    setShowMoveHint(true);
+    const hideTimer = window.setTimeout(() => {
+      setShowMoveHint(false);
+    }, 4500);
+    const dismissOnInput = (ev: Event) => {
+      if (ev.type === 'keydown') {
+        const key = (ev as KeyboardEvent).key.toLowerCase();
+        if (
+          key !== 'w' &&
+          key !== 'a' &&
+          key !== 's' &&
+          key !== 'd' &&
+          key !== 'arrowup' &&
+          key !== 'arrowdown' &&
+          key !== 'arrowleft' &&
+          key !== 'arrowright'
+        ) {
+          return;
+        }
+      }
+      setShowMoveHint(false);
+    };
+    window.addEventListener('keydown', dismissOnInput);
+    window.addEventListener('pointerdown', dismissOnInput, { passive: true });
+    return () => {
+      window.clearTimeout(hideTimer);
+      window.removeEventListener('keydown', dismissOnInput);
+      window.removeEventListener('pointerdown', dismissOnInput);
+    };
+  }, [showControls, exploration.scene]);
 
   const is1A = exploration.scene === '1a_quarto';
   const is2A = exploration.scene === '2a_tokyo';
@@ -177,7 +220,6 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
     (is2C || is2D || is2E || isCh3School || isReusableClassroom || isCrownArc) &&
     Boolean(onSwitchLeader);
   const activeLeader = exploration.activeLeader === 'stella' ? 'stella' : 'bunny';
-  const showControls = exploration.stage === 'free_roam' && !dialogue;
 
   const objectives = is1A
     ? [
@@ -420,7 +462,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
       ];
 
   const handleDialogueClick = () => {
-    if (!dialogue) return;
+    if (!dialogue || isDialogueClosing) return;
     if (!isFinished) {
       setVisibleChars(fullText.length);
     } else if (!dialogue.choices || dialogue.choices.length === 0) {
@@ -703,76 +745,16 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         </div>
       )}
 
-      {/* Controles Híbridos nos Cantos: D-Pad Virtual Compacto Semitransparente + Botão Interagir */}
+      {/* Controles na Exploração Livre: dica sutil temporária + Botões contextuais direitos */}
       {showControls && (
         <div className="absolute inset-x-0 bottom-0 p-[clamp(6px,1.4cqh,14px)] flex items-end justify-between gap-3 pointer-events-none">
-          {/* D-Pad Virtual compacto no canto inferior esquerdo */}
-          <div className="pointer-events-auto grid grid-cols-3 gap-[clamp(2px,0.4cqh,4px)] w-[clamp(96px,14cqw,132px)] p-[clamp(4px,0.7cqh,6px)] rounded-2xl bg-[#0B0F26]/60 border border-amber-300/35 shadow-lg backdrop-blur-sm">
-            <div />
-            <button
-              type="button"
-              aria-label="Mover para cima"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                startHold('up');
-              }}
-              onPointerUp={() => endHold('up')}
-              onPointerLeave={() => endHold('up')}
-              onPointerCancel={onDirectionsClear}
-              className="h-[clamp(26px,6.4cqh,36px)] rounded-lg bg-[#161D42]/82 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
-            >
-              <ArrowUp className="w-[clamp(14px,2.3cqh,18px)] h-[clamp(14px,2.3cqh,18px)]" />
-            </button>
-            <div />
-
-            <button
-              type="button"
-              aria-label="Mover para esquerda"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                startHold('left');
-              }}
-              onPointerUp={() => endHold('left')}
-              onPointerLeave={() => endHold('left')}
-              onPointerCancel={onDirectionsClear}
-              className="h-[clamp(26px,6.4cqh,36px)] rounded-lg bg-[#161D42]/82 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
-            >
-              <ArrowLeft className="w-[clamp(14px,2.3cqh,18px)] h-[clamp(14px,2.3cqh,18px)]" />
-            </button>
-            <div className="h-[clamp(26px,6.4cqh,36px)] rounded-lg bg-[#0D122C]/70 border border-slate-700/55 flex items-center justify-center text-[clamp(9px,1.5cqh,11px)] font-bold text-slate-300">
-              MOV
-            </div>
-            <button
-              type="button"
-              aria-label="Mover para direita"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                startHold('right');
-              }}
-              onPointerUp={() => endHold('right')}
-              onPointerLeave={() => endHold('right')}
-              onPointerCancel={onDirectionsClear}
-              className="h-[clamp(26px,6.4cqh,36px)] rounded-lg bg-[#161D42]/82 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
-            >
-              <ArrowRight className="w-[clamp(14px,2.3cqh,18px)] h-[clamp(14px,2.3cqh,18px)]" />
-            </button>
-
-            <div />
-            <button
-              type="button"
-              aria-label="Mover para baixo"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                startHold('down');
-              }}
-              onPointerUp={() => endHold('down')}
-              onPointerLeave={() => endHold('down')}
-              onPointerCancel={onDirectionsClear}
-              className="h-[clamp(26px,6.4cqh,36px)] rounded-lg bg-[#161D42]/82 hover:bg-[#232D63] active:bg-amber-400 active:text-[#090B1A] border border-purple-300/35 text-amber-100 flex items-center justify-center cursor-pointer"
-            >
-              <ArrowDown className="w-[clamp(14px,2.3cqh,18px)] h-[clamp(14px,2.3cqh,18px)]" />
-            </button>
-            <div />
+          <div
+            aria-hidden={!showMoveHint}
+            className={`pointer-events-none px-[clamp(10px,1.3cqw,14px)] py-[clamp(4px,0.75cqh,7px)] rounded-xl bg-[#0B0F26]/72 border border-amber-300/30 text-amber-100/90 text-[clamp(11px,1.8cqh,13px)] font-medium tracking-wide shadow-md backdrop-blur-sm transition-opacity duration-700 ${
+              showMoveHint ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            Toque no chão / WASD
           </div>
 
           {/* Controles direitos: Trocar Líder (Cena 2C) + Botão Interagir contextual */}
@@ -808,9 +790,6 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                 </span>
               </button>
             )}
-            <span className="hidden md:inline-block px-2.5 py-0.5 rounded bg-[#0B0F26]/74 border border-slate-600/65 text-[clamp(12px,1.8cqh,13.5px)] text-slate-200">
-              WASD / Setas ou toque no mapa
-            </span>
             <button
               type="button"
               onClick={onInteract}
@@ -829,46 +808,68 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
       )}
 
       {/* Prévia visual opcional de cenário durante diálogos (ex.: Salão Crown revelado por Luna) */}
-      {dialogue?.previewImageUrl && (
-        <div className="pointer-events-none absolute top-[clamp(48px,9cqh,74px)] left-1/2 -translate-x-1/2 z-30 w-[min(460px,78cqw)] rounded-2xl overflow-hidden border-2 border-amber-300/85 bg-[#090D22]/95 shadow-[0_14px_38px_rgba(0,0,0,0.85),0_0_24px_rgba(250,204,21,0.3)]">
+      {renderedDialogue?.previewImageUrl && (
+        <div
+          key={renderedDialogue.previewImageUrl}
+          className={`pointer-events-none absolute top-[clamp(48px,9cqh,74px)] left-1/2 -translate-x-1/2 z-30 w-[min(460px,78cqw)] rounded-2xl overflow-hidden border-2 border-amber-300/85 bg-[#090D22]/95 shadow-[0_14px_38px_rgba(0,0,0,0.85),0_0_24px_rgba(250,204,21,0.3)] ${
+            isDialogueClosing ? 'animate-dialogue-preview-out' : 'animate-dialogue-preview-in'
+          }`}
+        >
           <img
-            src={dialogue.previewImageUrl}
-            alt={dialogue.previewImageLabel ?? 'Prévia do local'}
+            src={renderedDialogue.previewImageUrl}
+            alt={renderedDialogue.previewImageLabel ?? 'Prévia do local'}
             className="w-full aspect-video object-cover block"
           />
-          {dialogue.previewImageLabel && (
+          {renderedDialogue.previewImageLabel && (
             <div className="px-3 py-1.5 bg-gradient-to-r from-[#0B0F26] via-[#1B1740] to-[#0B0F26] border-t border-amber-300/40 text-center text-[clamp(12px,1.9cqh,14px)] font-bold tracking-wide text-amber-200">
-              {dialogue.previewImageLabel}
+              {renderedDialogue.previewImageLabel}
             </div>
           )}
         </div>
       )}
 
       {/* Caixa de Diálogo Fluida da Exploração (<= 34% da altura inferior) */}
-      {dialogue && (
-        <div className="absolute inset-x-0 bottom-0 z-30 max-h-[34cqh] px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,0.9cqh,9px)] pointer-events-none flex flex-col justify-end">
-          <div className="w-full max-w-[min(97cqw,1080px)] mx-auto flex items-end gap-[clamp(7px,1.1cqw,14px)] pointer-events-auto min-h-0">
-            {dialogue.speakerId === 'tv_news' ? (
-              <div className="w-[clamp(62px,19cqh,106px)] h-[clamp(62px,19cqh,106px)] rounded-xl border-2 border-sky-400/80 bg-gradient-to-br from-[#0F172A] via-[#1E3A8A] to-[#0C4A6E] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 flex flex-col items-center justify-center gap-1 text-sky-200">
+      {renderedDialogue && (
+        <div
+          className={`absolute inset-x-0 bottom-0 z-30 max-h-[34cqh] px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,0.9cqh,9px)] pointer-events-none flex flex-col justify-end ${
+            isDialogueClosing ? 'animate-dialogue-out' : 'animate-dialogue-in'
+          }`}
+        >
+          <div
+            className={`w-full max-w-[min(97cqw,1080px)] mx-auto flex items-end gap-[clamp(7px,1.1cqw,14px)] min-h-0 ${
+              isDialogueClosing ? 'pointer-events-none' : 'pointer-events-auto'
+            }`}
+          >
+            {renderedDialogue.speakerId === 'tv_news' ? (
+              <div
+                key={`tv-${renderedDialogue.speakerId}`}
+                className="w-[clamp(62px,19cqh,106px)] h-[clamp(62px,19cqh,106px)] rounded-xl border-2 border-sky-400/80 bg-gradient-to-br from-[#0F172A] via-[#1E3A8A] to-[#0C4A6E] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 flex flex-col items-center justify-center gap-1 text-sky-200 animate-dialogue-portrait-pop"
+              >
                 <Tv className="w-[clamp(26px,6.5cqh,40px)] h-[clamp(26px,6.5cqh,40px)]" />
                 <span className="font-mono text-[clamp(11px,1.9cqh,13px)] font-extrabold tracking-widest uppercase text-rose-300">
                   TV
                 </span>
               </div>
-            ) : dialogue.portraitDataUrl ? (
-              <div className="w-[clamp(62px,19cqh,106px)] h-[clamp(62px,19cqh,106px)] rounded-xl overflow-hidden border-2 border-amber-300/85 bg-[radial-gradient(circle_at_50%_35%,#FDE68A55_0%,#1E293B_70%,#0B0E22_100%)] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 flex items-center justify-center">
+            ) : renderedDialogue.portraitDataUrl ? (
+              <div
+                key={`${renderedDialogue.speakerId}-${renderedDialogue.portraitDataUrl}`}
+                className="w-[clamp(62px,19cqh,106px)] h-[clamp(62px,19cqh,106px)] rounded-xl overflow-hidden border-2 border-amber-300/85 bg-[radial-gradient(circle_at_50%_35%,#FDE68A55_0%,#1E293B_70%,#0B0E22_100%)] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 flex items-center justify-center animate-dialogue-portrait-pop"
+              >
                 <img
-                  src={dialogue.portraitDataUrl}
-                  alt={dialogue.speakerName}
+                  src={renderedDialogue.portraitDataUrl}
+                  alt={renderedDialogue.speakerName}
                   className="w-full h-full object-contain"
                 />
               </div>
             ) : (
-              <div className="w-[clamp(62px,19cqh,106px)] h-[clamp(62px,19cqh,106px)] rounded-xl overflow-hidden border-2 border-amber-300/80 bg-[#0B0E22] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0">
+              <div
+                key={`${renderedDialogue.speakerId}-${renderedDialogue.portraitMood}`}
+                className="w-[clamp(62px,19cqh,106px)] h-[clamp(62px,19cqh,106px)] rounded-xl overflow-hidden border-2 border-amber-300/80 bg-[#0B0E22] shadow-[0_8px_22px_rgba(0,0,0,0.75)] shrink-0 animate-dialogue-portrait-pop"
+              >
                 <PortraitAvatar
-                  templateId={dialogue.speakerId}
-                  name={dialogue.speakerName}
-                  mood={dialogue.portraitMood}
+                  templateId={renderedDialogue.speakerId}
+                  name={renderedDialogue.speakerName}
+                  mood={renderedDialogue.portraitMood}
                 />
               </div>
             )}
@@ -883,23 +884,23 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                   handleDialogueClick();
                 }
               }}
-              className="flex-1 min-w-0 max-h-[32cqh] text-left rounded-xl border border-amber-300/55 bg-[#0C112B]/95 hover:border-amber-300 px-[clamp(11px,1.5cqw,18px)] py-[clamp(6px,1.1cqh,10px)] shadow-[0_10px_26px_rgba(0,0,0,0.78)] cursor-pointer flex flex-col"
+              className="flex-1 min-w-0 max-h-[32cqh] text-left rounded-xl border border-amber-300/55 bg-[#0C112B]/95 hover:border-amber-300 px-[clamp(11px,1.5cqw,18px)] py-[clamp(6px,1.1cqh,10px)] shadow-[0_10px_26px_rgba(0,0,0,0.78)] transition-colors cursor-pointer flex flex-col"
             >
               <div className="flex items-center justify-between gap-2 mb-[clamp(2px,0.4cqh,4px)] shrink-0">
                 <div className="flex items-baseline gap-2 min-w-0">
                   <span className="font-display text-[clamp(14.5px,2.45cqh,16px)] font-bold uppercase tracking-wide text-amber-300 whitespace-nowrap leading-tight">
-                    {dialogue.speakerId === 'tv_news'
+                    {renderedDialogue.speakerId === 'tv_news'
                       ? 'JORNAL DE TÓQUIO • Transmissão Ao Vivo'
-                      : dialogue.speakerName}
+                      : renderedDialogue.speakerName}
                   </span>
-                  {dialogue.speakerId !== 'tv_news' && (
+                  {renderedDialogue.speakerId !== 'tv_news' && (
                     <span className="text-[clamp(12.5px,2cqh,14px)] text-slate-300/90 truncate hidden sm:inline leading-tight">
-                      {dialogue.speakerTitle}
+                      {renderedDialogue.speakerTitle}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {dialogue.offScreen && (
+                  {renderedDialogue.offScreen && (
                     <span className="px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400/55 text-[clamp(12px,1.8cqh,13.5px)] font-semibold text-rose-200 shrink-0 leading-none">
                       Fora de tela
                     </span>
@@ -909,10 +910,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenLog();
+                        if (!isDialogueClosing) onOpenLog();
                       }}
                       aria-label="Abrir histórico de falas"
-                      className="min-h-[26px] px-2 py-0.5 rounded-md bg-[#13193E] hover:bg-[#1E2758] border border-purple-300/45 text-purple-100 text-[clamp(12px,1.8cqh,13.5px)] font-semibold flex items-center gap-1 cursor-pointer shrink-0 leading-none"
+                      className="min-h-[26px] px-2 py-0.5 rounded-md bg-[#13193E] hover:bg-[#1E2758] border border-purple-300/45 text-purple-100 text-[clamp(12px,1.8cqh,13.5px)] font-semibold flex items-center gap-1 cursor-pointer shrink-0 leading-none transition-colors"
                     >
                       <ScrollText className="w-3.5 h-3.5 text-purple-300 shrink-0" />
                       <span>Log</span>
@@ -923,7 +924,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onToggleAutoPlay();
+                        if (!isDialogueClosing) onToggleAutoPlay();
                       }}
                       aria-pressed={autoPlay}
                       aria-label={autoPlay ? 'Desativar avanço automático' : 'Ativar avanço automático'}
@@ -945,18 +946,18 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               </div>
 
               <p className="max-h-[18cqh] overflow-y-auto text-[clamp(16px,2.7cqh,19px)] text-slate-50 leading-[1.36] min-h-[clamp(24px,4.8cqh,40px)] break-words">
-                {fullText.slice(0, visibleChars)}
+                {renderedDialogue.text.slice(0, visibleChars)}
               </p>
 
-              {dialogue.choices && dialogue.choices.length > 0 && isFinished ? (
-                <div className="flex flex-wrap items-center justify-end gap-2 mt-[clamp(5px,0.9cqh,8px)] shrink-0">
-                  {dialogue.choices.map((ch) => (
+              {renderedDialogue.choices && renderedDialogue.choices.length > 0 && (isDialogueClosing || isFinished) ? (
+                <div className="flex flex-wrap items-center justify-end gap-2 mt-[clamp(5px,0.9cqh,8px)] shrink-0 animate-dialogue-choices-in">
+                  {renderedDialogue.choices.map((ch) => (
                     <button
                       key={ch.id}
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDialogueChoice?.(ch.id);
+                        if (!isDialogueClosing) onDialogueChoice?.(ch.id);
                       }}
                       className={`min-h-[clamp(30px,5.2cqh,38px)] px-[clamp(12px,1.6cqw,18px)] py-[clamp(5px,0.8cqh,7px)] rounded-lg border font-bold text-[clamp(13.5px,2.15cqh,15px)] cursor-pointer transition-all shadow-md ${
                         ch.accent === 'primary'
@@ -971,7 +972,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               ) : (
                 <div className="flex items-center justify-end gap-1 mt-[clamp(2px,0.45cqh,5px)] text-[clamp(13.5px,2.15cqh,15px)] font-bold text-amber-200 leading-none shrink-0">
                   <span>
-                    {isFinished
+                    {isDialogueClosing || isFinished
                       ? exploration.stage === 'sleeping'
                         ? 'Fechar aviso'
                         : 'Continuar'
