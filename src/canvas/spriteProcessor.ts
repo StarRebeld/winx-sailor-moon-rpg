@@ -45,6 +45,8 @@ export interface CharacterSheetBundleConfig {
     | 'ikuko_2x3'
     | 'hero_3x3'
     | 'ami_3x3'
+    | 'tecna_3x2_magenta'
+    | 'makoto_3x2_magenta'
     | 'zenith_drone_3x3'
     | 'zenith_robot_3x3';
   sheet1Url: string;
@@ -60,6 +62,9 @@ export interface EffectSheetConfig {
   sheetUrl: string;
   frames: number;
   cellAligned?: boolean;
+  cols?: number;
+  rows?: number;
+  chromaKey?: 'white' | 'magenta';
 }
 
 interface BBox {
@@ -1559,8 +1564,11 @@ async function processHero3x3Sheet(
 
   characterAssetCache.set(templateId, processed);
 
-  // Auto-populate square dialogue/HUD portraits for Chapter 2 heroes directly from their uploaded 3x3 sheet
-  if (templateId === 'sailor_mercury' || templateId === 'tecna_winx') {
+  // Auto-populate square dialogue/HUD portraits only if no dedicated HD 2x2 portrait sheet is registered
+  if (
+    (templateId === 'sailor_mercury' || templateId === 'tecna_winx') &&
+    !PRESERVE_BACKDROP_PORTRAIT_IDS.has(templateId)
+  ) {
     portraitAssetCache.set(templateId, {
       neutral: cropSquarePortraitDataUrl(idleRaw),
       battle: cropSquarePortraitDataUrl(castRaw),
@@ -1622,6 +1630,14 @@ async function processCharacterSheets(
     }
     if (bundle.layout === 'ami_3x3') {
       await processAmiCivilBundle(templateId, bundle);
+      return;
+    }
+    if (bundle.layout === 'tecna_3x2_magenta' || bundle.layout === 'makoto_3x2_magenta') {
+      await processTecnaCivilBundle(
+        templateId,
+        bundle,
+        bundle.layout === 'makoto_3x2_magenta' ? 0.01 : 0.025
+      );
       return;
     }
     if (bundle.layout === 'zenith_drone_3x3' || bundle.layout === 'zenith_robot_3x3') {
@@ -1789,18 +1805,158 @@ export function resolveCharacterFrame(
   return { canvas: assets.damage[0], flipX: direction === 'left' };
 }
 
+/**
+ * Chroma-key suave para VFX em fundo magenta puro (#FF00FF):
+ * calcula a contaminação de magenta por pixel, remove o fundo via unmixing
+ * aditivo preservando transparências das bolhas/hexágonos/feixes luminosos
+ * e aplica despill anti-borda-rosa.
+ */
+function stripMagentaBackground(src: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  const w = out.width;
+  const h = out.height;
+
+  // Amostra o fundo nos 4 cantos (tipicamente 255, 0, 255)
+  const corners = [
+    [4, 4],
+    [Math.max(0, w - 5), 4],
+    [4, Math.max(0, h - 5)],
+    [Math.max(0, w - 5), Math.max(0, h - 5)],
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const [cx, cy] of corners) {
+    const cp = (cy * w + cx) * 4;
+    bgR += d[cp];
+    bgG += d[cp + 1];
+    bgB += d[cp + 2];
+  }
+  bgR /= corners.length;
+  bgG /= corners.length;
+  bgB /= corners.length;
+  const safeBgR = Math.max(200, bgR);
+  const safeBgG = Math.min(35, bgG);
+  const safeBgB = Math.max(200, bgB);
+
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    const a = d[i + 3];
+    if (a === 0) continue;
+
+    // Distância euclidiana direta ao magenta puro de fundo
+    const dist = Math.hypot(r - safeBgR, g - safeBgG, b - safeBgB);
+    if (dist <= 40) {
+      d[i] = 0;
+      d[i + 1] = 0;
+      d[i + 2] = 0;
+      d[i + 3] = 0;
+      continue;
+    }
+
+    // Excesso de magenta: em #FF00FF, R e B são máximos e G é zero
+    const magExcess = Math.min(r, b) - g;
+    if (magExcess <= 0) {
+      // Pixel puramente frio/verde/ciano/branco: preserva 100% intacto
+      continue;
+    }
+
+    if (magExcess >= 210 && r > 175 && b > 175) {
+      d[i] = 0;
+      d[i + 1] = 0;
+      d[i + 2] = 0;
+      d[i + 3] = 0;
+      continue;
+    }
+
+    // Fração de fundo magenta misturada ao brilho aditivo do efeito
+    const bgAmt = Math.min(1, magExcess / 238);
+    // Rampa suave nas pontas evita serrilhado ou névoa residual rosa
+    const smoothBg =
+      bgAmt < 0.08 ? bgAmt * 0.65 : Math.min(1, (bgAmt - 0.04) / 0.92);
+    const fgAlpha = Math.max(0, Math.min(1, 1 - smoothBg));
+
+    if (fgAlpha <= 0.03) {
+      d[i] = 0;
+      d[i + 1] = 0;
+      d[i + 2] = 0;
+      d[i + 3] = 0;
+      continue;
+    }
+
+    const inv = 1 / Math.max(0.14, fgAlpha);
+    let nr = (r - smoothBg * safeBgR) * inv;
+    let ng = (g - smoothBg * safeBgG) * inv;
+    let nb = (b - smoothBg * safeBgB) * inv;
+
+    // Despill suave anti-borda-rosa mantendo o azul das bolhas/água e o verde dos hexágonos
+    if (smoothBg > 0.14 && nr > ng + 6) {
+      nr = ng + (nr - ng) * 0.18;
+    }
+    if (smoothBg > 0.35 && nr > ng) {
+      nr = ng;
+    }
+
+    d[i] = Math.max(0, Math.min(255, Math.round(nr)));
+    d[i + 1] = Math.max(0, Math.min(255, Math.round(ng)));
+    d[i + 2] = Math.max(0, Math.min(255, Math.round(nb)));
+    d[i + 3] = Math.max(0, Math.min(255, Math.round(a * fgAlpha)));
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
 async function processEffectSheet(
   effectId: string,
   config: EffectSheetConfig
 ): Promise<void> {
   try {
     const img = await loadRawImage(config.sheetUrl);
-    const clean = stripWhiteBackground(imageToCanvas(img), {
-      cleanEnclosedPockets: false,
-      edgeInset: config.cellAligned ? 2 : 0,
-      floodMinWhite: config.cellAligned ? 242 : 228,
-      floodMaxChroma: config.cellAligned ? 14 : 30,
-    });
+    const rawCanvas = imageToCanvas(img);
+    const isMagenta = config.chromaKey === 'magenta';
+    const clean = isMagenta
+      ? stripMagentaBackground(rawCanvas)
+      : stripWhiteBackground(rawCanvas, {
+          cleanEnclosedPockets: false,
+          edgeInset: config.cellAligned ? 2 : 0,
+          floodMinWhite: config.cellAligned ? 242 : 228,
+          floodMaxChroma: config.cellAligned ? 14 : 30,
+        });
+
+    // Grade 2D (ex.: 3 colunas × 2 linhas = 6 quadros em ordem de leitura)
+    if (config.cols && config.rows && config.cols > 0 && config.rows > 0) {
+      const cols = config.cols;
+      const rows = config.rows;
+      const cellW = Math.floor(clean.width / cols);
+      const cellH = Math.floor(clean.height / rows);
+      const normalized: HTMLCanvasElement[] = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (normalized.length >= config.frames) break;
+          const sx = Math.round((c * clean.width) / cols);
+          const sy = Math.round((r * clean.height) / rows);
+          const sw = Math.min(cellW, clean.width - sx);
+          const sh = Math.min(cellH, clean.height - sy);
+          normalized.push(cropCanvasRegion(clean, sx, sy, Math.max(1, sw), Math.max(1, sh)));
+        }
+      }
+      effectAssetCache.set(effectId, {
+        frames: normalized,
+        width: cellW,
+        height: cellH,
+      });
+      notifyAssetListeners();
+      return;
+    }
 
     if (config.cellAligned && config.frames > 1) {
       const cols = config.frames;
@@ -2009,6 +2165,155 @@ function trimPanelBorder(canvas: HTMLCanvasElement, maxTrim = 22): HTMLCanvasEle
   return cropCanvasRegion(canvas, left, top, Math.max(10, right - left + 1), Math.max(10, bottom - top + 1));
 }
 
+const PRESERVE_BACKDROP_PORTRAIT_IDS = new Set<string>([
+  'ami_civil',
+  'sailor_mercury',
+  'tecna_winx',
+  'tecna_civil',
+  'makoto_civil',
+  'classroom_haruna',
+]);
+
+function sampleCornerNavyBg(imgData: ImageData): { r: number; g: number; b: number } {
+  const { width, height, data } = imgData;
+  const pts = [
+    [6, 6],
+    [Math.max(0, width - 7), 6],
+    [6, Math.max(0, height - 7)],
+    [Math.max(0, width - 7), Math.max(0, height - 7)],
+  ];
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (const [x, y] of pts) {
+    const p = (y * width + x) * 4;
+    r += data[p];
+    g += data[p + 1];
+    b += data[p + 2];
+  }
+  return { r: r / pts.length, g: g / pts.length, b: b / pts.length };
+}
+
+function isDividerPixelOnNavy(
+  r: number,
+  g: number,
+  b: number,
+  bg: { r: number; g: number; b: number }
+): boolean {
+  const dr = r - bg.r;
+  const dg = g - bg.g;
+  const db = b - bg.b;
+  const dist = Math.hypot(dr, dg, db);
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const chroma = maxC - minC;
+  const lum = (r + g + b) / 3;
+  // Thin neutral gray/silver/white divider OR pure black separator
+  const isNeutralDivider = dist > 26 && chroma < 48 && lum > 35;
+  const isBlackLine = lum < 6 && (bg.r + bg.g + bg.b) / 3 > 12;
+  return isNeutralDivider || isBlackLine;
+}
+
+function findNavyDividerGutter(
+  imgData: ImageData,
+  axis: 'x' | 'y',
+  approxCenter: number,
+  bg: { r: number; g: number; b: number }
+): { start: number; end: number; found: boolean } {
+  const { width, height, data } = imgData;
+  const span = axis === 'x' ? width : height;
+  const sampleCount = axis === 'x' ? height : width;
+  const radius = Math.max(18, Math.round(span * 0.025));
+  const minIdx = Math.max(4, Math.round(approxCenter - radius));
+  const maxIdx = Math.min(span - 5, Math.round(approxCenter + radius));
+
+  let bestStart = Math.round(approxCenter);
+  let bestEnd = Math.round(approxCenter);
+  let runStart = -1;
+  let longest = 0;
+
+  for (let i = minIdx; i <= maxIdx; i++) {
+    let dividerCount = 0;
+    let total = 0;
+    for (let s = 0; s < sampleCount; s += 2) {
+      const px = axis === 'x' ? i : s;
+      const py = axis === 'x' ? s : i;
+      const p = (py * width + px) * 4;
+      if (isDividerPixelOnNavy(data[p], data[p + 1], data[p + 2], bg)) {
+        dividerCount += 1;
+      }
+      total += 1;
+    }
+    const isLine = total > 0 && dividerCount / total > 0.62;
+    if (isLine) {
+      if (runStart === -1) runStart = i;
+      if (i - runStart + 1 > longest) {
+        longest = i - runStart + 1;
+        bestStart = runStart;
+        bestEnd = i;
+      }
+    } else {
+      runStart = -1;
+    }
+  }
+
+  return { start: bestStart, end: bestEnd, found: longest > 0 };
+}
+
+function trimNavyPanelBorder(
+  canvas: HTMLCanvasElement,
+  bg: { r: number; g: number; b: number },
+  maxTrim = 12
+): HTMLCanvasElement {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const { data } = ctx.getImageData(0, 0, w, h);
+
+  const isRowBorder = (y: number) => {
+    let hits = 0;
+    let total = 0;
+    for (let x = 0; x < w; x += 2) {
+      const p = (y * w + x) * 4;
+      if (isDividerPixelOnNavy(data[p], data[p + 1], data[p + 2], bg)) {
+        hits += 1;
+      }
+      total += 1;
+    }
+    return total > 0 && hits / total > 0.62;
+  };
+  const isColBorder = (x: number) => {
+    let hits = 0;
+    let total = 0;
+    for (let y = 0; y < h; y += 2) {
+      const p = (y * w + x) * 4;
+      if (isDividerPixelOnNavy(data[p], data[p + 1], data[p + 2], bg)) {
+        hits += 1;
+      }
+      total += 1;
+    }
+    return total > 0 && hits / total > 0.62;
+  };
+
+  let left = 0;
+  let right = w - 1;
+  let top = 0;
+  let bottom = h - 1;
+  while (left < maxTrim && isColBorder(left)) left++;
+  while (w - 1 - right < maxTrim && isColBorder(right)) right--;
+  while (top < maxTrim && isRowBorder(top)) top++;
+  while (h - 1 - bottom < maxTrim && isRowBorder(bottom)) bottom--;
+
+  if (left === 0 && top === 0 && right === w - 1 && bottom === h - 1) return canvas;
+  return cropCanvasRegion(
+    canvas,
+    left,
+    top,
+    Math.max(10, right - left + 1),
+    Math.max(10, bottom - top + 1)
+  );
+}
+
 async function processPortraitGrid(
   templateId: string,
   gridUrl: string
@@ -2018,6 +2323,34 @@ async function processPortraitGrid(
     const full = imageToCanvas(img);
     const ctx = full.getContext('2d', { willReadFrequently: true })!;
     const imgData = ctx.getImageData(0, 0, full.width, full.height);
+
+    if (PRESERVE_BACKDROP_PORTRAIT_IDS.has(templateId)) {
+      const bg = sampleCornerNavyBg(imgData);
+      const gx = findNavyDividerGutter(imgData, 'x', full.width / 2, bg);
+      const gy = findNavyDividerGutter(imgData, 'y', full.height / 2, bg);
+      const padX = gx.found ? 3 : 2;
+      const padY = gy.found ? 3 : 2;
+      const leftW = Math.max(10, gx.start - padX);
+      const rightX = Math.min(full.width - 10, gx.end + padX + 1);
+      const rightW = Math.max(10, full.width - rightX);
+      const topH = Math.max(10, gy.start - padY);
+      const botY = Math.min(full.height - 10, gy.end + padY + 1);
+      const botH = Math.max(10, full.height - botY);
+
+      const tl = trimNavyPanelBorder(cropCanvasRegion(full, 0, 0, leftW, topH), bg, 12);
+      const tr = trimNavyPanelBorder(cropCanvasRegion(full, rightX, 0, rightW, topH), bg, 12);
+      const bl = trimNavyPanelBorder(cropCanvasRegion(full, 0, botY, leftW, botH), bg, 12);
+      const br = trimNavyPanelBorder(cropCanvasRegion(full, rightX, botY, rightW, botH), bg, 12);
+
+      portraitAssetCache.set(templateId, {
+        neutral: tl.toDataURL('image/png'),
+        battle: tr.toDataURL('image/png'),
+        damage: bl.toDataURL('image/png'),
+        cutin: br.toDataURL('image/png'),
+      });
+      notifyAssetListeners();
+      return;
+    }
 
     const gx = findDividerGutter(imgData, 'x', full.width / 2);
     const gy = findDividerGutter(imgData, 'y', full.height / 2);
@@ -3501,12 +3834,14 @@ async function processAmiCivilBundle(
     },
   };
 
-  portraitAssetCache.set(templateId, {
-    neutral: amiCivilCache.portraits.neutral,
-    battle: amiCivilCache.portraits.pen,
-    damage: amiCivilCache.portraits.startled,
-    cutin: amiCivilCache.portraits.pen,
-  });
+  if (!PRESERVE_BACKDROP_PORTRAIT_IDS.has(templateId)) {
+    portraitAssetCache.set(templateId, {
+      neutral: amiCivilCache.portraits.neutral,
+      battle: amiCivilCache.portraits.pen,
+      damage: amiCivilCache.portraits.startled,
+      cutin: amiCivilCache.portraits.pen,
+    });
+  }
 
   const processed: ProcessedCharacterAssets = {
     idle: {
@@ -3538,6 +3873,186 @@ async function processAmiCivilBundle(
     anchorX,
     anchorY,
     walkFps: 8,
+    smoothRender: true,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
+/**
+ * Chroma-key cirúrgico para sprites de personagem em fundo magenta puro (#FF00FF):
+ * usa flood-fill a partir das bordas da célula + tolerância estrita para neon magenta,
+ * preservando integralmente cabelos rosa-framboesa, olhos e roupas lilás/verde sem halo.
+ */
+function stripPureMagentaKeyForCharacter(src: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  const imgData = ctx.getImageData(0, 0, out.width, out.height);
+  const d = imgData.data;
+  const w = out.width;
+  const h = out.height;
+
+  const isBorderMagenta = (r: number, g: number, b: number): boolean =>
+    r > 180 && b > 175 && g < 110 && Math.min(r, b) - g > 90;
+
+  const isEnclosedPureMagenta = (r: number, g: number, b: number): boolean =>
+    r > 215 && b > 210 && g < 72 && Math.min(r, b) - g > 145;
+
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0;
+  let tail = 0;
+
+  const enqueue = (x: number, y: number) => {
+    const idx = y * w + x;
+    if (visited[idx]) return;
+    const p = idx * 4;
+    if (isBorderMagenta(d[p], d[p + 1], d[p + 2])) {
+      visited[idx] = 1;
+      queue[tail++] = idx;
+    }
+  };
+
+  for (let x = 0; x < w; x++) {
+    enqueue(x, 0);
+    enqueue(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    enqueue(0, y);
+    enqueue(w - 1, y);
+  }
+
+  while (head < tail) {
+    const idx = queue[head++];
+    const x = idx % w;
+    const y = (idx - x) / w;
+    if (x > 0) enqueue(x - 1, y);
+    if (x < w - 1) enqueue(x + 1, y);
+    if (y > 0) enqueue(x, y - 1);
+    if (y < h - 1) enqueue(x, y + 1);
+  }
+
+  for (let idx = 0; idx < w * h; idx++) {
+    const p = idx * 4;
+    if (visited[idx] || isEnclosedPureMagenta(d[p], d[p + 1], d[p + 2])) {
+      d[p] = 0;
+      d[p + 1] = 0;
+      d[p + 2] = 0;
+      d[p + 3] = 0;
+    }
+  }
+
+  // Suaviza franja residual de 1px em contato direto com o magenta removido
+  const alphaCopy = new Uint8Array(w * h);
+  for (let idx = 0; idx < w * h; idx++) alphaCopy[idx] = d[idx * 4 + 3];
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (alphaCopy[idx] === 0) continue;
+      const touchesBg =
+        alphaCopy[idx - 1] === 0 ||
+        alphaCopy[idx + 1] === 0 ||
+        alphaCopy[idx - w] === 0 ||
+        alphaCopy[idx + w] === 0;
+      if (!touchesBg) continue;
+      const p = idx * 4;
+      const r = d[p];
+      const g = d[p + 1];
+      const b = d[p + 2];
+      const excess = Math.min(r, b) - g;
+      if (excess > 75 && r > 150 && b > 145) {
+        d[p + 3] = Math.round(d[p + 3] * 0.25);
+        d[p] = Math.max(0, Math.min(255, g + 18));
+        d[p + 2] = Math.max(0, Math.min(255, g + 22));
+      } else if (excess > 45 && b > 135 && r > 140) {
+        d[p + 2] = Math.round(b * 0.72);
+        d[p] = Math.round(r * 0.78);
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  const bbox = computeTightBBox(imgData, 0, 0, w - 1, h - 1);
+  if (!bbox) return out;
+  const cw = Math.max(1, bbox.maxX - bbox.minX + 1);
+  const ch = Math.max(1, bbox.maxY - bbox.minY + 1);
+  return cropCanvasRegion(out, bbox.minX, bbox.minY, cw, ch);
+}
+
+async function processTecnaCivilBundle(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig,
+  insetPct = 0.025
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const full = imageToCanvas(img);
+  const ss = Math.max(1, bundle.supersample ?? 2);
+  const frameW = NORM_W * ss;
+  const frameH = NORM_H * ss;
+  const anchorX = NORM_ANCHOR_X * ss;
+  const anchorY = NORM_ANCHOR_Y * ss;
+  const normOpts = { frameW, frameH, anchorX, anchorY, smooth: true };
+
+  // Grade estrita 3 colunas x 2 linhas (apara bordas divisórias finas)
+  const cellW = full.width / 3;
+  const cellH = full.height / 2;
+  const insetX = Math.max(2, Math.round(cellW * insetPct));
+  const insetY = Math.max(2, Math.round(cellH * insetPct));
+
+  const rawFrames: HTMLCanvasElement[] = [];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 3; col++) {
+      const sx = Math.round(col * cellW) + insetX;
+      const sy = Math.round(row * cellH) + insetY;
+      const sw = Math.max(16, Math.round(cellW) - insetX * 2);
+      const sh = Math.max(16, Math.round(cellH) - insetY * 2);
+      const cell = cropCanvasRegion(full, sx, sy, sw, sh);
+      rawFrames.push(stripPureMagentaKeyForCharacter(cell));
+    }
+  }
+
+  // Ordem de leitura: 0-1 = baixo/frente, 2-3 = cima/costas, 4-5 = direita (espelho p/ esquerda)
+  const avgH =
+    rawFrames.reduce((sum, c) => sum + c.height, 0) / Math.max(1, rawFrames.length);
+  const scale = (96 * ss) / Math.max(1, avgH);
+
+  const down0 = normalizeCharacterFrame(rawFrames[0], scale, 0, normOpts);
+  const down1 = normalizeCharacterFrame(rawFrames[1], scale, 0, normOpts);
+  const up0 = normalizeCharacterFrame(rawFrames[2], scale, 0, normOpts);
+  const up1 = normalizeCharacterFrame(rawFrames[3], scale, 0, normOpts);
+  const right0 = normalizeCharacterFrame(rawFrames[4], scale, 0, normOpts);
+  const right1 = normalizeCharacterFrame(rawFrames[5], scale, 0, normOpts);
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: down0,
+      up: up0,
+      right: right0,
+      left: mirrorCanvasHorizontal(right0),
+    },
+    walk: {
+      down: [down0, down1],
+      up: [up0, up1],
+      right: [right0, right1],
+    },
+    melee: [right0, right1],
+    cast: [down0],
+    damage: [down0],
+    guard: [down0],
+    defeat: [down0],
+    extraPoses: {
+      talk: [down0],
+    },
+    frameWidth: frameW,
+    frameHeight: frameH,
+    anchorX,
+    anchorY,
+    walkFps: 6,
     smoothRender: true,
   };
 

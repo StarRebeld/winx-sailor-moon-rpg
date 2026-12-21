@@ -45,7 +45,7 @@ export const TurnOrderStrip: React.FC<TurnOrderStripProps> = ({
                   : 'border border-rose-400/55 bg-[#2A102B]/90 hover:border-rose-300'
               } ${entry.acted ? 'opacity-45 grayscale-[35%]' : ''}`}
             >
-              <div className="w-[clamp(22px,4.2cqh,30px)] h-[clamp(22px,4.2cqh,30px)] rounded-[4px] overflow-hidden bg-[#0D1330]">
+              <div className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-[4px] overflow-hidden bg-[#0D1330]">
                 <PortraitAvatar
                   templateId={entry.templateId}
                   name={entry.name}
@@ -59,12 +59,12 @@ export const TurnOrderStrip: React.FC<TurnOrderStripProps> = ({
                 />
               </div>
               {entry.acted && (
-                <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 border border-[#0A0F28] flex items-center justify-center">
-                  <Check className="w-2 h-2 text-white stroke-[3]" />
+                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 border border-[#0A0F28] flex items-center justify-center">
+                  <Check className="w-2.5 h-2.5 text-white stroke-[3]" />
                 </span>
               )}
               {entry.stunned && !entry.acted && (
-                <span className="absolute -top-1 -right-1 px-0.5 rounded bg-yellow-400 text-[#090B1A] text-[7px] font-black leading-tight">
+                <span className="absolute -top-1 -right-1 px-1 rounded bg-yellow-400 text-[#090B1A] text-[10px] font-black leading-tight">
                   !
                 </span>
               )}
@@ -78,13 +78,13 @@ export const TurnOrderStrip: React.FC<TurnOrderStripProps> = ({
         onClick={onToggleEnemySpeed}
         aria-label={`Velocidade do turno inimigo: ${enemySpeed}x`}
         title={enemySpeed === 2 ? 'Turno inimigo rápido (2×)' : 'Turno inimigo normal (1×)'}
-        className={`h-[clamp(22px,4.2cqh,30px)] px-1.5 rounded-md border font-mono-nums text-[clamp(8px,1.45cqh,10px)] font-extrabold flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors ${
+        className={`h-[clamp(28px,5.2cqh,38px)] px-2 rounded-md border font-mono-nums text-[clamp(12px,1.9cqh,14px)] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
           enemySpeed === 2
             ? 'bg-amber-400/95 border-amber-200 text-[#090B1A]'
-            : 'bg-[#141D48] hover:bg-[#1E2A64] border-purple-300/40 text-amber-100'
+            : 'bg-[#141D48] hover:bg-[#1E2A64] border-purple-300/45 text-amber-100'
         }`}
       >
-        <FastForward className="w-3 h-3 shrink-0" />
+        <FastForward className="w-3.5 h-3.5 shrink-0" />
         <span>{enemySpeed}×</span>
       </button>
     </div>

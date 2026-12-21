@@ -228,6 +228,7 @@ export type BattlePhase =
   | 'chapter1_end'
   | 'chapter2_4a'
   | 'chapter2_4b'
+  | 'chapter3_school'
   | 'player'
   | 'animating'
   | 'enemy'
@@ -362,6 +363,10 @@ export interface ExplorationRenderState {
   classroomBellRung?: boolean;
   amiPose?: AmiCivilPose;
   zenithInspectedIds?: Array<'turret' | 'tecna' | 'portal'>;
+  schoolFloor?: 0 | 1 | 2;
+  courtyardBentoDone?: boolean;
+  darkPortalActive?: boolean;
+  darkPortalPos?: { x: number; y: number } | null;
   nearbyPrompt: string | null;
 }
 
@@ -571,7 +576,12 @@ export type ExplorationSceneId =
   | '2e_escola'
   | '3a_sala'
   | '4a_zenite'
-  | '4b_zenite';
+  | '4b_zenite'
+  | '3b_hall'
+  | '3b_corredor_1f'
+  | '3b_corredor_2f'
+  | '3c_patio'
+  | '3d_telhado';
 
 export interface PlazaMonsterPatrol {
   id: string;
@@ -607,6 +617,8 @@ export interface SavedExplorationSnapshot {
   bedMade?: boolean;
   cutsceneDone2A?: boolean;
   defeatedPlazaMonsterIds?: string[];
+  courtyardBentoDone?: boolean;
+  darkPortalActive?: boolean;
 }
 
 export interface SavedGameState {
@@ -623,7 +635,8 @@ export interface SavedGameState {
     | 'salao_dourado'
     | 'rua_toquio_battle'
     | 'praca_comercial_battle'
-    | 'plataforma_zenite_battle';
+    | 'plataforma_zenite_battle'
+    | 'escola_telhado_battle';
   coins?: number;
   inventory?: InventoryItem[];
   heroProgress?: HeroProgressMap;

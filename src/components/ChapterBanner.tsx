@@ -291,7 +291,7 @@ export const ChapterBanner: React.FC<ChapterBannerProps> = ({ banner, onSkip }) 
 
         <div className="relative flex flex-col items-center text-center">
           {/* Subtítulo da Temporada / Número */}
-          <p className="font-sans text-[clamp(10px,1.8cqh,14px)] font-semibold tracking-[0.28em] text-amber-200/95 uppercase drop-shadow-[0_1px_8px_rgba(250,204,21,0.4)]">
+          <p className="font-sans text-[clamp(13px,2.2cqh,16px)] font-semibold tracking-[0.26em] text-amber-200/95 uppercase drop-shadow-[0_1px_8px_rgba(250,204,21,0.4)]">
             {banner.subtitle}
           </p>
 
@@ -319,7 +319,7 @@ export const ChapterBanner: React.FC<ChapterBannerProps> = ({ banner, onSkip }) 
       </div>
 
       {/* Indicação discreta para pular */}
-      <span className="pointer-events-none absolute bottom-[clamp(14px,3.2cqh,28px)] font-sans text-[clamp(10px,1.55cqh,12.5px)] tracking-[0.14em] text-amber-100/65">
+      <span className="pointer-events-none absolute bottom-[clamp(14px,3.2cqh,28px)] font-sans text-[clamp(13px,2cqh,15px)] tracking-[0.14em] text-amber-100/80">
         Toque para pular
       </span>
     </div>

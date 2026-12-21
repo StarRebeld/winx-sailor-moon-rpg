@@ -21,7 +21,19 @@ export interface InteractZoneRect {
 }
 
 export interface Scene25DConfig {
-  id: '1a_quarto' | '1b_terreo' | '2a_tokyo' | '2d_praca' | '2e_escola' | '3a_sala' | '4b_zenite';
+  id:
+    | '1a_quarto'
+    | '1b_terreo'
+    | '2a_tokyo'
+    | '2d_praca'
+    | '2e_escola'
+    | '3a_sala'
+    | '4b_zenite'
+    | '3b_hall'
+    | '3b_corredor_1f'
+    | '3b_corredor_2f'
+    | '3c_patio'
+    | '3d_telhado';
   walkablePolygons: PolygonCollider[];
   solidPolygons: PolygonCollider[];
   cameraBounds: { minX: number; maxX: number; minY: number; maxY: number };
@@ -1192,6 +1204,315 @@ export const SCENE_4B_25D: Scene25DConfig = {
   solidPolygons: [],
 };
 
+export const SCHOOL_CH3_TRIGGERS = {
+  hall: {
+    startSpot: { x: 225, y: 618 },
+    stellaStartSpot: { x: 282, y: 626 },
+    courtyardDoor: { minX: 72, maxX: 332, minY: 196, maxY: 266, spawn: { x: 198, y: 274 } },
+    stairsUp1F: { minX: 1038, maxX: 1265, minY: 215, maxY: 392, spawn: { x: 1015, y: 318 } },
+    classLeft: { x: 195, y: 650 },
+    classRight: { x: 1055, y: 650 },
+    darkPortalPos: { x: 642, y: 425 },
+  },
+  corridor: {
+    stairsDown: { minX: 25, maxX: 262, minY: 212, maxY: 294, spawn: { x: 195, y: 306 } },
+    stairsUp: { minX: 1018, maxX: 1255, minY: 212, maxY: 294, spawn: { x: 1085, y: 306 } },
+    darkPortalPos: { x: 642, y: 425 },
+  },
+  courtyard: {
+    hallDoor: { minX: 158, maxX: 326, minY: 145, maxY: 214, spawn: { x: 242, y: 224 } },
+    makotoSpot: { x: 450, y: 432, interactRadius: 112 },
+    bunnyCutsceneSpot: { x: 355, y: 435 },
+    stellaCutsceneSpot: { x: 322, y: 482 },
+    fountainPos: { x: 850, y: 390 },
+    darkPortalPos: { x: 640, y: 392 },
+  },
+  rooftop: {
+    stairsDoor: { minX: 215, maxX: 395, minY: 170, maxY: 238, spawn: { x: 304, y: 252 } },
+    centerSpot: { x: 640, y: 382 },
+    darkPortalPos: { x: 880, y: 378 },
+  },
+} as const;
+
+export const SCHOOL_CH3_STUDENT_DEFS = {
+  hall: [
+    {
+      id: 'ch3_hall_s1',
+      variant: 0 as const,
+      speedPxPerSec: 46,
+      waypoints: [
+        { x: 430, y: 350 },
+        { x: 890, y: 350 },
+        { x: 890, y: 485 },
+        { x: 430, y: 485 },
+      ],
+    },
+    {
+      id: 'ch3_hall_s2',
+      variant: 1 as const,
+      speedPxPerSec: 42,
+      waypoints: [
+        { x: 960, y: 540 },
+        { x: 560, y: 540 },
+        { x: 560, y: 345 },
+        { x: 960, y: 345 },
+      ],
+    },
+    {
+      id: 'ch3_hall_s3',
+      variant: 2 as const,
+      speedPxPerSec: 36,
+      waypoints: [
+        { x: 185, y: 320 },
+        { x: 265, y: 440 },
+        { x: 185, y: 520 },
+        { x: 265, y: 440 },
+      ],
+    },
+  ],
+  corridor: [
+    {
+      id: 'ch3_cor_s1',
+      variant: 0 as const,
+      speedPxPerSec: 44,
+      waypoints: [
+        { x: 300, y: 335 },
+        { x: 980, y: 335 },
+      ],
+    },
+    {
+      id: 'ch3_cor_s2',
+      variant: 1 as const,
+      speedPxPerSec: 38,
+      waypoints: [
+        { x: 920, y: 520 },
+        { x: 360, y: 520 },
+      ],
+    },
+    {
+      id: 'ch3_cor_s3',
+      variant: 2 as const,
+      speedPxPerSec: 34,
+      waypoints: [
+        { x: 540, y: 435 },
+        { x: 760, y: 435 },
+      ],
+    },
+  ],
+  courtyard: [
+    {
+      id: 'ch3_yard_s1',
+      variant: 1 as const,
+      speedPxPerSec: 34,
+      waypoints: [
+        { x: 590, y: 245 },
+        { x: 960, y: 245 },
+      ],
+    },
+    {
+      id: 'ch3_yard_s2',
+      variant: 0 as const,
+      speedPxPerSec: 38,
+      waypoints: [
+        { x: 640, y: 575 },
+        { x: 1020, y: 575 },
+        { x: 1020, y: 485 },
+        { x: 640, y: 485 },
+      ],
+    },
+    {
+      id: 'ch3_yard_s3',
+      variant: 2 as const,
+      speedPxPerSec: 32,
+      waypoints: [
+        { x: 240, y: 585 },
+        { x: 350, y: 585 },
+        { x: 240, y: 345 },
+        { x: 240, y: 585 },
+      ],
+    },
+  ],
+} as const;
+
+export const SCENE_3B_HALL_25D: Scene25DConfig = {
+  id: '3b_hall',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 24,
+  walkablePolygons: [
+    {
+      id: 'hall_main_floor',
+      points: [
+        { x: 24, y: 235 },
+        { x: 1055, y: 235 },
+        { x: 1055, y: 392 },
+        { x: 1255, y: 392 },
+        { x: 1255, y: 660 },
+        { x: 24, y: 660 },
+      ],
+    },
+    {
+      id: 'hall_courtyard_door',
+      points: [
+        { x: 76, y: 196 },
+        { x: 326, y: 196 },
+        { x: 326, y: 255 },
+        { x: 76, y: 255 },
+      ],
+    },
+    {
+      id: 'hall_right_stairs',
+      points: [
+        { x: 1035, y: 215 },
+        { x: 1255, y: 215 },
+        { x: 1255, y: 405 },
+        { x: 1035, y: 405 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      id: 'hall_lockers',
+      points: [
+        { x: 522, y: 195 },
+        { x: 832, y: 195 },
+        { x: 832, y: 274 },
+        { x: 522, y: 274 },
+      ],
+    },
+  ],
+};
+
+export const SCENE_3B_CORRIDOR_25D: Scene25DConfig = {
+  id: '3b_corredor_1f',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 24,
+  walkablePolygons: [
+    {
+      id: 'corridor_main_floor',
+      points: [
+        { x: 24, y: 230 },
+        { x: 1256, y: 230 },
+        { x: 1256, y: 660 },
+        { x: 24, y: 660 },
+      ],
+    },
+    {
+      id: 'corridor_left_stairs',
+      points: [
+        { x: 28, y: 212 },
+        { x: 260, y: 212 },
+        { x: 260, y: 260 },
+        { x: 28, y: 260 },
+      ],
+    },
+    {
+      id: 'corridor_right_stairs',
+      points: [
+        { x: 1020, y: 212 },
+        { x: 1254, y: 212 },
+        { x: 1254, y: 260 },
+        { x: 1020, y: 260 },
+      ],
+    },
+  ],
+  solidPolygons: [],
+};
+
+export const SCENE_3C_COURTYARD_25D: Scene25DConfig = {
+  id: '3c_patio',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 24,
+  walkablePolygons: [
+    {
+      id: 'courtyard_main',
+      points: [
+        { x: 118, y: 185 },
+        { x: 1218, y: 185 },
+        { x: 1218, y: 650 },
+        { x: 118, y: 650 },
+      ],
+    },
+    {
+      id: 'courtyard_hall_door',
+      points: [
+        { x: 162, y: 145 },
+        { x: 322, y: 145 },
+        { x: 322, y: 210 },
+        { x: 162, y: 210 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      id: 'courtyard_fountain',
+      points: [
+        { x: 740, y: 310 },
+        { x: 960, y: 310 },
+        { x: 960, y: 472 },
+        { x: 740, y: 472 },
+      ],
+    },
+    {
+      id: 'courtyard_table_nw',
+      points: [
+        { x: 332, y: 300 },
+        { x: 492, y: 300 },
+        { x: 492, y: 382 },
+        { x: 332, y: 382 },
+      ],
+    },
+    {
+      id: 'courtyard_table_sw',
+      points: [
+        { x: 405, y: 458 },
+        { x: 572, y: 458 },
+        { x: 572, y: 546 },
+        { x: 405, y: 546 },
+      ],
+    },
+    {
+      id: 'courtyard_table_e',
+      points: [
+        { x: 1072, y: 335 },
+        { x: 1220, y: 335 },
+        { x: 1220, y: 432 },
+        { x: 1072, y: 432 },
+      ],
+    },
+  ],
+};
+
+export const SCENE_3D_ROOFTOP_25D: Scene25DConfig = {
+  id: '3d_telhado',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 24,
+  walkablePolygons: [
+    {
+      id: 'rooftop_deck',
+      points: [
+        { x: 112, y: 205 },
+        { x: 1175, y: 205 },
+        { x: 1210, y: 580 },
+        { x: 76, y: 580 },
+      ],
+    },
+    {
+      id: 'rooftop_stair_door',
+      points: [
+        { x: 222, y: 170 },
+        { x: 386, y: 170 },
+        { x: 386, y: 225 },
+        { x: 222, y: 225 },
+      ],
+    },
+  ],
+  solidPolygons: [],
+};
+
 export function getScene25DConfig(
   scene: ExplorationSceneId
 ): Scene25DConfig {
@@ -1201,6 +1522,10 @@ export function getScene25DConfig(
   if (scene === '2e_escola') return SCENE_2E_25D;
   if (scene === '3a_sala') return SCENE_3A_25D;
   if (scene === '4b_zenite') return SCENE_4B_25D;
+  if (scene === '3b_hall') return SCENE_3B_HALL_25D;
+  if (scene === '3b_corredor_1f' || scene === '3b_corredor_2f') return SCENE_3B_CORRIDOR_25D;
+  if (scene === '3c_patio') return SCENE_3C_COURTYARD_25D;
+  if (scene === '3d_telhado') return SCENE_3D_ROOFTOP_25D;
   return SCENE_2A_25D;
 }
 
@@ -1214,7 +1539,12 @@ export function getFootHitbox25D(
     scene === '2e_escola' ||
     scene === '3a_sala' ||
     scene === '4a_zenite' ||
-    scene === '4b_zenite'
+    scene === '4b_zenite' ||
+    scene === '3b_hall' ||
+    scene === '3b_corredor_1f' ||
+    scene === '3b_corredor_2f' ||
+    scene === '3c_patio' ||
+    scene === '3d_telhado'
   ) {
     return { halfW: 9, height: 11 };
   }

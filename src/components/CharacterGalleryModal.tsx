@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { CHARACTER_ASSETS } from '../config/assetRegistry';
+import { CHARACTER_ASSETS, CLASSROOM_3A_SHEET_URL } from '../config/assetRegistry';
 import {
   createAmiCivilUnit,
   createBerylUnit,
@@ -11,6 +11,8 @@ import {
   createMegaTrixBoss,
   createPrologueBattleEnemies,
   createSailorMercuryUnit,
+  createTecnaCivilUnit,
+  createMakotoCivilUnit,
   createTecnaWinxUnit,
   createZenithDroneUnit,
   createZenithRobotUnit,
@@ -19,6 +21,7 @@ import type { PortraitMood, SpriteAnimState, Unit } from '../game/types';
 import { getCharacterSpriteSheet } from '../canvas/spriteGenerator';
 import {
   getProcessedCharacterAssets,
+  getProcessedClassroom3ASheet,
   resolveCharacterFrame,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
@@ -71,6 +74,33 @@ const SpritePreview: React.FC<{
       const processed = slot.spriteBundle
         ? getProcessedCharacterAssets(templateId, slot.spriteBundle)
         : null;
+
+      if (templateId === 'classroom_haruna') {
+        const sheet3a = getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
+        if (sheet3a) {
+          ctx.imageSmoothingEnabled = true;
+          const poseImg =
+            animState === 'angry'
+              ? sheet3a.haruna.angry
+              : animState === 'talk'
+              ? sheet3a.haruna.explaining
+              : sheet3a.haruna.idle;
+          const ratio = poseImg.width / Math.max(1, poseImg.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.drawImage(
+            poseImg,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
 
       if (processed) {
         const frame = resolveCharacterFrame(
@@ -144,9 +174,41 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createBunnyCivilUnit(),
     createLunaUnit(),
     createIkukoUnit(),
+    {
+      id: 'npc_classroom_haruna',
+      templateId: 'classroom_haruna',
+      name: 'Professora Haruna',
+      title: 'Professora · Escola Juuban',
+      series: 'Sailor Moon',
+      faction: 'ally',
+      x: 0,
+      y: 0,
+      renderX: 0,
+      renderY: 0,
+      hp: 80,
+      maxHp: 80,
+      mp: 30,
+      maxMp: 30,
+      atk: 8,
+      mag: 10,
+      def: 8,
+      res: 10,
+      mov: 3,
+      spd: 10,
+      hasMoved: false,
+      hasActed: false,
+      animState: 'idle',
+      animTimer: 0,
+      direction: 'down',
+      hitFlashTimer: 0,
+      lore: 'Professora dedicada da turma de Bunny na Escola Juuban. Rigorosa com atrasos e notas baixas, mas acolhedora com alunas novas como Stella.',
+      skills: [],
+    },
     createAmiCivilUnit(),
     createSailorMercuryUnit(),
+    createTecnaCivilUnit(),
     createTecnaWinxUnit(),
+    createMakotoCivilUnit(),
     createZenithDroneUnit(1, 7, 1),
     createZenithRobotUnit(1, 8, 2),
   ];
@@ -160,9 +222,6 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     Boolean(
       (CHARACTER_ASSETS[current.templateId] ?? CHARACTER_ASSETS.galaxia).portraitGridUrl
     ) ||
-    current.templateId === 'ami_civil' ||
-    current.templateId === 'sailor_mercury' ||
-    current.templateId === 'tecna_winx' ||
     current.templateId === 'zenith_drone' ||
     current.templateId === 'zenith_robot';
 
@@ -176,10 +235,10 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
       <div className="w-full max-w-[min(896px,95cqw)] max-h-[92cqh] rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl flex flex-col overflow-hidden">
         <div className="shrink-0 flex items-center justify-between px-3.5 py-2 sm:px-5 sm:py-3 border-b border-slate-700/70">
           <div className="min-w-0">
-            <h2 className="font-display text-base sm:text-xl font-bold text-amber-200 truncate">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-amber-200 truncate">
               Galeria de Personagens
             </h2>
-            <p className="text-[10.5px] sm:text-xs text-slate-300 truncate">
+            <p className="text-[12.5px] sm:text-sm text-slate-200 truncate">
               Elenco Dimensional · Retratos HD, Sprites e Slots Customizáveis
             </p>
           </div>
@@ -220,10 +279,10 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[11px] sm:text-sm font-bold truncate">
+                    <div className="text-[13px] sm:text-sm font-bold truncate">
                       {char.name}
                     </div>
-                    <div className="text-[9.5px] sm:text-[11px] text-slate-400 truncate">
+                    <div className="text-[12px] sm:text-[13px] text-slate-300 truncate">
                       {char.series} · {char.faction === 'ally' ? 'Aliada' : 'Inimiga'}
                     </div>
                   </div>
@@ -297,16 +356,57 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                             : m.mood === 'damage'
                             ? 'Surpresa'
                             : 'Acenando'
+                          : current.templateId === 'ami_civil'
+                          ? m.mood === 'neutral'
+                            ? 'Neutra'
+                            : m.mood === 'battle'
+                            ? 'Analisando'
+                            : m.mood === 'damage'
+                            ? 'Choque'
+                            : 'Determinada'
+                          : current.templateId === 'classroom_haruna'
+                          ? m.mood === 'neutral'
+                            ? 'Neutra'
+                            : m.mood === 'battle'
+                            ? 'Brava'
+                            : m.mood === 'damage'
+                            ? 'Choque'
+                            : 'Explicando'
+                          : current.templateId === 'tecna_civil'
+                          ? m.mood === 'neutral'
+                            ? 'Neutra'
+                            : m.mood === 'battle'
+                            ? 'PDA'
+                            : m.mood === 'damage'
+                            ? 'Choque'
+                            : 'Determinada'
+                          : current.templateId === 'makoto_civil'
+                          ? m.mood === 'neutral'
+                            ? 'Neutra'
+                            : m.mood === 'battle'
+                            ? 'Bentô'
+                            : m.mood === 'damage'
+                            ? 'Assustada'
+                            : 'Caneta Júpiter'
+                          : current.templateId === 'sailor_mercury' ||
+                            current.templateId === 'tecna_winx'
+                          ? m.mood === 'neutral'
+                            ? 'Neutra'
+                            : m.mood === 'battle'
+                            ? 'Batalha'
+                            : m.mood === 'damage'
+                            ? 'Choque'
+                            : 'Cut-In'
                           : m.label;
                       return (
                         <button
                           key={m.mood}
                           type="button"
                           onClick={() => setPreviewMood(m.mood)}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer border ${
+                          className={`px-2 py-1 rounded text-[12px] sm:text-[13px] font-semibold cursor-pointer border ${
                             previewMood === m.mood
                               ? 'bg-amber-400 text-[#080B1A] border-amber-200'
-                              : 'bg-[#12183A] text-slate-300 border-slate-700 hover:border-amber-300/50'
+                              : 'bg-[#12183A] text-slate-200 border-slate-600 hover:border-amber-300/60'
                           }`}
                         >
                           {label}
@@ -320,10 +420,10 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-xl font-bold text-amber-100">
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-amber-100">
                       {current.name}
                     </h3>
-                    <p className="text-xs text-purple-200">
+                    <p className="text-[13px] sm:text-sm text-purple-200">
                       {current.title} · {current.series}
                     </p>
                   </div>
@@ -368,16 +468,28 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                         { state: 'cheer' as const, label: 'Acenando' },
                         { state: 'cook' as const, label: 'Fogão' },
                       ]
+                    : current.templateId === 'classroom_haruna'
+                    ? [
+                        { state: 'idle' as const, label: 'Normal' },
+                        { state: 'talk' as const, label: 'Explicando' },
+                        { state: 'angry' as const, label: 'Brava' },
+                      ]
+                    : current.templateId === 'tecna_civil' ||
+                      current.templateId === 'makoto_civil'
+                    ? [
+                        { state: 'idle' as const, label: 'Frente' },
+                        { state: 'walk' as const, label: 'Andar' },
+                      ]
                     : PREVIEW_POSES
                   ).map((p) => (
                     <button
                       key={p.state}
                       type="button"
                       onClick={() => setPreviewPose(p.state)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                      className={`px-2.5 py-1 rounded text-[12px] sm:text-[13px] font-semibold border cursor-pointer ${
                         previewPose === p.state
                           ? 'bg-purple-500 text-white border-purple-300'
-                          : 'bg-[#12183A] text-slate-300 border-slate-700 hover:border-purple-300/50'
+                          : 'bg-[#12183A] text-slate-200 border-slate-600 hover:border-purple-300/60'
                       }`}
                     >
                       {p.label}
@@ -385,7 +497,7 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                   ))}
                 </div>
 
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <p className="text-[13.5px] sm:text-[15px] text-slate-200 leading-relaxed">
                   {current.lore}
                 </p>
 
@@ -399,10 +511,10 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                   ].map(([label, val]) => (
                     <div
                       key={String(label)}
-                      className="rounded-lg bg-[#12183A] border border-slate-700/60 py-1.5"
+                      className="rounded-lg bg-[#12183A] border border-slate-600/70 py-1.5"
                     >
-                      <div className="text-[10px] text-slate-400">{label}</div>
-                      <div className="text-sm font-bold text-amber-200">{val}</div>
+                      <div className="text-[12px] sm:text-[13px] font-semibold text-slate-300">{label}</div>
+                      <div className="text-[15px] sm:text-base font-bold text-amber-200">{val}</div>
                     </div>
                   ))}
                 </div>
@@ -410,36 +522,36 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold text-slate-300 mb-2">
+              <h4 className="text-[13.5px] sm:text-sm font-bold text-slate-200 mb-2">
                 Habilidades Mágicas ({current.skills.length})
               </h4>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {current.skills.map((sk, idx) => (
                   <div
                     key={sk.id}
-                    className={`rounded-xl px-3 py-2 border ${
+                    className={`rounded-xl px-3 py-2.5 border ${
                       idx === 3 && sk.isSupreme
                         ? 'bg-[#1A1530] border-amber-300/75 shadow-[0_0_12px_rgba(250,204,21,0.2)]'
                         : 'bg-[#111634] border-slate-700/60'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-amber-100 truncate">
+                        <span className="text-[13.5px] sm:text-sm font-bold text-amber-100 truncate">
                           {sk.name}
                         </span>
                         {idx === 3 && sk.isSupreme && (
-                          <span className="text-[8px] font-extrabold tracking-wider px-1 py-0.5 rounded bg-amber-400/25 text-amber-300 border border-amber-300/60 shrink-0 leading-none">
+                          <span className="text-[10.5px] font-extrabold tracking-wide px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-300 border border-amber-300/60 shrink-0 leading-none">
                             SUPREMA
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] font-mono-nums text-sky-300 shrink-0">
+                      <span className="text-[12.5px] sm:text-[13px] font-mono-nums font-semibold text-sky-300 shrink-0">
                         {sk.mpCost} MP · Alc {sk.minRange}-{sk.maxRange}
                         {sk.aoeRadius ? ` · ${sk.aoeRadius * 2 + 1}x${sk.aoeRadius * 2 + 1}` : ''}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[13px] text-slate-200/90 mt-1 leading-snug">
                       {sk.description}
                     </p>
                   </div>
@@ -447,12 +559,12 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#070A18] border border-slate-800 px-3.5 py-2.5 text-[11px] text-slate-400">
+            <div className="rounded-xl bg-[#070A18] border border-slate-800 px-3.5 py-2.5 text-[12.5px] sm:text-[13px] text-slate-300">
               Slot de Asset Customizável:{' '}
               <span className="font-mono-nums text-amber-200">
                 CHARACTER_ASSETS.{current.templateId}
               </span>{' '}
-              em <span className="text-slate-300">src/config/assetRegistry.ts</span>
+              em <span className="text-slate-200">src/config/assetRegistry.ts</span>
             </div>
           </div>
         </div>

@@ -50,7 +50,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           <h2 className="font-display text-xl sm:text-2xl font-bold text-amber-200 leading-tight">
             Batalha Pausada
           </h2>
-          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+          <p className="text-[13px] sm:text-sm text-slate-200 leading-snug">
             Seu progresso tático é salvo automaticamente a cada turno.
           </p>
 
@@ -58,7 +58,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={onResume}
-              className="min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[40px] sm:min-h-[44px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-[14px] sm:text-[15px] flex items-center justify-center gap-2 cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Continuar</span>
@@ -67,7 +67,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <Settings className="w-4 h-4 text-amber-300" />
               <span>Configurações</span>
@@ -76,7 +76,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={onRestart}
-              className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1B2352] border border-purple-400/35 text-slate-100 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 text-sky-300" />
               <span>{restartLabel}</span>
@@ -85,7 +85,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={onReturnTitle}
-              className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <Home className="w-4 h-4" />
               <span>Voltar ao Menu Inicial</span>
@@ -130,13 +130,13 @@ export const PrologueEndModal: React.FC<PrologueEndModalProps> = ({
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400/15 border border-amber-300/50 flex items-center justify-center">
             <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300" />
           </div>
-          <span className="text-[10px] font-semibold tracking-wider uppercase text-amber-300/90 leading-none mt-0.5">
+          <span className="text-[12.5px] sm:text-[13px] font-semibold tracking-wider uppercase text-amber-300 leading-none mt-0.5">
             Prólogo Concluído
           </span>
           <h2 className="font-display text-lg sm:text-2xl font-extrabold text-amber-100 leading-tight">
             Aguardando Capítulo 1
           </h2>
-          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+          <p className="text-[13px] sm:text-sm text-slate-200 leading-snug">
             Beryl e as irmãs Trix atravessaram o Portal da Oportunidade após o
             colapso da Esfera Galáxia.
           </p>
@@ -146,27 +146,27 @@ export const PrologueEndModal: React.FC<PrologueEndModalProps> = ({
           <button
             type="button"
             onClick={onEnterTacticalArena}
-            className="min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="min-h-[38px] sm:min-h-[42px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Swords className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <Swords className="w-4 h-4 shrink-0" />
             <span>Jogar Arena Tática (Demonstração)</span>
           </button>
 
           <button
             type="button"
             onClick={onReplayPrologue}
-            className="min-h-[34px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300 shrink-0" />
+            <RotateCcw className="w-4 h-4 text-sky-300 shrink-0" />
             <span>Rever Prólogo</span>
           </button>
 
           <button
             type="button"
             onClick={onReturnTitle}
-            className="min-h-[34px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="min-h-[36px] sm:min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <Home className="w-4 h-4 shrink-0" />
             <span>Voltar ao Menu Inicial</span>
           </button>
         </div>
@@ -220,7 +220,7 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-pink-400/15 border border-pink-300/50 flex items-center justify-center">
             <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-pink-300" />
           </div>
-          <span className="text-[10px] font-semibold tracking-wider uppercase text-pink-300/95 leading-none mt-0.5">
+          <span className="text-[12.5px] sm:text-[13px] font-semibold tracking-wider uppercase text-pink-300 leading-none mt-0.5">
             {is3AConclusion
               ? 'Capítulo 1 · Cena 3A Concluída'
               : is2BVictory
@@ -234,7 +234,7 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
               ? 'Primeira Vitória em Tóquio!'
               : 'Rumo à Escola!'}
           </h2>
-          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+          <p className="text-[13px] sm:text-sm text-slate-200 leading-snug">
             {is3AConclusion
               ? 'Bunny e Stella se entrosaram com a turma da Escola Juuban — Naru, Umino e a Professora Haruna! A próxima etapa do capítulo continua a partir do intervalo.'
               : is2BVictory
@@ -244,7 +244,7 @@ export const Chapter1Part1EndModal: React.FC<Chapter1Part1EndModalProps> = ({
               : 'Bunny saiu às pressas de casa rumo ao caminho da escola — onde um encontro inesperado com Stella a aguarda na Cena 2!'}
           </p>
           {is2BVictory && !is3AConclusion && coinsEarned > 0 && (
-            <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-300/60 font-mono-nums text-xs sm:text-sm font-extrabold text-amber-200 shadow-sm">
+            <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-300/60 font-mono-nums text-[13.5px] sm:text-sm font-extrabold text-amber-200 shadow-sm">
               <EconomyIcon id="coin" className="w-4 h-4 sm:w-5 sm:h-5" alt="Moedas" />
               <span>+{coinsEarned} Moedas ganhas!</span>
             </div>
@@ -373,7 +373,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
           <h2 className="font-display text-xl sm:text-2xl font-extrabold text-amber-100 leading-tight">
             {isVictory ? 'Vitória Dimensional!' : 'As Sombras Prevaleceram'}
           </h2>
-          <p className="text-[11px] sm:text-xs text-slate-300 leading-snug">
+          <p className="text-[13px] sm:text-sm text-slate-200 leading-snug">
             {isVictory
               ? isZenithBattle
                 ? 'Sailor Mercury e Tecna neutralizaram os drones corrompidos na Plataforma de Zênite!'
@@ -390,24 +390,24 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
 
         <div className={`grid ${showCoinReward ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 font-mono-nums`}>
           <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
-            <div className="text-[10px] text-slate-400">Turnos</div>
+            <div className="text-[12.5px] sm:text-[13px] text-slate-300">Turnos</div>
             <div className="text-base sm:text-lg font-bold text-amber-200">{metrics.turns}</div>
           </div>
           <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
-            <div className="text-[10px] text-slate-400">Dano Total</div>
+            <div className="text-[12.5px] sm:text-[13px] text-slate-300">Dano Total</div>
             <div className="text-base sm:text-lg font-bold text-rose-300">
               {metrics.damageDealt}
             </div>
           </div>
           <div className="rounded-xl bg-[#12183A] border border-slate-700/60 py-2 px-2">
-            <div className="text-[10px] text-slate-400">Habilidades</div>
+            <div className="text-[12.5px] sm:text-[13px] text-slate-300">Habilidades</div>
             <div className="text-base sm:text-lg font-bold text-sky-300">
               {metrics.skillsCast}
             </div>
           </div>
           {showCoinReward && (
             <div className="rounded-xl bg-[#241B08] border border-amber-300/60 py-2 px-2">
-              <div className="text-[10px] text-amber-200/90 flex items-center justify-center gap-1">
+              <div className="text-[12.5px] sm:text-[13px] text-amber-200 flex items-center justify-center gap-1">
                 <EconomyIcon id="coin" className="w-3.5 h-3.5" alt="Moedas" />
                 <span>Moedas</span>
               </div>
@@ -423,7 +423,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
             type="button"
             data-start="true"
             onClick={onReplay}
-            className="flex-1 min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="flex-1 min-h-[40px] sm:min-h-[44px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090B1A] font-bold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
             <span>{isVictory ? 'Jogar Novamente' : 'Tentar Novamente'}</span>
@@ -432,7 +432,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
           <button
             type="button"
             onClick={onReturnTitle}
-            className="flex-1 min-h-[38px] sm:min-h-[42px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="flex-1 min-h-[40px] sm:min-h-[44px] px-4 rounded-xl bg-[#13193B] hover:bg-[#1C2454] border border-purple-400/40 text-slate-100 font-semibold text-[13.5px] sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
             <Home className="w-4 h-4" />
             <span>Voltar ao Menu</span>

@@ -204,9 +204,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           type="button"
           onClick={onOpenGallery}
           aria-label="Abrir galeria de personagens"
-          className="h-[clamp(26px,4.8cqh,32px)] px-2.5 rounded-lg bg-[#0B102B]/84 hover:bg-[#192356] border border-[#E5C97B]/45 text-amber-100 text-[clamp(9px,1.5cqh,11px)] font-semibold flex items-center gap-1 cursor-pointer shadow backdrop-blur-sm transition-colors"
+          className="h-[clamp(30px,5.5cqh,38px)] px-3 rounded-lg bg-[#0B102B]/88 hover:bg-[#192356] border border-[#E5C97B]/50 text-amber-100 text-[clamp(13px,2.05cqh,14.5px)] font-semibold flex items-center gap-1.5 cursor-pointer shadow backdrop-blur-sm transition-colors"
         >
-          <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+          <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="hidden sm:inline">Galeria</span>
         </button>
 
@@ -214,21 +214,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           type="button"
           onClick={onOpenSettings}
           aria-label="Abrir configurações"
-          className="h-[clamp(26px,4.8cqh,32px)] w-[clamp(26px,4.8cqh,32px)] rounded-lg bg-[#0B102B]/84 hover:bg-[#192356] border border-[#E5C97B]/45 text-amber-100 flex items-center justify-center cursor-pointer shadow backdrop-blur-sm transition-colors"
+          className="h-[clamp(30px,5.5cqh,38px)] w-[clamp(30px,5.5cqh,38px)] rounded-lg bg-[#0B102B]/88 hover:bg-[#192356] border border-[#E5C97B]/50 text-amber-100 flex items-center justify-center cursor-pointer shadow backdrop-blur-sm transition-colors"
         >
-          <Settings className="w-3.5 h-3.5 text-amber-300" />
+          <Settings className="w-4 h-4 text-amber-300" />
         </button>
 
         <button
           type="button"
           onClick={onToggleAudio}
           aria-label={bgmEnabled ? 'Silenciar música e efeitos' : 'Ativar música e efeitos'}
-          className="h-[clamp(26px,4.8cqh,32px)] px-2 rounded-lg bg-[#0B102B]/84 hover:bg-[#192356] border border-[#E5C97B]/45 text-amber-100 flex items-center gap-1 text-[clamp(9px,1.5cqh,11px)] font-semibold cursor-pointer shadow backdrop-blur-sm transition-colors"
+          className="h-[clamp(30px,5.5cqh,38px)] px-2.5 rounded-lg bg-[#0B102B]/88 hover:bg-[#192356] border border-[#E5C97B]/50 text-amber-100 flex items-center gap-1 text-[clamp(13px,2.05cqh,14.5px)] font-semibold cursor-pointer shadow backdrop-blur-sm transition-colors"
         >
           {bgmEnabled ? (
-            <Volume2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <Volume2 className="w-4 h-4 text-amber-300 shrink-0" />
           ) : (
-            <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
           )}
         </button>
       </div>
@@ -308,7 +308,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {/* Moldura JRPG dourada / azul-marinho translúcida com os 3 botões principais */}
           <nav
             aria-label="Menu Principal"
-            className="pointer-events-auto relative w-[clamp(188px,23.5cqw,268px)] rounded-xl bg-gradient-to-b from-[#0E163B]/88 via-[#0A102E]/90 to-[#070B22]/92 border-2 border-[#E5C97B]/88 shadow-[0_12px_34px_rgba(4,6,18,0.8),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-[clamp(6px,1.2cqh,10px)] backdrop-blur-md"
+            className="pointer-events-auto relative w-[clamp(216px,26cqw,295px)] rounded-xl bg-gradient-to-b from-[#0E163B]/90 via-[#0A102E]/92 to-[#070B22]/94 border-2 border-[#E5C97B]/88 shadow-[0_12px_34px_rgba(4,6,18,0.8),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-[clamp(7px,1.3cqh,11px)] backdrop-blur-md"
           >
             {/* Detalhes dourados discretos nos cantos superiores */}
             <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-12 h-[2px] bg-gradient-to-r from-transparent via-amber-200 to-transparent" />
@@ -317,9 +317,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 type="button"
                 data-start="true"
                 onClick={onStartPrologue}
-                className="min-h-[clamp(28px,6cqh,40px)] px-3 rounded-lg bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:brightness-105 active:scale-[0.99] text-[#0A0E24] font-display font-extrabold text-[clamp(10.5px,2.05cqh,14px)] tracking-wide shadow-[0_4px_16px_rgba(250,204,21,0.38)] border border-amber-100/80 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[clamp(34px,6.8cqh,44px)] px-3.5 rounded-lg bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:brightness-105 active:scale-[0.99] text-[#0A0E24] font-display font-extrabold text-[clamp(14px,2.3cqh,16px)] tracking-wide shadow-[0_4px_16px_rgba(250,204,21,0.38)] border border-amber-100/80 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                <Play className="w-4 h-4 fill-current shrink-0" />
                 <span>Novo Jogo</span>
               </button>
 
@@ -327,22 +327,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 type="button"
                 disabled={!hasSave}
                 onClick={onContinue}
-                className={`min-h-[clamp(26px,5.4cqh,36px)] px-3 rounded-lg border text-[clamp(10px,1.85cqh,13px)] font-display font-bold tracking-wide transition-all flex items-center justify-center gap-2 ${
+                className={`min-h-[clamp(32px,6.2cqh,40px)] px-3.5 rounded-lg border text-[clamp(13.5px,2.15cqh,15px)] font-display font-bold tracking-wide transition-all flex items-center justify-center gap-2 ${
                   hasSave
                     ? 'bg-[#142054]/92 hover:bg-[#1E2F75] border-[#E5C97B]/60 text-amber-50 cursor-pointer'
                     : 'bg-[#0C122D]/68 border-slate-600/45 text-slate-400/80 cursor-not-allowed'
                 }`}
               >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>Continuar</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowSceneSelect(true)}
-                className="min-h-[clamp(26px,5.4cqh,36px)] px-3 rounded-lg bg-[#142054]/92 hover:bg-[#1E2F75] border border-[#E5C97B]/55 text-amber-100 font-display font-bold text-[clamp(10px,1.85cqh,13px)] tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[clamp(32px,6.2cqh,40px)] px-3.5 rounded-lg bg-[#142054]/92 hover:bg-[#1E2F75] border border-[#E5C97B]/55 text-amber-100 font-display font-bold text-[clamp(13.5px,2.15cqh,15px)] tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <Compass className="w-4 h-4 text-amber-300 shrink-0" />
                 <span>Seleção de Cenas</span>
               </button>
             </div>
@@ -405,11 +405,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   ) : (
                     <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                   )}
-                  <div className="min-w-0 leading-tight">
-                    <div className="font-display text-xs font-bold text-amber-50 truncate">
+                  <div className="min-w-0 leading-snug">
+                    <div className="font-display text-[13.5px] sm:text-sm font-bold text-amber-50 truncate">
                       {sc.label}
                     </div>
-                    <div className="text-[10.5px] text-slate-300/90 mt-0.5 leading-snug">
+                    <div className="text-[12.5px] sm:text-[13px] text-slate-200 mt-0.5 leading-snug">
                       {sc.subtitle}
                     </div>
                   </div>

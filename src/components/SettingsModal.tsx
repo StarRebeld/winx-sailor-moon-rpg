@@ -24,9 +24,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-modal="true"
       aria-label="Configurações"
     >
-      <div className="w-full max-w-[min(512px,94cqw)] max-h-[92cqh] flex flex-col rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl overflow-hidden">
-        <div className="shrink-0 flex items-center justify-between px-4 py-2 sm:px-5 sm:py-3 border-b border-slate-700/70">
-          <h2 className="font-display text-base sm:text-lg font-bold text-amber-200">
+      <div className="w-full max-w-[min(560px,94cqw)] max-h-[92cqh] flex flex-col rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl overflow-hidden">
+        <div className="shrink-0 flex items-center justify-between px-4 py-2.5 sm:px-5 sm:py-3 border-b border-slate-700/70">
+          <h2 className="font-display text-base sm:text-xl font-bold text-amber-200">
             Configurações
           </h2>
           <button
@@ -39,7 +39,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 sm:p-4 space-y-2.5 sm:space-y-3 text-xs sm:text-sm">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 sm:p-4 space-y-3 text-[13.5px] sm:text-[15px]">
           {/* Música Sintetizada */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-3">
@@ -47,7 +47,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="font-semibold text-slate-100 leading-tight">
                   Música Cósmica (Web Audio)
                 </div>
-                <div className="text-[11px] text-slate-400 leading-tight">
+                <div className="text-[12.5px] sm:text-[13px] text-slate-300 leading-snug">
                   Trilhas de abertura, exploração e batalha
                 </div>
               </div>
@@ -56,17 +56,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() =>
                   onChange({ ...settings, bgmEnabled: !settings.bgmEnabled })
                 }
-                className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[40px] px-4 rounded-xl border font-semibold text-[13px] sm:text-sm whitespace-nowrap shrink-0 cursor-pointer ${
                   settings.bgmEnabled
                     ? 'bg-amber-400 text-[#090B1A] border-amber-200'
-                    : 'bg-slate-800 text-slate-300 border-slate-600'
+                    : 'bg-slate-800 text-slate-200 border-slate-600'
                 }`}
               >
                 {settings.bgmEnabled ? 'Ligada' : 'Desligada'}
               </button>
             </div>
             <div className="flex items-center gap-2.5 pl-0.5">
-              <span className="text-[11px] text-slate-400 shrink-0 w-16">
+              <span className="text-[13px] text-slate-300 shrink-0 w-16">
                 Volume
               </span>
               <input
@@ -82,7 +82,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 aria-label="Volume da Música"
                 className="flex-1 accent-amber-400 disabled:opacity-40 cursor-pointer"
               />
-              <span className="font-mono-nums text-[11px] text-amber-200 w-9 text-right shrink-0">
+              <span className="font-mono-nums text-[13px] font-bold text-amber-200 w-11 text-right shrink-0">
                 {Math.round(settings.bgmVolume * 100)}%
               </span>
             </div>
@@ -95,7 +95,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="font-semibold text-slate-100 leading-tight">
                   Efeitos Sonoros e Vozes
                 </div>
-                <div className="text-[11px] text-slate-400 leading-tight">
+                <div className="text-[12.5px] sm:text-[13px] text-slate-300 leading-snug">
                   Magias, combos, moedas, diálogos e vitória
                 </div>
               </div>
@@ -104,17 +104,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() =>
                   onChange({ ...settings, sfxEnabled: !settings.sfxEnabled })
                 }
-                className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[40px] px-4 rounded-xl border font-semibold text-[13px] sm:text-sm whitespace-nowrap shrink-0 cursor-pointer ${
                   settings.sfxEnabled
                     ? 'bg-amber-400 text-[#090B1A] border-amber-200'
-                    : 'bg-slate-800 text-slate-300 border-slate-600'
+                    : 'bg-slate-800 text-slate-200 border-slate-600'
                 }`}
               >
                 {settings.sfxEnabled ? 'Ligados' : 'Desligados'}
               </button>
             </div>
             <div className="flex items-center gap-2.5 pl-0.5">
-              <span className="text-[11px] text-slate-400 shrink-0 w-16">
+              <span className="text-[13px] text-slate-300 shrink-0 w-16">
                 Volume
               </span>
               <input
@@ -130,7 +130,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 aria-label="Volume dos Efeitos"
                 className="flex-1 accent-amber-400 disabled:opacity-40 cursor-pointer"
               />
-              <span className="font-mono-nums text-[11px] text-amber-200 w-9 text-right shrink-0">
+              <span className="font-mono-nums text-[13px] font-bold text-amber-200 w-11 text-right shrink-0">
                 {Math.round(settings.sfxVolume * 100)}%
               </span>
             </div>
@@ -142,7 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="font-semibold text-slate-100 leading-tight">
                 Zoom Dinâmico de Câmera
               </div>
-              <div className="text-[11px] text-slate-400 leading-tight">
+              <div className="text-[12.5px] sm:text-[13px] text-slate-300 leading-snug">
                 Aproximação suave durante diálogos e ataques
               </div>
             </div>
@@ -154,10 +154,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   cameraZoomEnabled: !settings.cameraZoomEnabled,
                 })
               }
-              className={`min-h-[34px] sm:min-h-[40px] px-3.5 rounded-xl border font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[36px] sm:min-h-[40px] px-4 rounded-xl border font-semibold text-[13px] sm:text-sm whitespace-nowrap shrink-0 cursor-pointer ${
                 settings.cameraZoomEnabled
                   ? 'bg-amber-400 text-[#090B1A] border-amber-200'
-                  : 'bg-slate-800 text-slate-300 border-slate-600'
+                  : 'bg-slate-800 text-slate-200 border-slate-600'
               }`}
             >
               {settings.cameraZoomEnabled ? 'Ativo' : 'Fixo'}
@@ -170,7 +170,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="font-semibold text-slate-100 leading-tight">
                 Velocidade dos Diálogos
               </div>
-              <div className="text-[11px] text-slate-400 leading-tight">
+              <div className="text-[12.5px] sm:text-[13px] text-slate-300 leading-snug">
                 Ritmo de escrita das caixas JRPG
               </div>
             </div>
@@ -180,10 +180,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   key={spd}
                   type="button"
                   onClick={() => onChange({ ...settings, dialogueSpeed: spd })}
-                  className={`min-h-[34px] sm:min-h-[40px] px-3 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[36px] sm:min-h-[40px] px-3.5 rounded-xl border text-[13px] sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                     settings.dialogueSpeed === spd
                       ? 'bg-purple-600 border-amber-300 text-white'
-                      : 'bg-slate-800 border-slate-600 text-slate-300'
+                      : 'bg-slate-800 border-slate-600 text-slate-200'
                   }`}
                 >
                   {spd === 'normal' ? 'Normal' : 'Rápida'}
@@ -194,11 +194,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Opacidade da Grade Tática */}
           <div>
-            <div className="flex items-center justify-between text-xs mb-1">
+            <div className="flex items-center justify-between text-[13.5px] sm:text-sm mb-1">
               <span className="font-semibold text-slate-100">
                 Visibilidade da Grade Tática
               </span>
-              <span className="font-mono-nums text-amber-200">
+              <span className="font-mono-nums font-bold text-amber-200">
                 {Math.round(settings.gridOpacity * 100)}%
               </span>
             </div>
@@ -218,25 +218,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Rodapé fixo com Apagar Save + Fechar */}
-        <div className="shrink-0 px-4 py-2 sm:px-5 border-t border-slate-700/70 bg-[#080C20] flex items-center justify-between gap-2">
+        <div className="shrink-0 px-4 py-2.5 sm:px-5 border-t border-slate-700/70 bg-[#080C20] flex items-center justify-between gap-2">
           {hasSave ? (
             <button
               type="button"
               onClick={onClearSave}
-              className="min-h-[34px] sm:min-h-[38px] px-3 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[36px] sm:min-h-[40px] px-3.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/45 text-rose-200 text-[13px] sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-4 h-4" />
               <span>Apagar Save</span>
             </button>
           ) : (
-            <span className="text-[11px] text-slate-400 truncate">
+            <span className="text-[13px] text-slate-300 truncate">
               Sem progresso salvo no momento
             </span>
           )}
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[34px] sm:min-h-[38px] px-4 rounded-xl bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[36px] sm:min-h-[40px] px-4 rounded-xl bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-[13px] sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
           >
             Fechar
           </button>

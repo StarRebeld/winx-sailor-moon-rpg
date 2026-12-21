@@ -1668,6 +1668,58 @@ export const ZENITH_BATTLE_MAP: MapConfig = {
   ),
 };
 
+// ============================================================================
+// CAPÍTULO 3 — Parte 1: Escola Juuban (Hall, Corredor, Pátio e Telhado 10x6)
+// ============================================================================
+
+export const HALL_TERREO_MAP: MapConfig = {
+  id: 'escola_hall_terreo',
+  name: 'Hall Térreo — Escola Juuban',
+  subtitle: 'Capítulo 3 · Almoço Interdimensional',
+  cols: 19,
+  rows: 11,
+  terrain: Array.from({ length: 11 }, () =>
+    Array.from({ length: 19 }, () => 'floor' as TerrainType)
+  ),
+};
+
+export const CORREDOR_SUPERIOR_MAP: MapConfig = {
+  id: 'escola_corredor_superior',
+  name: 'Corredor Superior — Escola Juuban',
+  subtitle: 'Capítulo 3 · Escola Juuban',
+  cols: 19,
+  rows: 11,
+  terrain: Array.from({ length: 11 }, () =>
+    Array.from({ length: 19 }, () => 'floor' as TerrainType)
+  ),
+};
+
+export const PATIO_INTERNO_MAP: MapConfig = {
+  id: 'escola_patio_interno',
+  name: 'Pátio Interno — Escola Juuban',
+  subtitle: 'Capítulo 3 · Jardim da Escola',
+  cols: 19,
+  rows: 11,
+  terrain: Array.from({ length: 11 }, () =>
+    Array.from({ length: 19 }, () => 'floor' as TerrainType)
+  ),
+};
+
+export const JUUBAN_TELHADO_MAP: MapConfig = {
+  id: 'escola_telhado_battle',
+  name: 'Telhado da Escola Juuban',
+  subtitle: 'Capítulo 3 · Arena Tática 10×6',
+  cols: 10,
+  rows: 6,
+  terrain: Array.from({ length: 6 }, (_, y) =>
+    Array.from({ length: 10 }, (_, x) =>
+      (x === 4 || x === 5) && (y === 2 || y === 3)
+        ? ('void_rift' as const)
+        : ('floor' as const)
+    )
+  ),
+};
+
 export function createAmiCivilUnit(x = 3, y = 4): Unit {
   return {
     id: 'ally_ami_civil',
@@ -1826,6 +1878,76 @@ export function createSailorMercuryUnit(x = 2, y = 3): Unit {
         },
       },
     ],
+  };
+}
+
+export function createTecnaCivilUnit(x = 0, y = 0): Unit {
+  return {
+    id: 'ally_tecna_civil',
+    templateId: 'tecna_civil',
+    name: 'Tecna (Civil)',
+    title: 'Fada da Tecnologia · Zênite',
+    series: 'Winx',
+    faction: 'ally',
+    x,
+    y,
+    renderX: x,
+    renderY: y,
+    hp: 95,
+    maxHp: 95,
+    mp: 65,
+    maxMp: 65,
+    atk: 10,
+    mag: 18,
+    def: 10,
+    res: 14,
+    mov: 5,
+    spd: 15,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'idle',
+    animTimer: 0,
+    direction: 'left',
+    hitFlashTimer: 0,
+    level: 1,
+    xp: 0,
+    lore: 'Estudante brilhante e fada da tecnologia de Zênite. Em sua forma civil carrega seu PDA holográfico para rastrear anomalias e decodificar fendas dimensionais.',
+    skills: [],
+  };
+}
+
+export function createMakotoCivilUnit(x = 0, y = 0): Unit {
+  return {
+    id: 'ally_makoto_civil',
+    templateId: 'makoto_civil',
+    name: 'Makoto Kino (Civil)',
+    title: 'Estudante Transferida · Escola Juuban',
+    series: 'Sailor Moon',
+    faction: 'ally',
+    x,
+    y,
+    renderX: x,
+    renderY: y,
+    hp: 112,
+    maxHp: 112,
+    mp: 48,
+    maxMp: 48,
+    atk: 17,
+    mag: 14,
+    def: 14,
+    res: 11,
+    mov: 5,
+    spd: 12,
+    hasMoved: false,
+    hasActed: false,
+    animState: 'idle',
+    animTimer: 0,
+    direction: 'down',
+    hitFlashTimer: 0,
+    level: 1,
+    xp: 0,
+    lore: 'Estudante recém-chegada à Escola Juuban conhecida pela força impressionante, gentil coração e bentôs caseiros irresistíveis. Carrega sua Caneta de Transformação de Júpiter.',
+    skills: [],
   };
 }
 

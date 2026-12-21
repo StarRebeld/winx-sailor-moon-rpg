@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, FastForward } from 'lucide-react';
+import { ChevronRight, FastForward, Pause, Play, ScrollText } from 'lucide-react';
 import type { PrologueBeat } from '../game/types';
 import { PortraitAvatar } from './PortraitAvatar';
 import { shouldPlayDialogueBlip } from '../audio/audioProfiles';
@@ -10,6 +10,10 @@ interface DialogueBoxProps {
   stepIndex: number;
   totalSteps: number;
   speed: 'normal' | 'fast';
+  autoPlay?: boolean;
+  isAutoPaused?: boolean;
+  onToggleAutoPlay?: () => void;
+  onOpenLog?: () => void;
   onAdvance: () => void;
   onSkip: () => void;
   skipLabel?: string;
@@ -20,6 +24,10 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   stepIndex,
   totalSteps,
   speed,
+  autoPlay = false,
+  isAutoPaused = false,
+  onToggleAutoPlay,
+  onOpenLog,
   onAdvance,
   onSkip,
   skipLabel = 'Pular Prólogo',
@@ -48,6 +56,17 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     return () => window.clearInterval(timer);
   }, [beat.id, beat.speakerId, fullText, hasText, isFinished, speed]);
 
+  // Auto-play: avança após tempo proporcional ao tamanho da fala quando visível e sem pausa
+  useEffect(() => {
+    if (!autoPlay || isAutoPaused || !hasText || !isFinished) return;
+    const rawDelay = Math.min(4800, Math.max(1500, 850 + fullText.length * 40));
+    const delayMs = speed === 'fast' ? Math.round(rawDelay * 0.65) : rawDelay;
+    const timer = window.setTimeout(() => {
+      onAdvance();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [autoPlay, isAutoPaused, hasText, isFinished, fullText.length, speed, onAdvance, beat.id]);
+
   const handleBoxClick = () => {
     if (!hasText) return;
     if (!isFinished) {
@@ -65,30 +84,72 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
       : 'Cena 1 · Salão Dourado da Galática';
 
   const leftPortraitSizeClass = hasDualPortraits
-    ? 'w-[clamp(38px,11.5cqh,74px)] h-[clamp(38px,11.5cqh,74px)]'
-    : 'w-[clamp(42px,12.5cqh,80px)] h-[clamp(42px,12.5cqh,80px)]';
+    ? 'w-[clamp(56px,17cqh,96px)] h-[clamp(56px,17cqh,96px)]'
+    : 'w-[clamp(62px,18.5cqh,106px)] h-[clamp(62px,18.5cqh,106px)]';
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-30 w-full max-w-full box-border px-[clamp(8px,1.4cqw,16px)] pb-[clamp(5px,0.9cqh,9px)] pointer-events-none flex flex-col justify-end gap-[clamp(3px,0.6cqh,6px)]">
-      {/* Barra superior discreta da caixa de cena: indicador de cena + Pular Prólogo */}
-      <div className="w-full max-w-[min(96cqw,1024px)] mx-auto box-border flex items-center justify-between gap-2 pointer-events-auto shrink-0">
-        <span className="min-w-0 truncate px-[clamp(7px,1cqw,11px)] py-[clamp(2px,0.4cqh,4px)] rounded-md bg-[#0D1026]/86 border border-purple-400/35 text-[clamp(8.5px,1.5cqh,11px)] font-semibold text-amber-100/95 shadow leading-none">
+    <div className="absolute inset-x-0 bottom-0 z-30 w-full max-w-full max-h-[34cqh] box-border px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,0.8cqh,8px)] pointer-events-none flex flex-col justify-end gap-[clamp(2px,0.5cqh,5px)]">
+      {/* Barra superior discreta da caixa de cena: indicador + Auto + Log + Pular */}
+      <div className="w-full max-w-[min(97cqw,1080px)] mx-auto box-border flex items-center justify-between gap-2 pointer-events-auto shrink-0">
+        <span className="min-w-0 truncate px-[clamp(8px,1.1cqw,12px)] py-[clamp(3px,0.5cqh,5px)] rounded-md bg-[#0D1026]/90 border border-purple-400/40 text-[clamp(13px,2.1cqh,15px)] font-semibold text-amber-100/95 shadow leading-tight">
           {sceneLabel}
         </span>
-        <button
-          type="button"
-          onClick={onSkip}
-          className="h-[clamp(18px,3.2cqh,25px)] px-[clamp(8px,1.1cqw,12px)] rounded-lg bg-[#0D1026]/88 hover:bg-[#191F45] border border-amber-300/35 text-amber-100 text-[clamp(8.5px,1.5cqh,11px)] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-lg"
-        >
-          <FastForward className="w-[clamp(10px,1.65cqh,13px)] h-[clamp(10px,1.65cqh,13px)] text-amber-300 shrink-0" />
-          <span>{skipLabel}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenLog && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenLog();
+              }}
+              aria-label="Abrir histórico de falas"
+              className="min-h-[clamp(26px,4.8cqh,34px)] px-[clamp(8px,1.1cqw,12px)] rounded-lg bg-[#0D1026]/92 hover:bg-[#191F45] border border-purple-300/45 text-purple-100 text-[clamp(12.5px,2cqh,14.5px)] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-lg"
+            >
+              <ScrollText className="w-[clamp(13px,2.1cqh,16px)] h-[clamp(13px,2.1cqh,16px)] text-purple-300 shrink-0" />
+              <span>Log</span>
+            </button>
+          )}
+          {onToggleAutoPlay && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleAutoPlay();
+              }}
+              aria-pressed={autoPlay}
+              aria-label={autoPlay ? 'Desativar avanço automático' : 'Ativar avanço automático'}
+              className={`min-h-[clamp(26px,4.8cqh,34px)] px-[clamp(8px,1.1cqw,12px)] rounded-lg border text-[clamp(12.5px,2cqh,14.5px)] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-lg transition-colors ${
+                autoPlay
+                  ? 'bg-emerald-500/25 hover:bg-emerald-500/35 border-emerald-300/80 text-emerald-100'
+                  : 'bg-[#0D1026]/92 hover:bg-[#191F45] border-slate-400/45 text-slate-100'
+              }`}
+            >
+              {autoPlay ? (
+                <Pause className="w-[clamp(12px,1.95cqh,15px)] h-[clamp(12px,1.95cqh,15px)] text-emerald-300 shrink-0" />
+              ) : (
+                <Play className="w-[clamp(12px,1.95cqh,15px)] h-[clamp(12px,1.95cqh,15px)] text-slate-300 shrink-0" />
+              )}
+              <span>Auto</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSkip();
+            }}
+            className="min-h-[clamp(26px,4.8cqh,34px)] px-[clamp(9px,1.2cqw,14px)] rounded-lg bg-[#0D1026]/92 hover:bg-[#191F45] border border-amber-300/45 text-amber-100 text-[clamp(13px,2.1cqh,15px)] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-lg"
+          >
+            <FastForward className="w-[clamp(13px,2.1cqh,16px)] h-[clamp(13px,2.1cqh,16px)] text-amber-300 shrink-0" />
+            <span>{skipLabel}</span>
+          </button>
+        </div>
       </div>
 
       {/* Em gatilhos visuais sem fala (Triggers 3, 5, 9), mantém apenas a cena cinematográfica limpa */}
       {hasText && (
-        <div className="relative w-full max-w-[min(96cqw,1024px)] mx-auto box-border flex items-end gap-[clamp(6px,1cqw,12px)] pointer-events-auto shrink-0">
-          {/* Retrato HD compacto proporcional à altura da caixa */}
+        <div className="relative w-full max-w-[min(97cqw,1080px)] mx-auto box-border flex items-end gap-[clamp(7px,1.1cqw,14px)] pointer-events-auto shrink-0 min-h-0">
+          {/* Retrato HD proporcional à altura da caixa */}
           <div
             className={`${leftPortraitSizeClass} rounded-xl overflow-hidden border-2 shadow-[0_8px_22px_rgba(0,0,0,0.72)] shrink-0 ${
               isEnemy
@@ -106,46 +167,46 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
           <button
             type="button"
             onClick={handleBoxClick}
-            className={`flex-1 min-w-0 max-w-full box-border text-left rounded-xl border px-[clamp(10px,1.4cqw,16px)] pt-[clamp(7px,1.2cqh,10px)] pb-[clamp(5px,0.9cqh,8px)] shadow-[0_10px_26px_rgba(0,0,0,0.75)] transition-colors cursor-pointer ${
+            className={`flex-1 min-w-0 max-w-full max-h-[26cqh] box-border text-left rounded-xl border px-[clamp(11px,1.5cqw,18px)] pt-[clamp(6px,1.1cqh,9px)] pb-[clamp(5px,0.9cqh,8px)] shadow-[0_10px_26px_rgba(0,0,0,0.78)] transition-colors cursor-pointer flex flex-col ${
               isEnemy
-                ? 'bg-[#180D2B]/92 border-fuchsia-400/50 hover:border-fuchsia-300'
-                : 'bg-[#0C112B]/92 border-amber-300/45 hover:border-amber-300/80'
+                ? 'bg-[#180D2B]/94 border-fuchsia-400/55 hover:border-fuchsia-300'
+                : 'bg-[#0C112B]/94 border-amber-300/50 hover:border-amber-300/85'
             }`}
           >
-            <div className="flex items-center justify-between gap-2 mb-[clamp(2px,0.4cqh,4px)] min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-[clamp(2px,0.4cqh,4px)] min-w-0 shrink-0">
               <div className="flex items-baseline gap-2 min-w-0 flex-1 overflow-hidden">
                 <span
-                  className={`font-display text-[clamp(9.5px,1.9cqh,14px)] font-bold uppercase tracking-wide whitespace-nowrap shrink-0 leading-tight ${
+                  className={`font-display text-[clamp(14.5px,2.45cqh,16px)] font-bold uppercase tracking-wide whitespace-nowrap shrink-0 leading-tight ${
                     isEnemy ? 'text-fuchsia-300' : 'text-amber-300'
                   }`}
                 >
                   {beat.speakerName}
                 </span>
-                <span className="text-[clamp(8px,1.45cqh,10.5px)] text-slate-300/80 truncate min-w-0 hidden sm:inline">
+                <span className="text-[clamp(12.5px,2cqh,14px)] text-slate-300/90 truncate min-w-0 hidden sm:inline leading-tight">
                   {beat.speakerTitle}
                 </span>
               </div>
-              <span className="text-[clamp(8.5px,1.5cqh,10.5px)] font-mono-nums text-slate-400 shrink-0 leading-none">
+              <span className="text-[clamp(13px,2.1cqh,15px)] font-mono-nums font-semibold text-slate-300 shrink-0 leading-none">
                 {stepIndex + 1}/{totalSteps}
               </span>
             </div>
 
             <p
-              className="w-full max-w-full max-h-[14cqh] overflow-y-auto pt-[1px] text-[clamp(9.5px,1.85cqh,13px)] text-slate-100 leading-[1.3] min-h-[clamp(16px,3.2cqh,26px)] whitespace-normal break-words"
+              className="w-full max-w-full max-h-[16.5cqh] overflow-y-auto pt-[1px] text-[clamp(16px,2.7cqh,19px)] text-slate-50 leading-[1.36] min-h-[clamp(24px,4.8cqh,38px)] whitespace-normal break-words"
               style={{ overflowWrap: 'break-word', wordBreak: 'normal' }}
             >
               {fullText.slice(0, visibleChars)}
             </p>
 
-            <div className="flex items-center justify-end gap-1 mt-[clamp(2px,0.45cqh,4px)] text-[clamp(8.5px,1.5cqh,11px)] font-semibold text-amber-200 leading-none">
+            <div className="flex items-center justify-end gap-1 mt-[clamp(2px,0.45cqh,5px)] text-[clamp(13.5px,2.15cqh,15px)] font-bold text-amber-200 leading-none shrink-0">
               <span>{isFinished ? 'Continuar' : 'Avançar texto'}</span>
-              <ChevronRight className="w-[clamp(10px,1.7cqh,13px)] h-[clamp(10px,1.7cqh,13px)] shrink-0" />
+              <ChevronRight className="w-[clamp(14px,2.2cqh,17px)] h-[clamp(14px,2.2cqh,17px)] shrink-0" />
             </div>
           </button>
 
           {beat.reactionPortrait && (
             <div
-              className="w-[clamp(38px,11.5cqh,74px)] h-[clamp(38px,11.5cqh,74px)] rounded-xl overflow-hidden border-2 border-fuchsia-400/80 bg-[#150A24] shadow-[0_8px_22px_rgba(168,85,247,0.45)] shrink-0"
+              className="w-[clamp(56px,17cqh,96px)] h-[clamp(56px,17cqh,96px)] rounded-xl overflow-hidden border-2 border-fuchsia-400/80 bg-[#150A24] shadow-[0_8px_22px_rgba(168,85,247,0.45)] shrink-0"
               aria-label={`Reação de ${beat.reactionPortrait.name}`}
             >
               <PortraitAvatar

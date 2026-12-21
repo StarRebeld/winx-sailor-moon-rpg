@@ -387,7 +387,12 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           }
         } else if (
           state.exploration.scene === '4a_zenite' ||
-          state.exploration.scene === '4b_zenite'
+          state.exploration.scene === '4b_zenite' ||
+          state.exploration.scene === '3b_hall' ||
+          state.exploration.scene === '3b_corredor_1f' ||
+          state.exploration.scene === '3b_corredor_2f' ||
+          state.exploration.scene === '3c_patio' ||
+          state.exploration.scene === '3d_telhado'
         ) {
           targetZoom = 1;
           boundsMinX = 0;
@@ -1714,9 +1719,17 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         isExploration && state.exploration?.scene === '2d_praca'
           ? state.exploration.plazaMonsters ?? null
           : null;
+      const isCh3SchoolScene =
+        isExploration &&
+        (state.exploration?.scene === '3b_hall' ||
+          state.exploration?.scene === '3b_corredor_1f' ||
+          state.exploration?.scene === '3b_corredor_2f' ||
+          state.exploration?.scene === '3c_patio' ||
+          state.exploration?.scene === '3d_telhado');
       const schoolStudents2E =
-        isExploration && state.exploration?.scene === '2e_escola'
-          ? state.exploration.schoolStudents ?? null
+        isExploration &&
+        (state.exploration?.scene === '2e_escola' || isCh3SchoolScene)
+          ? state.exploration?.schoolStudents ?? null
           : null;
       const isClassroom3A = isExploration && state.exploration?.scene === '3a_sala';
       const classroomSheet3A = isClassroom3A
@@ -2008,9 +2021,119 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                     : npcSheets2C.citizen[1];
                 flipX = st.dir === 'left';
               }
-              drawNpcSprite(frame, st.x, st.y, 72, flipX, 16, 6);
+              drawNpcSprite(frame, st.x, st.y, isCh3SchoolScene ? 76 : 72, flipX, 16, 6);
             },
           });
+        }
+        if (isCh3SchoolScene && state.exploration) {
+          const expCh3 = state.exploration;
+          const sceneId = expCh3.scene;
+          const drawFloorMarker = (mx: number, my: number, label: string, color = '#FDE047') => {
+            const bob = Math.sin(now * 0.005) * 4;
+            ctx.save();
+            ctx.font = 'bold 14px system-ui, sans-serif';
+            const tw = ctx.measureText(label).width;
+            const bw = tw + 22;
+            const bh = 28;
+            ctx.translate(mx, my + bob);
+            ctx.fillStyle = 'rgba(11, 15, 38, 0.88)';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 8);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#FEF9C3';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, 0, 1);
+            ctx.restore();
+          };
+          tokyoDrawQueue.push({
+            sortY: 9999,
+            draw: () => {
+              if (sceneId === '3b_hall') {
+                drawFloorMarker(198, 224, '↑ Pátio Interno', '#86EFAC');
+                drawFloorMarker(
+                  1146,
+                  252,
+                  '▲ 1º Andar',
+                  expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
+                );
+              } else if (sceneId === '3b_corredor_1f') {
+                drawFloorMarker(144, 240, '▼ Hall Térreo', '#93C5FD');
+                drawFloorMarker(
+                  1136,
+                  240,
+                  '▲ 2º Andar',
+                  expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
+                );
+              } else if (sceneId === '3b_corredor_2f') {
+                drawFloorMarker(144, 240, '▼ 1º Andar', '#93C5FD');
+                drawFloorMarker(
+                  1136,
+                  240,
+                  '▲ Telhado',
+                  expCh3.darkPortalActive ? '#E879F9' : '#FDE047'
+                );
+              } else if (sceneId === '3c_patio') {
+                drawFloorMarker(
+                  242,
+                  168,
+                  '↑ Hall Térreo',
+                  expCh3.darkPortalActive ? '#E879F9' : '#86EFAC'
+                );
+                if (!expCh3.courtyardBentoDone && expCh3.stage === 'free_roam') {
+                  drawNpcSpeechBubble(450, 316, true);
+                }
+              } else if (sceneId === '3d_telhado') {
+                drawFloorMarker(304, 186, '▼ 2º Andar', '#93C5FD');
+              }
+            },
+          });
+          if (expCh3.darkPortalActive && expCh3.darkPortalPos) {
+            const dpx = expCh3.darkPortalPos.x;
+            const dpy = expCh3.darkPortalPos.y;
+            tokyoDrawQueue.push({
+              sortY: dpy + 12,
+              draw: () => {
+                const pulse = 0.88 + 0.12 * Math.sin(now * 0.006);
+                const spin = now * 0.0028;
+                ctx.save();
+                ctx.translate(dpx, dpy - 46);
+                ctx.globalCompositeOperation = 'lighter';
+                const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, 96 * pulse);
+                grad.addColorStop(0, 'rgba(240, 171, 252, 0.92)');
+                grad.addColorStop(0.28, 'rgba(147, 51, 234, 0.78)');
+                grad.addColorStop(0.65, 'rgba(76, 29, 149, 0.42)');
+                grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 58 * pulse, 84 * pulse, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(232, 121, 249, 0.9)';
+                ctx.lineWidth = 3;
+                for (let k = 0; k < 3; k++) {
+                  const a = spin + (k * Math.PI * 2) / 3;
+                  ctx.beginPath();
+                  ctx.ellipse(0, 0, (24 + k * 12) * pulse, (46 + k * 12) * pulse, a * 0.4, 0, Math.PI * 1.4);
+                  ctx.stroke();
+                }
+
+                ctx.globalCompositeOperation = 'source-over';
+                const core = ctx.createRadialGradient(0, 0, 2, 0, 0, 32 * pulse);
+                core.addColorStop(0, '#090218');
+                core.addColorStop(0.68, '#2E1065');
+                core.addColorStop(1, 'rgba(168, 85, 247, 0.1)');
+                ctx.fillStyle = core;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 26 * pulse, 44 * pulse, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              },
+            });
+          }
         }
         tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
       } else if (isClassroom3A && classroomSheet3A) {
@@ -2350,6 +2473,17 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
               ? 1.04
               : 1.42
+            : isExploration &&
+              (state.exploration?.scene === '3b_hall' ||
+                state.exploration?.scene === '3b_corredor_1f' ||
+                state.exploration?.scene === '3b_corredor_2f' ||
+                state.exploration?.scene === '3c_patio' ||
+                state.exploration?.scene === '3d_telhado')
+            ? unit.templateId === 'makoto_civil'
+              ? 1.38
+              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
+              ? 1.02
+              : 1.28
             : isExploration &&
               (state.exploration?.scene === '2a_tokyo' ||
                 state.exploration?.scene === '2d_praca' ||
@@ -3592,11 +3726,210 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         ctx.restore();
       }
 
-      // 5. Projéteis & Efeitos Mágicos de 3 Frames
+      // 5. Projéteis & Efeitos Mágicos (3 Frames & 6 Frames 3x2)
       for (const proj of state.projectiles) {
         const spec =
           PROJECTILE_ASSETS[proj.projectileId] ?? PROJECTILE_ASSETS.galaxia_feixe_estelar;
-        // VFX exclusivos de alta definição para as 8 habilidades + inimigos do Capítulo 2 (Zênite)
+        const processedEffect = spec.processedEffectUrl
+          ? getProcessedEffectAssets(spec.id, {
+              sheetUrl: spec.processedEffectUrl,
+              frames: spec.frames,
+              cellAligned: spec.cellAligned,
+              cols: spec.cols,
+              rows: spec.rows,
+              chromaKey: spec.chromaKey,
+            })
+          : null;
+
+        // VFX oficiais 3x2 (6 quadros com chroma-key magenta suave) para Sailor Mercury & Tecna
+        if (
+          processedEffect &&
+          processedEffect.frames.length >= 6 &&
+          spec.chromaKey === 'magenta'
+        ) {
+          const p = Math.max(0, Math.min(0.9999, proj.progress));
+          const frameIdx = Math.min(
+            processedEffect.frames.length - 1,
+            Math.floor(p * processedEffect.frames.length)
+          );
+          const effectFrame = processedEffect.frames[frameIdx];
+          const aspect = processedEffect.width / Math.max(1, processedEffect.height);
+          const fromW = gridCenterToWorld({ x: proj.fromX, y: proj.fromY }, gridProj);
+          const toW = gridCenterToWorld({ x: proj.toX, y: proj.toY }, gridProj);
+          const localRef = getTileLocalSize(proj.toY, gridProj);
+          const refSpan =
+            gridProj.mode === 'perspective'
+              ? Math.round((localRef.width + localRef.height) * 0.72)
+              : th < ts
+              ? Math.round((ts + th) * 0.72)
+              : ts;
+          const fade = Math.sin(Math.min(1, proj.progress) * Math.PI);
+          const aimLeft = toW.x < fromW.x - 1;
+
+          const drawFrameAt = (
+            cx: number,
+            cy: number,
+            w: number,
+            h: number,
+            opts?: { flipX?: boolean; rotation?: number; bloomScale?: number; bloomAlpha?: number }
+          ) => {
+            if ((opts?.bloomAlpha ?? 0.36) > 0.01) {
+              drawMagicBloomHalo(
+                ctx,
+                cx,
+                cy,
+                Math.max(w, h) * (opts?.bloomScale ?? 0.52),
+                spec.color,
+                spec.glowColor,
+                (opts?.bloomAlpha ?? 0.36) * fade
+              );
+            }
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.translate(cx, cy);
+            if (opts?.rotation) ctx.rotate(opts.rotation);
+            if (opts?.flipX) ctx.scale(-1, 1);
+            ctx.drawImage(effectFrame, -w / 2, -h / 2, w, h);
+            ctx.restore();
+          };
+
+          if (spec.id === 'mercury_bolhas_sabao') {
+            // Centralizado sobre a área 3x3 atingida
+            const drawW = refSpan * 3.15;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - 18, drawW, drawH, { bloomAlpha: 0.4 });
+          } else if (spec.id === 'tecna_sobrecarga_sistema') {
+            // Centralizado sobre a área de efeito (3x3) dos alvos atingidos
+            const drawW = refSpan * 2.95;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - 14, drawW, drawH, { bloomAlpha: 0.42 });
+          } else if (spec.id === 'mercury_barreira_agua') {
+            // Centralizado sobre os pés da aliada protegida
+            const drawW = refSpan * 2.0;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.32, drawW, drawH, { bloomAlpha: 0.38 });
+          } else if (spec.id === 'tecna_firewall_digital') {
+            // Centralizado sobre os pés de cada unidade aliada protegida
+            const drawW = refSpan * 2.05;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.32, drawW, drawH, { bloomAlpha: 0.4 });
+          } else if (spec.id === 'mercury_ilusao_aquatica') {
+            // Orientado da conjuradora ao alvo (espelhando se o alvo estiver à esquerda)
+            const tPos =
+              frameIdx === 0
+                ? 0.2
+                : frameIdx === 1
+                ? 0.46
+                : frameIdx === 2
+                ? 0.68
+                : 0.94;
+            const px = fromW.x + (toW.x - fromW.x) * tPos;
+            const py = fromW.y - 16 + (toW.y - fromW.y) * tPos;
+            const rawDx = toW.x - fromW.x;
+            const rawDy = toW.y - fromW.y;
+            const rawTilt = aimLeft
+              ? -Math.atan2(rawDy, Math.max(12, Math.abs(rawDx)))
+              : Math.atan2(rawDy, Math.max(12, Math.abs(rawDx)));
+            const tilt = Math.max(-0.55, Math.min(0.55, rawTilt));
+            const drawW = refSpan * (frameIdx === 2 ? 2.75 : 2.35);
+            const drawH = drawW / aspect;
+            drawFrameAt(px, py, drawW, drawH, {
+              flipX: aimLeft,
+              rotation: frameIdx >= 3 ? 0 : tilt,
+              bloomAlpha: 0.38,
+            });
+          } else if (spec.id === 'tecna_raio_tecnologico') {
+            // Feixe laser preciso da conjuradora até o alvo (espelhando se o alvo estiver à esquerda)
+            const rawDx = toW.x - fromW.x;
+            const rawDy = toW.y - fromW.y;
+            const beamDist = Math.hypot(rawDx, rawDy);
+            const beamTilt = aimLeft
+              ? -Math.atan2(rawDy, Math.max(12, Math.abs(rawDx)))
+              : Math.atan2(rawDy, Math.max(12, Math.abs(rawDx)));
+            if (frameIdx === 0) {
+              const drawW = refSpan * 1.65;
+              drawFrameAt(fromW.x, fromW.y - 20, drawW, drawW / aspect, {
+                flipX: aimLeft,
+                bloomAlpha: 0.35,
+              });
+            } else if (frameIdx === 1 || frameIdx === 2 || frameIdx === 4) {
+              const drawW = Math.max(refSpan * 2.25, beamDist + refSpan * 0.7);
+              const drawH = Math.min(drawW / aspect, refSpan * 1.85);
+              drawFrameAt(
+                (fromW.x + toW.x) / 2,
+                (fromW.y + toW.y) / 2 - 20,
+                drawW,
+                drawH,
+                {
+                  flipX: aimLeft,
+                  rotation: Math.max(-0.65, Math.min(0.65, beamTilt)),
+                  bloomAlpha: 0.44,
+                }
+              );
+            } else {
+              const drawW = refSpan * 2.1;
+              drawFrameAt(toW.x, toW.y - 20, drawW, drawW / aspect, {
+                flipX: aimLeft,
+                bloomAlpha: frameIdx === 3 ? 0.52 : 0.3,
+              });
+            }
+          } else if (spec.id === 'mercury_fulgor_aquatico') {
+            // Suprema: linha reta de 3 casas a partir da Sailor Mercury
+            const dxg = proj.toX - proj.fromX;
+            const dyg = proj.toY - proj.fromY;
+            const stepX = Math.abs(dxg) >= Math.abs(dyg) ? Math.sign(dxg) : 0;
+            const stepY = Math.abs(dxg) >= Math.abs(dyg) ? 0 : Math.sign(dyg);
+            const farW = gridCenterToWorld(
+              { x: proj.fromX + (stepX || 1) * 3, y: proj.fromY + stepY * 3 },
+              gridProj
+            );
+            const lineLeft = farW.x < fromW.x - 1;
+            const lineDx = farW.x - fromW.x;
+            const lineDy = farW.y - fromW.y;
+            const lineLen = Math.hypot(lineDx, lineDy);
+            const lineTilt = lineLeft
+              ? -Math.atan2(lineDy, Math.max(12, Math.abs(lineDx)))
+              : Math.atan2(lineDy, Math.max(12, Math.abs(lineDx)));
+            if (frameIdx <= 1) {
+              const tStart = frameIdx === 0 ? 0.14 : 0.28;
+              const drawW = refSpan * 2.4;
+              drawFrameAt(
+                fromW.x + lineDx * tStart,
+                fromW.y - 22 + lineDy * tStart,
+                drawW,
+                drawW / aspect,
+                { flipX: lineLeft, bloomAlpha: 0.46 }
+              );
+            } else {
+              const drawW = Math.max(refSpan * 3.15, lineLen * 1.15);
+              const drawH = Math.min(drawW / aspect, refSpan * 2.65);
+              drawFrameAt(
+                fromW.x + lineDx * 0.56,
+                fromW.y - 26 + lineDy * 0.56,
+                drawW,
+                drawH,
+                {
+                  flipX: lineLeft,
+                  rotation: frameIdx === 2 ? Math.max(-0.55, Math.min(0.55, lineTilt)) : 0,
+                  bloomAlpha: 0.54,
+                  bloomScale: 0.6,
+                }
+              );
+            }
+          } else if (spec.id === 'tecna_tempestade_dados') {
+            // Suprema: cruz (+) de 5 casas — base isométrica em cruz encaixada nos tiles alvo
+            const drawW = refSpan * 3.5;
+            const drawH = drawW / aspect;
+            drawFrameAt(toW.x, toW.y - drawH * 0.26, drawW, drawH, {
+              bloomAlpha: 0.56,
+              bloomScale: 0.62,
+            });
+          }
+          continue;
+        }
+
+        // VFX exclusivos procedurais de fallback / inimigos do Capítulo 2 (Zênite)
         if (
           spec.id === 'mercury_bolhas_sabao' ||
           spec.id === 'mercury_ilusao_aquatica' ||
@@ -3954,14 +4287,6 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           continue;
         }
 
-        const processedEffect = spec.processedEffectUrl
-          ? getProcessedEffectAssets(spec.id, {
-              sheetUrl: spec.processedEffectUrl,
-              frames: spec.frames,
-              cellAligned: spec.cellAligned,
-            })
-          : null;
-
         if (processedEffect && processedEffect.frames.length > 0) {
           const frameIdx = Math.min(
             processedEffect.frames.length - 1,
@@ -4182,13 +4507,23 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         ctx.globalAlpha = Math.max(0, alpha);
         ctx.font =
           pop.kind === 'crit'
-            ? '800 18px "Cinzel", serif'
-            : '700 15px "JetBrains Mono", monospace';
+            ? '800 23px "Cinzel", serif'
+            : '800 19px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#070918';
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+        ctx.lineWidth = pop.kind === 'crit' ? 7 : 6;
+        ctx.strokeStyle = '#060814';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.94)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 3;
         ctx.strokeText(pop.text, px, py);
 
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
         ctx.fillStyle =
           pop.kind === 'heal'
             ? '#34D399'

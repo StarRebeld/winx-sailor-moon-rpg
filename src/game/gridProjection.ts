@@ -88,6 +88,18 @@ const PERSPECTIVE_SPECS: Record<
     backSpriteScale: 0.9,
     frontSpriteScale: 1.08,
   },
+  escola_telhado_battle: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    topY: 205,
+    bottomY: 558,
+    topWidth: 940,
+    bottomWidth: 1120,
+    depthGamma: 1.16,
+    backSpriteScale: 0.9,
+    frontSpriteScale: 1.07,
+  },
 };
 
 export function getTacticalGridProjection(
@@ -107,6 +119,7 @@ export function getTacticalGridProjection(
     (mapId === 'rua_toquio_battle' ||
       mapId === 'praca_comercial_battle' ||
       mapId === 'plataforma_zenite_battle' ||
+      mapId === 'escola_telhado_battle' ||
       !isPrologue);
 
   if (enablePerspective && spec) {

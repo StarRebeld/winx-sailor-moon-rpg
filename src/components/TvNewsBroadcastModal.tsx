@@ -190,9 +190,9 @@ export const TvNewsBroadcastModal: React.FC<TvNewsBroadcastModalProps> = ({
       // Subtítulo discreto fixo na faixa azul marinho abaixo
       const subY = Math.round(LOGICAL_H * 0.919);
       ctx.save();
-      ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.92)';
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.95)';
       ctx.fillText('JORNAL DE TÓQUIO  •  EDIÇÃO DA MANHÃ', clipX, subY);
       ctx.restore();
 
@@ -213,7 +213,7 @@ export const TvNewsBroadcastModal: React.FC<TvNewsBroadcastModalProps> = ({
       ctx.fill();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 11px "JetBrains Mono", monospace';
+      ctx.font = '800 13px "JetBrains Mono", monospace';
       ctx.textBaseline = 'middle';
       ctx.fillText('AO VIVO', 36, 23.5);
       ctx.restore();
@@ -230,12 +230,12 @@ export const TvNewsBroadcastModal: React.FC<TvNewsBroadcastModalProps> = ({
       <div className="w-[clamp(220px,42cqw,480px)] rounded-2xl bg-[#11172A]/96 border-[3px] border-slate-500/85 shadow-[0_16px_44px_rgba(0,0,0,0.85)] p-[clamp(5px,0.9cqw,9px)] pointer-events-auto">
         <div className="flex items-center justify-between gap-2 mb-1 px-1">
           <div className="flex items-center gap-1.5">
-            <Tv className="w-3.5 h-3.5 text-sky-300" />
-            <span className="font-mono text-[clamp(9px,1.5cqh,11px)] font-bold tracking-wider text-sky-200 uppercase">
+            <Tv className="w-4 h-4 text-sky-300" />
+            <span className="font-mono text-[clamp(12px,1.95cqh,14px)] font-bold tracking-wider text-sky-200 uppercase">
               TV · Jornal de Tóquio
             </span>
           </div>
-          <span className="text-[clamp(8px,1.3cqh,9.5px)] font-mono font-bold text-slate-300/90 uppercase tracking-wider">
+          <span className="text-[clamp(12px,1.85cqh,13.5px)] font-mono font-bold text-slate-200 uppercase tracking-wider">
             Canal 07
           </span>
         </div>

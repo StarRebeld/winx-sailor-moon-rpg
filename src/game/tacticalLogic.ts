@@ -555,8 +555,11 @@ export interface EnemyDecision {
 }
 
 /**
- * IA Tática para Fase do Inimigo: escolhe posição alcançável que permita causar
- * maior impacto (ou abater aliado com baixo HP), ou avança em direção ao herói mais próximo.
+ * IA Tática para Fase do Inimigo:
+ * - Usa habilidades de cura quando um aliado (ou o próprio inimigo) está ferido (< 60% HP)
+ * - Avalia dano total de magias AoE contra múltiplos heróis na área
+ * - Respeita escudos/barreiras, debuffs de defesa/resistência e chance de status
+ * - Valoriza terrenos defensivos (Runa Estelar / Esfera Galáxia) e espaçamento à distância
  */
 export function chooseEnemyAction(
   enemy: Unit,
@@ -564,6 +567,7 @@ export function chooseEnemyAction(
   map: MapConfig
 ): EnemyDecision {
   const allies = units.filter((u) => u.faction === 'ally' && u.hp > 0);
+  const enemyAllies = units.filter((u) => u.faction === 'enemy' && u.hp > 0);
   if (allies.length === 0) {
     return { enemyId: enemy.id, moveTo: { x: enemy.x, y: enemy.y }, action: 'wait' };
   }
@@ -571,17 +575,70 @@ export function chooseEnemyAction(
   const reachable = computeReachableTiles(enemy, units, map);
   const candidatePositions: GridPoint[] = [{ x: enemy.x, y: enemy.y }, ...reachable];
 
+  const evaluateTargetDamage = (target: Unit, rawDamage: number): number => {
+    const effective = hasFirewallHex(target) ? Math.round(rawDamage * 0.7) : rawDamage;
+    const shieldPenalty = (target.barrierHp ?? 0) > 0 ? Math.min(effective * 0.3, target.barrierHp! * 0.45) : 0;
+    const debuffBonus =
+      target.statusEffects?.some((e) => e.id === 'armor_break' || e.id === 'system_overload')
+        ? 10
+        : 0;
+    const killBonus = effective >= target.hp + (target.barrierHp ?? 0) ? 140 : 0;
+    return Math.max(0, effective - shieldPenalty) + debuffBonus + killBonus + (100 - target.hp) * 0.2;
+  };
+
+  const evaluatePositionScore = (pos: GridPoint, minAllyDist: number, isRangedSkill: boolean): number => {
+    const terrainScore = getTerrainDefenseBonus(map.terrain[pos.y]?.[pos.x]) * 4.5;
+    const spacingScore = isRangedSkill && minAllyDist >= 2 ? 4 : 0;
+    return terrainScore + spacingScore;
+  };
+
   let bestScore = -Infinity;
   let bestDecision: EnemyDecision | null = null;
 
   for (const pos of candidatePositions) {
-    // Avaliar ataque físico (alcance 1)
+    const minAllyDist = Math.min(...allies.map((a) => manhattanDistance(pos, a)));
+
+    // 1. Avaliar habilidades de cura (salva aliados inimigos ou o próprio conjurador feridos)
+    for (const skill of enemy.skills) {
+      if (skill.type !== 'heal' || enemy.mp < skill.mpCost) continue;
+      for (const mate of enemyAllies) {
+        const hpRatio = mate.hp / Math.max(1, mate.maxHp);
+        if (hpRatio >= 0.6) continue;
+        const dist = mate.id === enemy.id ? 0 : manhattanDistance(pos, mate);
+        if (dist >= skill.minRange && dist <= skill.maxRange) {
+          const healEstimate = Math.max(
+            skill.flatHeal ?? 0,
+            Math.round(getEffectiveStats(enemy).mag + skill.power)
+          );
+          const missingHp = Math.max(0, mate.maxHp - mate.hp);
+          const effectiveHeal = Math.min(missingHp, healEstimate);
+          const urgency = mate.id === enemy.id || mate.isBoss ? 1.35 : 1.1;
+          const criticalBonus = hpRatio < 0.3 ? 55 : 0;
+          const score =
+            effectiveHeal * 1.45 * urgency +
+            criticalBonus +
+            evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
+          if (score > bestScore) {
+            bestScore = score;
+            bestDecision = {
+              enemyId: enemy.id,
+              moveTo: pos,
+              action: 'skill',
+              skill,
+              targetId: mate.id,
+            };
+          }
+        }
+      }
+    }
+
+    // 2. Avaliar ataques físicos e magias ofensivas (single e AoE)
     for (const target of allies) {
-      const dist = Math.abs(pos.x - target.x) + Math.abs(pos.y - target.y);
+      const dist = manhattanDistance(pos, target);
       if (dist === 1) {
         const { damage } = calculateMeleeDamage(enemy, target, map);
-        const killBonus = damage >= target.hp ? 120 : 0;
-        const score = damage + killBonus + (100 - target.hp) * 0.25;
+        const score =
+          evaluateTargetDamage(target, damage) + evaluatePositionScore(pos, minAllyDist, false);
         if (score > bestScore) {
           bestScore = score;
           bestDecision = {
@@ -593,23 +650,51 @@ export function chooseEnemyAction(
         }
       }
 
-      // Avaliar habilidades mágicas ofensivas
       for (const skill of enemy.skills) {
         if (skill.type === 'heal' || enemy.mp < skill.mpCost) continue;
-        if (dist >= skill.minRange && dist <= skill.maxRange) {
-          const { amount } = calculateSkillDamage(enemy, target, skill, map);
-          const killBonus = amount >= target.hp ? 140 : 0;
-          const score = amount * 1.15 + killBonus + (100 - target.hp) * 0.2;
-          if (score > bestScore) {
-            bestScore = score;
-            bestDecision = {
-              enemyId: enemy.id,
-              moveTo: pos,
-              action: 'skill',
-              skill,
-              targetId: target.id,
-            };
+        if (dist < skill.minRange || dist > skill.maxRange) continue;
+
+        let totalScore = 0;
+        let hitCount = 0;
+        if (skill.type === 'aoe') {
+          const aoeTiles = computeSkillAoeTiles(pos, target, skill, map);
+          for (const ally of allies) {
+            if (!aoeTiles.some((t) => t.x === ally.x && t.y === ally.y)) continue;
+            const { amount } = calculateSkillDamage(enemy, ally, skill, map);
+            totalScore += evaluateTargetDamage(ally, amount) * 1.05;
+            hitCount += 1;
           }
+          if (hitCount > 1) {
+            totalScore += (hitCount - 1) * 18;
+          }
+        } else {
+          const { amount } = calculateSkillDamage(enemy, target, skill, map);
+          totalScore = evaluateTargetDamage(target, amount) * 1.12;
+          hitCount = 1;
+        }
+
+        if (hitCount === 0) continue;
+
+        const debuffUtility =
+          skill.statusEffect && skill.statusEffect.kind === 'debuff'
+            ? skill.statusEffect.chance * 14
+            : 0;
+        const stunUtility = skill.stunChance ? skill.stunChance * 20 : 0;
+        const score =
+          totalScore +
+          debuffUtility +
+          stunUtility +
+          evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestDecision = {
+            enemyId: enemy.id,
+            moveTo: pos,
+            action: 'skill',
+            skill,
+            targetId: target.id,
+          };
         }
       }
     }
@@ -617,17 +702,17 @@ export function chooseEnemyAction(
 
   if (bestDecision) return bestDecision;
 
-  // Sem alvo ao alcance: avançar para a casa alcançável mais próxima do herói mais perto
+  // Sem alvo ao alcance: avançar para a casa alcançável mais próxima (valorizando terreno defensivo no empate)
   let closestPos: GridPoint = { x: enemy.x, y: enemy.y };
-  let minDist = Infinity;
+  let bestAdvanceScore = -Infinity;
 
   for (const pos of candidatePositions) {
-    for (const ally of allies) {
-      const d = Math.abs(pos.x - ally.x) + Math.abs(pos.y - ally.y);
-      if (d < minDist) {
-        minDist = d;
-        closestPos = pos;
-      }
+    const minDist = Math.min(...allies.map((ally) => manhattanDistance(pos, ally)));
+    const terrainScore = getTerrainDefenseBonus(map.terrain[pos.y]?.[pos.x]) * 0.6;
+    const advanceScore = -minDist * 10 + terrainScore;
+    if (advanceScore > bestAdvanceScore) {
+      bestAdvanceScore = advanceScore;
+      closestPos = pos;
     }
   }
 

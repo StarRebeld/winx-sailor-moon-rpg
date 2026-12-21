@@ -880,3 +880,96 @@ test('Coin economy: rewards by enemy tier, shop purchases, HP/MP clamping, and i
   const afterUse = consumeInventoryItem(buy2.inventory, 'cereais');
   assert.equal(afterUse.find((i) => i.id === 'cereais'), undefined);
 });
+
+test('Smarter enemy AI: heals critically wounded enemy ally when holding a heal skill', () => {
+  const hero = { ...createSailorMoonUnit(1, 2), hp: 100 };
+  const healer = {
+    ...createShadowFiendUnit(1, 5, 2),
+    mp: 40,
+    skills: [
+      {
+        id: 'dark_mend',
+        name: 'Cura Sombria',
+        iconKey: 'heal' as const,
+        mpCost: 15,
+        minRange: 0,
+        maxRange: 3,
+        power: 18,
+        flatHeal: 40,
+        type: 'heal' as const,
+        isSupreme: false,
+        projectileId: 'dark_orb',
+        description: 'Cura um aliado.',
+        quote: '',
+      },
+    ],
+  };
+  const woundedAlly = {
+    ...createShadowFiendUnit(2, 6, 2),
+    hp: 15,
+    maxHp: 80,
+    isBoss: true,
+  };
+
+  const decision = chooseEnemyAction(healer, [hero, healer, woundedAlly], TOKYO_BATTLE_MAP);
+  assert.equal(decision.action, 'skill');
+  assert.equal(decision.skill?.id, 'dark_mend');
+  assert.equal(decision.targetId, woundedAlly.id);
+});
+
+test('Smarter enemy AI: favors AoE hitting multiple allies and respects Firewall/barriers when choosing targets', () => {
+  const aoeEnemy = {
+    ...createShadowFiendUnit(1, 5, 2),
+    mag: 22,
+    mp: 40,
+    skills: [
+      {
+        id: 'void_burst',
+        name: 'Explosão do Vazio',
+        iconKey: 'shadow' as const,
+        mpCost: 20,
+        minRange: 1,
+        maxRange: 4,
+        aoeRadius: 1,
+        aoeShape: 'square' as const,
+        power: 14,
+        type: 'aoe' as const,
+        isSupreme: false,
+        projectileId: 'dark_orb',
+        description: 'Área 3x3.',
+        quote: '',
+      },
+    ],
+  };
+  const allyA = { ...createSailorMoonUnit(2, 2), id: 'a1', hp: 80, maxHp: 100 };
+  const allyB = { ...createFairyStellaUnit(3, 2), id: 'a2', hp: 80, maxHp: 100 };
+  const decision = chooseEnemyAction(aoeEnemy, [aoeEnemy, allyA, allyB], TOKYO_BATTLE_MAP);
+  assert.equal(decision.action, 'skill');
+  assert.equal(decision.skill?.id, 'void_burst');
+
+  // Target selection prefers debuffed exposed hero over identically damaged shielded hero
+  const attacker = {
+    ...createShadowFiendUnit(2, 5, 2),
+    atk: 26,
+    skills: [],
+  };
+  const shielded = {
+    ...createSailorMoonUnit(4, 2),
+    id: 'shielded',
+    hp: 90,
+    maxHp: 100,
+    barrierHp: 40,
+    statusEffects: [{ id: 'firewall_hex' as const, label: 'Firewall', kind: 'buff' as const, turnsRemaining: 2 }],
+  };
+  const exposed = {
+    ...createFairyStellaUnit(6, 2),
+    id: 'exposed',
+    hp: 90,
+    maxHp: 100,
+    statusEffects: [{ id: 'system_overload' as const, label: 'Sobrecarga', kind: 'debuff' as const, turnsRemaining: 2 }],
+  };
+  const pickTarget = chooseEnemyAction(attacker, [attacker, shielded, exposed], TOKYO_BATTLE_MAP);
+  assert.equal(pickTarget.action, 'melee');
+  assert.equal(pickTarget.targetId, 'exposed');
+});
+

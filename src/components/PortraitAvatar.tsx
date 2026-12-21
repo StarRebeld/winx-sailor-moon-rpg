@@ -31,11 +31,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
   }, [templateId, resolvedMood]);
 
   const hasAutoPortrait =
-    templateId === 'ami_civil' ||
-    templateId === 'sailor_mercury' ||
-    templateId === 'tecna_winx' ||
-    templateId === 'zenith_drone' ||
-    templateId === 'zenith_robot';
+    templateId === 'zenith_drone' || templateId === 'zenith_robot';
 
   useEffect(() => {
     if (!asset.portraitGridUrl && !hasAutoPortrait) return;
@@ -54,6 +50,13 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
   if (processedGrid && !imgError) {
     const quadrantUrl = processedGrid[resolvedMood] ?? processedGrid.neutral;
     const isCutInMood = resolvedMood === 'cutin';
+    const hasNativeNavyBackdrop =
+      templateId === 'ami_civil' ||
+      templateId === 'sailor_mercury' ||
+      templateId === 'tecna_winx' ||
+      templateId === 'tecna_civil' ||
+      templateId === 'makoto_civil' ||
+      templateId === 'classroom_haruna';
     const needsCutInBackdrop =
       templateId === 'bunny_civil' ||
       templateId === 'ikuko' ||
@@ -65,7 +68,9 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
       <div
         className={`${className} relative overflow-hidden flex items-end justify-center`}
         style={
-          isCutInMood && !needsCutInBackdrop
+          hasNativeNavyBackdrop
+            ? { background: '#070B1E' }
+            : isCutInMood && !needsCutInBackdrop
             ? undefined
             : {
                 background: `radial-gradient(circle at 50% 35%, ${p.aura}4D 0%, ${p.secondary}CC 68%, #070917 100%)`,

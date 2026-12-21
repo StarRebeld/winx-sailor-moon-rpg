@@ -77,18 +77,23 @@ export interface ProjectileAssetSlot {
   id: string;
   /** Sprite sheet horizontal de 3 quadros (96x32 ou 3*(fw+spacing)). Se null, usa o gerador de 3 frames */
   sheetUrl: string | null;
-  /** Folha de efeito mágico oficial em fundo branco para recorte automático de 3 frames */
+  /** Folha de efeito mágico oficial (fundo branco ou magenta) para recorte automático */
   processedEffectUrl?: string | null;
   /** Comportamento visual do efeito: projétil direcional ('beam'/'orb') ou explosão/área no alvo ('area_impact') */
   renderMode?: 'beam' | 'orb' | 'area_impact';
   /** Se true, fatia em células iguais de largura w/frames preservando alinhamento central entre quadros */
   cellAligned?: boolean;
+  /** Quantidade de colunas/linhas quando a folha é uma grade 2D (ex.: 3x2 = 6 quadros) */
+  cols?: number;
+  rows?: number;
+  /** Tipo de fundo para remoção automática ('white' padrão ou 'magenta' #FF00FF suave) */
+  chromaKey?: 'white' | 'magenta';
   /** Se true, renderiza com suavização HD (ideal para VFX anime em alta resolução) */
   smooth?: boolean;
   frameWidth: number;
   frameHeight: number;
   spacing: number;
-  frames: 3;
+  frames: number;
   fps: number;
   color: string;
   glowColor: string;
@@ -253,6 +258,47 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     gridOffsetY: 318,
     tileSize: 100,
     tileHeight: 52,
+  },
+  escola_hall_terreo: {
+    id: 'escola_hall_terreo',
+    name: 'Hall Térreo — Escola Juuban',
+    backgroundUrl: '/assets/aistudio/image__3__76ca8e67.jpg',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  escola_corredor_superior: {
+    id: 'escola_corredor_superior',
+    name: 'Corredor Superior — Escola Juuban',
+    backgroundUrl: '/assets/aistudio/image_9062c27b.jpg',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  escola_patio_interno: {
+    id: 'escola_patio_interno',
+    name: 'Pátio Interno — Escola Juuban',
+    backgroundUrl: '/assets/aistudio/image__1__6c72f26b.jpg',
+    gridCols: 20,
+    gridRows: 11,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    tileSize: 64,
+  },
+  escola_telhado_battle: {
+    id: 'escola_telhado_battle',
+    name: 'Telhado da Escola Juuban · Arena Tática',
+    backgroundUrl: '/assets/aistudio/image__2__0f17c796.jpg',
+    gridCols: 10,
+    gridRows: 6,
+    gridOffsetX: 110,
+    gridOffsetY: 205,
+    tileSize: 106,
+    tileHeight: 58,
   },
 };
 
@@ -669,7 +715,8 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   ami_civil: {
     portraitUrl: null,
     cutInUrl: null,
-    portraitGridUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/531ce69497923fb50a6b032a97f7b8c527d9355a3711aedc43f56abde31d28b2_62879be1.png',
     spriteSheetUrl: null,
     spriteBundle: {
       layout: 'ami_3x3',
@@ -692,7 +739,8 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   sailor_mercury: {
     portraitUrl: null,
     cutInUrl: null,
-    portraitGridUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/image_c2a15674-ac92-407a-b42e-4f90f489b62a_a4b6cf55.jpg',
     spriteSheetUrl: null,
     spriteBundle: {
       layout: 'hero_3x3',
@@ -715,7 +763,8 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   tecna_winx: {
     portraitUrl: null,
     cutInUrl: null,
-    portraitGridUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/image_e20c659c-7bda-4a95-8269-e3c5de5a0f29_f98bf770.jpg',
     spriteSheetUrl: null,
     spriteBundle: {
       layout: 'hero_3x3',
@@ -734,6 +783,50 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       accent: '#A7F3D0',
     },
     archetype: 'fairy',
+  },
+  tecna_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/tecna_civil_portraits_2x2.jpg',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'tecna_3x2_magenta',
+      sheet1Url: '/assets/aistudio/tecna_civil_walk_3x2.jpg',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#8B5CF6',
+      secondary: '#4C1D95',
+      hair: '#DB2777',
+      skin: '#FDE4D2',
+      aura: '#4ADE80',
+      accent: '#86EFAC',
+    },
+    archetype: 'fairy',
+  },
+  makoto_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: '/assets/aistudio/image__5__33df37ec.jpg',
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'makoto_3x2_magenta',
+      sheet1Url: '/assets/aistudio/image__4__d3c5324a.jpg',
+      smooth: true,
+      supersample: 2,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#16A34A',
+      secondary: '#14532D',
+      hair: '#7C3F23',
+      skin: '#FDE4D2',
+      aura: '#4ADE80',
+      accent: '#F9A8D4',
+    },
+    archetype: 'guardian',
   },
   zenith_drone: {
     portraitUrl: null,
@@ -781,18 +874,42 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     },
     archetype: 'sentinel',
   },
+  classroom_haruna: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl:
+      '/assets/aistudio/image_0a87586a-7147-48bb-a349-c928e6904707_84671ab1.jpg',
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#F472B6',
+      secondary: '#1E293B',
+      hair: '#5C3D2E',
+      skin: '#FDE4D2',
+      aura: '#F9A8D4',
+      accent: '#FDE68A',
+    },
+    archetype: 'guardian',
+  },
 };
 
 export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   mercury_bolhas_sabao: {
     id: 'mercury_bolhas_sabao',
     sheetUrl: null,
+    processedEffectUrl:
+      '/assets/aistudio/58292787248f55b97c091f5db2a6f38eda4c94807791e393a4e15beb659b5aa9_c3b0a514.png',
     renderMode: 'area_impact',
-    frameWidth: 48,
-    frameHeight: 48,
-    spacing: 2,
-    frames: 3,
-    fps: 10,
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#38BDF8',
     glowColor: '#BAE6FD',
     style: 'wave',
@@ -800,12 +917,19 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   mercury_barreira_agua: {
     id: 'mercury_barreira_agua',
     sheetUrl: null,
+    processedEffectUrl:
+      '/assets/aistudio/282cd0bc87539c04d79762fafde95c422a2cb87a5f4d893f8467b6cb1ed0b38a_27cff9f1.png',
     renderMode: 'area_impact',
-    frameWidth: 48,
-    frameHeight: 48,
-    spacing: 2,
-    frames: 3,
-    fps: 10,
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#0EA5E9',
     glowColor: '#E0F2FE',
     style: 'orb',
@@ -813,12 +937,19 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   tecna_raio_tecnologico: {
     id: 'tecna_raio_tecnologico',
     sheetUrl: null,
+    processedEffectUrl:
+      '/assets/aistudio/f564ae11e381fde29046645af7ca3656ad4b1b762fce071045ea1f2844f86f38_a2d75280.png',
     renderMode: 'beam',
-    frameWidth: 48,
-    frameHeight: 32,
-    spacing: 2,
-    frames: 3,
-    fps: 14,
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#4ADE80',
     glowColor: '#22D3EE',
     style: 'bolt',
@@ -826,12 +957,19 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   tecna_firewall_digital: {
     id: 'tecna_firewall_digital',
     sheetUrl: null,
+    processedEffectUrl:
+      '/assets/aistudio/c0bc7a97fd2b453ce35893497c5f4590737517d49704c2ed3c0ceebbc97d5d95_694afbf0.png',
     renderMode: 'area_impact',
-    frameWidth: 48,
-    frameHeight: 48,
-    spacing: 2,
-    frames: 3,
-    fps: 12,
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#22C55E',
     glowColor: '#A78BFA',
     style: 'orb',
@@ -839,12 +977,19 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   mercury_ilusao_aquatica: {
     id: 'mercury_ilusao_aquatica',
     sheetUrl: null,
+    processedEffectUrl:
+      '/assets/aistudio/182de1c29de65c7b911f2f835b813c881098b6af6735d8547d5ba97551727f0c_4cfc8d46.png',
     renderMode: 'beam',
-    frameWidth: 48,
-    frameHeight: 48,
-    spacing: 2,
-    frames: 3,
-    fps: 12,
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#0EA5E9',
     glowColor: '#7DD3FC',
     style: 'wave',
@@ -852,12 +997,19 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   mercury_fulgor_aquatico: {
     id: 'mercury_fulgor_aquatico',
     sheetUrl: null,
+    processedEffectUrl:
+      '/assets/aistudio/6270424ef1483c026c26a0ee199fb2fc7539c6cb6280a4cdf56b5498f41994f1_24c60315.png',
     renderMode: 'beam',
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
     frameWidth: 64,
-    frameHeight: 40,
-    spacing: 2,
-    frames: 3,
-    fps: 14,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#38BDF8',
     glowColor: '#E0F2FE',
     style: 'lance',
@@ -865,12 +1017,19 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   tecna_sobrecarga_sistema: {
     id: 'tecna_sobrecarga_sistema',
     sheetUrl: null,
-    renderMode: 'beam',
-    frameWidth: 48,
-    frameHeight: 40,
-    spacing: 2,
-    frames: 3,
-    fps: 14,
+    processedEffectUrl:
+      '/assets/aistudio/7635660433a8ef683f58e8f664c00286fafd560a3500a004742e816e411361d3_b908f916.png',
+    renderMode: 'area_impact',
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
+    frameWidth: 64,
+    frameHeight: 64,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#A3E635',
     glowColor: '#38BDF8',
     style: 'bolt',
@@ -878,12 +1037,19 @@ export const PROJECTILE_ASSETS: Record<string, ProjectileAssetSlot> = {
   tecna_tempestade_dados: {
     id: 'tecna_tempestade_dados',
     sheetUrl: null,
+    processedEffectUrl:
+      '/assets/aistudio/d27a268f51d51979e4dfd708ce4d9a7407f83f53e3edc7178ed8979f4ebb46ca_14379fd4.png',
     renderMode: 'area_impact',
+    cellAligned: true,
+    cols: 3,
+    rows: 2,
+    chromaKey: 'magenta',
+    smooth: true,
     frameWidth: 64,
     frameHeight: 64,
-    spacing: 2,
-    frames: 3,
-    fps: 14,
+    spacing: 0,
+    frames: 6,
+    fps: 12.5,
     color: '#10B981',
     glowColor: '#C084FC',
     style: 'wave',

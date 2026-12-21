@@ -133,17 +133,19 @@ export function getSpeakerVoiceProfile(speakerId?: string): SpeakerVoiceProfile 
         ? 492
         : id === 'ami_civil' || id === 'sailor_mercury'
         ? 532
-        : id === 'tecna_winx'
+        : id === 'tecna_winx' || id === 'tecna_civil'
         ? 560
+        : id === 'makoto_civil'
+        ? 420
         : id === 'npc_naru'
         ? 462
         : id === 'galaxia'
         ? 415
         : 438,
-    waveType: id === 'tecna_winx' ? 'triangle' : 'sine',
+    waveType: id === 'tecna_winx' || id === 'tecna_civil' ? 'triangle' : 'sine',
     gainScale: 0.68,
     minIntervalMs: 60,
-    pitchJitter: id === 'tecna_winx' ? 22 : 34,
+    pitchJitter: id === 'tecna_winx' || id === 'tecna_civil' ? 22 : 34,
   };
 }
 

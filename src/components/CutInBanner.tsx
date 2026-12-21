@@ -67,13 +67,13 @@ export const CutInBanner: React.FC<CutInBannerProps> = ({ cutIn }) => {
 
         <div className="relative z-10 max-w-5xl mx-auto w-full px-6 sm:px-14 flex items-center justify-between gap-4 sm:gap-6">
           <div className="flex flex-col gap-1 min-w-0 flex-1">
-            <span className="text-[11px] sm:text-xs font-semibold tracking-wider text-amber-200">
+            <span className="text-[13px] sm:text-sm font-semibold tracking-wider text-amber-200">
               {cutIn.unitName} · {cutIn.unitTitle}
             </span>
-            <h2 className="font-display text-xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight drop-shadow-[0_3px_10px_rgba(0,0,0,0.85)]">
+            <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight drop-shadow-[0_3px_10px_rgba(0,0,0,0.85)]">
               {cutIn.skillName}
             </h2>
-            <p className="text-xs sm:text-base italic text-amber-100/95 line-clamp-2">
+            <p className="text-[14px] sm:text-base italic text-amber-100/95 line-clamp-2">
               “{cutIn.quote}”
             </p>
           </div>

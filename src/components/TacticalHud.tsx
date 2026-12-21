@@ -176,16 +176,16 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   return (
     <div className="absolute inset-0 z-20 w-full max-w-full box-border overflow-hidden pointer-events-none">
       {levelUpBanner && (
-        <div className="pointer-events-none absolute top-[clamp(42px,8cqh,66px)] left-1/2 -translate-x-1/2 z-40 px-3 max-w-[96%]">
-          <div className="rounded-xl bg-[#1A1335]/95 border-2 border-amber-300 px-4 py-1.5 shadow-[0_0_28px_rgba(250,204,21,0.65)] text-center">
-            <div className="font-display text-[clamp(11px,2.2cqh,15px)] font-extrabold tracking-wide text-amber-300 leading-tight">
+        <div className="pointer-events-none absolute top-[clamp(46px,8.5cqh,72px)] left-1/2 -translate-x-1/2 z-40 px-3 max-w-[96%]">
+          <div className="rounded-xl bg-[#1A1335]/96 border-2 border-amber-300 px-4 py-2 shadow-[0_0_28px_rgba(250,204,21,0.65)] text-center">
+            <div className="font-display text-[clamp(14px,2.5cqh,18px)] font-extrabold tracking-wide text-amber-300 leading-tight">
               LEVEL UP! · {formatLevelLabel(levelUpBanner.newLevel)}
             </div>
-            <div className="mt-0.5 space-y-0.5">
+            <div className="mt-1 space-y-0.5">
               {levelUpBanner.entries.map((lv) => (
                 <div
                   key={lv.heroId}
-                  className="text-[clamp(8.5px,1.5cqh,10.5px)] font-semibold text-amber-100 leading-tight whitespace-nowrap"
+                  className="text-[clamp(12.5px,2cqh,14px)] font-semibold text-amber-100 leading-tight whitespace-nowrap"
                 >
                   {lv.displayName} ({formatLevelLabel(lv.newLevel)}): {formatLevelUpGains(lv.gains)}
                 </div>
@@ -196,8 +196,8 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
       )}
       {/* Barra compacta de seleção de alvo no topo-centro (deixa todo o campo de batalha livre!) */}
       {canControlSelected && isTargeting && targetHint && (
-        <div className="pointer-events-auto absolute top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-lg bg-[#0A102B]/94 border-2 border-amber-300/85 px-3 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.68)] text-[clamp(9.5px,1.7cqh,12px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[90%]">
-          <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+        <div className="pointer-events-auto absolute top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-lg bg-[#0A102B]/96 border-2 border-amber-300/90 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.72)] text-[clamp(13.5px,2.2cqh,15.5px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[92%]">
+          <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="truncate">{targetHint}</span>
           <button
             type="button"
@@ -205,7 +205,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               setMenuView('main');
               onSelectMode('select');
             }}
-            className="text-[clamp(8.5px,1.5cqh,10.5px)] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-amber-300/55 text-amber-50 font-bold cursor-pointer shrink-0 transition-colors"
+            className="text-[clamp(12.5px,2cqh,14px)] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-amber-300/60 text-amber-50 font-bold cursor-pointer shrink-0 transition-colors"
           >
             Cancelar
           </button>
@@ -229,12 +229,12 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           </div>
         )}
 
-      {/* Faixa Superior: Card compacto da Unidade (Sup. Esq.) · Turno & Encerrar Turno (Sup. Dir.) */}
+      {/* Faixa Superior: Card da Unidade (Sup. Esq.) · Turno & Encerrar Turno (Sup. Dir.) */}
       <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(4px,1cqh,9px)]">
-        <div className="pointer-events-auto min-w-0 w-[clamp(158px,21cqw,240px)] max-w-[44%] box-border">
+        <div className="pointer-events-auto min-w-0 w-[clamp(210px,28cqw,305px)] max-w-[46%] box-border">
           {selectedUnit ? (
-            <div className="w-full max-h-[clamp(54px,13.5cqh,76px)] box-border rounded-xl bg-[#0B0F26]/90 border border-amber-300/45 px-[clamp(6px,0.8cqw,10px)] py-[clamp(3px,0.6cqh,6px)] shadow-xl flex items-center gap-[clamp(6px,0.7cqw,9px)] overflow-hidden backdrop-blur-sm">
-              <div className="w-[clamp(28px,6.5cqh,38px)] h-[clamp(28px,6.5cqh,38px)] rounded-lg overflow-hidden border border-amber-300/65 shrink-0 bg-[#121738]">
+            <div className="w-full max-h-[clamp(78px,19cqh,116px)] box-border rounded-xl bg-[#0B0F26]/92 border border-amber-300/50 px-[clamp(7px,0.9cqw,11px)] py-[clamp(5px,0.8cqh,8px)] shadow-xl flex items-center gap-[clamp(7px,0.8cqw,10px)] overflow-y-auto backdrop-blur-sm">
+              <div className="w-[clamp(38px,8.5cqh,52px)] h-[clamp(38px,8.5cqh,52px)] rounded-lg overflow-hidden border border-amber-300/70 shrink-0 bg-[#121738]">
                 <PortraitAvatar
                   templateId={selectedUnit.templateId}
                   name={selectedUnit.name}
@@ -249,22 +249,22 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               </div>
 
               <div className="flex-1 min-w-0 leading-tight">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-display text-[clamp(9.5px,1.8cqh,12px)] font-bold uppercase text-amber-100 truncate">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="font-display text-[clamp(13.5px,2.2cqh,15.5px)] font-bold uppercase text-amber-100 truncate">
                     {selectedUnit.name}
                   </span>
-                  <span className="text-[clamp(7.5px,1.35cqh,9px)] font-semibold text-amber-200/80 shrink-0">
+                  <span className="text-[clamp(11px,1.7cqh,12.5px)] font-bold text-amber-200/90 shrink-0">
                     {selectedUnit.faction === 'ally' ? 'ALIADA' : 'INIMIGA'}
                   </span>
                 </div>
 
-                <div className="mt-0.5 space-y-[2px]">
-                  <div className="flex items-center gap-1 text-[clamp(8px,1.4cqh,9.5px)] font-mono-nums leading-none">
-                    <span className="inline-flex items-center gap-[3px] text-emerald-300 shrink-0 w-[26px]">
-                      <span className="relative inline-flex items-center justify-center w-2.5 h-2.5 shrink-0">
+                <div className="mt-1 space-y-[3px]">
+                  <div className="flex items-center gap-1.5 text-[clamp(12px,1.85cqh,13.5px)] font-mono-nums leading-none">
+                    <span className="inline-flex items-center gap-[3px] text-emerald-300 shrink-0 font-bold">
+                      <span className="relative inline-flex items-center justify-center w-3 h-3 shrink-0">
                         <Heart
                           aria-hidden="true"
-                          className="animate-hud-hp-icon w-2.5 h-2.5 text-emerald-300 fill-emerald-400/80"
+                          className="animate-hud-hp-icon w-3 h-3 text-emerald-300 fill-emerald-400/80"
                         />
                         <svg
                           aria-hidden="true"
@@ -278,7 +278,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       </span>
                       <span>HP</span>
                     </span>
-                    <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
+                    <div className="flex-1 h-1.5 bg-slate-900 rounded-sm overflow-hidden">
                       <div
                         className="h-full bg-emerald-400 transition-all"
                         style={{
@@ -292,17 +292,17 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                         }}
                       />
                     </div>
-                    <span className="text-slate-100 w-8 text-right shrink-0">
+                    <span className="text-slate-50 font-bold text-right shrink-0">
                       {selectedUnit.hp}/{selectedUnit.maxHp}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1 text-[clamp(8px,1.4cqh,9.5px)] font-mono-nums leading-none">
-                    <span className="inline-flex items-center gap-[3px] text-sky-300 shrink-0 w-[26px]">
-                      <span className="relative inline-flex items-center justify-center w-2.5 h-2.5 shrink-0">
+                  <div className="flex items-center gap-1.5 text-[clamp(12px,1.85cqh,13.5px)] font-mono-nums leading-none">
+                    <span className="inline-flex items-center gap-[3px] text-sky-300 shrink-0 font-bold">
+                      <span className="relative inline-flex items-center justify-center w-3 h-3 shrink-0">
                         <Sparkles
                           aria-hidden="true"
-                          className="animate-hud-mp-icon w-2.5 h-2.5 text-sky-300"
+                          className="animate-hud-mp-icon w-3 h-3 text-sky-300"
                         />
                         <svg
                           aria-hidden="true"
@@ -316,7 +316,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       </span>
                       <span>MP</span>
                     </span>
-                    <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
+                    <div className="flex-1 h-1.5 bg-slate-900 rounded-sm overflow-hidden">
                       <div
                         className="h-full bg-sky-400 transition-all"
                         style={{
@@ -330,21 +330,21 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                         }}
                       />
                     </div>
-                    <span className="text-slate-100 w-8 text-right shrink-0">
+                    <span className="text-slate-50 font-bold text-right shrink-0">
                       {selectedUnit.mp}/{selectedUnit.maxMp}
                     </span>
                   </div>
                 </div>
 
-                <div className="mt-0.5 flex items-center justify-between gap-1 text-[clamp(7.5px,1.35cqh,9px)] font-mono-nums leading-none">
+                <div className="mt-1 flex items-center justify-between gap-1 text-[clamp(11.5px,1.75cqh,13px)] font-mono-nums leading-none">
                   <span className="text-sky-300 font-semibold whitespace-nowrap shrink-0">
-                    +10 MP/turno
+                    +10 MP/t
                     {selectedUnit.barrierHp && selectedUnit.barrierHp > 0
                       ? ` · Escudo ${selectedUnit.barrierHp}`
                       : ''}
                   </span>
                   {eff && (
-                    <span className="text-slate-300/90 hidden lg:inline whitespace-nowrap shrink-0">
+                    <span className="text-slate-200 hidden lg:inline whitespace-nowrap shrink-0">
                       ATQ {eff.atk} · MAG {eff.mag} · MOV {eff.mov}
                     </span>
                   )}
@@ -363,18 +363,18 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   const isMax = lvl >= MAX_LEVEL;
                   const xpPct = isMax ? 100 : Math.max(0, Math.min(100, (xp / XP_PER_LEVEL) * 100));
                   return (
-                    <div className="mt-0.5 flex items-center gap-1 text-[clamp(7.5px,1.3cqh,8.5px)] font-mono-nums leading-none">
+                    <div className="mt-1 flex items-center gap-1.5 text-[clamp(11.5px,1.75cqh,13px)] font-mono-nums leading-none">
                       <span className="text-amber-300 font-bold shrink-0">
                         {formatLevelLabel(lvl)}
                       </span>
-                      <div className="flex-1 h-1 bg-slate-900 rounded-sm overflow-hidden">
+                      <div className="flex-1 h-1.5 bg-slate-900 rounded-sm overflow-hidden">
                         <div
                           className="h-full bg-amber-300 transition-all"
                           style={{ width: `${xpPct}%` }}
                         />
                       </div>
                       {!isMax && (
-                        <span className="text-amber-100/90 shrink-0">
+                        <span className="text-amber-100 shrink-0">
                           {xp}/{XP_PER_LEVEL}
                         </span>
                       )}
@@ -384,7 +384,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-[#0B0F26]/82 border border-purple-300/35 px-[clamp(7px,1cqw,10px)] py-[clamp(4px,0.8cqh,6px)] text-[clamp(9px,1.7cqh,11.5px)] text-slate-200 truncate">
+            <div className="rounded-xl bg-[#0B0F26]/90 border border-purple-300/45 px-[clamp(9px,1.1cqw,13px)] py-[clamp(6px,1cqh,8px)] text-[clamp(13.5px,2.15cqh,15px)] font-bold text-slate-100 truncate shadow-lg">
               {phase === 'enemy'
                 ? 'Turno Inimigo em andamento...'
                 : 'Toque em uma aliada no mapa'}
@@ -392,31 +392,31 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
 
           {selectedUnit?.statusEffects && selectedUnit.statusEffects.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1">
+            <div className="mt-1 flex flex-wrap gap-1 max-h-[12cqh] overflow-y-auto">
               {selectedUnit.statusEffects.map((st) => {
                 const isBuff = st.kind === 'buff';
                 return (
                   <div
                     key={st.id}
-                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[clamp(7.5px,1.35cqh,9.5px)] font-bold shadow ${
+                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[clamp(11.5px,1.75cqh,13px)] font-bold shadow ${
                       st.id === 'cosmic_shield'
-                        ? 'bg-[#2B220B]/92 border-amber-300/80 text-amber-200'
+                        ? 'bg-[#2B220B]/94 border-amber-300/85 text-amber-200'
                         : st.id === 'frozen_slow'
-                        ? 'bg-[#092335]/92 border-cyan-300/80 text-cyan-200'
+                        ? 'bg-[#092335]/94 border-cyan-300/85 text-cyan-200'
                         : isBuff
-                        ? 'bg-[#0B2A22]/92 border-emerald-300/80 text-emerald-200'
-                        : 'bg-[#2D0D20]/92 border-rose-400/80 text-rose-200'
+                        ? 'bg-[#0B2A22]/94 border-emerald-300/85 text-emerald-200'
+                        : 'bg-[#2D0D20]/94 border-rose-400/85 text-rose-200'
                     }`}
                   >
                     {st.id === 'cosmic_shield' ? (
-                      <Shield className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                      <Shield className="w-3 h-3 text-amber-300 shrink-0" />
                     ) : st.id === 'frozen_slow' ? (
-                      <Snowflake className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
+                      <Snowflake className="w-3 h-3 text-cyan-300 shrink-0" />
                     ) : (
-                      <ShieldOff className="w-2.5 h-2.5 text-rose-300 shrink-0" />
+                      <ShieldOff className="w-3 h-3 text-rose-300 shrink-0" />
                     )}
                     <span className="truncate">{st.label}</span>
-                    <span className="font-mono-nums opacity-85">
+                    <span className="font-mono-nums opacity-90">
                       {st.turnsRemaining}t
                     </span>
                   </div>
@@ -426,7 +426,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
 
           {hoveredTerrain && hoveredTerrain !== 'floor' && (
-            <div className="mt-1 inline-block max-w-full truncate text-[clamp(8px,1.5cqh,10px)] text-amber-200 bg-[#0B0F26]/86 px-2 py-0.5 rounded border border-amber-300/35">
+            <div className="mt-1 inline-block max-w-full truncate text-[clamp(12px,1.85cqh,13.5px)] font-semibold text-amber-200 bg-[#0B0F26]/90 px-2.5 py-0.5 rounded border border-amber-300/45 shadow">
               {hoveredTerrain === 'galaxy_sphere'
                 ? 'Esfera Galáxia (+3 DEF/RES)'
                 : hoveredTerrain === 'star_rune'
@@ -443,15 +443,15 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
         </div>
 
         {/* Canto Superior Direito: Moedas + Indicador de Turno + Encerrar Turno + Áudio + Pausa */}
-        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.5cqw,6px)] min-w-0 shrink-0 box-border">
+        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.55cqw,7px)] min-w-0 shrink-0 box-border">
           {!isTutorialBattle && (
             <div
               aria-label={`Saldo: ${coins} Moedas`}
-              className="h-[clamp(24px,4.5cqh,32px)] px-[clamp(6px,0.8cqw,10px)] rounded-lg bg-[#0B0F26]/90 border border-amber-300/65 text-amber-200 font-mono-nums text-[clamp(8.5px,1.65cqh,11.5px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
+              className="h-[clamp(28px,5.2cqh,38px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg bg-[#0B0F26]/92 border border-amber-300/70 text-amber-200 font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
             >
               <EconomyIcon
                 id="coin"
-                className="w-[clamp(13px,2.2cqh,17px)] h-[clamp(13px,2.2cqh,17px)]"
+                className="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)]"
                 alt="Moedas"
               />
               <span>{coins}</span>
@@ -459,10 +459,10 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
 
           <div
-            className={`px-[clamp(6px,0.8cqw,9px)] py-[clamp(3px,0.6cqh,5px)] rounded-lg border text-[clamp(8.5px,1.65cqh,11px)] font-display font-bold tracking-wide shadow-lg whitespace-nowrap shrink-0 ${
+            className={`min-h-[clamp(28px,5.2cqh,38px)] flex items-center px-[clamp(8px,1cqw,12px)] py-[clamp(3px,0.6cqh,5px)] rounded-lg border text-[clamp(13px,2.1cqh,15px)] font-display font-bold tracking-wide shadow-lg whitespace-nowrap shrink-0 ${
               phase === 'enemy'
-                ? 'bg-[#2A0E24]/88 border-rose-400/60 text-rose-200'
-                : 'bg-[#0C1436]/88 border-amber-300/50 text-amber-100'
+                ? 'bg-[#2A0E24]/92 border-rose-400/70 text-rose-200'
+                : 'bg-[#0C1436]/92 border-amber-300/60 text-amber-100'
             }`}
           >
             {phase === 'enemy' ? (
@@ -483,13 +483,13 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             disabled={!isPlayerTurn}
             onClick={onEndTurn}
             aria-label="Encerrar Turno"
-            className={`h-[clamp(24px,4.5cqh,32px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg border text-[clamp(8.5px,1.65cqh,11px)] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
+            className={`h-[clamp(28px,5.2cqh,38px)] px-[clamp(9px,1.1cqw,13px)] rounded-lg border text-[clamp(13px,2.1cqh,15px)] font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               isPlayerTurn
-                ? 'bg-purple-600/95 hover:bg-purple-500 border-amber-300/60 text-white shadow-[0_3px_14px_rgba(147,51,234,0.45)] cursor-pointer'
-                : 'bg-slate-800/75 border-slate-700 text-slate-500 cursor-not-allowed'
+                ? 'bg-purple-600/95 hover:bg-purple-500 border-amber-300/70 text-white shadow-[0_3px_14px_rgba(147,51,234,0.45)] cursor-pointer'
+                : 'bg-slate-800/80 border-slate-700 text-slate-400 cursor-not-allowed'
             }`}
           >
-            <SkipForward className="w-[clamp(11px,1.8cqh,14px)] h-[clamp(11px,1.8cqh,14px)] shrink-0" />
+            <SkipForward className="w-[clamp(13px,2.1cqh,16px)] h-[clamp(13px,2.1cqh,16px)] shrink-0" />
             <span className="hidden md:inline">Encerrar </span>
             <span>Turno</span>
           </button>
@@ -498,12 +498,12 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             type="button"
             onClick={onToggleAudio}
             aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
-            className="w-[clamp(24px,4.5cqh,32px)] h-[clamp(24px,4.5cqh,32px)] rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-purple-300/35 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
           >
             {bgmEnabled ? (
-              <Volume2 className="w-[clamp(12px,2cqh,15px)] h-[clamp(12px,2cqh,15px)] text-amber-300" />
+              <Volume2 className="w-[clamp(14px,2.3cqh,17px)] h-[clamp(14px,2.3cqh,17px)] text-amber-300" />
             ) : (
-              <VolumeX className="w-[clamp(12px,2cqh,15px)] h-[clamp(12px,2cqh,15px)] text-slate-400" />
+              <VolumeX className="w-[clamp(14px,2.3cqh,17px)] h-[clamp(14px,2.3cqh,17px)] text-slate-400" />
             )}
           </button>
 
@@ -511,9 +511,9 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             type="button"
             onClick={onOpenPause}
             aria-label="Pausar jogo"
-            className="w-[clamp(24px,4.5cqh,32px)] h-[clamp(24px,4.5cqh,32px)] rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-purple-300/35 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
           >
-            <Pause className="w-[clamp(12px,2cqh,15px)] h-[clamp(12px,2cqh,15px)] text-amber-300" />
+            <Pause className="w-[clamp(14px,2.3cqh,17px)] h-[clamp(14px,2.3cqh,17px)] text-amber-300" />
           </button>
         </div>
       </div>
@@ -522,28 +522,28 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
       {canControlSelected && !isTargeting && (
         <aside
           aria-label="Menu de Comandos Táticos"
-          className="pointer-events-auto absolute left-[clamp(8px,1.2cqw,14px)] bottom-[clamp(8px,1.6cqh,14px)] flex flex-col items-start gap-1.5 max-w-[92%]"
+          className="pointer-events-auto absolute left-[clamp(8px,1.2cqw,14px)] bottom-[clamp(6px,1.4cqh,12px)] flex flex-col items-start gap-1.5 max-w-[94%] max-h-[68cqh]"
         >
           {/* Aviso curto apenas para modo mover */}
           {actionMode === 'move' && targetHint && (
-            <div className="flex items-center gap-2 rounded-lg bg-[#0B102B]/92 border border-sky-300/70 px-2.5 py-1 shadow-lg text-[clamp(8.5px,1.55cqh,10.5px)] text-sky-100 font-semibold backdrop-blur-sm">
+            <div className="flex items-center gap-2 rounded-lg bg-[#0B102B]/94 border border-sky-300/75 px-3 py-1.5 shadow-lg text-[clamp(13px,2.1cqh,14.5px)] text-sky-100 font-bold backdrop-blur-sm shrink-0">
               <span className="truncate">{targetHint}</span>
               <button
                 type="button"
                 onClick={() => onSelectMode('select')}
-                className="text-[clamp(7.5px,1.35cqh,9.5px)] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-500/60 text-slate-100 cursor-pointer shrink-0"
+                className="text-[clamp(12.5px,1.95cqh,14px)] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-400/60 text-slate-100 cursor-pointer shrink-0"
               >
                 Cancelar
               </button>
             </div>
           )}
 
-          <div className="flex items-end gap-2">
-            {/* Janela 1: Menu Principal FFT (4 opções compactas) */}
-            <div className="w-[clamp(122px,14.5cqw,152px)] rounded-md bg-gradient-to-b from-[#111942]/95 to-[#090E29]/95 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
-              <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
+          <div className="flex items-end gap-2 max-h-full min-h-0">
+            {/* Janela 1: Menu Principal FFT */}
+            <div className="w-[clamp(158px,18.5cqw,202px)] max-h-[58cqh] overflow-y-auto rounded-md bg-gradient-to-b from-[#111942]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/88 shadow-[0_6px_22px_rgba(0,0,0,0.75),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1.5 backdrop-blur-sm shrink-0">
+              <div className="px-1.5 pb-1 mb-1 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(12px,1.9cqh,13.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
                 <span>Comando</span>
-                <span className="text-[clamp(7px,1.25cqh,8.5px)] text-sky-200/85 font-sans normal-case font-semibold">
+                <span className="text-[clamp(11.5px,1.8cqh,13px)] text-sky-200 font-sans normal-case font-semibold">
                   {hideMove
                     ? selectedUnit.hasActed
                       ? 'Feito'
@@ -558,7 +558,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-col gap-[2px]">
+              <div className="flex flex-col gap-[3px]">
                 {/* 1. Mover (oculto durante o tutorial do Prólogo) */}
                 {!hideMove && (
                   <button
@@ -568,22 +568,22 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       setMenuView('main');
                       onSelectMode('move');
                     }}
-                    className={`w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold flex items-center justify-between transition-colors ${
+                    className={`w-full min-h-[30px] px-2.5 py-1.5 rounded text-left text-[clamp(13.5px,2.2cqh,15.5px)] font-bold flex items-center justify-between transition-colors ${
                       selectedUnit.hasMoved
                         ? 'text-slate-500 cursor-not-allowed'
                         : actionMode === 'move'
                         ? 'bg-[#2C4496] text-amber-100 ring-1 ring-amber-300/80 cursor-pointer'
-                        : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
+                        : 'text-slate-50 hover:bg-[#1E2E68] cursor-pointer'
                     }`}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <Footprints className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                    <span className="flex items-center gap-2">
+                      <Footprints className="w-4 h-4 text-sky-300 shrink-0" />
                       Mover
                     </span>
                     {selectedUnit.hasMoved ? (
-                      <Check className="w-3 h-3 text-emerald-400/80" />
+                      <Check className="w-3.5 h-3.5 text-emerald-400/80" />
                     ) : actionMode === 'move' ? (
-                      <ChevronRight className="w-3.5 h-3.5 text-amber-300" />
+                      <ChevronRight className="w-4 h-4 text-amber-300" />
                     ) : null}
                   </button>
                 )}
@@ -596,9 +596,9 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       setMenuView('main');
                       onUndoMove();
                     }}
-                    className="w-full px-2 py-1 rounded text-left text-[clamp(9px,1.6cqh,11px)] font-bold text-amber-200 hover:bg-[#2A2250] flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="w-full min-h-[30px] px-2.5 py-1.5 rounded text-left text-[clamp(13px,2.1cqh,14.5px)] font-bold text-amber-200 hover:bg-[#2A2250] flex items-center gap-2 transition-colors cursor-pointer"
                   >
-                    <Undo2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <Undo2 className="w-4 h-4 text-amber-300 shrink-0" />
                     <span className="truncate">Desfazer Mover</span>
                   </button>
                 )}
@@ -611,22 +611,22 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     onSelectMode('select');
                     setMenuView((v) => (v === 'act' || v === 'magic' ? 'main' : 'act'));
                   }}
-                  className={`w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold flex items-center justify-between transition-colors ${
+                  className={`w-full min-h-[30px] px-2.5 py-1.5 rounded text-left text-[clamp(13.5px,2.2cqh,15.5px)] font-bold flex items-center justify-between transition-colors ${
                     selectedUnit.hasActed
                       ? 'text-slate-500 cursor-not-allowed'
                       : menuView === 'act' || menuView === 'magic'
                       ? 'bg-[#2C4496] text-amber-100 ring-1 ring-amber-300/80 cursor-pointer'
-                      : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
+                      : 'text-slate-50 hover:bg-[#1E2E68] cursor-pointer'
                   }`}
                 >
-                  <span className="flex items-center gap-1.5">
-                    <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                  <span className="flex items-center gap-2">
+                    <Swords className="w-4 h-4 text-rose-300 shrink-0" />
                     Agir
                   </span>
                   {selectedUnit.hasActed ? (
-                    <Check className="w-3 h-3 text-emerald-400/80" />
+                    <Check className="w-3.5 h-3.5 text-emerald-400/80" />
                   ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-amber-200/85" />
+                    <ChevronRight className="w-4 h-4 text-amber-200/85" />
                   )}
                 </button>
 
@@ -640,18 +640,18 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       setMenuView('main');
                       onOpenInventory();
                     }}
-                    className={`w-full px-2 py-1 rounded text-left text-[clamp(9px,1.6cqh,11px)] font-bold flex items-center justify-between gap-1 transition-colors ${
+                    className={`w-full min-h-[30px] px-2.5 py-1.5 rounded text-left text-[clamp(13px,2.1cqh,15px)] font-bold flex items-center justify-between gap-1 transition-colors ${
                       selectedUnit.hasActed || usableItems.length === 0
                         ? 'text-slate-500 cursor-not-allowed'
-                        : 'text-slate-100 hover:bg-[#1E2E68] cursor-pointer'
+                        : 'text-slate-50 hover:bg-[#1E2E68] cursor-pointer'
                     }`}
                   >
-                    <span className="flex items-center gap-1.5 truncate">
-                      <Backpack className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    <span className="flex items-center gap-2 truncate">
+                      <Backpack className="w-4 h-4 text-emerald-300 shrink-0" />
                       <span className="truncate">Itens / Mochila</span>
                     </span>
                     {usableItems.length > 0 && !selectedUnit.hasActed && (
-                      <span className="text-[clamp(8px,1.35cqh,9px)] font-mono-nums text-emerald-200/90 shrink-0">
+                      <span className="text-[clamp(12px,1.8cqh,13.5px)] font-mono-nums text-emerald-200 shrink-0">
                         {usableItems.reduce((sum, it) => sum + it.quantity, 0)}
                       </span>
                     )}
@@ -662,9 +662,9 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 <button
                   type="button"
                   onClick={onWaitUnit}
-                  className="w-full px-2 py-1 rounded text-left text-[clamp(9.5px,1.7cqh,11.5px)] font-bold text-slate-100 hover:bg-[#1E2E68] flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full min-h-[30px] px-2.5 py-1.5 rounded text-left text-[clamp(13.5px,2.2cqh,15.5px)] font-bold text-slate-50 hover:bg-[#1E2E68] flex items-center gap-2 transition-colors cursor-pointer"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />
                   Esperar
                 </button>
               </div>
@@ -672,8 +672,8 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
             {/* Janela 2A: Submenu de Ação (Atacar / Magias) */}
             {menuView === 'act' && !selectedUnit.hasActed && (
-              <div className="w-[clamp(142px,16.5cqw,178px)] rounded-md bg-gradient-to-b from-[#131C4A]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
-                <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
+              <div className="w-[clamp(172px,20cqw,222px)] max-h-[58cqh] overflow-y-auto rounded-md bg-gradient-to-b from-[#131C4A]/97 to-[#090E29]/97 border-2 border-[#E5C97B]/88 shadow-[0_6px_22px_rgba(0,0,0,0.75),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1.5 backdrop-blur-sm shrink-0">
+                <div className="px-1.5 pb-1 mb-1 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(12px,1.9cqh,13.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
                   <span>Agir</span>
                   <button
                     type="button"
@@ -681,24 +681,24 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       onSelectMode('select');
                       setMenuView('main');
                     }}
-                    className="flex items-center text-[clamp(7.5px,1.3cqh,9px)] text-slate-300 hover:text-amber-200 cursor-pointer"
+                    className="flex items-center text-[clamp(12px,1.85cqh,13.5px)] font-sans normal-case text-slate-200 hover:text-amber-200 cursor-pointer"
                   >
-                    <ChevronLeft className="w-3 h-3" />
+                    <ChevronLeft className="w-3.5 h-3.5" />
                     Voltar
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-[2px]">
+                <div className="flex flex-col gap-[3px]">
                   <button
                     type="button"
                     onClick={() => onSelectMode('melee')}
-                    className="w-full px-2 py-1.5 rounded text-left text-[clamp(9px,1.65cqh,11px)] font-bold flex items-center justify-between gap-1 transition-colors cursor-pointer text-slate-100 hover:bg-[#1E2E68]"
+                    className="w-full min-h-[34px] px-2.5 py-2 rounded text-left text-[clamp(13.5px,2.2cqh,15.5px)] font-bold flex items-center justify-between gap-1.5 transition-colors cursor-pointer text-slate-50 hover:bg-[#1E2E68]"
                   >
-                    <span className="flex items-center gap-1.5 truncate">
-                      <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                    <span className="flex items-center gap-2 truncate">
+                      <Swords className="w-4 h-4 text-rose-300 shrink-0" />
                       Atacar
                     </span>
-                    <span className="text-[clamp(7.5px,1.3cqh,9px)] font-mono-nums text-rose-200/90 shrink-0">
+                    <span className="text-[clamp(12.5px,1.9cqh,14px)] font-mono-nums text-rose-200 shrink-0">
                       0 MP
                     </span>
                   </button>
@@ -709,22 +709,22 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       onSelectMode('select');
                       setMenuView('magic');
                     }}
-                    className="w-full px-2 py-1.5 rounded text-left text-[clamp(9px,1.65cqh,11px)] font-bold text-slate-100 hover:bg-[#1E2E68] flex items-center justify-between gap-1 transition-colors cursor-pointer"
+                    className="w-full min-h-[34px] px-2.5 py-2 rounded text-left text-[clamp(13.5px,2.2cqh,15.5px)] font-bold text-slate-50 hover:bg-[#1E2E68] flex items-center justify-between gap-1.5 transition-colors cursor-pointer"
                   >
-                    <span className="flex items-center gap-1.5 truncate">
-                      <Sparkles className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+                    <span className="flex items-center gap-2 truncate">
+                      <Sparkles className="w-4 h-4 text-purple-300 shrink-0" />
                       Magias
                     </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-amber-200/85 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-amber-200/85 shrink-0" />
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Janela 2B: Submenu de Magias (as 4 skills mágicas da unidade) */}
+            {/* Janela 2B: Submenu de Magias (as 4 skills mágicas com scroll interno) */}
             {menuView === 'magic' && !selectedUnit.hasActed && (
-              <div className="w-[clamp(204px,24cqw,258px)] rounded-md bg-gradient-to-b from-[#131C4A]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/85 shadow-[0_6px_22px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1 backdrop-blur-sm">
-                <div className="px-1.5 pb-1 mb-0.5 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(8px,1.4cqh,9.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
+              <div className="w-[clamp(260px,34cqw,355px)] max-h-[clamp(180px,56cqh,315px)] overflow-y-auto rounded-md bg-gradient-to-b from-[#131C4A]/97 to-[#090E29]/97 border-2 border-[#E5C97B]/88 shadow-[0_6px_22px_rgba(0,0,0,0.75),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1.5 backdrop-blur-sm">
+                <div className="sticky top-0 z-10 bg-[#131C4A]/98 px-1.5 pb-1 mb-1 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(12px,1.9cqh,13.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
                   <span>Magias</span>
                   <button
                     type="button"
@@ -732,14 +732,14 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       onSelectMode('select');
                       setMenuView('act');
                     }}
-                    className="flex items-center text-[clamp(7.5px,1.3cqh,9px)] text-slate-300 hover:text-amber-200 cursor-pointer"
+                    className="flex items-center text-[clamp(12px,1.85cqh,13.5px)] font-sans normal-case text-slate-200 hover:text-amber-200 cursor-pointer"
                   >
-                    <ChevronLeft className="w-3 h-3" />
+                    <ChevronLeft className="w-3.5 h-3.5" />
                     Voltar
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-[3px]">
+                <div className="flex flex-col gap-1">
                   {selectedUnit.skills.slice(0, 4).map((skill, idx) => {
                     const affordable = selectedUnit.mp >= skill.mpCost;
                     const isActive = false;
@@ -752,29 +752,31 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                         disabled={!affordable}
                         onClick={() => onSelectMode('skill', skill)}
                         title={skill.description}
-                        className={`w-full px-2 py-1 rounded border text-left transition-all flex items-center gap-1.5 ${
+                        className={`w-full px-2.5 py-2 rounded border text-left transition-all flex items-start gap-2 ${
                           !affordable
                             ? isSupreme
-                              ? 'bg-[#14122A]/85 border-amber-300/45 text-slate-500 cursor-not-allowed'
-                              : 'bg-[#0C1026]/85 border-slate-700/50 text-slate-500 cursor-not-allowed'
+                              ? 'bg-[#14122A]/90 border-amber-300/45 text-slate-400 cursor-not-allowed'
+                              : 'bg-[#0C1026]/90 border-slate-700/60 text-slate-400 cursor-not-allowed'
                             : isSupreme
                             ? 'bg-[#1F1838]/95 hover:bg-[#2B2050] border-amber-300 text-amber-50 shadow-[0_0_10px_rgba(250,204,21,0.32)] cursor-pointer'
-                            : 'bg-[#121B42]/92 hover:bg-[#1E2E68] border-purple-400/35 text-slate-100 cursor-pointer'
+                            : 'bg-[#121B42]/94 hover:bg-[#1E2E68] border-purple-400/45 text-slate-50 cursor-pointer'
                         }`}
                       >
-                        {renderSkillIcon(skill.iconKey, isActive)}
-                        <div className="min-w-0 flex-1 leading-[1.15]">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[clamp(8.5px,1.6cqh,10.5px)] font-bold truncate">
+                        <div className="pt-0.5 shrink-0">
+                          {renderSkillIcon(skill.iconKey, isActive)}
+                        </div>
+                        <div className="min-w-0 flex-1 leading-[1.22]">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[clamp(13.5px,2.2cqh,15.5px)] font-bold truncate">
                               {skill.name}
                             </span>
                             {isSupreme && (
-                              <span className="text-[clamp(6.5px,1.15cqh,7.5px)] font-extrabold tracking-wider px-1 py-[1px] rounded shrink-0 leading-none bg-amber-400/25 text-amber-300 border border-amber-300/60">
+                              <span className="text-[clamp(10.5px,1.6cqh,12px)] font-extrabold tracking-wide px-1.5 py-[1px] rounded shrink-0 leading-none bg-amber-400/25 text-amber-300 border border-amber-300/65">
                                 SUPREMA
                               </span>
                             )}
                           </div>
-                          <div className="text-[clamp(7.5px,1.3cqh,9px)] font-mono-nums truncate text-sky-200/90">
+                          <div className="text-[clamp(12px,1.85cqh,13.5px)] font-mono-nums font-semibold text-sky-200 mt-0.5">
                             {skill.mpCost} MP · Alc{' '}
                             {skill.minRange <= 1
                               ? skill.maxRange
@@ -783,6 +785,11 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                               ? ` (${skill.aoeRadius * 2 + 1}x${skill.aoeRadius * 2 + 1})`
                               : ''}
                           </div>
+                          {skill.description && (
+                            <div className="text-[clamp(12px,1.8cqh,13.5px)] text-slate-200/90 mt-0.5 line-clamp-2">
+                              {skill.description}
+                            </div>
+                          )}
                         </div>
                       </button>
                     );

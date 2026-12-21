@@ -16,6 +16,10 @@ import {
 } from './components/ChapterBanner';
 import { CutInBanner } from './components/CutInBanner';
 import { DialogueBox } from './components/DialogueBox';
+import {
+  DialogueLogModal,
+  type DialogueLogEntry,
+} from './components/DialogueLogModal';
 import { ExplorationHud } from './components/ExplorationHud';
 import { CharacterGalleryModal } from './components/CharacterGalleryModal';
 import {
@@ -35,7 +39,6 @@ import { TitleScreen } from './components/TitleScreen';
 import {
   BERYL_ORB_SHEET_URL,
   BUNNY_SLEEPING_HEAD_URL,
-  CHAPTER2_ASSETS,
   CHARACTER_ASSETS,
   CLASSROOM_3A_SHEET_URL,
   FLOATING_WARDROBE_SHEET_URL,
@@ -99,7 +102,6 @@ import {
   type ExitTriggerGuard,
 } from './game/saveAndNpc';
 import {
-  getProcessedAmiCivilSheet,
   getProcessedCharacterAssets,
   getProcessedClassroom3ASheet,
   getProcessedEffectAssets,
@@ -133,6 +135,10 @@ import {
   PLAZA_BATTLE_MAP,
   PLAZA_EXPLORE_MAP,
   CLASSROOM_3A_MAP,
+  CORREDOR_SUPERIOR_MAP,
+  HALL_TERREO_MAP,
+  JUUBAN_TELHADO_MAP,
+  PATIO_INTERNO_MAP,
   SCHOOL_GATE_MAP,
   TOKYO_BATTLE_MAP,
   TOKYO_STREET_MAP,
@@ -145,12 +151,14 @@ import {
   createGalaxiaUnit,
   createIkukoUnit,
   createLunaUnit,
+  createMakotoCivilUnit,
   createMegaTrixBoss,
   createPrologueBattleEnemies,
   createSailorMercuryUnit,
   createSailorMoonUnit,
   createShadowFiendUnit,
   createStellaCivilUnit,
+  createTecnaCivilUnit,
   createTecnaWinxUnit,
   createZenithDroneUnit,
   createZenithRobotUnit,
@@ -183,6 +191,8 @@ import {
   SCENE_2A_25D,
   SCHOOL_2E_COORDS,
   SCHOOL_2E_STUDENT_DEFS,
+  SCHOOL_CH3_STUDENT_DEFS,
+  SCHOOL_CH3_TRIGGERS,
   TOKYO_2C_EXITS,
   TOKYO_2C_NPCS,
   TOKYO_STREET_COORDS,
@@ -273,7 +283,13 @@ type ExplorationInteractKind =
   | 'classroom_stella'
   | 'zenith_turret'
   | 'zenith_tecna'
-  | 'zenith_portal';
+  | 'zenith_portal'
+  | 'ch3_to_patio'
+  | 'ch3_to_hall'
+  | 'ch3_to_1f'
+  | 'ch3_to_2f'
+  | 'ch3_to_rooftop'
+  | 'ch3_makoto';
 
 /** Diálogos iniciais da Cena 3A — substitua aqui pelas falas finais do seu roteiro */
 const CLASSROOM_3A_DIALOGUES: Record<
@@ -347,6 +363,9 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
+  const [showDialogueLog, setShowDialogueLog] = useState(false);
+  const [dialogueAutoPlay, setDialogueAutoPlay] = useState(false);
+  const [dialogueLog, setDialogueLog] = useState<DialogueLogEntry[]>([]);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
 
   const [metrics, setMetrics] = useState<BattleMetrics>({
@@ -389,6 +408,11 @@ export default function App() {
 
   const showGalleryRef = useRef<boolean>(showGallery);
   showGalleryRef.current = showGallery;
+
+  const showDialogueLogRef = useRef<boolean>(showDialogueLog);
+  showDialogueLogRef.current = showDialogueLog;
+
+  const handleUndoMoveRef = useRef<() => void>(() => {});
 
   const showTutorialRef = useRef<boolean>(false);
 
@@ -476,6 +500,9 @@ export default function App() {
   const defeatedPlazaMonsterIdsRef = useRef<string[]>([]);
   const plazaMonstersRef = useRef<PlazaMonsterPatrol[]>([]);
   const schoolStudentsRef = useRef<SchoolStudentWalker[]>([]);
+  const ch3CourtyardBentoDoneRef = useRef(false);
+  const ch3DarkPortalActiveRef = useRef(false);
+  const ch3TransitionCooldownUntilRef = useRef(0);
   const lastPlazaPosRef = useRef<Vec2>({
     x: PLAZA_2D_COORDS.entryFrom2C.x,
     y: PLAZA_2D_COORDS.entryFrom2C.y,
@@ -511,6 +538,99 @@ export default function App() {
     useState<ExplorationDialogue | null>(null);
   const explorationDialogueRef = useRef<ExplorationDialogue | null>(null);
   explorationDialogueRef.current = explorationDialogue;
+
+  const appendDialogueLog = useCallback((entry: Omit<DialogueLogEntry, 'id'>) => {
+    const trimmed = entry.text.trim();
+    if (!trimmed) return;
+    setDialogueLog((prev) => {
+      const last = prev[prev.length - 1];
+      if (
+        last &&
+        last.speakerName === entry.speakerName &&
+        last.text === trimmed &&
+        last.sceneLabel === entry.sceneLabel
+      ) {
+        return prev;
+      }
+      const next: DialogueLogEntry = {
+        ...entry,
+        text: trimmed,
+        id: `${Date.now()}_${prev.length}_${Math.random().toString(36).slice(2, 6)}`,
+      };
+      return prev.length >= 150 ? [...prev.slice(prev.length - 149), next] : [...prev, next];
+    });
+  }, []);
+
+  useEffect(() => {
+    if (screenState !== 'playing' || battlePhase !== 'prologue' || chapterBanner) return;
+    const beat = PROLOGUE_SCRIPT[prologueIndex];
+    if (!beat || !beat.text.trim()) return;
+    appendDialogueLog({
+      speakerId: beat.speakerId,
+      speakerName: beat.speakerName,
+      speakerTitle: beat.speakerTitle,
+      sceneLabel:
+        beat.sceneId === 'castelo_beryl'
+          ? 'Cena 2 · Castelo da Rainha Beryl'
+          : 'Cena 1 · Salão Dourado da Galática',
+      faction: beat.faction,
+      text: beat.text,
+    });
+  }, [appendDialogueLog, battlePhase, chapterBanner, prologueIndex, screenState]);
+
+  useEffect(() => {
+    if (screenState !== 'playing' || !explorationDialogue || !explorationDialogue.text.trim()) {
+      return;
+    }
+    const sceneLabel =
+      explorationState.scene === '1a_quarto'
+        ? 'Cena 1A · Quarto da Bunny'
+        : explorationState.scene === '1b_terreo'
+        ? 'Cena 1B · Casa Tsukino'
+        : explorationState.scene === '2d_praca'
+        ? 'Cena 2D · Praça Comercial'
+        : explorationState.scene === '2e_escola'
+        ? 'Cena 2E · Escola Juuban'
+        : explorationState.scene === '3a_sala'
+        ? 'Cena 3A · Sala de Aula'
+        : explorationState.scene === '4a_zenite'
+        ? 'Cena 4A · Plataforma de Zênite'
+        : explorationState.scene === '4b_zenite'
+        ? 'Cena 4B · Plataforma de Zênite'
+        : explorationState.scene === '3b_hall'
+        ? 'Cap. 3 · Hall Térreo da Escola Juuban'
+        : explorationState.scene === '3b_corredor_1f'
+        ? 'Cap. 3 · Corredor 1º Andar · Juuban'
+        : explorationState.scene === '3b_corredor_2f'
+        ? 'Cap. 3 · Corredor 2º Andar · Juuban'
+        : explorationState.scene === '3c_patio'
+        ? 'Cap. 3 · Pátio Interno · Juuban'
+        : explorationState.scene === '3d_telhado'
+        ? 'Cap. 3 · Telhado da Escola Juuban'
+        : explorationState.scene2CMode
+        ? 'Cena 2C · Rua das Cerejeiras'
+        : 'Cena 2A · Rua das Cerejeiras';
+    appendDialogueLog({
+      speakerId: explorationDialogue.speakerId,
+      speakerName:
+        explorationDialogue.speakerId === 'tv_news'
+          ? 'Jornal de Tóquio'
+          : explorationDialogue.speakerName,
+      speakerTitle:
+        explorationDialogue.speakerId === 'tv_news'
+          ? 'Transmissão Ao Vivo'
+          : explorationDialogue.speakerTitle,
+      sceneLabel,
+      faction: 'ally',
+      text: explorationDialogue.text,
+    });
+  }, [
+    appendDialogueLog,
+    explorationDialogue,
+    explorationState.scene,
+    explorationState.scene2CMode,
+    screenState,
+  ]);
 
   const explorationMovingRef = useRef(false);
   const heldDirsRef = useRef<Set<Direction>>(new Set());
@@ -558,6 +678,15 @@ export default function App() {
   const dialogueResolverRef = useRef<(() => void) | null>(null);
   const startChapter2Scene4ARef = useRef<() => void>(() => {});
   const startChapter2Scene4BRef = useRef<() => void>(() => {});
+  const startChapter3Part1Ref = useRef<() => void>(() => {});
+  const startChapter3SchoolSceneRef = useRef<
+    (
+      scene: '3b_hall' | '3b_corredor_1f' | '3b_corredor_2f' | '3c_patio' | '3d_telhado',
+      entryOverride?: Vec2,
+      options?: { showIntroToast?: boolean }
+    ) => void
+  >(() => {});
+  const runCourtyardBentoCutsceneRef = useRef<() => void>(() => {});
   const zenithInspectedRef = useRef<Set<'turret' | 'tecna' | 'portal'>>(new Set());
   const skipCutsceneActionRef = useRef<(() => void) | null>(null);
   const [cutsceneSpeed, setCutsceneSpeed] = useState<1 | 2>(1);
@@ -698,6 +827,9 @@ export default function App() {
           sheetUrl: proj.processedEffectUrl,
           frames: proj.frames,
           cellAligned: proj.cellAligned,
+          cols: proj.cols,
+          rows: proj.rows,
+          chromaKey: proj.chromaKey,
         });
       }
     }
@@ -898,6 +1030,8 @@ export default function App() {
         cutsceneDone2A: overrides?.cutsceneDone2A ?? exp.cutsceneDone2A,
         defeatedPlazaMonsterIds:
           overrides?.defeatedPlazaMonsterIds ?? [...defeatedPlazaMonsterIdsRef.current],
+        courtyardBentoDone: overrides?.courtyardBentoDone ?? ch3CourtyardBentoDoneRef.current,
+        darkPortalActive: overrides?.darkPortalActive ?? ch3DarkPortalActiveRef.current,
       };
       saveProgress(unitsRef.current, 1, metricsRef.current, {
         isTokyoBattle: false,
@@ -1111,6 +1245,14 @@ export default function App() {
         ? CLASSROOM_3A_MAP
         : battlePhase === 'chapter2_4a' || battlePhase === 'chapter2_4b'
         ? ZENITH_PLATFORM_MAP
+        : battlePhase === 'chapter3_school'
+        ? explorationState.scene === '3b_corredor_1f' || explorationState.scene === '3b_corredor_2f'
+          ? CORREDOR_SUPERIOR_MAP
+          : explorationState.scene === '3c_patio'
+          ? PATIO_INTERNO_MAP
+          : explorationState.scene === '3d_telhado'
+          ? JUUBAN_TELHADO_MAP
+          : HALL_TERREO_MAP
         : isZenithBattle
         ? ZENITH_BATTLE_MAP
         : isPlazaBattle
@@ -1940,6 +2082,37 @@ export default function App() {
         if (dPortal < ZENITH_4B_COORDS.portalPos.interactRadius) {
           return 'Examinar Fenda Dimensional';
         }
+        return null;
+      }
+      if (exp.scene === '3b_hall') {
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.hall.courtyardDoor)) return '↑ Ir ao Pátio Interno';
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.hall.stairsUp1F)) return '▲ Subir ao 1º Andar';
+        return null;
+      }
+      if (exp.scene === '3b_corredor_1f') {
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) return '▼ Descer ao Hall Térreo';
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) return '▲ Subir ao 2º Andar';
+        return null;
+      }
+      if (exp.scene === '3b_corredor_2f') {
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) return '▼ Descer ao 1º Andar';
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) return '▲ Subir ao Telhado';
+        return null;
+      }
+      if (exp.scene === '3c_patio') {
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.courtyard.hallDoor)) return '↑ Voltar ao Hall Térreo';
+        if (
+          Math.hypot(
+            fx - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
+            fy - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y
+          ) < SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.interactRadius
+        ) {
+          return ch3CourtyardBentoDoneRef.current ? 'Falar com Makoto' : 'Conversar com Makoto Kino';
+        }
+        return null;
+      }
+      if (exp.scene === '3d_telhado') {
+        if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor)) return '▼ Descer ao 2º Andar';
         return null;
       }
       if (exp.scene === '2a_tokyo') {
@@ -3540,26 +3713,17 @@ export default function App() {
         });
       };
 
-      const harunaPortrait = (pose: HarunaPose) => {
-        const s = getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
-        if (!s) return undefined;
-        if (pose === 'angry') return s.portraits.harunaAngry;
-        if (pose === 'explaining') return s.portraits.harunaExplaining;
-        return s.portraits.harunaIdle;
-      };
-
       void (async () => {
         await sleep(320);
         if (activeRunIdRef.current !== runId) return;
 
-        // 1. Professora Haruna (brava - Linha 1, Coluna 3)
+        // 1. Professora Haruna (brava - Topo-Dir da folha HD 2x2)
         setHarunaPose('angry');
         const l1 = await showLine({
           speakerId: 'classroom_haruna',
           speakerName: 'Professora Haruna',
           speakerTitle: 'Sala de Aula · Escola Juuban',
           portraitMood: 'battle',
-          portraitDataUrl: harunaPortrait('angry'),
           text: 'Bunny de novo atrasada? Depois tens as notas que tens! Vai já sentar na sua mesa!',
         });
         if (!l1) return;
@@ -3583,14 +3747,13 @@ export default function App() {
         ]);
         if (!okBunny || activeRunIdRef.current !== runId) return;
 
-        // 2. Professora Haruna (normal - Linha 1, Coluna 1)
+        // 2. Professora Haruna (neutra - Topo-Esq da folha HD 2x2)
         setHarunaPose('idle');
         const l2 = await showLine({
           speakerId: 'classroom_haruna',
           speakerName: 'Professora Haruna',
           speakerTitle: 'Sala de Aula · Escola Juuban',
           portraitMood: 'neutral',
-          portraitDataUrl: harunaPortrait('idle'),
           text: 'Agora Stella não é?',
         });
         if (!l2) return;
@@ -3605,13 +3768,12 @@ export default function App() {
         });
         if (!l3) return;
 
-        // 4. Professora Haruna
+        // 4. Professora Haruna (explicando - Baixo-Dir da folha HD 2x2)
         const l4 = await showLine({
           speakerId: 'classroom_haruna',
           speakerName: 'Professora Haruna',
           speakerTitle: 'Sala de Aula · Escola Juuban',
-          portraitMood: 'neutral',
-          portraitDataUrl: harunaPortrait('idle'),
+          portraitMood: 'cutin',
           text: 'Como é seu primeiro dia eu não vou lhe repreender, deve ser difícil saber onde é as coisas! Mas se apresente brevemente!',
         });
         if (!l4) return;
@@ -3626,13 +3788,12 @@ export default function App() {
         });
         if (!l5) return;
 
-        // 6. Professora Haruna
+        // 6. Professora Haruna (explicando - Baixo-Dir da folha HD 2x2)
         const l6 = await showLine({
           speakerId: 'classroom_haruna',
           speakerName: 'Professora Haruna',
           speakerTitle: 'Sala de Aula · Escola Juuban',
-          portraitMood: 'neutral',
-          portraitDataUrl: harunaPortrait('idle'),
+          portraitMood: 'cutin',
           text: 'Pronto menina pode sentar aí lado da menina que você chegou junto!',
         });
         if (!l6) return;
@@ -5243,23 +5404,23 @@ export default function App() {
         }));
         synthAudio.playSfx('select');
         const portraitDataUrl =
-          npcId === 'haruna'
-            ? harunaPoseRef.current === 'angry'
-              ? sheets?.portraits.harunaAngry
-              : harunaPoseRef.current === 'explaining'
-              ? sheets?.portraits.harunaExplaining
-              : sheets?.portraits.harunaIdle
-            : npcId === 'naru'
+          npcId === 'naru'
             ? sheets?.portraits.naru
             : npcId === 'umino'
             ? sheets?.portraits.umino
             : undefined;
         const isRecessWrap = npcId === 'haruna' && classroomBellRungRef.current;
+        const harunaMood =
+          harunaPoseRef.current === 'angry'
+            ? 'battle'
+            : harunaPoseRef.current === 'explaining'
+            ? 'cutin'
+            : 'neutral';
         setExplorationDialogue({
           speakerId: npcId === 'stella' ? 'stella_civil' : `classroom_${npcId}`,
           speakerName: line.speakerName,
           speakerTitle: line.speakerTitle,
-          portraitMood: line.portraitMood,
+          portraitMood: npcId === 'haruna' ? harunaMood : line.portraitMood,
           portraitDataUrl,
           text: isRecessWrap
             ? 'Tocou o sinal do intervalo! Todos podem descansar um pouco — e Bunny, já se acostume com as notas antes da próxima aula!'
@@ -5295,10 +5456,10 @@ export default function App() {
           );
           emitBurst(turretUnitPos.x, turretUnitPos.y, '#38BDF8', already ? 10 : 20);
           setExplorationDialogue({
-            speakerId: 'sailor_mercury',
-            speakerName: 'Sailor Mercury',
+            speakerId: 'ami_civil',
+            speakerName: 'Ami Mizuno',
             speakerTitle: 'Minicomputador · Análise de Energia',
-            portraitMood: 'neutral',
+            portraitMood: 'battle',
             text: already
               ? 'A Torreta de Energia já está estabilizada em frequência azul-ciano. Não detecto mais resquícios do vírus mágico.'
               : 'Consegui isolar o sinal da torreta! O código malicioso foi reescrito com uma assinatura dimensional desconhecida — agora ela voltou ao modo defensivo seguro!',
@@ -5310,8 +5471,8 @@ export default function App() {
           markInspected('tecna');
           synthAudio.playSfx('select');
           setExplorationDialogue({
-            speakerId: 'tecna_winx',
-            speakerName: 'Tecna',
+            speakerId: 'tecna_civil',
+            speakerName: 'Tecna (Civil)',
             speakerTitle: 'Fada da Tecnologia · Zênite',
             portraitMood: 'battle',
             text: 'Os logs dos robôs mostram um pico de energia idêntico ao da fenda azul que trouxe você e a Luna. Se conectarmos meu scanner à fenda, podemos rastrear para onde as outras dimensões estão se cruzando!',
@@ -5342,6 +5503,63 @@ export default function App() {
             { id: 'scene4b_stay', label: 'Continuar explorando Zênite', accent: 'secondary' },
           ],
         });
+        return;
+      }
+
+      if (
+        kind === 'ch3_to_patio' ||
+        kind === 'ch3_to_hall' ||
+        kind === 'ch3_to_1f' ||
+        kind === 'ch3_to_2f' ||
+        kind === 'ch3_to_rooftop'
+      ) {
+        const cur = exp.scene;
+        let target: '3b_hall' | '3b_corredor_1f' | '3b_corredor_2f' | '3c_patio' | '3d_telhado' = '3b_hall';
+        let entry: Vec2 | undefined;
+        if (kind === 'ch3_to_patio') {
+          target = '3c_patio';
+          entry = SCHOOL_CH3_TRIGGERS.courtyard.hallDoor.spawn;
+        } else if (kind === 'ch3_to_hall') {
+          target = '3b_hall';
+          entry =
+            cur === '3c_patio'
+              ? SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn
+              : SCHOOL_CH3_TRIGGERS.hall.stairsUp1F.spawn;
+        } else if (kind === 'ch3_to_1f') {
+          target = '3b_corredor_1f';
+          entry =
+            cur === '3b_corredor_2f'
+              ? SCHOOL_CH3_TRIGGERS.corridor.stairsUp.spawn
+              : SCHOOL_CH3_TRIGGERS.corridor.stairsDown.spawn;
+        } else if (kind === 'ch3_to_2f') {
+          target = '3b_corredor_2f';
+          entry =
+            cur === '3d_telhado'
+              ? SCHOOL_CH3_TRIGGERS.corridor.stairsUp.spawn
+              : SCHOOL_CH3_TRIGGERS.corridor.stairsDown.spawn;
+        } else if (kind === 'ch3_to_rooftop') {
+          target = '3d_telhado';
+          entry = SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor.spawn;
+        }
+        startChapter3SchoolSceneRef.current(target, entry);
+        return;
+      }
+
+      if (kind === 'ch3_makoto') {
+        if (ch3CourtyardBentoDoneRef.current) {
+          synthAudio.playSfx('select');
+          setExplorationDialogue({
+            speakerId: 'makoto_civil',
+            speakerName: 'Makoto Kino (Civil)',
+            speakerTitle: 'Estudante Transferida · Escola Juuban',
+            portraitMood: ch3DarkPortalActiveRef.current ? 'cutin' : 'battle',
+            text: ch3DarkPortalActiveRef.current
+              ? 'Essa energia sombria está vindo lá de cima! Não temos tempo a perder — vamos para o Telhado da Escola Juuban agora!'
+              : 'Se ainda estiverem com fome, posso preparar mais onigiris depois da aula!',
+          });
+          return;
+        }
+        runCourtyardBentoCutsceneRef.current();
         return;
       }
 
@@ -5659,11 +5877,9 @@ export default function App() {
       }
 
       if (choiceId === 'scene4b_conclude') {
-        synthAudio.playSfx('victory');
+        synthAudio.playSfx('chapter_banner');
         setExplorationDialogue(null);
-        setBattleOutcome('victory');
-        updateBattlePhase('victory');
-        setScreenState('gameover');
+        startChapter3Part1Ref.current();
         return;
       }
 
@@ -6033,6 +6249,50 @@ export default function App() {
       return;
     }
 
+    if (exp.scene === '3b_hall') {
+      if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.hall.courtyardDoor)) {
+        triggerExplorationInteractionAt('ch3_to_patio');
+      } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.hall.stairsUp1F)) {
+        triggerExplorationInteractionAt('ch3_to_1f');
+      }
+      return;
+    }
+    if (exp.scene === '3b_corredor_1f') {
+      if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) {
+        triggerExplorationInteractionAt('ch3_to_hall');
+      } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) {
+        triggerExplorationInteractionAt('ch3_to_2f');
+      }
+      return;
+    }
+    if (exp.scene === '3b_corredor_2f') {
+      if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) {
+        triggerExplorationInteractionAt('ch3_to_1f');
+      } else if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) {
+        triggerExplorationInteractionAt('ch3_to_rooftop');
+      }
+      return;
+    }
+    if (exp.scene === '3c_patio') {
+      if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.courtyard.hallDoor)) {
+        triggerExplorationInteractionAt('ch3_to_hall');
+      } else if (
+        Math.hypot(
+          f.x - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
+          f.y - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y
+        ) < SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.interactRadius
+      ) {
+        triggerExplorationInteractionAt('ch3_makoto');
+      }
+      return;
+    }
+    if (exp.scene === '3d_telhado') {
+      if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor)) {
+        triggerExplorationInteractionAt('ch3_to_2f');
+      }
+      return;
+    }
+
     if (exp.scene === '2a_tokyo') {
       if (exp.scene2CMode) {
         if (pointInRect(f.x, f.y, TOKYO_2C_EXITS.schoolBridge)) {
@@ -6367,6 +6627,65 @@ export default function App() {
         return;
       }
 
+      if (exp.scene === '3b_hall') {
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.hall.courtyardDoor)) {
+          walkBunnyToWorldPoint({ x: 198, y: 230 }, 'ch3_to_patio');
+          return;
+        }
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.hall.stairsUp1F)) {
+          walkBunnyToWorldPoint({ x: 1125, y: 295 }, 'ch3_to_1f');
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+      if (exp.scene === '3b_corredor_1f' || exp.scene === '3b_corredor_2f') {
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) {
+          walkBunnyToWorldPoint(
+            { x: 145, y: 245 },
+            exp.scene === '3b_corredor_1f' ? 'ch3_to_hall' : 'ch3_to_1f'
+          );
+          return;
+        }
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) {
+          walkBunnyToWorldPoint(
+            { x: 1140, y: 245 },
+            exp.scene === '3b_corredor_1f' ? 'ch3_to_2f' : 'ch3_to_rooftop'
+          );
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+      if (exp.scene === '3c_patio') {
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.courtyard.hallDoor)) {
+          walkBunnyToWorldPoint({ x: 242, y: 180 }, 'ch3_to_hall');
+          return;
+        }
+        if (
+          Math.hypot(
+            wx - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
+            wy - (SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y - 44)
+          ) < 86
+        ) {
+          walkBunnyToWorldPoint(
+            SCHOOL_CH3_TRIGGERS.courtyard.bunnyCutsceneSpot,
+            'ch3_makoto'
+          );
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+      if (exp.scene === '3d_telhado') {
+        if (pointInRect(wx, wy, SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor)) {
+          walkBunnyToWorldPoint({ x: 304, y: 196 }, 'ch3_to_2f');
+          return;
+        }
+        walkBunnyToWorldPoint({ x: wx, y: wy });
+        return;
+      }
+
       if (exp.scene === '2a_tokyo') {
         if (exp.scene2CMode) {
           const sceneCfg = getScene25DConfig('2a_tokyo');
@@ -6564,7 +6883,8 @@ export default function App() {
         battlePhase !== 'chapter1_2d' &&
         battlePhase !== 'chapter1_2e' &&
         battlePhase !== 'chapter1_3a' &&
-        battlePhase !== 'chapter2_4b')
+        battlePhase !== 'chapter2_4b' &&
+        battlePhase !== 'chapter3_school')
     ) {
       return;
     }
@@ -6871,24 +7191,42 @@ export default function App() {
         }
       }
 
-      // Cena 2E: estudantes caminhando em direção ao portão da Escola Juuban
-      if (exp.scene === '2e_escola') {
+      // Cena 2E e Cap. 3 (Escola Juuban): estudantes caminhando suavemente pelos corredores/pátio
+      if (
+        exp.scene === '2e_escola' ||
+        exp.scene === '3b_hall' ||
+        exp.scene === '3b_corredor_1f' ||
+        exp.scene === '3b_corredor_2f' ||
+        exp.scene === '3c_patio'
+      ) {
+        const defs =
+          exp.scene === '2e_escola'
+            ? SCHOOL_2E_STUDENT_DEFS
+            : exp.scene === '3b_hall'
+            ? SCHOOL_CH3_STUDENT_DEFS.hall
+            : exp.scene === '3c_patio'
+            ? SCHOOL_CH3_STUDENT_DEFS.courtyard
+            : SCHOOL_CH3_STUDENT_DEFS.corridor;
         const students = schoolStudentsRef.current;
         for (let i = 0; i < students.length; i++) {
           const s = students[i];
-          const def = SCHOOL_2E_STUDENT_DEFS[i];
+          const def = defs[i];
           if (!def) continue;
           const wp = def.waypoints[s.waypointIdx % def.waypoints.length];
           const dx = wp.x - s.x;
           const dy = wp.y - s.y;
           const dist = Math.hypot(dx, dy);
           if (dist <= 8) {
-            if (s.waypointIdx >= def.waypoints.length - 1) {
-              s.x = def.waypoints[0].x;
-              s.y = def.waypoints[0].y;
-              s.waypointIdx = 1;
+            if (exp.scene === '2e_escola') {
+              if (s.waypointIdx >= def.waypoints.length - 1) {
+                s.x = def.waypoints[0].x;
+                s.y = def.waypoints[0].y;
+                s.waypointIdx = 1;
+              } else {
+                s.waypointIdx += 1;
+              }
             } else {
-              s.waypointIdx += 1;
+              s.waypointIdx = (s.waypointIdx + 1) % def.waypoints.length;
             }
           } else {
             const step = Math.min(dist, s.speedPxPerSec * dt);
@@ -7195,6 +7533,72 @@ export default function App() {
           }
         }
 
+        // Transições automáticas ao caminhar pelas portas/escadas do Capítulo 3 (Escola Juuban)
+        if (now >= ch3TransitionCooldownUntilRef.current) {
+          if (exp.scene === '3b_hall') {
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.hall.courtyardDoor)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3c_patio', SCHOOL_CH3_TRIGGERS.courtyard.hallDoor.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.hall.stairsUp1F)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3b_corredor_1f', SCHOOL_CH3_TRIGGERS.corridor.stairsDown.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+          } else if (exp.scene === '3b_corredor_1f') {
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3b_hall', SCHOOL_CH3_TRIGGERS.hall.stairsUp1F.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3b_corredor_2f', SCHOOL_CH3_TRIGGERS.corridor.stairsDown.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+          } else if (exp.scene === '3b_corredor_2f') {
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.stairsDown)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3b_corredor_1f', SCHOOL_CH3_TRIGGERS.corridor.stairsUp.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.corridor.stairsUp)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3d_telhado', SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+          } else if (exp.scene === '3c_patio') {
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.courtyard.hallDoor)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3b_hall', SCHOOL_CH3_TRIGGERS.hall.courtyardDoor.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+          } else if (exp.scene === '3d_telhado') {
+            if (pointInRect(resolved.x, resolved.y, SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor)) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              startChapter3SchoolSceneRef.current('3b_corredor_2f', SCHOOL_CH3_TRIGGERS.corridor.stairsUp.spawn);
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
+          }
+        }
+
         const nextPrompt = computeNearbyPromptPx(resolved.x, resolved.y, exp);
         if (nextPrompt !== lastPromptRef.current) {
           lastPromptRef.current = nextPrompt;
@@ -7255,10 +7659,20 @@ export default function App() {
         : preserveTokyoMode
         ? TOKYO_BATTLE_MAP
         : GOLDEN_HALL_MAP;
-      const alliesAndEnemies = initialUnits ?? [
+      const rawAlliesAndEnemies = initialUnits ?? [
         createGalaxiaUnit(),
         ...createPrologueBattleEnemies(),
       ];
+      // Garante que unidades de Zênite carregadas de saves antigos estejam em casas inteiras clicáveis
+      const alliesAndEnemies = preserveZenithMode
+        ? rawAlliesAndEnemies.map((u) => {
+            const gx = Math.max(0, Math.min(activeMap.cols - 1, Math.round(u.x)));
+            const gy = Math.max(0, Math.min(activeMap.rows - 1, Math.round(u.y)));
+            return u.x === gx && u.y === gy && u.renderX === gx && u.renderY === gy
+              ? u
+              : { ...u, x: gx, y: gy, renderX: gx, renderY: gy };
+          })
+        : rawAlliesAndEnemies;
       const nextVisuals: PrologueVisualState = preservePrologueMode
         ? {
             ...DEFAULT_PROLOGUE_VISUALS,
@@ -7373,6 +7787,7 @@ export default function App() {
     const lunaSpot = { x: 1.25, y: 3.35 };
     const tecnaEnterStart = { x: 10.1, y: 1.35 };
     const tecnaSpot = { x: 2.35, y: 1.4 };
+    const tecnaBattleSpot = { x: 2, y: 1 };
     const drone1Target = { x: 7, y: 1 };
     const drone2Target = { x: 8, y: 3 };
     const robotTarget = { x: 8, y: 2 };
@@ -7431,7 +7846,7 @@ export default function App() {
         heroProgressRef.current
       );
       const tecnaBattleUnit = hydrateFreshHeroFromProgress(
-        createTecnaWinxUnit(tecnaSpot.x, tecnaSpot.y),
+        createTecnaWinxUnit(tecnaBattleSpot.x, tecnaBattleSpot.y),
         heroProgressRef.current
       );
       const droneBattle1 = createZenithDroneUnit(1, drone1Target.x, drone1Target.y);
@@ -7481,13 +7896,6 @@ export default function App() {
         };
         setExplorationDialogue(line);
       });
-    };
-
-    const amiPortrait = (
-      mood: 'neutral' | 'computer' | 'startled' | 'worried' | 'pen'
-    ): string | undefined => {
-      const sheet = getProcessedAmiCivilSheet(CHAPTER2_ASSETS.amiCivilSheetUrl);
-      return sheet?.portraits[mood];
     };
 
     const patchUnit = (templateId: string, patch: Partial<Unit>) => {
@@ -7601,20 +8009,18 @@ export default function App() {
         speakerName: 'Ami Mizuno',
         speakerTitle: 'Estudante · Tóquio',
         portraitMood: 'damage',
-        portraitDataUrl: amiPortrait('startled'),
         text: 'Onde eu vim parar?! A luz azul engoliu a calçada perto do curso preparatório… Isso não se parece com nenhum lugar da Terra!',
       });
       if (!l1) return;
 
-      // Ami analisa o ambiente no minicomputador
+      // Ami analisa o ambiente no minicomputador (Topo-Dir HD 2x2: Analisando)
       patchUnit('luna_clean', { animState: 'idle' });
       patchUnit('ami_civil', { animState: 'talk' });
       const l2 = await showLine({
         speakerId: 'ami_civil',
         speakerName: 'Ami Mizuno',
         speakerTitle: 'Analisando no Minicomputador',
-        portraitMood: 'neutral',
-        portraitDataUrl: amiPortrait('computer'),
+        portraitMood: 'battle',
         text: 'As leituras de energia aqui são completamente fora do padrão… circuitos flutuantes, cristal puro e um campo gravitacional artificial.',
       });
       if (!l2) return;
@@ -7626,7 +8032,6 @@ export default function App() {
         speakerName: 'Ami Mizuno',
         speakerTitle: 'Cuidando da Gatinha',
         portraitMood: 'neutral',
-        portraitDataUrl: amiPortrait('worried'),
         text: 'Ei, pequena… você também atravessou aquela fenda comigo? Que alívio ver que não tem nenhum machucado na sua testa. Fique pertinho de mim.',
       });
       if (!l2b) return;
@@ -7761,7 +8166,6 @@ export default function App() {
         speakerName: 'Ami Mizuno',
         speakerTitle: 'Estudante · Tóquio',
         portraitMood: 'damage',
-        portraitDataUrl: amiPortrait('startled'),
         text: 'A-a gatinha… está falando comigo?!',
       });
       if (!l5) return;
@@ -7783,8 +8187,7 @@ export default function App() {
         speakerId: 'ami_civil',
         speakerName: 'Ami Mizuno',
         speakerTitle: 'Caneta de Transformação',
-        portraitMood: 'battle',
-        portraitDataUrl: amiPortrait('pen'),
+        portraitMood: 'cutin',
         text: 'Entendido! Vou proteger todos aqui… Pelo poder de Mercury, Make UP!',
       });
       if (!l7) return;
@@ -7914,10 +8317,36 @@ export default function App() {
       animState: 'idle',
     };
 
-    const scene4BRoster: Unit[] = [mercuryUnit, tecnaUnit, lunaCleanUnit];
-    setUnits(scene4BRoster);
-    unitsRef.current = scene4BRoster;
-    renderStateRef.current.units = scene4BRoster;
+    const amiCivilUnit: Unit = hydrateFreshHeroFromProgress(
+      {
+        ...createAmiCivilUnit(Math.round(startUnit.x), Math.round(startUnit.y)),
+        x: Math.round(startUnit.x),
+        y: Math.round(startUnit.y),
+        renderX: startUnit.x,
+        renderY: startUnit.y,
+        direction: 'right',
+        animState: 'idle',
+      },
+      heroProgressRef.current
+    );
+    const tecnaCivilUnit: Unit = hydrateFreshHeroFromProgress(
+      {
+        ...createTecnaCivilUnit(Math.round(tecnaUnitPos.x), Math.round(tecnaUnitPos.y)),
+        x: Math.round(tecnaUnitPos.x),
+        y: Math.round(tecnaUnitPos.y),
+        renderX: tecnaUnitPos.x,
+        renderY: tecnaUnitPos.y,
+        direction: 'left',
+        animState: 'idle',
+      },
+      heroProgressRef.current
+    );
+
+    const civilRoster: Unit[] = [amiCivilUnit, tecnaCivilUnit, lunaCleanUnit];
+    const startTransformedRoster: Unit[] = [mercuryUnit, tecnaUnit, lunaCleanUnit];
+    setUnits(startTransformedRoster);
+    unitsRef.current = startTransformedRoster;
+    renderStateRef.current.units = startTransformedRoster;
     renderStateRef.current.map = ZENITH_PLATFORM_MAP;
     renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
     bunnyPosRef.current = {
@@ -7948,6 +8377,47 @@ export default function App() {
       skipCutsceneActionRef.current = null;
       resetCutsceneSpeed();
       setExplorationDialogue(null);
+
+      // Garante formas civis no modo livre e posiciona Ami em startSpot para explorar
+      const freeRoamRoster: Unit[] = [
+        {
+          ...amiCivilUnit,
+          x: Math.round(startUnit.x),
+          y: Math.round(startUnit.y),
+          renderX: startUnit.x,
+          renderY: startUnit.y,
+          direction: 'right',
+          animState: 'idle',
+        },
+        {
+          ...tecnaCivilUnit,
+          x: Math.round(tecnaUnitPos.x),
+          y: Math.round(tecnaUnitPos.y),
+          renderX: tecnaUnitPos.x,
+          renderY: tecnaUnitPos.y,
+          direction: 'left',
+          animState: 'idle',
+        },
+        {
+          ...lunaCleanUnit,
+          x: Math.round(lunaUnitPos.x),
+          y: Math.round(lunaUnitPos.y),
+          renderX: lunaUnitPos.x,
+          renderY: lunaUnitPos.y,
+          direction: 'right',
+          animState: 'idle',
+        },
+      ];
+      setUnits(freeRoamRoster);
+      unitsRef.current = freeRoamRoster;
+      renderStateRef.current.units = freeRoamRoster;
+      bunnyPosRef.current = {
+        x: startUnit.x,
+        y: startUnit.y,
+        dir: 'right',
+        animState: 'idle',
+      };
+
       updateExploration((prev) => ({
         ...prev,
         active: true,
@@ -7960,9 +8430,13 @@ export default function App() {
           { ...prev, active: true, scene: '4b_zenite', stage: 'free_roam' }
         ),
       }));
+
+      // Salvamento automático no localStorage ao concluir a Cena 4B
+      saveUnifiedExplorationState('4b_zenite', { x: ZENITH_4B_COORDS.startSpot.x, y: ZENITH_4B_COORDS.startSpot.y }, 'right');
+
       showExplorationToast(
-        'Cena 4B livre! Explore a Torreta, converse com Tecna ou examine a Fenda.',
-        3000
+        'Cena 4B concluída e salva! Explore a Torreta, converse com Tecna ou examine a Fenda.',
+        3400
       );
     };
     skipCutsceneActionRef.current = enterScene4BFreeRoam;
@@ -7979,38 +8453,143 @@ export default function App() {
     };
 
     void (async () => {
-      await sleep(320);
+      await sleep(360);
       if (activeRunIdRef.current !== runId) return;
 
-      emitBurst(startUnit.x, startUnit.y, '#38BDF8', 16);
-      emitBurst(tecnaUnitPos.x, tecnaUnitPos.y, '#4ADE80', 16);
+      // Destransformação com flash suave azul-água (#38BDF8) e verde-esmeralda (#4ADE80)
+      synthAudio.playSfx('flash');
+      setWhiteFlashKey((k) => k + 1);
+      emitBurst(startUnit.x, startUnit.y, '#38BDF8', 24);
+      emitBurst(tecnaUnitPos.x, tecnaUnitPos.y, '#4ADE80', 24);
+      await sleep(260);
+      if (activeRunIdRef.current !== runId) return;
 
-      const b1 = await showLine({
-        speakerId: 'tecna_winx',
-        speakerName: 'Tecna',
-        speakerTitle: 'Fada da Tecnologia · Zênite',
-        portraitMood: 'battle',
-        text: 'Missão cumprida! A lógica da sua magia de água junto ao meu Firewall Digital neutralizou todos os robôs sem danificar o núcleo da plataforma.',
-      });
-      if (!b1) return;
+      setUnits(civilRoster);
+      unitsRef.current = civilRoster;
+      renderStateRef.current.units = civilRoster;
+      await sleep(420);
+      if (activeRunIdRef.current !== runId) return;
 
-      const b2 = await showLine({
-        speakerId: 'sailor_mercury',
-        speakerName: 'Sailor Mercury',
-        speakerTitle: 'Guerreira da Água e Lógica',
-        portraitMood: 'neutral',
-        text: 'Ainda estou me acostumando com tudo isso… mas a energia da plataforma ainda oscila. Preciso checar a torreta ao leste e a fenda azul antes de partirmos.',
-      });
-      if (!b2) return;
+      // Sequência oficial de 10 diálogos da Cena 4B ("Análise na Plataforma Tecnológica")
+      const lines: ExplorationDialogue[] = [
+        {
+          speakerId: 'tecna_civil',
+          speakerName: 'Tecna',
+          speakerTitle: 'Análise no PDA · Zênite',
+          portraitMood: 'battle',
+          text: 'Os drones de segurança voltaram ao modo de espera... Mas o padrão de interferência que os corrompeu não pertence aos servidores de Zênite.',
+        },
+        {
+          speakerId: 'ami_civil',
+          speakerName: 'Ami Mizuno',
+          speakerTitle: 'Analisando no Minicomputador',
+          portraitMood: 'battle',
+          text: 'As frequências do meu minicomputador batem exatamente com as suas! Essa assinatura energética veio da mesma fenda espacial por onde caímos.',
+        },
+        {
+          speakerId: 'tecna_civil',
+          speakerName: 'Tecna',
+          speakerTitle: 'Fada da Tecnologia · Zênite',
+          portraitMood: 'neutral',
+          text: 'Impressionante. Pouquíssimas pessoas fora de Zênite conseguem ler matrizes quânticas tão rápido. A propósito, eu sou a Tecna, fada da tecnologia. E você é...?',
+        },
+        {
+          speakerId: 'ami_civil',
+          speakerName: 'Ami Mizuno',
+          speakerTitle: 'Estudante de Tóquio · Terra',
+          portraitMood: 'neutral',
+          text: 'Meu nome é Ami Mizuno. Eu sou de Tóquio, na Terra... e pelo visto, acabei de despertar como Sailor Mercury.',
+        },
+        {
+          speakerId: 'luna_clean',
+          speakerName: 'Luna',
+          speakerTitle: 'Guia Mística',
+          portraitMood: 'neutral',
+          text: 'Vocês duas formaram uma dupla extraordinária lá atrás! Mas não podemos baixar a guarda — aquela distorção dimensional separou a Ami da Bunny e da outra garota de cabelos dourados...',
+        },
+        {
+          speakerId: 'tecna_civil',
+          speakerName: 'Tecna',
+          speakerTitle: 'Choque · Zênite',
+          portraitMood: 'damage',
+          text: 'Um... um gato preto que fala?! Espere aí — na minha dimensão existem criaturas mágicas, mas um felino analisando fendas interdimensionais desafia qualquer algoritmo lógico!',
+        },
+        {
+          speakerId: 'luna_clean',
+          speakerName: 'Luna',
+          speakerTitle: 'Sério · Atenção',
+          portraitMood: 'battle',
+          text: "Eu sou a Luna, e depois explico tudo! Agora, o mais importante é que essa 'garota de cabelos dourados' provavelmente é a Stella, uma fada de Solária e amiga da Tecna!",
+        },
+        {
+          speakerId: 'tecna_civil',
+          speakerName: 'Tecna',
+          speakerTitle: 'Preocupada · Zênite',
+          portraitMood: 'damage',
+          text: 'A Stella?! Se ela e a sua amiga Bunny foram puxadas por essa mesma ruptura para a Terra, elas podem estar bem no alvo das forças que corromperam estes robôs!',
+        },
+        {
+          speakerId: 'ami_civil',
+          speakerName: 'Ami Mizuno',
+          speakerTitle: 'Determinada · Caneta de Transformação',
+          portraitMood: 'cutin',
+          text: 'Não vamos deixá-las sozinhas. Se combinarmos o meu minicomputador com o seu aparelho de Zênite, podemos rastrear o rastro energético da fenda!',
+        },
+        {
+          speakerId: 'tecna_civil',
+          speakerName: 'Tecna',
+          speakerTitle: 'Determinada · Zênite',
+          portraitMood: 'cutin',
+          text: 'Cálculo aceito: duas mentes analíticas trabalhando juntas aumentam nossas chances de sucesso para 99,8%! Venham comigo até o Terminal Central de Zênite!',
+        },
+      ];
 
-      const b3 = await showLine({
-        speakerId: 'luna_clean',
-        speakerName: 'Luna',
-        speakerTitle: 'Guia Mística',
-        portraitMood: 'neutral',
-        text: 'Excelente ideia, Ami! A fenda está pulsando com um eco muito familiar. Explore a plataforma livremente e me avise quando estiver pronta para o próximo salto!',
-      });
-      if (!b3) return;
+      for (const line of lines) {
+        const ok = await showLine(line);
+        if (!ok) return;
+      }
+
+      // Caminhada sincronizada de Tecna (Civil), Ami (Civil) e Luna rumo à saída norte/direita
+      const tecnaExit = footPxToUnit(1065, 386);
+      const amiExit = footPxToUnit(985, 404);
+      const lunaExit = footPxToUnit(915, 420);
+
+      const walked = await animateDeltaTime(
+        1850,
+        (t) => {
+          const ease = t * t * (3 - 2 * t);
+          const dir: Direction = t < 0.78 ? 'right' : 'up';
+          const nextAmi = {
+            ...amiCivilUnit,
+            renderX: startUnit.x + (amiExit.x - startUnit.x) * ease,
+            renderY: startUnit.y + (amiExit.y - startUnit.y) * ease,
+            direction: dir,
+            animState: 'walk' as const,
+          };
+          const nextTecna = {
+            ...tecnaCivilUnit,
+            renderX: tecnaUnitPos.x + (tecnaExit.x - tecnaUnitPos.x) * ease,
+            renderY: tecnaUnitPos.y + (tecnaExit.y - tecnaUnitPos.y) * ease,
+            direction: dir,
+            animState: 'walk' as const,
+          };
+          const nextLuna = {
+            ...lunaCleanUnit,
+            renderX: lunaUnitPos.x + (lunaExit.x - lunaUnitPos.x) * ease,
+            renderY: lunaUnitPos.y + (lunaExit.y - lunaUnitPos.y) * ease,
+            direction: dir,
+            animState: 'walk' as const,
+          };
+          const frameRoster = [nextAmi, nextTecna, nextLuna];
+          unitsRef.current = frameRoster;
+          renderStateRef.current.units = frameRoster;
+        },
+        () => activeRunIdRef.current !== runId
+      );
+      if (!walked) return;
+
+      await sleep(320);
+      if (activeRunIdRef.current !== runId) return;
 
       enterScene4BFreeRoam();
     })();
@@ -8019,6 +8598,7 @@ export default function App() {
     computeNearbyPromptPx,
     emitBurst,
     resetCutsceneSpeed,
+    saveUnifiedExplorationState,
     setPlazaBattleMode,
     setPrologueBattleMode,
     setTokyoBattleMode,
@@ -8028,6 +8608,435 @@ export default function App() {
     updateExploration,
   ]);
   startChapter2Scene4BRef.current = startChapter2Scene4B;
+
+  const startChapter3SchoolScene = useCallback(
+    (
+      scene: '3b_hall' | '3b_corredor_1f' | '3b_corredor_2f' | '3c_patio' | '3d_telhado',
+      entryOverride?: Vec2,
+      options?: { showIntroToast?: boolean }
+    ) => {
+      const runId = activeRunIdRef.current + 1;
+      activeRunIdRef.current = runId;
+      clearEnemyPhaseTimer();
+      dialogueResolverRef.current = null;
+      heldDirsRef.current.clear();
+      walkGoalRef.current = null;
+      setExplorationDialogue(null);
+      setShowLunaLetter(false);
+      setCutInData(null);
+      setShowShopModal(false);
+      setShowInventoryModal(false);
+      setPrologueBattleMode(false);
+      setTokyoBattleMode(false);
+      setPlazaBattleMode(false);
+      setZenithBattleMode(false);
+      setScene2BVictory(false);
+      setFinalWhiteFade(false);
+      activeTokyoNpcRef.current = null;
+      nearbyTokyoNpcRef.current = null;
+      ch3TransitionCooldownUntilRef.current = performance.now() + 650;
+
+      const sceneCfg = getScene25DConfig(scene);
+      const hb = getFootHitbox25D(scene);
+      const defaultEntry: Vec2 =
+        scene === '3b_hall'
+          ? SCHOOL_CH3_TRIGGERS.hall.startSpot
+          : scene === '3c_patio'
+          ? SCHOOL_CH3_TRIGGERS.courtyard.hallDoor.spawn
+          : scene === '3d_telhado'
+          ? SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor.spawn
+          : SCHOOL_CH3_TRIGGERS.corridor.stairsDown.spawn;
+
+      const startFoot = findNearestWalkableSpot25D(
+        entryOverride ?? defaultEntry,
+        hb,
+        sceneCfg
+      );
+      const stellaRaw: Vec2 = { x: startFoot.x + 48, y: startFoot.y + 8 };
+      const stellaStartFoot = findNearestWalkableSpot25D(stellaRaw, hb, sceneCfg);
+      const bSpot = footPxToUnit(startFoot.x, startFoot.y);
+      const sSpot = footPxToUnit(stellaStartFoot.x, stellaStartFoot.y);
+
+      const bunnyUnit: Unit = {
+        ...hydrateFreshHeroFromProgress(
+          createBunnyCivilUnit(bSpot.x, bSpot.y),
+          heroProgressRef.current
+        ),
+        renderX: bSpot.x,
+        renderY: bSpot.y,
+        animState: 'idle',
+        direction: 'up',
+      };
+      const stellaUnit: Unit = {
+        ...hydrateFreshHeroFromProgress(
+          createStellaCivilUnit(sSpot.x, sSpot.y),
+          heroProgressRef.current
+        ),
+        renderX: sSpot.x,
+        renderY: sSpot.y,
+        animState: 'idle',
+        direction: 'up',
+      };
+
+      const nextCast: Unit[] = [bunnyUnit, stellaUnit];
+      if (scene === '3c_patio') {
+        const mSpot = footPxToUnit(
+          SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
+          SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y
+        );
+        nextCast.push({
+          ...createMakotoCivilUnit(mSpot.x, mSpot.y),
+          renderX: mSpot.x,
+          renderY: mSpot.y,
+          animState: 'idle',
+          direction: 'left',
+        });
+      }
+
+      const studentDefs =
+        scene === '3b_hall'
+          ? SCHOOL_CH3_STUDENT_DEFS.hall
+          : scene === '3c_patio'
+          ? SCHOOL_CH3_STUDENT_DEFS.courtyard
+          : scene === '3d_telhado'
+          ? []
+          : SCHOOL_CH3_STUDENT_DEFS.corridor;
+
+      const students: SchoolStudentWalker[] = studentDefs.map((def, idx) => ({
+        id: def.id,
+        x: def.waypoints[0].x,
+        y: def.waypoints[0].y,
+        dir: idx % 2 === 0 ? 'right' : 'left',
+        animPhase: idx * 0.7,
+        waypointIdx: 1 % def.waypoints.length,
+        speedPxPerSec: def.speedPxPerSec,
+        variant: def.variant,
+      }));
+      schoolStudentsRef.current = students;
+
+      const activeMap =
+        scene === '3b_corredor_1f' || scene === '3b_corredor_2f'
+          ? CORREDOR_SUPERIOR_MAP
+          : scene === '3c_patio'
+          ? PATIO_INTERNO_MAP
+          : scene === '3d_telhado'
+          ? JUUBAN_TELHADO_MAP
+          : HALL_TERREO_MAP;
+
+      const darkPortalPos = ch3DarkPortalActiveRef.current
+        ? scene === '3b_hall'
+          ? SCHOOL_CH3_TRIGGERS.hall.darkPortalPos
+          : scene === '3c_patio'
+          ? SCHOOL_CH3_TRIGGERS.courtyard.darkPortalPos
+          : scene === '3d_telhado'
+          ? SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos
+          : SCHOOL_CH3_TRIGGERS.corridor.darkPortalPos
+        : null;
+
+      setUnits(nextCast);
+      unitsRef.current = nextCast;
+      renderStateRef.current.units = nextCast;
+      renderStateRef.current.map = activeMap;
+      renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
+
+      bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: 'up', animState: 'idle' };
+      followerPosRef.current = { x: sSpot.x, y: sSpot.y, dir: 'up', animState: 'idle' };
+      activeLeaderRef.current = 'bunny';
+      leaderTrailRef.current = [startFoot];
+      lastPromptRef.current = null;
+
+      const floorNum: 0 | 1 | 2 =
+        scene === '3b_corredor_1f' ? 1 : scene === '3b_corredor_2f' ? 2 : 0;
+
+      updateExploration((prev) => ({
+        ...prev,
+        active: true,
+        scene,
+        stage: 'free_roam',
+        bunnyOutfit: 'uniform',
+        stellaOutfit: 'uniform',
+        activeLeader: 'bunny',
+        scene2CMode: true,
+        tokyoNpcState: null,
+        plazaMonsters: [],
+        schoolStudents: students,
+        schoolFloor: floorNum,
+        courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+        darkPortalActive: ch3DarkPortalActiveRef.current,
+        darkPortalPos,
+        heroProgress: heroProgressRef.current,
+        nearbyPrompt: null,
+        floatingWardrobe: null,
+        transformOverlay: null,
+        bunnyBrooch: null,
+        portalCrashBeat: null,
+      }));
+      updateBattlePhase('chapter3_school');
+      setScreenState('playing');
+      synthAudio.setBgmMode(ch3DarkPortalActiveRef.current ? 'battle' : 'exploration');
+      synthAudio.playSfx('select');
+
+      if (options?.showIntroToast !== false) {
+        const toastMsg =
+          scene === '3b_hall'
+            ? 'Hall Térreo da Escola Juuban'
+            : scene === '3b_corredor_1f'
+            ? 'Corredor do 1º Andar · Escola Juuban'
+            : scene === '3b_corredor_2f'
+            ? 'Corredor do 2º Andar · Escola Juuban'
+            : scene === '3c_patio'
+            ? 'Pátio Interno · Escola Juuban'
+            : ch3DarkPortalActiveRef.current
+            ? 'Telhado da Escola Juuban · Arena 10×6! A energia de Darcy pulsa aqui!'
+            : 'Telhado da Escola Juuban · Arena Tática 10×6';
+        showExplorationToast(toastMsg, 2600);
+      }
+
+      saveUnifiedExplorationState(scene, startFoot, 'up', {
+        scene2CMode: true,
+        bunnyOutfit: 'uniform',
+        stellaOutfit: 'uniform',
+        activeLeader: 'bunny',
+        courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+        darkPortalActive: ch3DarkPortalActiveRef.current,
+      });
+    },
+    [
+      clearEnemyPhaseTimer,
+      saveUnifiedExplorationState,
+      setPlazaBattleMode,
+      setPrologueBattleMode,
+      setTokyoBattleMode,
+      setZenithBattleMode,
+      showExplorationToast,
+      updateBattlePhase,
+      updateExploration,
+    ]
+  );
+  startChapter3SchoolSceneRef.current = startChapter3SchoolScene;
+
+  const runCourtyardBentoCutscene = useCallback(() => {
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
+    heldDirsRef.current.clear();
+    walkGoalRef.current = null;
+    updateExploration({ stage: 'cutscene', nearbyPrompt: null });
+
+    const showLine = (line: ExplorationDialogue): Promise<boolean> => {
+      if (activeRunIdRef.current !== runId) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        dialogueResolverRef.current = () => {
+          dialogueResolverRef.current = null;
+          resolve(activeRunIdRef.current === runId);
+        };
+        setExplorationDialogue(line);
+      });
+    };
+
+    const waitMs = async (ms: number): Promise<boolean> => {
+      await sleep(ms);
+      return activeRunIdRef.current === runId;
+    };
+
+    // Posiciona Bunny e Stella diante da mesa de almoço da Makoto
+    const bFoot = SCHOOL_CH3_TRIGGERS.courtyard.bunnyCutsceneSpot;
+    const sFoot = SCHOOL_CH3_TRIGGERS.courtyard.stellaCutsceneSpot;
+    const bUnit = footPxToUnit(bFoot.x, bFoot.y);
+    const sUnit = footPxToUnit(sFoot.x, sFoot.y);
+    bunnyPosRef.current = { x: bUnit.x, y: bUnit.y, dir: 'right', animState: 'idle' };
+    followerPosRef.current = { x: sUnit.x, y: sUnit.y, dir: 'right', animState: 'idle' };
+    setUnits((prev) =>
+      prev.map((u) => {
+        if (u.templateId === 'bunny_civil') {
+          return { ...u, x: Math.round(bUnit.x), y: Math.round(bUnit.y), renderX: bUnit.x, renderY: bUnit.y, direction: 'right', animState: 'idle' };
+        }
+        if (u.templateId === 'stella_civil') {
+          return { ...u, x: Math.round(sUnit.x), y: Math.round(sUnit.y), renderX: sUnit.x, renderY: sUnit.y, direction: 'right', animState: 'idle' };
+        }
+        if (u.templateId === 'makoto_civil') {
+          return { ...u, direction: 'left', animState: 'idle' };
+        }
+        return u;
+      })
+    );
+
+    const lines: ExplorationDialogue[] = [
+      {
+        speakerId: 'makoto_civil',
+        speakerName: 'Makoto Kino (Civil)',
+        speakerTitle: 'Estudante Transferida · Escola Juuban',
+        portraitMood: 'neutral',
+        text: 'Oi! Vocês parecem estar procurando um lugar para almoçar… Acabei de ser transferida para a Escola Juuban. Sou a Makoto Kino!',
+      },
+      {
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Uniforme Escolar · Juuban',
+        portraitMood: 'battle',
+        text: 'Prazer, Makoto! Eu sou a Bunny e essa é a Stella! E… *glup*… que cheiro maravilhoso é esse aí na sua lancheira?!',
+      },
+      {
+        speakerId: 'makoto_civil',
+        speakerName: 'Makoto Kino (Civil)',
+        speakerTitle: 'Estudante Transferida · Escola Juuban',
+        portraitMood: 'battle',
+        text: 'Eu sempre preparo um bentô bem generoso! Fiz onigiri, tamagoyaki e almôndegas extras. Podem dividir comigo!',
+      },
+      {
+        speakerId: 'bunny_civil',
+        speakerName: 'Bunny Tsukino',
+        speakerTitle: 'Uniforme Escolar · Juuban',
+        portraitMood: 'battle',
+        text: 'EBAAA! *nhom, nhom, nhom* — Isso está uma DELÍCIA, Makoto!!',
+      },
+      {
+        speakerId: 'stella_civil',
+        speakerName: 'Stella',
+        speakerTitle: 'Princesa de Solária · Uniforme Escolar',
+        portraitMood: 'damage',
+        text: 'Bunny, que modo de comer é esse?! Bárbaro, selvagem, sem modos! E… como se segura esses dois gravetinhos?!',
+      },
+      {
+        speakerId: 'makoto_civil',
+        speakerName: 'Makoto Kino (Civil)',
+        speakerTitle: 'Estudante Transferida · Escola Juuban',
+        portraitMood: 'battle',
+        text: 'Haha, calma! Deixa que eu te ensino a usar os hashi rapidinho: o de baixo fica firme e você só mexe o de cima.',
+      },
+      {
+        speakerId: 'stella_civil',
+        speakerName: 'Stella',
+        speakerTitle: 'Princesa de Solária · Uniforme Escolar',
+        portraitMood: 'battle',
+        text: 'Acho que peguei o jeito! …Espera. *prova* …OH, PELAS ESTRELAS DE SOLÁRIA! Isso aqui é absurdamente delicioso!',
+      },
+    ];
+
+    void (async () => {
+      for (const line of lines) {
+        const ok = await showLine(line);
+        if (!ok) return;
+      }
+
+      // Portal sombrio de Darcy irrompe no centro do pátio / escola!
+      ch3CourtyardBentoDoneRef.current = true;
+      ch3DarkPortalActiveRef.current = true;
+      synthAudio.playSfx('flash');
+      synthAudio.setBgmMode('battle');
+      const pPos = SCHOOL_CH3_TRIGGERS.courtyard.darkPortalPos;
+      const pUnit = footPxToUnit(pPos.x, pPos.y);
+      emitBurst(pUnit.x, pUnit.y, '#C084FC', 28);
+
+      updateExploration({
+        courtyardBentoDone: true,
+        darkPortalActive: true,
+        darkPortalPos: pPos,
+      });
+
+      if (!(await waitMs(480))) return;
+
+      const alarmLines: ExplorationDialogue[] = [
+        {
+          speakerId: 'makoto_civil',
+          speakerName: 'Makoto Kino (Civil)',
+          speakerTitle: 'Estudante Transferida · Escola Juuban',
+          portraitMood: 'damage',
+          text: 'Que vento gelado é esse?! Olhem ali — um portal sombrio se abriu bem no meio da escola!',
+        },
+        {
+          speakerId: 'stella_civil',
+          speakerName: 'Stella',
+          speakerTitle: 'Princesa de Solária · Uniforme Escolar',
+          portraitMood: 'damage',
+          text: 'Conheço essa aura venenosa… é a energia ilusória da Darcy! Ela está vindo do alto do prédio!',
+        },
+        {
+          speakerId: 'makoto_civil',
+          speakerName: 'Makoto Kino (Civil)',
+          speakerTitle: 'Estudante Transferida · Escola Juuban',
+          portraitMood: 'cutin',
+          text: 'Não sei o que está acontecendo, mas vou proteger todos da escola! Vamos subir até o Telhado da Escola Juuban!',
+        },
+      ];
+
+      for (const line of alarmLines) {
+        const ok = await showLine(line);
+        if (!ok) return;
+      }
+
+      setExplorationDialogue(null);
+      updateExploration({ stage: 'free_roam' });
+      saveUnifiedExplorationState('3c_patio', bFoot, 'right', {
+        scene2CMode: true,
+        bunnyOutfit: 'uniform',
+        stellaOutfit: 'uniform',
+        courtyardBentoDone: true,
+        darkPortalActive: true,
+      });
+      showExplorationToast('Novo objetivo: Vá até o Telhado da Escola Juuban!', 3600);
+    })();
+  }, [emitBurst, saveUnifiedExplorationState, showExplorationToast, updateExploration]);
+  runCourtyardBentoCutsceneRef.current = runCourtyardBentoCutscene;
+
+  const startChapter3Part1 = useCallback(() => {
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
+    ch3CourtyardBentoDoneRef.current = false;
+    ch3DarkPortalActiveRef.current = false;
+    startChapter3SchoolScene('3b_hall', SCHOOL_CH3_TRIGGERS.hall.startSpot, {
+      showIntroToast: false,
+    });
+    updateExploration({ stage: 'cutscene' });
+
+    const showLine = (line: ExplorationDialogue): Promise<boolean> => {
+      return new Promise((resolve) => {
+        dialogueResolverRef.current = () => {
+          dialogueResolverRef.current = null;
+          resolve(true);
+        };
+        setExplorationDialogue(line);
+      });
+    };
+
+    void (async () => {
+      await mostrarBannerCapitulo(
+        '1ª TEMPORADA',
+        'CAPÍTULO 3',
+        'Almoço Interdimensional e o Trovão de Júpiter!'
+      );
+      const introLines: ExplorationDialogue[] = [
+        {
+          speakerId: 'bunny_civil',
+          speakerName: 'Bunny Tsukino',
+          speakerTitle: 'Uniforme Escolar · Juuban',
+          portraitMood: 'damage',
+          text: 'Ai, que fome!',
+        },
+        {
+          speakerId: 'stella_civil',
+          speakerName: 'Stella',
+          speakerTitle: 'Princesa de Solária · Uniforme Escolar',
+          portraitMood: 'neutral',
+          text: 'É, até comia alguma coisa! O que vocês comem aqui?',
+        },
+        {
+          speakerId: 'bunny_civil',
+          speakerName: 'Bunny Tsukino',
+          speakerTitle: 'Uniforme Escolar · Juuban',
+          portraitMood: 'damage',
+          text: 'Agora nada! Esqueci o almoço!',
+        },
+      ];
+      for (const line of introLines) {
+        const ok = await showLine(line);
+        if (!ok) return;
+      }
+      setExplorationDialogue(null);
+      updateExploration({ stage: 'free_roam' });
+      showExplorationToast('Explore o Hall ou vá ao Pátio Interno pela porta superior esquerda!', 3400);
+    })();
+  }, [showExplorationToast, startChapter3SchoolScene, updateExploration]);
+  startChapter3Part1Ref.current = startChapter3Part1;
 
   const startPrologue = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -8133,6 +9142,21 @@ export default function App() {
         startChapter1Scene3A({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
         return;
       }
+      if (
+        snap.scene === '3b_hall' ||
+        snap.scene === '3b_corredor_1f' ||
+        snap.scene === '3b_corredor_2f' ||
+        snap.scene === '3c_patio' ||
+        snap.scene === '3d_telhado'
+      ) {
+        ch3CourtyardBentoDoneRef.current = Boolean(snap.courtyardBentoDone);
+        ch3DarkPortalActiveRef.current = Boolean(snap.darkPortalActive);
+        startChapter3SchoolSceneRef.current(snap.scene, {
+          x: snap.bunnyPos.x,
+          y: snap.bunnyPos.y,
+        });
+        return;
+      }
       if (snap.scene === '2a_tokyo' && snap.scene2CMode) {
         startChapter1Scene2CFromReturn({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
         return;
@@ -8191,10 +9215,15 @@ export default function App() {
           showGalleryRef.current ||
           showShopModalRef.current ||
           showInventoryModalRef.current ||
+          showDialogueLogRef.current ||
           showTutorialRef.current;
 
         if (e.key === 'Escape') {
           e.preventDefault();
+          if (showDialogueLogRef.current) {
+            setShowDialogueLog(false);
+            return;
+          }
           if (combatForecastRef.current) {
             setCombatForecast(null);
             return;
@@ -8280,6 +9309,13 @@ export default function App() {
               e.preventDefault();
               handleExplorationInteract();
             }
+          }
+        } else if (battlePhaseRef.current === 'player') {
+          const k = e.key.toLowerCase();
+          if (e.key === 'Backspace' || k === 'z') {
+            e.preventDefault();
+            handleUndoMoveRef.current();
+            return;
           }
         }
       } else if (screenState === 'paused') {
@@ -8748,15 +9784,23 @@ export default function App() {
       const faceDir = getFaceDirection(attacker, centerTile, attacker.direction);
       const speedMode = attacker.faction === 'enemy' ? settingsRef.current.enemySpeed ?? 1 : 1;
 
-      // Cut-in cinematográfico para habilidades supremas e técnicas assinatura de Zênite
+      // Cut-in cinematográfico HD: habilidades supremas (incluindo Fulgor Aquático e Tempestade de Dados)
+      // e assinatura de ataque do Robô de Zênite disparam PRIMEIRO antes da animação VFX
+      const isZenithSupremeCutIn =
+        kind === 'skill' &&
+        skill &&
+        (skill.id === 'mercury_fulgor_aquatico' || skill.id === 'tecna_tempestade_dados');
       const isZenithSignatureCutIn =
         kind === 'skill' &&
         skill &&
         !skill.isSupreme &&
-        (attacker.templateId === 'sailor_mercury' ||
-          attacker.templateId === 'tecna_winx' ||
-          attacker.templateId === 'zenith_robot');
-      if (kind === 'skill' && skill && (skill.isSupreme || isZenithSignatureCutIn)) {
+        !isZenithSupremeCutIn &&
+        attacker.templateId === 'zenith_robot';
+      if (
+        kind === 'skill' &&
+        skill &&
+        (skill.isSupreme || isZenithSupremeCutIn || isZenithSignatureCutIn)
+      ) {
         synthAudio.playSfx(isZenithSignatureCutIn ? 'cutin_zenith' : 'cutin');
         setCutInData({
           unitTemplateId: attacker.templateId,
@@ -8768,7 +9812,7 @@ export default function App() {
           accentColor: getCutInAccentColor(attacker.templateId),
         });
         await sleep(
-          scaleEnemyDelay(isZenithSignatureCutIn ? 920 : 1450, speedMode)
+          scaleEnemyDelay(isZenithSignatureCutIn ? 920 : 1280, speedMode)
         );
         if (activeRunIdRef.current !== runId) return;
         setCutInData(null);
@@ -8835,7 +9879,12 @@ export default function App() {
         const projSpec =
           PROJECTILE_ASSETS[skill.projectileId] ??
           PROJECTILE_ASSETS.galaxia_feixe_estelar;
-        const baseDuration = skill.isSupreme
+        const isSixFrameZenithVfx =
+          projSpec.chromaKey === 'magenta' && projSpec.frames === 6;
+        // 6 quadros × 80ms = 0.48s (fluido entre 70ms e 90ms por quadro)
+        const baseDuration = isSixFrameZenithVfx
+          ? 0.48
+          : skill.isSupreme
           ? 0.88
           : projSpec.smooth
           ? projSpec.renderMode === 'area_impact'
@@ -8844,22 +9893,50 @@ export default function App() {
           : projSpec.renderMode === 'area_impact'
           ? 0.56
           : 0.42;
-        const projDuration = speedMode === 2 ? Math.max(0.24, baseDuration * 0.58) : baseDuration;
-        projectilesRef.current = [
-          ...projectilesRef.current,
-          {
-            id: `${Date.now()}`,
-            projectileId: skill.projectileId,
-            fromX: attacker.x,
-            fromY: attacker.y,
-            toX: centerTile.x,
-            toY: centerTile.y,
-            progress: 0,
-            duration: projDuration,
-            color: projSpec.color,
-            glowColor: projSpec.glowColor,
-          },
-        ];
+        const projDuration =
+          !isSixFrameZenithVfx && speedMode === 2
+            ? Math.max(0.24, baseDuration * 0.58)
+            : baseDuration;
+        const nowStamp = Date.now();
+        // Firewall Hexagonal exibe o domo verde simultaneamente nos pés de Tecna e cada aliada adjacente protegida
+        const shieldTargets =
+          skill.id === 'tecna_firewall_digital'
+            ? unitsRef.current.filter(
+                (u) =>
+                  u.faction === attacker.faction &&
+                  u.hp > 0 &&
+                  Math.abs(u.x - attacker.x) + Math.abs(u.y - attacker.y) <= 1
+              )
+            : [];
+        const newProjectiles =
+          shieldTargets.length > 0
+            ? shieldTargets.map((ally, idx) => ({
+                id: `${nowStamp}_${idx}`,
+                projectileId: skill.projectileId,
+                fromX: attacker.x,
+                fromY: attacker.y,
+                toX: ally.x,
+                toY: ally.y,
+                progress: 0,
+                duration: projDuration,
+                color: projSpec.color,
+                glowColor: projSpec.glowColor,
+              }))
+            : [
+                {
+                  id: `${nowStamp}`,
+                  projectileId: skill.projectileId,
+                  fromX: attacker.x,
+                  fromY: attacker.y,
+                  toX: centerTile.x,
+                  toY: centerTile.y,
+                  progress: 0,
+                  duration: projDuration,
+                  color: projSpec.color,
+                  glowColor: projSpec.glowColor,
+                },
+              ];
+        projectilesRef.current = [...projectilesRef.current, ...newProjectiles];
         renderStateRef.current.projectiles = projectilesRef.current;
         await sleep(Math.round(projDuration * 1000));
       }
@@ -9129,6 +10206,7 @@ export default function App() {
           latestPhase === 'chapter1_2d' ||
           latestPhase === 'chapter1_2e' ||
           latestPhase === 'chapter1_3a' ||
+          latestPhase === 'chapter3_school' ||
           latestPhase === 'prologue' ||
           latestPhase === 'prologue_end'
         ) {
@@ -9245,6 +10323,7 @@ export default function App() {
     setActionMode('select');
     setActiveSkill(null);
   }, [battlePhase, undoMoveSnapshot]);
+  handleUndoMoveRef.current = handleUndoMove;
 
   const handleToggleEnemySpeed = useCallback(() => {
     synthAudio.playSfx('select');
@@ -9423,6 +10502,7 @@ export default function App() {
       showExplorationToast(`${item.name} em ${targetAlly.name}: ${healLabel}`, 2800);
 
       if (inBattle && selectedUnit) {
+        setUndoMoveSnapshot(null);
         setShowInventoryModal(false);
         setActionMode('select');
         setActiveSkill(null);
@@ -9462,7 +10542,8 @@ export default function App() {
         battlePhase === 'chapter1_2d' ||
         battlePhase === 'chapter1_2e' ||
         battlePhase === 'chapter1_3a' ||
-        battlePhase === 'chapter2_4a'
+        battlePhase === 'chapter2_4a' ||
+        battlePhase === 'chapter3_school'
       ) {
         return;
       }
@@ -9826,6 +10907,13 @@ export default function App() {
                 kind: 'battle',
                 onSelect: startChapter2Scene4A,
               },
+              {
+                id: 'scene_ch3_school',
+                label: 'Cap. 3 · Escola Juuban & Makoto',
+                subtitle: 'Hall, Corredores, Pátio e Telhado 10×6',
+                kind: 'story',
+                onSelect: () => startChapter3Part1Ref.current(),
+              },
             ]}
           />
         ) : (
@@ -9851,7 +10939,8 @@ export default function App() {
               battlePhase !== 'chapter1_2e' &&
               battlePhase !== 'chapter1_3a' &&
               battlePhase !== 'chapter1_end' &&
-              battlePhase !== 'chapter2_4a' && (
+              battlePhase !== 'chapter2_4a' &&
+              battlePhase !== 'chapter3_school' && (
               <TacticalHud
                 turnNumber={turnNumber}
                 phase={battlePhase}
@@ -9947,7 +11036,8 @@ export default function App() {
               battlePhase === 'chapter1_2e' ||
               battlePhase === 'chapter1_3a' ||
               battlePhase === 'chapter2_4a' ||
-              battlePhase === 'chapter2_4b') && (
+              battlePhase === 'chapter2_4b' ||
+              battlePhase === 'chapter3_school') && (
               <ExplorationHud
                 exploration={{
                   ...explorationState,
@@ -9960,6 +11050,24 @@ export default function App() {
                 inventoryCount={battleInventory.reduce((s, it) => s + it.quantity, 0)}
                 bgmEnabled={settings.bgmEnabled}
                 dialogueSpeed={settings.dialogueSpeed}
+                autoPlay={dialogueAutoPlay}
+                isAutoPaused={
+                  screenState !== 'playing' ||
+                  showDialogueLog ||
+                  showSettings ||
+                  showGallery ||
+                  showShopModal ||
+                  showInventoryModal ||
+                  Boolean(chapterBanner)
+                }
+                onToggleAutoPlay={() => {
+                  synthAudio.playSfx('select');
+                  setDialogueAutoPlay((v) => !v);
+                }}
+                onOpenLog={() => {
+                  synthAudio.playSfx('select');
+                  setShowDialogueLog(true);
+                }}
                 hideObjectives={
                   battlePhase === 'chapter1_2b_ambush' ||
                   battlePhase === 'chapter1_2b_victory' ||
@@ -10008,6 +11116,24 @@ export default function App() {
                 stepIndex={prologueIndex}
                 totalSteps={PROLOGUE_SCRIPT.length}
                 speed={settings.dialogueSpeed}
+                autoPlay={dialogueAutoPlay}
+                isAutoPaused={
+                  screenState !== 'playing' ||
+                  showDialogueLog ||
+                  showSettings ||
+                  showGallery ||
+                  showShopModal ||
+                  showInventoryModal ||
+                  Boolean(chapterBanner)
+                }
+                onToggleAutoPlay={() => {
+                  synthAudio.playSfx('select');
+                  setDialogueAutoPlay((v) => !v);
+                }}
+                onOpenLog={() => {
+                  synthAudio.playSfx('select');
+                  setShowDialogueLog(true);
+                }}
                 onAdvance={advancePrologue}
                 onSkip={skipPrologue}
                 skipLabel={
@@ -10092,6 +11218,9 @@ export default function App() {
           if (battlePhase === 'chapter2_4b') {
             restartLabel = 'Reiniciar Cena 4B (Zênite)';
             handlePauseRestart = startChapter2Scene4B;
+          } else if (battlePhase === 'chapter3_school') {
+            restartLabel = 'Reiniciar Capítulo 3 (Escola Juuban)';
+            handlePauseRestart = () => startChapter3Part1Ref.current();
           } else if (battlePhase === 'chapter2_4a' || isZenithBattle) {
             restartLabel = 'Reiniciar Cena 4A (Zênite)';
             handlePauseRestart = startChapter2Scene4A;
@@ -10169,6 +11298,16 @@ export default function App() {
           <CharacterGalleryModal onClose={() => setShowGallery(false)} />
         )}
 
+        {showDialogueLog && (
+          <DialogueLogModal
+            entries={dialogueLog}
+            onClose={() => {
+              synthAudio.playSfx('select');
+              setShowDialogueLog(false);
+            }}
+          />
+        )}
+
         {showShopModal && (
           <ShopModal
             coins={coins}
@@ -10202,6 +11341,13 @@ export default function App() {
             allies={units.filter((u) => u.faction === 'ally')}
             heroProgress={heroProgress}
             mode={explorationState.active ? 'explore' : 'battle'}
+            activeChapter={
+              isZenithBattle ||
+              explorationState.scene === '4a_zenite' ||
+              explorationState.scene === '4b_zenite'
+                ? 'chapter2_zenith'
+                : 'chapter1'
+            }
             onUseItemOnAlly={handleUseInventoryItemOnAlly}
             onClose={() => {
               synthAudio.playSfx('select');
