@@ -1,5 +1,6 @@
 import type { SolidFootBox, FootHitbox } from './explorationPhysics';
 import type { ExplorationSceneId } from './types';
+import { getTokyoPropSolidBoxes } from './tokyoStreetProps';
 
 export interface Vec2 {
   x: number;
@@ -546,6 +547,7 @@ export function getTokyo2CSolidBoxes(studentPos?: Vec2 | null): SolidFootBox[] {
     TOKYO_2C_NPCS.vendor.solidBox,
     TOKYO_2C_NPCS.naru.solidBox,
     TOKYO_2C_NPCS.citizen.solidBox,
+    ...getTokyoPropSolidBoxes('2a_tokyo'),
   ];
   if (studentPos) {
     boxes.push({
@@ -1488,8 +1490,8 @@ export const SCHOOL_CH3_TRIGGERS = {
     darkPortalPos: { x: 640, y: 392 },
   },
   rooftop: {
-    stairsDoor: { minX: 208, maxX: 400, minY: 156, maxY: 248, spawn: { x: 304, y: 292 } },
-    stairsDoorClick: { minX: 208, maxX: 400, minY: 80, maxY: 256 },
+    stairsDoor: { minX: 232, maxX: 374, minY: 162, maxY: 238, spawn: { x: 304, y: 292 } },
+    stairsDoorClick: { minX: 220, maxX: 390, minY: 96, maxY: 248 },
     centerSpot: { x: 640, y: 382 },
     darkPortalPos: { x: 880, y: 378 },
   },
@@ -1755,19 +1757,19 @@ export const SCENE_3D_ROOFTOP_25D: Scene25DConfig = {
     {
       id: 'rooftop_deck',
       points: [
-        { x: 112, y: 205 },
-        { x: 1175, y: 205 },
-        { x: 1210, y: 580 },
-        { x: 76, y: 580 },
+        { x: 162, y: 212 },
+        { x: 1110, y: 212 },
+        { x: 1212, y: 556 },
+        { x: 64, y: 556 },
       ],
     },
     {
       id: 'rooftop_stair_door',
       points: [
-        { x: 210, y: 150 },
-        { x: 396, y: 150 },
-        { x: 396, y: 235 },
-        { x: 210, y: 235 },
+        { x: 238, y: 162 },
+        { x: 372, y: 162 },
+        { x: 372, y: 224 },
+        { x: 238, y: 224 },
       ],
     },
   ],

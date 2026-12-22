@@ -21,8 +21,9 @@ import {
   pickNearestAvailableClassroomSnack,
   pointInRect,
 } from './house25d.ts';
+import { JUUBAN_TELHADO_MAP } from './scenarios.ts';
 import { SHOP_CATALOG } from './economy.ts';
-import { normalizeSavedGameState } from './saveAndNpc.ts';
+import { findNearestWalkableSpot25D, normalizeSavedGameState } from './saveAndNpc.ts';
 
 test('Juuban School transition spawns are walkable and strictly outside their trigger boxes', () => {
   // Hall Térreo
@@ -364,3 +365,48 @@ test('normalizeSavedGameState deduplicates collectedClassroomSnacks and preserve
     '1f_left:desk_empty_stella',
   ]);
 });
+
+test('Rooftop battle grid is 100% open floor (no invisible void_rift obstacles)', () => {
+  assert.equal(JUUBAN_TELHADO_MAP.cols, 10);
+  assert.equal(JUUBAN_TELHADO_MAP.rows, 6);
+  for (let y = 0; y < JUUBAN_TELHADO_MAP.rows; y += 1) {
+    for (let x = 0; x < JUUBAN_TELHADO_MAP.cols; x += 1) {
+      assert.equal(
+        JUUBAN_TELHADO_MAP.terrain[y][x],
+        'floor',
+        `Expected rooftop battle tile (${x},${y}) to be walkable floor`
+      );
+    }
+  }
+});
+
+test('Rooftop exploration blocks fence edges/walls and clamps legacy out-of-bounds positions inside the deck', () => {
+  const hb = getFootHitbox25D('3d_telhado');
+  const blockedPoints = [
+    { x: 640, y: 565, label: 'past bottom green fence' },
+    { x: 40, y: 420, label: 'past left angled fence' },
+    { x: 1245, y: 420, label: 'past right angled fence' },
+    { x: 190, y: 185, label: 'inside stairwell left concrete wall' },
+    { x: 120, y: 200, label: 'inside water tank area' },
+    { x: 480, y: 180, label: 'beyond top back fence' },
+  ];
+  for (const pt of blockedPoints) {
+    assert.equal(
+      isFootBlocked25D(pt.x, pt.y, hb, SCENE_3D_ROOFTOP_25D),
+      true,
+      `Expected ${pt.label} (${pt.x},${pt.y}) to be blocked`
+    );
+  }
+
+  // Open stairwell double doors (top-left) stay walkable and clickable
+  assert.equal(isFootBlocked25D(304, 205, hb, SCENE_3D_ROOFTOP_25D), false);
+  assert.equal(pointInRect(304, 205, SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor), true);
+  assert.equal(pointInRect(304, 150, SCHOOL_CH3_TRIGGERS.rooftop.stairsDoorClick), true);
+
+  // Post-battle save spot (465, 405) is walkable and legacy out-of-bounds spot recovers inside deck
+  assert.equal(isFootBlocked25D(465, 405, hb, SCENE_3D_ROOFTOP_25D), false);
+  const clamped = findNearestWalkableSpot25D({ x: 640, y: 580 }, hb, SCENE_3D_ROOFTOP_25D);
+  assert.equal(isFootBlocked25D(clamped.x, clamped.y, hb, SCENE_3D_ROOFTOP_25D), false);
+  assert.ok(clamped.y <= 556, `Expected clamped legacy point inside fence, got y=${clamped.y}`);
+});
+

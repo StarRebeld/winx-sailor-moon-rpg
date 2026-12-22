@@ -161,6 +161,8 @@ export interface Unit {
   skills: Skill[];
   hitFlashTimer: number;
   isBoss?: boolean;
+  visualScale?: number;
+  visualAlpha?: number;
   barrierHp?: number;
   stunned?: boolean;
   statusEffects?: ActiveStatusEffect[];
@@ -404,9 +406,11 @@ export interface ExplorationRenderState {
   amiPose?: AmiCivilPose;
   zenithInspectedIds?: Array<'turret' | 'tecna' | 'portal'>;
   schoolFloor?: 0 | 1 | 2;
+  classroomCompleted?: boolean;
   courtyardBentoDone?: boolean;
   darkPortalActive?: boolean;
   darkPortalPos?: { x: number; y: number } | null;
+  rooftopCompleted?: boolean;
   postRooftopActive?: boolean;
   crownMamoruMet?: boolean;
   crownSecretDoorOpen?: boolean;
@@ -672,8 +676,10 @@ export interface SavedExplorationSnapshot {
   bedMade?: boolean;
   cutsceneDone2A?: boolean;
   defeatedPlazaMonsterIds?: string[];
+  classroomCompleted?: boolean;
   courtyardBentoDone?: boolean;
   darkPortalActive?: boolean;
+  rooftopCompleted?: boolean;
   postRooftopActive?: boolean;
   crownMamoruMet?: boolean;
   crownSecretDoorOpen?: boolean;

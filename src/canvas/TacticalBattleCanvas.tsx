@@ -12,6 +12,7 @@ import {
   PORTAL_CRASH_SHEET_URL,
   PROJECTILE_ASSETS,
   TOKYO_NPC_ASSETS,
+  TOKYO_STREET_SIGNS_URL,
   TRANSFORM_ASSETS,
 } from '../config/assetRegistry';
 import {
@@ -46,6 +47,18 @@ import {
   getDepthScale2A,
   computeClassroom3ASeatPlacement,
 } from '../game/house25d';
+import {
+  findNearestInteractiveTokyoProp,
+  getTokyoPropsForScene,
+  isTokyoPropScene,
+} from '../game/tokyoStreetProps';
+import {
+  EXPLORATION_CHARACTER_SCALE,
+  computeNpcSpriteHeight,
+  computeOverheadBarY,
+  computeOverheadBubbleY,
+  computeUnitBaseSpriteScale,
+} from '../game/spriteScale';
 import { isPassableTerrain } from '../game/tacticalLogic';
 import type {
   ActiveProjectile,
@@ -71,6 +84,7 @@ import {
   getProcessedPortalCrashFrames,
   getProcessedStandaloneIcon,
   getProcessedTokyoNpcSheets,
+  getProcessedTokyoStreetProps,
   getProcessedTransformFrames,
   getProcessedTransformVfxFrames,
   getProcessedZenithEnemiesCache,
@@ -1395,16 +1409,6 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               ctx.restore();
             };
 
-            // Saída Norte/Esquerda (Ponte): Portão da Escola Juuban
-            drawSignPill(
-              TOKYO_2C_EXITS.schoolBridge.signPos.x,
-              TOKYO_2C_EXITS.schoolBridge.signPos.y,
-              '↑ Escola Juuban',
-              'rgba(253, 224, 71, 0.92)',
-              '#FEF08A',
-              '253, 224, 71',
-              'y'
-            );
             // Saída Direita: Praça Comercial (farm opcional de XP)
             drawSignPill(
               TOKYO_2C_EXITS.plazaRight.signPos.x,
@@ -1423,18 +1427,6 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               'rgba(251, 113, 133, 0.85)',
               '#FECDD3',
               '244, 63, 94',
-              'y'
-            );
-            // Saída Sul (Estrada inferior): Centro Comercial de Tóquio & Salão de Jogos Crown
-            drawSignPill(
-              TOKYO_2C_EXITS.southCenter.signPos.x,
-              TOKYO_2C_EXITS.southCenter.signPos.y,
-              exp.postRooftopActive ? '↓ Salão Crown' : '↓ Centro',
-              exp.postRooftopActive
-                ? 'rgba(244, 114, 182, 0.95)'
-                : 'rgba(125, 211, 252, 0.9)',
-              exp.postRooftopActive ? '#FCE7F3' : '#BAE6FD',
-              exp.postRooftopActive ? '236, 72, 153' : '56, 189, 248',
               'y'
             );
           }
@@ -1905,18 +1897,20 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         flipX = false,
         shadowRx = 18,
         shadowRy = 6.5,
-        npcId?: TokyoNpcId
+        npcId?: TokyoNpcId,
+        isCharacter = true
       ) => {
         const dScale = getDepthScale2A(y);
-        const h = targetHeight * dScale;
+        const charMult = isCharacter ? EXPLORATION_CHARACTER_SCALE : 1;
+        const h = computeNpcSpriteHeight(targetHeight, isCharacter) * dScale;
         const w = (img.width / Math.max(1, img.height)) * h;
         drawUnitDepthShadow(
           ctx,
           state.map.id,
           x,
           y,
-          shadowRx * dScale,
-          shadowRy * dScale,
+          shadowRx * dScale * (isCharacter ? 1 + (charMult - 1) * 0.55 : 1),
+          shadowRy * dScale * (isCharacter ? 1 + (charMult - 1) * 0.55 : 1),
           true
         );
         ctx.save();
@@ -1928,13 +1922,13 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         ctx.restore();
 
         if (npcId && npcState2C?.nearbyNpcId === npcId && !npcState2C.activeNpcId) {
-          drawNpcSpeechBubble(x, y - h - 10, true);
+          drawNpcSpeechBubble(x, computeOverheadBubbleY(y, h, 10), true);
         }
       };
 
       const tokyoDrawQueue: TokyoDrawable[] = [];
       if (npcState2C && npcSheets2C) {
-        // 1. Banca de Rua Japonesa (Image 1, Row 3 Col 3)
+        // 1. Banca de Rua Japonesa (estrutura fixa — mantém tamanho original)
         tokyoDrawQueue.push({
           sortY: TOKYO_2C_NPCS.stall.y,
           draw: () =>
@@ -1945,7 +1939,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               96,
               false,
               46,
-              14
+              14,
+              undefined,
+              false
             ),
         });
 
@@ -2058,13 +2054,23 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             sortY: mob.y,
             draw: () => {
               const dScale = getDepthScale2A(mob.y);
+              const mobVisualScale = dScale * EXPLORATION_CHARACTER_SCALE;
+              const mobShadowScale = dScale * (1 + (EXPLORATION_CHARACTER_SCALE - 1) * 0.55);
               const pulse = 0.5 + 0.5 * Math.sin(now * 0.007 + mob.x * 0.02);
               // Sombra + anel carmesim discreto no chão marcando a área de encontro
-              drawUnitDepthShadow(ctx, state.map.id, mob.x, mob.y, 20 * dScale, 7.5 * dScale, true);
+              drawUnitDepthShadow(
+                ctx,
+                state.map.id,
+                mob.x,
+                mob.y,
+                20 * mobShadowScale,
+                7.5 * mobShadowScale,
+                true
+              );
               ctx.save();
               ctx.fillStyle = `rgba(244, 63, 94, ${(0.1 + pulse * 0.06).toFixed(3)})`;
               ctx.beginPath();
-              ctx.ellipse(mob.x, mob.y - 1, 24 * dScale, 9 * dScale, 0, 0, Math.PI * 2);
+              ctx.ellipse(mob.x, mob.y - 1, 24 * mobShadowScale, 9 * mobShadowScale, 0, 0, Math.PI * 2);
               ctx.fill();
               ctx.strokeStyle = `rgba(251, 113, 133, ${(0.55 + pulse * 0.28).toFixed(3)})`;
               ctx.lineWidth = 1.7;
@@ -2078,8 +2084,8 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                   mob.dir,
                   mob.animPhase
                 );
-                const drawW = Math.round(80 * 1.18 * dScale);
-                const drawH = Math.round(75 * 1.18 * dScale);
+                const drawW = Math.round(80 * 1.18 * mobVisualScale);
+                const drawH = Math.round(75 * 1.18 * mobVisualScale);
                 const scX = drawW / fiendBundle.frameWidth;
                 const scY = drawH / fiendBundle.frameHeight;
                 ctx.save();
@@ -2102,7 +2108,15 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 ctx.save();
                 ctx.fillStyle = 'rgba(126, 34, 206, 0.85)';
                 ctx.beginPath();
-                ctx.ellipse(mob.x, mob.y - 26 * dScale, 15 * dScale, 22 * dScale, 0, 0, Math.PI * 2);
+                ctx.ellipse(
+                  mob.x,
+                  mob.y - 26 * mobVisualScale,
+                  15 * mobVisualScale,
+                  22 * mobVisualScale,
+                  0,
+                  0,
+                  Math.PI * 2
+                );
                 ctx.fill();
                 ctx.restore();
               }
@@ -2239,10 +2253,31 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 '↑ Hall Térreo',
                 expCh3.darkPortalActive ? '#E879F9' : '#86EFAC'
               );
-              if (!expCh3.courtyardBentoDone && expCh3.stage === 'free_roam') {
-                drawNpcSpeechBubble(450, 316, true);
+              if (
+                !expCh3.courtyardBentoDone &&
+                !expCh3.rooftopCompleted &&
+                !expCh3.postRooftopActive &&
+                expCh3.stage === 'free_roam'
+              ) {
+                drawNpcSpeechBubble(
+                  450,
+                  computeOverheadBubbleY(432, 75 * 1.38 * EXPLORATION_CHARACTER_SCALE, 10),
+                  true
+                );
               }
             } else if (sceneId === '3d_telhado') {
+              const pulse = 0.72 + 0.28 * Math.sin(now * 0.0055);
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              const doorGrad = ctx.createRadialGradient(304, 212, 6, 304, 212, 58 * pulse);
+              doorGrad.addColorStop(0, `rgba(147, 197, 253, ${0.46 * pulse})`);
+              doorGrad.addColorStop(0.55, `rgba(56, 189, 248, ${0.24 * pulse})`);
+              doorGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+              ctx.fillStyle = doorGrad;
+              ctx.beginPath();
+              ctx.ellipse(304, 212, 58 * pulse, 20 * pulse, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
               drawFloorMarker(304, 178, '▼ Descer (2º Andar)', '#93C5FD');
             }
           },
@@ -2368,21 +2403,318 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           ctx.restore();
         };
 
+        // Animações ambientais vibrantes estilo fliperama anos 90 (abaixo dos personagens)
+        if (arcScene === '5a_centro' || arcScene === '5b_crown') {
+          tokyoDrawQueue.push({
+            sortY: -10,
+            draw: () => {
+              const t = now * 0.001;
+              const palette = ['#22D3EE', '#F472B6', '#FACC15', '#A78BFA', '#4ADE80'];
+              // Cintilação rápida de tubo neon anos 90 (determinística, sem travar)
+              const flickerWave = (phase: number) => {
+                const base = 0.72 + 0.28 * Math.sin(t * 5.2 + phase);
+                const hiccup =
+                  Math.sin(t * 23.0 + phase * 3.1) > 0.94 &&
+                  Math.sin(t * 7.7 + phase) > 0.2
+                    ? 0.42
+                    : 1;
+                return base * hiccup;
+              };
+
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+
+              if (arcScene === '5a_centro') {
+                // 1. Reflexo vibrante das portas do Salão Crown na calçada ao pôr do sol
+                const doorPulse = 0.78 + 0.22 * Math.sin(t * 4.4);
+                const spillColor =
+                  palette[Math.floor(t * 1.1) % palette.length];
+                const spillGrad = ctx.createRadialGradient(895, 424, 18, 895, 434, 185);
+                spillGrad.addColorStop(0, `rgba(244, 114, 182, ${(0.28 * doorPulse).toFixed(3)})`);
+                spillGrad.addColorStop(0.5, `rgba(56, 189, 248, ${(0.18 * doorPulse).toFixed(3)})`);
+                spillGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+                ctx.fillStyle = spillGrad;
+                ctx.beginPath();
+                ctx.ellipse(895, 436, 182, 58, -0.06, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 2. Painel luminoso vertical de estrelas neon à esquerda da entrada
+                const sideIdx = Math.floor(t * 2.2) % palette.length;
+                const sideAlpha = 0.34 * flickerWave(1.2);
+                ctx.fillStyle = palette[sideIdx];
+                ctx.globalAlpha = sideAlpha;
+                ctx.beginPath();
+                ctx.roundRect(729, 250, 56, 92, 6);
+                ctx.fill();
+                ctx.fillStyle = palette[(sideIdx + 2) % palette.length];
+                ctx.globalAlpha = sideAlpha * 0.85;
+                ctx.beginPath();
+                ctx.arc(757, 296, 14 + Math.sin(t * 8) * 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+
+                // 3. Telas dos fliperamas visíveis através das portas de vidro
+                const doorScreens = [
+                  { x: 826, y: 294 },
+                  { x: 860, y: 291 },
+                  { x: 922, y: 289 },
+                  { x: 954, y: 294 },
+                ];
+                doorScreens.forEach((sc, i) => {
+                  const col = palette[(Math.floor(t * 2.8) + i) % palette.length];
+                  const fl = 0.32 + 0.32 * (0.5 + 0.5 * Math.sin(t * 7.5 + i * 1.9));
+                  const sg = ctx.createRadialGradient(sc.x, sc.y, 2, sc.x, sc.y, 22);
+                  sg.addColorStop(0, '#FFFFFF');
+                  sg.addColorStop(0.35, col);
+                  sg.addColorStop(1, 'rgba(0,0,0,0)');
+                  ctx.globalAlpha = fl;
+                  ctx.fillStyle = sg;
+                  ctx.beginPath();
+                  ctx.arc(sc.x, sc.y, 22, 0, Math.PI * 2);
+                  ctx.fill();
+                });
+
+                // 4. Máquina de garra rosa na vitrine direita
+                const clawPulse = 0.22 + 0.14 * Math.sin(t * 3.8 + 0.6);
+                ctx.globalAlpha = clawPulse;
+                ctx.fillStyle = '#F472B6';
+                ctx.beginPath();
+                ctx.roundRect(1002, 272, 68, 108, 8);
+                ctx.fill();
+
+                // 5. Lâmpadas quentes dos postes cintilando suavemente
+                ctx.globalAlpha = 1;
+                const lamps = [
+                  { x: 256, y: 368, r: 58 },
+                  { x: 312, y: 366, r: 52 },
+                  { x: 658, y: 222, r: 44 },
+                  { x: 706, y: 224, r: 42 },
+                ];
+                lamps.forEach((lp, i) => {
+                  const b = 0.16 + 0.08 * Math.sin(t * 3.1 + i * 1.4);
+                  const lg = ctx.createRadialGradient(lp.x, lp.y, 2, lp.x, lp.y, lp.r);
+                  lg.addColorStop(0, `rgba(254, 240, 138, ${(b * 1.4).toFixed(3)})`);
+                  lg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                  ctx.fillStyle = lg;
+                  ctx.beginPath();
+                  ctx.arc(lp.x, lp.y, lp.r, 0, Math.PI * 2);
+                  ctx.fill();
+                });
+
+                // 6. Subtle floor accent matching cycling neon color
+                ctx.globalAlpha = 0.08 * doorPulse;
+                ctx.fillStyle = spillColor;
+                ctx.beginPath();
+                ctx.ellipse(895, 420, 118, 26, -0.05, 0, Math.PI * 2);
+                ctx.fill();
+              } else {
+                // === INTERIOR 5b_crown: Luzes de fliperama anos 90 ===
+                // 1. Onda de neon rosa/ciano nas faixas do teto
+                for (let i = 0; i < 6; i++) {
+                  const wave = 0.5 + 0.5 * Math.sin(t * 4.5 - i * 0.9);
+                  const bx = 95 + i * 210;
+                  const by = Math.max(12, 54 - i * 6);
+                  const col = i % 2 === 0 ? '244, 114, 182' : '34, 211, 238';
+                  const cg = ctx.createRadialGradient(bx, by, 8, bx, by, 135);
+                  cg.addColorStop(0, `rgba(${col}, ${(0.18 + wave * 0.24).toFixed(3)})`);
+                  cg.addColorStop(1, `rgba(${col}, 0)`);
+                  ctx.fillStyle = cg;
+                  ctx.beginPath();
+                  ctx.ellipse(bx, by, 135, 36, -0.1, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+
+                // 2. Reflexos coloridos suaves sobre o tapete estrelado azul
+                const carpetPools = [
+                  { x: 135, y: 315, rx: 120, ry: 55, p: 0 },
+                  { x: 470, y: 270, rx: 135, ry: 55, p: 1.3 },
+                  { x: 615, y: 392, rx: 145, ry: 60, p: 2.4 },
+                  { x: 760, y: 275, rx: 115, ry: 50, p: 3.1 },
+                  { x: 1085, y: 382, rx: 130, ry: 48, p: 4.0 },
+                ];
+                carpetPools.forEach((pool, i) => {
+                  const col = palette[(Math.floor(t * 1.4) + i) % palette.length];
+                  const a = 0.09 + 0.07 * (0.5 + 0.5 * Math.sin(t * 3.6 + pool.p));
+                  ctx.globalAlpha = a;
+                  ctx.fillStyle = col;
+                  ctx.beginPath();
+                  ctx.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, Math.PI * 2);
+                  ctx.fill();
+                });
+
+                // 3. Telas dos fliperamas alternando cores e brilho (fileiras esquerda, fundo e centro)
+                const arcadeScreens = [
+                  // Fileira esquerda frontal
+                  { x: 42, y: 198, w: 32, h: 38, tilt: -0.2 },
+                  { x: 98, y: 190, w: 34, h: 38, tilt: -0.2 },
+                  { x: 155, y: 184, w: 32, h: 36, tilt: -0.2 },
+                  // Fileira fundo esquerda
+                  { x: 368, y: 152, w: 28, h: 34, tilt: -0.16 },
+                  { x: 418, y: 146, w: 28, h: 34, tilt: -0.16 },
+                  { x: 465, y: 140, w: 28, h: 32, tilt: -0.16 },
+                  { x: 512, y: 134, w: 26, h: 32, tilt: -0.16 },
+                  // Fileira central
+                  { x: 505, y: 304, w: 36, h: 42, tilt: -0.18 },
+                  { x: 566, y: 290, w: 34, h: 40, tilt: -0.18 },
+                  { x: 624, y: 276, w: 34, h: 38, tilt: -0.18 },
+                ];
+                arcadeScreens.forEach((sc, i) => {
+                  const colIdx = (Math.floor(t * (2.1 + (i % 3) * 0.55)) + i) % palette.length;
+                  const col = palette[colIdx];
+                  const intensity = 0.28 + 0.3 * (0.5 + 0.5 * Math.sin(t * (6.2 + i * 0.7) + i * 1.3));
+                  const sg = ctx.createRadialGradient(sc.x, sc.y, 4, sc.x, sc.y, sc.w * 1.15);
+                  sg.addColorStop(0, '#FFFFFF');
+                  sg.addColorStop(0.32, col);
+                  sg.addColorStop(1, 'rgba(0,0,0,0)');
+                  ctx.globalAlpha = intensity;
+                  ctx.fillStyle = sg;
+                  ctx.beginPath();
+                  ctx.ellipse(sc.x, sc.y, sc.w * 0.95, sc.h * 0.95, sc.tilt, 0, Math.PI * 2);
+                  ctx.fill();
+                });
+
+                // 4. Máquinas de garra rosa cintilando
+                const claws = [
+                  { x: 256, y: 222, r: 62 },
+                  { x: 366, y: 332, r: 68 },
+                  { x: 1222, y: 590, r: 78 },
+                ];
+                claws.forEach((cl, i) => {
+                  const p = 0.16 + 0.12 * Math.sin(t * 4.2 + i * 2.1);
+                  const cg = ctx.createRadialGradient(cl.x, cl.y, 6, cl.x, cl.y, cl.r);
+                  cg.addColorStop(0, '#FCE7F3');
+                  cg.addColorStop(0.45, '#F472B6');
+                  cg.addColorStop(1, 'rgba(244, 114, 182, 0)');
+                  ctx.globalAlpha = p;
+                  ctx.fillStyle = cg;
+                  ctx.beginPath();
+                  ctx.arc(cl.x, cl.y, cl.r, 0, Math.PI * 2);
+                  ctx.fill();
+                });
+
+                // 5. Destaque pulsante vibrante na máquina especial da Sailor V
+                const svPulse = 0.55 + 0.45 * Math.sin(t * 6.5);
+                const svGrad = ctx.createRadialGradient(750, 162, 6, 750, 162, 72);
+                svGrad.addColorStop(0, `rgba(254, 249, 195, ${(0.42 + svPulse * 0.25).toFixed(3)})`);
+                svGrad.addColorStop(0.4, `rgba(248, 113, 113, ${(0.28 + svPulse * 0.22).toFixed(3)})`);
+                svGrad.addColorStop(1, 'rgba(248, 113, 113, 0)');
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = svGrad;
+                ctx.beginPath();
+                ctx.arc(750, 162, 72, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 6. Luminárias pendentes com halo quente oscilante
+                const pendants = [
+                  { x: 178, y: 66, r: 54 },
+                  { x: 312, y: 28, r: 58 },
+                  { x: 1054, y: 48, r: 56 },
+                  { x: 1242, y: 74, r: 54 },
+                ];
+                pendants.forEach((pd, i) => {
+                  const p = 0.22 + 0.1 * Math.sin(t * 3.0 + i * 1.1);
+                  const pg = ctx.createRadialGradient(pd.x, pd.y, 4, pd.x, pd.y, pd.r);
+                  pg.addColorStop(0, `rgba(254, 249, 195, ${(p * 1.35).toFixed(3)})`);
+                  pg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                  ctx.globalAlpha = 1;
+                  ctx.fillStyle = pg;
+                  ctx.beginPath();
+                  ctx.arc(pd.x, pd.y, pd.r, 0, Math.PI * 2);
+                  ctx.fill();
+                });
+
+                // 7. Faixa neon magenta/rosa pulsante do balcão dourado (Mamoru)
+                const barPulse = flickerWave(3.7);
+                const barGrad = ctx.createLinearGradient(945, 295, 1272, 345);
+                barGrad.addColorStop(0, `rgba(244, 114, 182, ${(0.18 * barPulse).toFixed(3)})`);
+                barGrad.addColorStop(0.5, `rgba(251, 191, 36, ${(0.16 * barPulse).toFixed(3)})`);
+                barGrad.addColorStop(1, `rgba(34, 211, 238, ${(0.18 * barPulse).toFixed(3)})`);
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = barGrad;
+                ctx.fillRect(945, 286, 326, 62);
+              }
+
+              ctx.restore();
+            },
+          });
+        }
+
         tokyoDrawQueue.push({
           sortY: 9998,
           draw: () => {
             if (arcScene === '5a_centro') {
+              const t = now * 0.001;
+              // Brilho pulsante e piscadas de neon no letreiro CROWN e na coroa dourada (bem acima dos personagens)
+              const crownFlicker =
+                0.78 +
+                0.22 * Math.sin(t * 5.8) -
+                (Math.sin(t * 27.0) > 0.94 && Math.sin(t * 4.3) > 0.15 ? 0.36 : 0);
+              const archColor = Math.sin(t * 3.2) >= 0 ? '244, 114, 182' : '34, 211, 238';
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+
+              // Halo dourado pulsante atrás da Coroa
+              const crownHalo = ctx.createRadialGradient(890, 128, 12, 890, 128, 126);
+              crownHalo.addColorStop(0, `rgba(254, 240, 138, ${(0.42 * crownFlicker).toFixed(3)})`);
+              crownHalo.addColorStop(0.45, `rgba(251, 191, 36, ${(0.24 * crownFlicker).toFixed(3)})`);
+              crownHalo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+              ctx.fillStyle = crownHalo;
+              ctx.beginPath();
+              ctx.ellipse(890, 128, 128, 64, 0, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Brilho neon alternando rosa/ciano no arco CROWN
+              const archHalo = ctx.createRadialGradient(890, 206, 20, 890, 206, 138);
+              archHalo.addColorStop(0, `rgba(${archColor}, ${(0.36 * crownFlicker).toFixed(3)})`);
+              archHalo.addColorStop(0.6, `rgba(236, 72, 153, ${(0.18 * crownFlicker).toFixed(3)})`);
+              archHalo.addColorStop(1, 'rgba(236, 72, 153, 0)');
+              ctx.fillStyle = archHalo;
+              ctx.beginPath();
+              ctx.ellipse(890, 206, 138, 44, 0.03, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Pontas cintilantes (estrelinhas) sobre as joias da coroa
+              const tips = [
+                { x: 816, y: 100 },
+                { x: 856, y: 92 },
+                { x: 891, y: 80 },
+                { x: 928, y: 98 },
+                { x: 965, y: 112 },
+              ];
+              tips.forEach((pt, idx) => {
+                const sp = Math.max(0, Math.sin(t * 7.2 + idx * 1.35));
+                if (sp < 0.25) return;
+                const r = 4 + sp * 7;
+                ctx.fillStyle = `rgba(255, 255, 255, ${(sp * 0.92).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, r * 0.45, 0, Math.PI * 2);
+                ctx.fill();
+              });
+
+              // Luzes de letreiro correndo no batente da entrada (efeito marquee anos 90)
+              const chaseCount = 12;
+              for (let i = 0; i < chaseCount; i++) {
+                const p = i / (chaseCount - 1);
+                const lx = 795 + p * 195;
+                const ly = 248 + Math.sin(p * Math.PI) * -14;
+                const on = Math.floor(t * 10 + i) % 3 === 0;
+                ctx.fillStyle = on
+                  ? i % 2 === 0
+                    ? 'rgba(254, 240, 138, 0.95)'
+                    : 'rgba(103, 232, 249, 0.95)'
+                  : 'rgba(244, 114, 182, 0.22)';
+                ctx.beginPath();
+                ctx.arc(lx, ly, on ? 4.2 : 2.6, 0, Math.PI * 2);
+                ctx.fill();
+              }
+
+              ctx.restore();
+
               drawArcMarker(
                 CENTRO_5A_TRIGGERS.toTokyoExit.signPos.x,
                 CENTRO_5A_TRIGGERS.toTokyoExit.signPos.y - 16,
                 '↑ Rua das Cerejeiras',
                 '#93C5FD'
-              );
-              drawArcMarker(
-                CENTRO_5A_TRIGGERS.crownDoor.signPos.x,
-                CENTRO_5A_TRIGGERS.crownDoor.signPos.y - 18,
-                '↑ Salão Crown',
-                '#F472B6'
               );
             } else if (arcScene === '5b_crown') {
               drawArcMarker(
@@ -2392,7 +2724,15 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
                 '#93C5FD'
               );
               if (!expArc.crownMamoruMet && expArc.stage === 'free_roam') {
-                drawNpcSpeechBubble(CROWN_5B_TRIGGERS.mamoruPos.x, CROWN_5B_TRIGGERS.mamoruPos.y - 110, true);
+                drawNpcSpeechBubble(
+                  CROWN_5B_TRIGGERS.mamoruPos.x,
+                  computeOverheadBubbleY(
+                    CROWN_5B_TRIGGERS.mamoruPos.y,
+                    75 * 1.48 * EXPLORATION_CHARACTER_SCALE,
+                    10
+                  ),
+                  true
+                );
               }
               drawArcMarker(
                 CROWN_5B_TRIGGERS.sailorVPos.x,
@@ -2450,7 +2790,114 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           },
         });
         tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
-      } else if (isClassroom3A && classroomSheet3A) {
+      }
+
+      // === PROPS DE RUA DE TÓQUIO (3x2 transparente, Y-sorted + indicador sutil de proximidade) ===
+      if (isExploration && state.exploration && isTokyoPropScene(state.exploration.scene)) {
+        const propScene = state.exploration.scene;
+        const shouldShowProps =
+          propScene !== '2a_tokyo' || Boolean(state.exploration.scene2CMode);
+        const propSprites = shouldShowProps
+          ? getProcessedTokyoStreetProps(TOKYO_STREET_SIGNS_URL)
+          : null;
+        if (shouldShowProps && propSprites) {
+          const leaderTemplate =
+            state.exploration.activeLeader === 'stella' ? 'stella_civil' : 'bunny_civil';
+          const leaderUnit =
+            sortedUnits.find((u) => u.templateId === leaderTemplate) ??
+            sortedUnits.find((u) => u.faction === 'ally');
+          const leaderFeet = leaderUnit
+            ? getUnitFeetPos(leaderUnit.renderX, leaderUnit.renderY)
+            : null;
+          const nearbyProp =
+            leaderFeet && state.exploration.stage === 'free_roam'
+              ? findNearestInteractiveTokyoProp(propScene, leaderFeet.x, leaderFeet.y)
+              : null;
+
+          for (const prop of getTokyoPropsForScene(propScene)) {
+            const img = propSprites[prop.kind];
+            if (!img) continue;
+            const dScale =
+              propScene === '5a_centro' ? 1 : getDepthScale2A(prop.y);
+            const h = prop.heightPx * dScale;
+            const w = (img.width / Math.max(1, img.height)) * h;
+            const isNear = nearbyProp?.id === prop.id;
+            tokyoDrawQueue.push({
+              sortY: prop.y,
+              draw: () => {
+                // Soft contact shadow anchored beneath prop base
+                drawUnitDepthShadow(
+                  ctx,
+                  state.map.id,
+                  prop.x,
+                  prop.y,
+                  Math.max(16, w * 0.44),
+                  Math.max(5.5, h * 0.095),
+                  true
+                );
+                // Crisp subtle neon glow under the Crown easel
+                if (prop.kind === 'crown_easel') {
+                  const glowPulse = 0.22 + 0.12 * Math.sin(now * 0.0055);
+                  ctx.save();
+                  ctx.globalCompositeOperation = 'lighter';
+                  const eg = ctx.createRadialGradient(
+                    prop.x,
+                    prop.y - h * 0.48,
+                    4,
+                    prop.x,
+                    prop.y - h * 0.48,
+                    h * 0.72
+                  );
+                  eg.addColorStop(0, `rgba(244, 114, 182, ${glowPulse.toFixed(3)})`);
+                  eg.addColorStop(0.55, `rgba(34, 211, 238, ${(glowPulse * 0.65).toFixed(3)})`);
+                  eg.addColorStop(1, 'rgba(34, 211, 238, 0)');
+                  ctx.fillStyle = eg;
+                  ctx.beginPath();
+                  ctx.arc(prop.x, prop.y - h * 0.48, h * 0.72, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.restore();
+                }
+
+                ctx.save();
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(img, prop.x - w / 2, prop.y - h, w, h);
+                ctx.restore();
+
+                // Discrete magnifying glass badge ONLY when the player is close
+                if (isNear) {
+                  const bob = Math.sin(now * 0.0065) * 2.8;
+                  const ix = prop.x;
+                  const iy = prop.y - h - 14 + bob;
+                  ctx.save();
+                  ctx.translate(ix, iy);
+                  ctx.fillStyle = 'rgba(11, 15, 38, 0.9)';
+                  ctx.strokeStyle = 'rgba(253, 224, 71, 0.95)';
+                  ctx.lineWidth = 1.6;
+                  ctx.beginPath();
+                  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+
+                  // Tiny crisp magnifying glass glyph
+                  ctx.strokeStyle = '#FEF08A';
+                  ctx.lineWidth = 1.8;
+                  ctx.beginPath();
+                  ctx.arc(-1.4, -1.4, 3.8, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.beginPath();
+                  ctx.moveTo(1.5, 1.5);
+                  ctx.lineTo(4.6, 4.6);
+                  ctx.stroke();
+                  ctx.restore();
+                }
+              },
+            });
+          }
+          tokyoDrawQueue.sort((a, b) => a.sortY - b.sortY);
+        }
+      }
+
+      if (isClassroom3A && classroomSheet3A) {
         const exp3A = state.exploration!;
         const drawClassroomSprite = (
           img: HTMLCanvasElement,
@@ -2509,9 +2956,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
               harunaFrame,
               CLASSROOM_3A_NPCS.haruna.x,
               CLASSROOM_3A_NPCS.haruna.y,
-              CLASSROOM_3A_NPCS.haruna.targetHeight,
-              32,
-              10,
+              computeNpcSpriteHeight(CLASSROOM_3A_NPCS.haruna.targetHeight, true),
+              32 * (1 + (EXPLORATION_CHARACTER_SCALE - 1) * 0.55),
+              10 * (1 + (EXPLORATION_CHARACTER_SCALE - 1) * 0.55),
               'haruna'
             ),
         });
@@ -3018,70 +3465,14 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             state.exploration?.scene === '2e_escola')
             ? getDepthScale2A(feetAnchorY)
             : 1;
-        const baseSpriteScale =
-          state.map.id === 'rua_toquio_battle' ||
-          state.map.id === 'praca_comercial_battle' ||
-          state.map.id === 'plataforma_zenite_battle'
-            ? unit.templateId === 'shadow_fiend'
-              ? 1.48
-              : unit.templateId === 'zenith_robot'
-              ? 1.56
-              : unit.templateId === 'zenith_drone'
-              ? 1.28
-              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
-              ? 1.08
-              : 1.42
-            : isExploration &&
-              (state.exploration?.scene === '4a_zenite' ||
-                state.exploration?.scene === '4b_zenite')
-            ? unit.templateId === 'zenith_robot'
-              ? 1.52
-              : unit.templateId === 'zenith_drone'
-              ? 1.26
-              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
-              ? 1.04
-              : 1.42
-            : isExploration &&
-              (state.exploration?.scene === '3b_hall' ||
-                state.exploration?.scene === '3b_corredor_1f' ||
-                state.exploration?.scene === '3b_corredor_2f' ||
-                state.exploration?.scene === '3c_patio' ||
-                state.exploration?.scene === '3d_telhado')
-            ? unit.templateId === 'makoto_civil'
-              ? 1.38
-              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
-              ? 1.02
-              : 1.28
-            : isExploration &&
-              (state.exploration?.scene === '5a_centro' ||
-                state.exploration?.scene === '5b_crown' ||
-                state.exploration?.scene === '5c_base')
-            ? unit.templateId === 'mamoru_civil'
-              ? 1.48
-              : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
-              ? 1.04
-              : 1.3
-            : isExploration &&
-              (state.exploration?.scene === '2a_tokyo' ||
-                state.exploration?.scene === '2d_praca' ||
-                state.exploration?.scene === '2e_escola')
-            ? (unit.templateId === 'shadow_fiend'
-                ? 1.32
-                : unit.templateId === 'luna' || unit.templateId === 'luna_clean'
-                ? 1.04
-                : 1.25) * depth2A
-            : isExploration && state.exploration?.scene === '3a_sala'
-            ? 3.65 * (0.88 + Math.max(0, Math.min(1, (feetAnchorY - 250) / 410)) * 0.24)
-            : isExploration &&
-              (unit.templateId === 'bunny_civil' || unit.templateId === 'ikuko')
-            ? state.exploration?.scene === '1b_terreo'
-              ? unit.templateId === 'ikuko'
-                ? 1.12
-                : 0.96
-              : 1.32
-            : state.map.id === 'salao_dourado' || state.map.id === 'castelo_beryl'
-            ? 1.45
-            : 1;
+        const baseSpriteScale = computeUnitBaseSpriteScale({
+          mapId: state.map.id,
+          templateId: unit.templateId,
+          isExploration,
+          explorationScene: state.exploration?.scene,
+          feetAnchorY,
+          depth2A,
+        });
         const spriteScale = baseSpriteScale * gridDepthScale;
 
         // Sombra 2.5D em camadas (direcional + oclusão ambiente + contato + reflexo de luz no piso)
@@ -3232,6 +3623,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         ) {
           ctx.globalAlpha = 0.65;
         }
+        if (typeof unit.visualAlpha === 'number') {
+          ctx.globalAlpha *= Math.max(0, Math.min(1, unit.visualAlpha));
+        }
 
         if (processedBundle) {
           const resolved = resolveCharacterFrame(
@@ -3302,9 +3696,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           // Respiração contínua Idle durante cutscenes do Prólogo e exploração
           const isIdleBreath = unit.animState === 'idle' && spinAngle === 0 && !crashBeat;
           const phase = unit.id.length * 0.7;
-          const breathWave = isIdleBreath ? Math.sin(unit.animTimer * 3.2 + phase) : 0;
-          const breathScaleY = isIdleBreath ? 1 + breathWave * 0.024 : 1;
-          const breathBobY = isIdleBreath ? breathWave * 0.8 : 0;
+          const breathClock = isExploration ? now * 0.0034 : unit.animTimer * 3.2;
+          const breathWave = isIdleBreath ? Math.sin(breathClock + phase) : 0;
+          const breathScaleY = isIdleBreath ? 1 + breathWave * 0.028 : 1;
+          const breathBobY = isIdleBreath ? breathWave * 1.1 : 0;
 
           // Sincronia de pose de combate (breve avanço + pulso sutil na cor da unidade)
           const poseFx = computeBattlePoseFeedback(
@@ -3405,9 +3800,10 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           }
           const dirFlip = resolved.flipX ? -1 : 1;
           const safeSpinX = Math.abs(spinScaleX) < 0.08 ? (spinScaleX < 0 ? -0.08 : 0.08) : spinScaleX;
+          const vScale = typeof unit.visualScale === 'number' ? unit.visualScale : 1;
           ctx.scale(
-            dirFlip * safeSpinX * extraScaleX * poseFx.scaleX,
-            breathScaleY * extraScaleY * poseFx.scaleY
+            dirFlip * safeSpinX * extraScaleX * poseFx.scaleX * vScale,
+            breathScaleY * extraScaleY * poseFx.scaleY * vScale
           );
           if (resolved.canvas instanceof HTMLCanvasElement) {
             if (
@@ -3658,7 +4054,9 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           state.exploration?.stage === 'stair_fall'
         ) {
           if (state.exploration.stairFallPhase === 'alert') {
-            const popY = feetAnchorY - 148 + Math.sin(now * 0.03) * 3;
+            const popY =
+              computeOverheadBubbleY(feetAnchorY, Math.round(75 * spriteScale), 20) +
+              Math.sin(now * 0.03) * 3;
             ctx.save();
             ctx.fillStyle = '#FFFFFF';
             ctx.beginPath();
@@ -3686,10 +4084,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           } else if (state.exploration.stairFallPhase === 'dizzy') {
             ctx.save();
             // Estrelinhas sutis girando sobre a Bunny sentada tonta
+            const dizzyY = computeOverheadBubbleY(feetAnchorY, Math.round(62 * spriteScale), 6);
             for (let s = 0; s < 3; s++) {
               const ang = now * 0.008 + (s * Math.PI * 2) / 3;
               const sx = ux + Math.cos(ang) * 24;
-              const sy = feetAnchorY - 82 + Math.sin(ang) * 6;
+              const sy = dizzyY + Math.sin(ang) * 6;
               ctx.fillStyle = s % 2 === 0 ? '#FACC15' : '#FFFFFF';
               ctx.font = 'bold 14px sans-serif';
               ctx.textAlign = 'center';
@@ -3707,10 +4106,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           unit.templateId === 'bunny_civil'
         ) {
           ctx.save();
+          const squashStarY = computeOverheadBubbleY(feetAnchorY, Math.round(66 * spriteScale), 8);
           for (let s = 0; s < 4; s++) {
             const ang = now * 0.009 + (s * Math.PI * 2) / 4;
             const sx = ux + Math.cos(ang) * 34;
-            const sy = feetAnchorY - 94 + Math.sin(ang) * 9;
+            const sy = squashStarY + Math.sin(ang) * 9;
             ctx.fillStyle = s % 2 === 0 ? '#FACC15' : '#FFFFFF';
             ctx.font = 'bold 17px sans-serif';
             ctx.textAlign = 'center';
@@ -3728,7 +4128,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
           !state.exploration.activeClassroomNpcId &&
           unit.templateId === 'stella_civil'
         ) {
-          drawNpcSpeechBubble(ux, feetAnchorY - Math.round(96 * spriteScale), true);
+          drawNpcSpeechBubble(
+            ux,
+            computeOverheadBubbleY(feetAnchorY, Math.round(75 * spriteScale), 10),
+            true
+          );
         }
 
         // Barra de HP (oculta durante cenas do Prólogo e exploração)
@@ -3738,8 +4142,15 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
             const barH = 5;
             const bx = ux - barW / 2;
             const by = processedBundle
-              ? uy - Math.round(42 * spriteScale)
-              : uy - 34;
+              ? computeOverheadBarY({
+                  feetAnchorY,
+                  drawH: Math.round(75 * spriteScale),
+                  anchorYRatio: processedBundle.anchorY / Math.max(1, processedBundle.frameHeight),
+                  barHeight: barH,
+                  gap: 10,
+                  minTopY: 16,
+                })
+              : Math.max(16, uy - 54);
             const ratio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
 
             ctx.fillStyle = 'rgba(7, 9, 23, 0.88)';
@@ -6018,9 +6429,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         const progress = Math.max(0, Math.min(1, pop.elapsed / Math.max(0.001, pop.duration)));
         const popAnchor = gridToWorld(pop.x + 0.5, pop.y, gridProj);
         const px = popAnchor.x;
-        const popupBaseOffset = isExploration ? 95 : 18;
+        const popupBaseOffset = isExploration
+          ? Math.round(95 * EXPLORATION_CHARACTER_SCALE)
+          : 54;
         const liftEase = 1 - Math.pow(1 - progress, 2.2);
-        const py = popAnchor.y - popupBaseOffset - liftEase * 38;
+        const py = Math.max(34, popAnchor.y - popupBaseOffset - liftEase * 38);
         const alpha = progress > 0.7 ? (1 - progress) / 0.3 : 1;
 
         let popScale = 1;

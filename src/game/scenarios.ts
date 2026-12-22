@@ -1781,12 +1781,8 @@ export const JUUBAN_TELHADO_MAP: MapConfig = {
   subtitle: 'Capítulo 3 · Arena Tática 10×6',
   cols: 10,
   rows: 6,
-  terrain: Array.from({ length: 6 }, (_, y) =>
-    Array.from({ length: 10 }, (_, x) =>
-      (x === 4 || x === 5) && (y === 2 || y === 3)
-        ? ('void_rift' as const)
-        : ('floor' as const)
-    )
+  terrain: Array.from({ length: 6 }, () =>
+    Array.from({ length: 10 }, () => 'floor' as const)
   ),
 };
 

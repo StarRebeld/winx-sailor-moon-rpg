@@ -50,6 +50,7 @@ import {
   PROJECTILE_ASSETS,
   TITLE_ASSETS,
   TOKYO_NPC_ASSETS,
+  TOKYO_STREET_SIGNS_URL,
   TRANSFORM_ASSETS,
 } from './config/assetRegistry';
 import {
@@ -64,6 +65,13 @@ import {
   formatActualHealText,
   getDefaultInventory,
 } from './game/economy';
+import {
+  canEnterCrownArcade,
+  normalizeContinuityFlagsFromSave,
+  shouldShowCourtyardMakoto,
+  shouldShowSchoolDarkPortal,
+  shouldTriggerRooftopBattle,
+} from './game/continuityGuards';
 import {
   DEFAULT_PROLOGUE_VISUALS,
   INACTIVE_EXPLORATION,
@@ -125,6 +133,7 @@ import {
   getProcessedStandaloneIcon,
   getProcessedTitleLogo,
   getProcessedTokyoNpcSheets,
+  getProcessedTokyoStreetProps,
   getProcessedTransformFrames,
   getProcessedTransformVfxFrames,
   waitForTransformFrames,
@@ -241,6 +250,23 @@ import {
   type Vec2,
 } from './game/house25d';
 import {
+  TECNA_4B_CONFIG,
+  computePortalEntryActorFrame,
+  createInitialTecna4BState,
+  stepTecna4BState,
+  type Tecna4BState,
+} from './game/zenith4bTecna';
+import {
+  TOKYO_PROP_DIALOGUES,
+  VENDING_MACHINE_HEAL_HP,
+  applyVendingMachineHeal,
+  findClickedTokyoProp,
+  findNearestInteractiveTokyoProp,
+  getTokyoPropById,
+  getTokyoPropSolidBoxes,
+  isTokyoPropScene,
+} from './game/tokyoStreetProps';
+import {
   checkBattleOutcome,
   chooseEnemyAction,
   computeAttackThreatTiles,
@@ -339,7 +365,8 @@ type ExplorationInteractKind =
   | 'base_to_crown'
   | 'base_terminal'
   | 'base_tecna'
-  | 'base_ami';
+  | 'base_ami'
+  | 'tokyo_prop';
 
 /** Diálogos iniciais da Cena 3A — substitua aqui pelas falas finais do seu roteiro */
 const CLASSROOM_3A_DIALOGUES: Record<
@@ -536,7 +563,7 @@ export default function App() {
     setIsRooftopBattle(active);
   }, []);
   const rooftopStageRef = useRef<0 | 1 | 2>(0);
-  const startChapter3RooftopBattleRef = useRef<() => void>(() => {});
+  const startChapter3RooftopBattleRef = useRef<(options?: { forceReplay?: boolean }) => void>(() => {});
   const [heroProgress, setHeroProgress] = useState<HeroProgressMap>(() =>
     normalizeHeroProgress(savedGame?.heroProgress ?? createDefaultHeroProgress())
   );
@@ -564,6 +591,7 @@ export default function App() {
   const defeatedPlazaMonsterIdsRef = useRef<string[]>([]);
   const plazaMonstersRef = useRef<PlazaMonsterPatrol[]>([]);
   const schoolStudentsRef = useRef<SchoolStudentWalker[]>([]);
+  const ch3ClassroomCompletedRef = useRef(false);
   const ch3CourtyardBentoDoneRef = useRef(false);
   const ch3DarkPortalActiveRef = useRef(false);
   const ch3PostRooftopActiveRef = useRef(false);
@@ -572,6 +600,7 @@ export default function App() {
   const baseScannedRef = useRef(false);
   const ch3TransitionCooldownUntilRef = useRef(0);
   const crownTransitionCooldownUntilRef = useRef(0);
+  const crownLockedCooldownUntilRef = useRef(0);
   const lastPlazaPosRef = useRef<Vec2>({
     x: PLAZA_2D_COORDS.entryFrom2C.x,
     y: PLAZA_2D_COORDS.entryFrom2C.y,
@@ -710,6 +739,8 @@ export default function App() {
   const explorationMovingRef = useRef(false);
   const heldDirsRef = useRef<Set<Direction>>(new Set());
   const walkGoalRef = useRef<ExplorationWalkGoal | null>(null);
+  const pendingTokyoPropIdRef = useRef<string | null>(null);
+  const vendingUsedThisVisitRef = useRef<Set<string>>(new Set());
   const bunnyPosRef = useRef<{
     x: number;
     y: number;
@@ -774,6 +805,8 @@ export default function App() {
   const runCrownSailorVCutsceneRef = useRef<() => void>(() => {});
   const runBaseScanCutsceneRef = useRef<() => void>(() => {});
   const zenithInspectedRef = useRef<Set<'turret' | 'tecna' | 'portal'>>(new Set());
+  const tecna4BStateRef = useRef<Tecna4BState>(createInitialTecna4BState());
+  const tecna4BForceFollowRef = useRef(false);
   const skipCutsceneActionRef = useRef<(() => void) | null>(null);
   const [cutsceneSpeed, setCutsceneSpeed] = useState<1 | 2>(1);
   const [showLunaLetter, setShowLunaLetter] = useState(false);
@@ -1245,9 +1278,17 @@ export default function App() {
         cutsceneDone2A: overrides?.cutsceneDone2A ?? exp.cutsceneDone2A,
         defeatedPlazaMonsterIds:
           overrides?.defeatedPlazaMonsterIds ?? [...defeatedPlazaMonsterIdsRef.current],
+        classroomCompleted: overrides?.classroomCompleted ?? ch3ClassroomCompletedRef.current,
         courtyardBentoDone: overrides?.courtyardBentoDone ?? ch3CourtyardBentoDoneRef.current,
         darkPortalActive: overrides?.darkPortalActive ?? ch3DarkPortalActiveRef.current,
-        postRooftopActive: overrides?.postRooftopActive ?? ch3PostRooftopActiveRef.current,
+        rooftopCompleted:
+          overrides?.rooftopCompleted ??
+          overrides?.postRooftopActive ??
+          ch3PostRooftopActiveRef.current,
+        postRooftopActive:
+          overrides?.postRooftopActive ??
+          overrides?.rooftopCompleted ??
+          ch3PostRooftopActiveRef.current,
         crownMamoruMet: overrides?.crownMamoruMet ?? crownMamoruMetRef.current,
         crownSecretDoorOpen: overrides?.crownSecretDoorOpen ?? crownSecretDoorOpenRef.current,
         baseScanned: overrides?.baseScanned ?? baseScannedRef.current,
@@ -2290,6 +2331,8 @@ export default function App() {
         ) {
           return '↑ Entrar na Escola';
         }
+        const nearProp = findNearestInteractiveTokyoProp('2e_escola', fx, fy);
+        if (nearProp) return nearProp.promptLabel ?? 'Examinar';
         return null;
       }
       if (exp.scene === '3a_sala') {
@@ -2362,10 +2405,8 @@ export default function App() {
           fx - ZENITH_4B_COORDS.turretPos.x,
           fy - ZENITH_4B_COORDS.turretPos.y
         );
-        const dTecna = Math.hypot(
-          fx - ZENITH_4B_COORDS.tecnaPos.x,
-          fy - ZENITH_4B_COORDS.tecnaPos.y
-        );
+        const liveTecnaPos = tecna4BStateRef.current;
+        const dTecna = Math.hypot(fx - liveTecnaPos.x, fy - liveTecnaPos.y);
         const dPortal = Math.hypot(
           fx - ZENITH_4B_COORDS.portalPos.x,
           fy - ZENITH_4B_COORDS.portalPos.y
@@ -2408,6 +2449,7 @@ export default function App() {
       if (exp.scene === '3c_patio') {
         if (pointInRect(fx, fy, SCHOOL_CH3_TRIGGERS.courtyard.hallDoor)) return '↑ Voltar ao Hall Térreo';
         if (
+          shouldShowCourtyardMakoto({ rooftopCompleted: ch3PostRooftopActiveRef.current }) &&
           Math.hypot(
             fx - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
             fy - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y
@@ -2428,7 +2470,13 @@ export default function App() {
       }
       if (exp.scene === '5a_centro') {
         if (pointInRect(fx, fy, CENTRO_5A_TRIGGERS.toTokyoExit)) return '↑ Rua das Cerejeiras';
-        if (pointInRect(fx, fy, CENTRO_5A_TRIGGERS.crownDoor)) return '↑ Entrar no Salão Crown';
+        if (pointInRect(fx, fy, CENTRO_5A_TRIGGERS.crownDoor)) {
+          return canEnterCrownArcade({ rooftopCompleted: ch3PostRooftopActiveRef.current })
+            ? '↑ Entrar no Salão Crown'
+            : '🚪 Salão Crown (Fechado)';
+        }
+        const nearProp = findNearestInteractiveTokyoProp('5a_centro', fx, fy);
+        if (nearProp) return nearProp.promptLabel ?? 'Examinar';
         return null;
       }
       if (exp.scene === '5b_crown') {
@@ -2513,6 +2561,8 @@ export default function App() {
           ) {
             return 'Falar com Moradora';
           }
+          const nearProp = findNearestInteractiveTokyoProp('2a_tokyo', fx, fy);
+          if (nearProp) return nearProp.promptLabel ?? 'Examinar';
           return null;
         }
         if (pointInRect(fx, fy, TOKYO_STREET_COORDS.ambushZone)) {
@@ -2582,6 +2632,13 @@ export default function App() {
     battleStartCoinsRef.current = null;
     activeClassroomRoomIdRef.current = '3a_principal';
     collectedClassroomSnacksRef.current.clear();
+    ch3ClassroomCompletedRef.current = false;
+    ch3CourtyardBentoDoneRef.current = false;
+    ch3DarkPortalActiveRef.current = false;
+    ch3PostRooftopActiveRef.current = false;
+    crownMamoruMetRef.current = false;
+    crownSecretDoorOpenRef.current = false;
+    baseScannedRef.current = false;
     heroProgressRef.current = freshProgress;
     setHeroProgress(freshProgress);
     coinsRef.current = INITIAL_COINS;
@@ -3376,6 +3433,8 @@ export default function App() {
       heldDirsRef.current.clear();
       walkGoalRef.current = null;
       setExplorationDialogue(null);
+      vendingUsedThisVisitRef.current.clear();
+      pendingTokyoPropIdRef.current = null;
       // Clear plaza defeat list so monsters respawn on next visit
       defeatedPlazaMonsterIdsRef.current = [];
       plazaMonstersRef.current = [];
@@ -3714,6 +3773,8 @@ export default function App() {
       heldDirsRef.current.clear();
       walkGoalRef.current = null;
       setExplorationDialogue(null);
+      vendingUsedThisVisitRef.current.clear();
+      pendingTokyoPropIdRef.current = null;
       setWhiteFlashKey((k) => k + 1);
 
       const students: SchoolStudentWalker[] = SCHOOL_2E_STUDENT_DEFS.map((def) => ({
@@ -5692,6 +5753,76 @@ export default function App() {
         return;
       }
 
+      if (kind === 'tokyo_prop') {
+        const curScene = exp.scene;
+        if (!isTokyoPropScene(curScene)) return;
+        const leaderFoot = unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y);
+        const propId = pendingTokyoPropIdRef.current;
+        pendingTokyoPropIdRef.current = null;
+        const prop =
+          (propId ? getTokyoPropById(propId) : null) ??
+          findNearestInteractiveTokyoProp(curScene, leaderFoot.x, leaderFoot.y);
+        if (!prop || prop.scene !== curScene || !prop.interactive) return;
+
+        const propSprites = getProcessedTokyoStreetProps(TOKYO_STREET_SIGNS_URL);
+        let propPortraitUrl: string | undefined;
+        const propCanvas = propSprites?.[prop.kind];
+        if (propCanvas) {
+          try {
+            propPortraitUrl = propCanvas.toDataURL('image/png');
+          } catch {
+            propPortraitUrl = undefined;
+          }
+        }
+
+        if (prop.kind === 'vending_machine') {
+          if (vendingUsedThisVisitRef.current.has(prop.id)) {
+            synthAudio.playSfx('select');
+            setExplorationDialogue({
+              speakerId: `prop_${prop.kind}`,
+              speakerName: prop.speakerName ?? 'Máquina de Bebidas',
+              speakerTitle: prop.speakerTitle ?? 'Sucos Gelados',
+              portraitMood: 'neutral',
+              portraitDataUrl: propPortraitUrl,
+              text: TOKYO_PROP_DIALOGUES.vending_empty,
+            });
+            return;
+          }
+          vendingUsedThisVisitRef.current.add(prop.id);
+          const healRes = applyVendingMachineHeal(
+            renderStateRef.current.units,
+            VENDING_MACHINE_HEAL_HP
+          );
+          if (healRes.healedCount > 0) {
+            renderStateRef.current.units = healRes.units;
+            setUnits(healRes.units);
+          }
+          synthAudio.playSfx('heal');
+          emitBurst(prop.x, prop.y - 42, '#4ADE80', 14);
+          addPopup(leaderFoot.x, leaderFoot.y - 54, `+${VENDING_MACHINE_HEAL_HP} HP`, 'heal');
+          setExplorationDialogue({
+            speakerId: `prop_${prop.kind}`,
+            speakerName: prop.speakerName ?? 'Máquina de Bebidas',
+            speakerTitle: prop.speakerTitle ?? 'Sucos Gelados',
+            portraitMood: 'neutral',
+            portraitDataUrl: propPortraitUrl,
+            text: TOKYO_PROP_DIALOGUES.vending_heal,
+          });
+          return;
+        }
+
+        synthAudio.playSfx('select');
+        setExplorationDialogue({
+          speakerId: `prop_${prop.kind}`,
+          speakerName: prop.speakerName ?? 'Placa de Juuban',
+          speakerTitle: prop.speakerTitle ?? 'Tóquio',
+          portraitMood: 'neutral',
+          portraitDataUrl: propPortraitUrl,
+          text: prop.dialogueText ?? '',
+        });
+        return;
+      }
+
       if (kind === 'home_blocked') {
         const now = performance.now();
         if (now < homeBlockCooldownUntilRef.current) return;
@@ -5942,6 +6073,7 @@ export default function App() {
         }
 
         markInspected('portal');
+        tecna4BForceFollowRef.current = true;
         synthAudio.playSfx('mercury_skill');
         const portalUnitPos = footPxToUnit(
           ZENITH_4B_COORDS.portalPos.x,
@@ -6022,6 +6154,21 @@ export default function App() {
         return;
       }
       if (kind === 'centro_to_crown') {
+        if (!canEnterCrownArcade({ rooftopCompleted: ch3PostRooftopActiveRef.current })) {
+          const nowWarn = performance.now();
+          crownLockedCooldownUntilRef.current = nowWarn + 1800;
+          heldDirsRef.current.clear();
+          walkGoalRef.current = null;
+          synthAudio.playSfx('select');
+          setExplorationDialogue({
+            speakerId: 'luna_clean',
+            speakerName: 'Luna',
+            speakerTitle: 'Gata Guardiã',
+            portraitMood: 'battle',
+            text: 'Bunny, não temos tempo para jogar fliperama agora! Você já está atrasada para a aula na Escola Juuban — vamos voltar para a Rua das Cerejeiras primeiro!',
+          });
+          return;
+        }
         startCrownArcSceneRef.current('5b_crown', CROWN_5B_TRIGGERS.fromCentroSpawn);
         return;
       }
@@ -6424,9 +6571,11 @@ export default function App() {
 
       if (choiceId === 'scene3a_conclude') {
         synthAudio.playSfx('select');
+        ch3ClassroomCompletedRef.current = true;
         activeClassroomNpcRef.current = null;
         harunaPoseRef.current = harunaDefaultPoseRef.current;
         setExplorationDialogue(null);
+        updateExploration({ classroomCompleted: true });
         startChapter2Scene4ARef.current();
         return;
       }
@@ -6447,7 +6596,109 @@ export default function App() {
       if (choiceId === 'scene4b_conclude') {
         synthAudio.playSfx('chapter_banner');
         setExplorationDialogue(null);
-        startChapter3Part1Ref.current();
+        heldDirsRef.current.clear();
+        walkGoalRef.current = null;
+        tecna4BForceFollowRef.current = true;
+        tecna4BStateRef.current = {
+          ...tecna4BStateRef.current,
+          mode: 'entering_portal',
+        };
+        const runId = activeRunIdRef.current + 1;
+        activeRunIdRef.current = runId;
+        updateExploration((prev) => ({
+          ...prev,
+          stage: 'cutscene',
+          nearbyPrompt: null,
+        }));
+
+        const liveNow = renderStateRef.current.units;
+        const amiStartUnit = liveNow.find(
+          (u) => u.templateId === 'ami_civil' || u.templateId === 'sailor_mercury'
+        );
+        const tecnaStartUnit = liveNow.find((u) => u.templateId === 'tecna_civil');
+        const lunaStartUnit = liveNow.find((u) => u.templateId === 'luna_clean');
+        const portalFoot: Vec2 = {
+          x: ZENITH_4B_COORDS.portalPos.x,
+          y: ZENITH_4B_COORDS.portalPos.y,
+        };
+        const amiStartFoot = amiStartUnit
+          ? unitToFootPx(amiStartUnit.renderX, amiStartUnit.renderY)
+          : { x: portalFoot.x + 84, y: portalFoot.y + 22 };
+        const tecnaStartFoot = tecnaStartUnit
+          ? { x: tecna4BStateRef.current.x, y: tecna4BStateRef.current.y }
+          : { x: amiStartFoot.x + 68, y: amiStartFoot.y + 14 };
+        const lunaStartFoot = lunaStartUnit
+          ? unitToFootPx(lunaStartUnit.renderX, lunaStartUnit.renderY)
+          : { x: portalFoot.x + 120, y: portalFoot.y + 42 };
+
+        void (async () => {
+          const portalUnitPos = footPxToUnit(portalFoot.x, portalFoot.y);
+          synthAudio.playSfx('mercury_skill');
+          emitBurst(portalUnitPos.x, portalUnitPos.y, '#38BDF8', 22);
+
+          const finished = await animateDeltaTime(
+            TECNA_4B_CONFIG.portalEntryDurationMs,
+            (t) => {
+              const amiF = computePortalEntryActorFrame(amiStartFoot, portalFoot, t, 0);
+              const tecnaF = computePortalEntryActorFrame(tecnaStartFoot, portalFoot, t, 0.12);
+              const lunaF = computePortalEntryActorFrame(lunaStartFoot, portalFoot, t, 0.22);
+              const aU = footPxToUnit(amiF.x, amiF.y);
+              const tU = footPxToUnit(tecnaF.x, tecnaF.y);
+              const lU = footPxToUnit(lunaF.x, lunaF.y);
+              const frameRoster = renderStateRef.current.units.map((u) => {
+                if (u.templateId === 'ami_civil' || u.templateId === 'sailor_mercury') {
+                  return {
+                    ...u,
+                    renderX: aU.x,
+                    renderY: aU.y,
+                    direction: amiF.dir,
+                    animState: 'walk' as const,
+                    animTimer: u.animTimer + 0.048,
+                    visualScale: amiF.scale,
+                    visualAlpha: amiF.alpha,
+                  };
+                }
+                if (u.templateId === 'tecna_civil') {
+                  return {
+                    ...u,
+                    renderX: tU.x,
+                    renderY: tU.y,
+                    direction: tecnaF.dir,
+                    animState: 'walk' as const,
+                    animTimer: u.animTimer + 0.056,
+                    visualScale: tecnaF.scale,
+                    visualAlpha: tecnaF.alpha,
+                  };
+                }
+                if (u.templateId === 'luna_clean') {
+                  return {
+                    ...u,
+                    renderX: lU.x,
+                    renderY: lU.y,
+                    direction: lunaF.dir,
+                    animState: 'walk' as const,
+                    animTimer: u.animTimer + 0.052,
+                    visualScale: lunaF.scale,
+                    visualAlpha: lunaF.alpha,
+                  };
+                }
+                return u;
+              });
+              unitsRef.current = frameRoster;
+              renderStateRef.current.units = frameRoster;
+            },
+            () => activeRunIdRef.current !== runId
+          );
+          if (!finished || activeRunIdRef.current !== runId) return;
+
+          synthAudio.playSfx('flash');
+          setWhiteFlashKey((k) => k + 1);
+          emitBurst(portalUnitPos.x, portalUnitPos.y, '#4ADE80', 26);
+          await sleep(240);
+          if (activeRunIdRef.current !== runId) return;
+
+          startChapter3Part1Ref.current();
+        })();
         return;
       }
 
@@ -6760,6 +7011,12 @@ export default function App() {
         Math.hypot(f.x - SCHOOL_2E_COORDS.doorPos.x, f.y - SCHOOL_2E_COORDS.doorPos.y) < 88
       ) {
         triggerExplorationInteractionAt('classroom_door');
+        return;
+      }
+      const nearProp = findNearestInteractiveTokyoProp('2e_escola', f.x, f.y);
+      if (nearProp) {
+        pendingTokyoPropIdRef.current = nearProp.id;
+        triggerExplorationInteractionAt('tokyo_prop');
       }
       return;
     }
@@ -6835,10 +7092,8 @@ export default function App() {
         f.x - ZENITH_4B_COORDS.turretPos.x,
         f.y - ZENITH_4B_COORDS.turretPos.y
       );
-      const dTecna = Math.hypot(
-        f.x - ZENITH_4B_COORDS.tecnaPos.x,
-        f.y - ZENITH_4B_COORDS.tecnaPos.y
-      );
+      const liveTecnaPos = tecna4BStateRef.current;
+      const dTecna = Math.hypot(f.x - liveTecnaPos.x, f.y - liveTecnaPos.y);
       const dPortal = Math.hypot(
         f.x - ZENITH_4B_COORDS.portalPos.x,
         f.y - ZENITH_4B_COORDS.portalPos.y
@@ -6891,6 +7146,7 @@ export default function App() {
       if (pointInRect(f.x, f.y, SCHOOL_CH3_TRIGGERS.courtyard.hallDoor)) {
         triggerExplorationInteractionAt('ch3_to_hall');
       } else if (
+        shouldShowCourtyardMakoto({ rooftopCompleted: ch3PostRooftopActiveRef.current }) &&
         Math.hypot(
           f.x - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
           f.y - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y
@@ -6909,7 +7165,12 @@ export default function App() {
         return;
       }
       if (
-        ch3DarkPortalActiveRef.current &&
+        shouldTriggerRooftopBattle({
+          classroomCompleted: ch3ClassroomCompletedRef.current,
+          courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+          darkPortalActive: ch3DarkPortalActiveRef.current,
+          rooftopCompleted: ch3PostRooftopActiveRef.current,
+        }) &&
         Math.hypot(
           f.x - SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos.x,
           f.y - SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos.y
@@ -6924,6 +7185,12 @@ export default function App() {
         triggerExplorationInteractionAt('centro_to_tokyo');
       } else if (pointInRect(f.x, f.y, CENTRO_5A_TRIGGERS.crownDoor)) {
         triggerExplorationInteractionAt('centro_to_crown');
+      } else {
+        const nearProp = findNearestInteractiveTokyoProp('5a_centro', f.x, f.y);
+        if (nearProp) {
+          pendingTokyoPropIdRef.current = nearProp.id;
+          triggerExplorationInteractionAt('tokyo_prop');
+        }
       }
       return;
     }
@@ -7015,6 +7282,13 @@ export default function App() {
         else if (picked === 'naru') triggerExplorationInteractionAt('npc_naru');
         else if (picked === 'student') triggerExplorationInteractionAt('npc_student');
         else if (picked === 'citizen') triggerExplorationInteractionAt('npc_citizen');
+        else {
+          const nearProp = findNearestInteractiveTokyoProp('2a_tokyo', f.x, f.y);
+          if (nearProp) {
+            pendingTokyoPropIdRef.current = nearProp.id;
+            triggerExplorationInteractionAt('tokyo_prop');
+          }
+        }
         return;
       }
       if (pointInRect(f.x, f.y, TOKYO_STREET_COORDS.ambushZone)) {
@@ -7088,6 +7362,10 @@ export default function App() {
               })
           : exp.scene === '2a_tokyo' && exp.scene2CMode
           ? getTokyo2CSolidBoxes(tokyoStudentRef.current)
+          : exp.scene === '2e_escola'
+          ? getTokyoPropSolidBoxes('2e_escola')
+          : exp.scene === '5a_centro'
+          ? getTokyoPropSolidBoxes('5a_centro')
           : exp.scene === '3a_sala'
           ? getClassroom3ASolidBoxes()
           : [];
@@ -7190,6 +7468,12 @@ export default function App() {
           Math.hypot(wx - SCHOOL_2E_COORDS.doorPos.x, wy - (SCHOOL_2E_COORDS.doorPos.y - 26)) < 76
         ) {
           walkBunnyToWorldPoint(SCHOOL_2E_COORDS.doorPos, 'classroom_door');
+          return;
+        }
+        const clickedProp = findClickedTokyoProp('2e_escola', wx, wy);
+        if (clickedProp) {
+          pendingTokyoPropIdRef.current = clickedProp.id;
+          walkBunnyToWorldPoint(clickedProp.standSpot, 'tokyo_prop');
           return;
         }
         walkBunnyToWorldPoint({ x: wx, y: wy });
@@ -7308,14 +7592,18 @@ export default function App() {
           );
           return;
         }
+        const liveTecnaPos = tecna4BStateRef.current;
         if (
           Math.hypot(
-            wx - ZENITH_4B_COORDS.tecnaPos.x,
-            wy - (ZENITH_4B_COORDS.tecnaPos.y - 48)
+            wx - liveTecnaPos.x,
+            wy - (liveTecnaPos.y - 48)
           ) < 76
         ) {
           walkBunnyToWorldPoint(
-            { x: ZENITH_4B_COORDS.tecnaPos.x - 72, y: ZENITH_4B_COORDS.tecnaPos.y + 24 },
+            {
+              x: Math.max(260, liveTecnaPos.x - 72),
+              y: Math.min(595, liveTecnaPos.y + 24),
+            },
             'zenith_tecna'
           );
           return;
@@ -7326,6 +7614,7 @@ export default function App() {
             wy - (ZENITH_4B_COORDS.portalPos.y - 48)
           ) < 92
         ) {
+          tecna4BForceFollowRef.current = true;
           walkBunnyToWorldPoint(
             { x: ZENITH_4B_COORDS.portalPos.x + 84, y: ZENITH_4B_COORDS.portalPos.y + 22 },
             'zenith_portal'
@@ -7384,6 +7673,7 @@ export default function App() {
           return;
         }
         if (
+          shouldShowCourtyardMakoto({ rooftopCompleted: ch3PostRooftopActiveRef.current }) &&
           Math.hypot(
             wx - SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
             wy - (SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y - 44)
@@ -7404,7 +7694,12 @@ export default function App() {
           return;
         }
         if (
-          ch3DarkPortalActiveRef.current &&
+          shouldTriggerRooftopBattle({
+            classroomCompleted: ch3ClassroomCompletedRef.current,
+            courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+            darkPortalActive: ch3DarkPortalActiveRef.current,
+            rooftopCompleted: ch3PostRooftopActiveRef.current,
+          }) &&
           Math.hypot(
             wx - SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos.x,
             wy - SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos.y
@@ -7423,6 +7718,12 @@ export default function App() {
         }
         if (pointInRect(wx, wy, CENTRO_5A_TRIGGERS.crownDoor)) {
           walkBunnyToWorldPoint({ x: 890, y: 428 }, 'centro_to_crown');
+          return;
+        }
+        const clickedProp = findClickedTokyoProp('5a_centro', wx, wy);
+        if (clickedProp) {
+          pendingTokyoPropIdRef.current = clickedProp.id;
+          walkBunnyToWorldPoint(clickedProp.standSpot, 'tokyo_prop');
           return;
         }
         walkBunnyToWorldPoint({ x: wx, y: wy });
@@ -7569,6 +7870,12 @@ export default function App() {
             walkBunnyToWorldPoint(safeSpot, 'npc_citizen');
             return;
           }
+          const clickedProp = findClickedTokyoProp('2a_tokyo', wx, wy);
+          if (clickedProp) {
+            pendingTokyoPropIdRef.current = clickedProp.id;
+            walkBunnyToWorldPoint(clickedProp.standSpot, 'tokyo_prop');
+            return;
+          }
           walkBunnyToWorldPoint({ x: wx, y: wy });
           return;
         }
@@ -7704,7 +8011,9 @@ export default function App() {
       const exp = explorationRef.current;
       const leaderTemplate =
         exp.scene === '4b_zenite'
-          ? 'sailor_mercury'
+          ? renderStateRef.current.units.some((u) => u.templateId === 'ami_civil')
+            ? 'ami_civil'
+            : 'sailor_mercury'
           : exp.scene2CMode && activeLeaderRef.current === 'stella'
           ? 'stella_civil'
           : 'bunny_civil';
@@ -7864,6 +8173,37 @@ export default function App() {
       const hitbox = getFootHitbox25D(exp.scene);
       const bp = bunnyPosRef.current;
       const curFoot = unitToFootPx(bp.x, bp.y);
+
+      // Controla a Tecna (civil) na Cena 4B: idle frontal contínuo -> corrida ágil atrás da Ami rumo ao portal
+      if (exp.scene === '4b_zenite') {
+        const nextTecna = stepTecna4BState(
+          tecna4BStateRef.current,
+          {
+            amiX: curFoot.x,
+            amiY: curFoot.y,
+            forceFollowPortal: tecna4BForceFollowRef.current,
+          },
+          dt
+        );
+        tecna4BStateRef.current = nextTecna;
+        const tUnit = footPxToUnit(nextTecna.x, nextTecna.y);
+        const liveUnits4B = renderStateRef.current.units;
+        for (let i = 0; i < liveUnits4B.length; i++) {
+          if (liveUnits4B[i].templateId === 'tecna_civil') {
+            liveUnits4B[i] = {
+              ...liveUnits4B[i],
+              x: Math.round(tUnit.x),
+              y: Math.round(tUnit.y),
+              renderX: tUnit.x,
+              renderY: tUnit.y,
+              direction: nextTecna.dir,
+              animState: nextTecna.animState,
+              animTimer: nextTecna.animTimer,
+            };
+            break;
+          }
+        }
+      }
 
       // Atualiza patrulha contínua com colisão a 60 FPS do Estudante Apressado & proximidade justa dos 4 NPCs na Cena 2C
       if (exp.scene === '2a_tokyo' && exp.scene2CMode) {
@@ -8060,6 +8400,10 @@ export default function App() {
               })
           : exp.scene === '2a_tokyo' && exp.scene2CMode
           ? getTokyo2CSolidBoxes(tokyoStudentRef.current)
+          : exp.scene === '2e_escola'
+          ? getTokyoPropSolidBoxes('2e_escola')
+          : exp.scene === '5a_centro'
+          ? getTokyoPropSolidBoxes('5a_centro')
           : exp.scene === '3a_sala'
           ? getClassroom3ASolidBoxes()
           : [];
@@ -8488,7 +8832,12 @@ export default function App() {
               return;
             }
             if (
-              ch3DarkPortalActiveRef.current &&
+              shouldTriggerRooftopBattle({
+                classroomCompleted: ch3ClassroomCompletedRef.current,
+                courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+                darkPortalActive: ch3DarkPortalActiveRef.current,
+                rooftopCompleted: ch3PostRooftopActiveRef.current,
+              }) &&
               Math.hypot(
                 resolved.x - SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos.x,
                 resolved.y - SCHOOL_CH3_TRIGGERS.rooftop.darkPortalPos.y
@@ -8515,6 +8864,18 @@ export default function App() {
               return;
             }
             if (pointInRect(resolved.x, resolved.y, CENTRO_5A_TRIGGERS.crownDoor)) {
+              if (!canEnterCrownArcade({ rooftopCompleted: ch3PostRooftopActiveRef.current })) {
+                const safeFoot = { x: resolved.x, y: CENTRO_5A_TRIGGERS.crownDoor.maxY + 18 };
+                const safeUnit = footPxToUnit(safeFoot.x, safeFoot.y);
+                syncLiveBunnyUnit(safeUnit.x, safeUnit.y, 'down', 'idle');
+                walkGoalRef.current = null;
+                heldDirsRef.current.clear();
+                if (now >= crownLockedCooldownUntilRef.current) {
+                  triggerExplorationInteractionAt('centro_to_crown');
+                }
+                rafId = requestAnimationFrame(tick);
+                return;
+              }
               walkGoalRef.current = null;
               heldDirsRef.current.clear();
               startCrownArcSceneRef.current('5b_crown', CROWN_5B_TRIGGERS.fromCentroSpawn);
@@ -9250,7 +9611,8 @@ export default function App() {
     setPrologueBattleMode(false);
     setTokyoBattleMode(false);
     setPlazaBattleMode(false);
-    setZenithBattleMode(true);
+    setZenithBattleMode(false);
+    setRooftopBattleMode(false);
     setScene2BVictory(false);
 
     const startUnit = footPxToUnit(
@@ -9374,7 +9736,7 @@ export default function App() {
           y: Math.round(tecnaUnitPos.y),
           renderX: tecnaUnitPos.x,
           renderY: tecnaUnitPos.y,
-          direction: 'left',
+          direction: 'down',
           animState: 'idle',
         },
         {
@@ -9396,6 +9758,11 @@ export default function App() {
         dir: 'right',
         animState: 'idle',
       };
+      tecna4BForceFollowRef.current = false;
+      tecna4BStateRef.current = createInitialTecna4BState(
+        ZENITH_4B_COORDS.tecnaPos.x,
+        ZENITH_4B_COORDS.tecnaPos.y
+      );
 
       updateExploration((prev) => ({
         ...prev,
@@ -9616,12 +9983,16 @@ export default function App() {
       nearbyTokyoNpcRef.current = null;
       ch3TransitionCooldownUntilRef.current = performance.now() + 650;
 
-      // Ao entrar no Telhado com o portal de Darcy ativo (pré-batalha), dispara
-      // automaticamente a cutscene de confronto, transformações e batalha 10×6.
+      // Ao entrar no Telhado com o pré-requisito narrativo completo e portal ativo,
+      // dispara automaticamente a cutscene de confronto, transformações e batalha 10×6.
       if (
         scene === '3d_telhado' &&
-        ch3DarkPortalActiveRef.current &&
-        !ch3PostRooftopActiveRef.current
+        shouldTriggerRooftopBattle({
+          classroomCompleted: ch3ClassroomCompletedRef.current,
+          courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+          darkPortalActive: ch3DarkPortalActiveRef.current,
+          rooftopCompleted: ch3PostRooftopActiveRef.current,
+        })
       ) {
         startChapter3RooftopBattleRef.current();
         return;
@@ -9670,7 +10041,10 @@ export default function App() {
       };
 
       const nextCast: Unit[] = [bunnyUnit, stellaUnit];
-      if (scene === '3c_patio') {
+      if (
+        scene === '3c_patio' &&
+        shouldShowCourtyardMakoto({ rooftopCompleted: ch3PostRooftopActiveRef.current })
+      ) {
         const mSpot = footPxToUnit(
           SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.x,
           SCHOOL_CH3_TRIGGERS.courtyard.makotoSpot.y
@@ -9714,7 +10088,13 @@ export default function App() {
           ? JUUBAN_TELHADO_MAP
           : HALL_TERREO_MAP;
 
-      const darkPortalPos = ch3DarkPortalActiveRef.current
+      const showPortal = shouldShowSchoolDarkPortal({
+        classroomCompleted: ch3ClassroomCompletedRef.current,
+        courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+        darkPortalActive: ch3DarkPortalActiveRef.current,
+        rooftopCompleted: ch3PostRooftopActiveRef.current,
+      });
+      const darkPortalPos = showPortal
         ? scene === '3b_hall'
           ? SCHOOL_CH3_TRIGGERS.hall.darkPortalPos
           : scene === '3c_patio'
@@ -9752,8 +10132,10 @@ export default function App() {
         plazaMonsters: [],
         schoolStudents: students,
         schoolFloor: floorNum,
+        classroomCompleted: ch3ClassroomCompletedRef.current,
         courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
-        darkPortalActive: ch3DarkPortalActiveRef.current,
+        darkPortalActive: showPortal,
+        rooftopCompleted: ch3PostRooftopActiveRef.current,
         postRooftopActive: ch3PostRooftopActiveRef.current,
         darkPortalPos,
         heroProgress: heroProgressRef.current,
@@ -9791,8 +10173,11 @@ export default function App() {
         bunnyOutfit: 'uniform',
         stellaOutfit: 'uniform',
         activeLeader: 'bunny',
+        classroomCompleted: ch3ClassroomCompletedRef.current,
         courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
-        darkPortalActive: ch3DarkPortalActiveRef.current,
+        darkPortalActive: showPortal,
+        rooftopCompleted: ch3PostRooftopActiveRef.current,
+        postRooftopActive: ch3PostRooftopActiveRef.current,
       });
     },
     [
@@ -9957,6 +10342,13 @@ export default function App() {
       entryOverride?: Vec2,
       options?: { showIntroToast?: boolean }
     ) => {
+      if (
+        (scene === '5b_crown' || scene === '5c_base') &&
+        !canEnterCrownArcade({ rooftopCompleted: ch3PostRooftopActiveRef.current })
+      ) {
+        startCrownArcScene('5a_centro', CENTRO_5A_TRIGGERS.fromCrownSpawn);
+        return;
+      }
       const runId = activeRunIdRef.current + 1;
       activeRunIdRef.current = runId;
       dialogueResolverRef.current = null;
@@ -9970,6 +10362,10 @@ export default function App() {
       setPrologueBattleMode(false);
       heldDirsRef.current.clear();
       walkGoalRef.current = null;
+      if (scene === '5a_centro') {
+        vendingUsedThisVisitRef.current.clear();
+      }
+      pendingTokyoPropIdRef.current = null;
       setExplorationDialogue(null);
       crownTransitionCooldownUntilRef.current = performance.now() + 700;
 
@@ -10148,6 +10544,7 @@ export default function App() {
     setPrologueBattleMode(false);
     heldDirsRef.current.clear();
     walkGoalRef.current = null;
+    ch3ClassroomCompletedRef.current = true;
     ch3DarkPortalActiveRef.current = false;
     ch3PostRooftopActiveRef.current = true;
 
@@ -10293,10 +10690,20 @@ export default function App() {
       }
 
       setExplorationDialogue(null);
-      updateExploration({ stage: 'free_roam', postRooftopActive: true, nearbyPrompt: null });
+      updateExploration({
+        stage: 'free_roam',
+        classroomCompleted: true,
+        rooftopCompleted: true,
+        postRooftopActive: true,
+        darkPortalActive: false,
+        darkPortalPos: null,
+        nearbyPrompt: null,
+      });
       showExplorationToast('Caminhe para fora da escola e desça pela saída Sul até o Salão Crown!', 3600);
       saveUnifiedExplorationState('3d_telhado', { x: 465, y: 405 }, 'down', {
         scene2CMode: true,
+        classroomCompleted: true,
+        rooftopCompleted: true,
         postRooftopActive: true,
         darkPortalActive: false,
       });
@@ -10910,7 +11317,10 @@ export default function App() {
     [emitBurst, updateExploration]
   );
 
-  const startChapter3RooftopBattle = useCallback(() => {
+  const startChapter3RooftopBattle = useCallback((options?: { forceReplay?: boolean }) => {
+    if (!options?.forceReplay && ch3PostRooftopActiveRef.current) {
+      return;
+    }
     (document.activeElement as HTMLElement | null)?.blur?.();
     clearChapterBanner();
     const runId = activeRunIdRef.current + 1;
@@ -11116,8 +11526,10 @@ export default function App() {
   const startChapter3Part1 = useCallback(() => {
     const runId = activeRunIdRef.current + 1;
     activeRunIdRef.current = runId;
+    ch3ClassroomCompletedRef.current = true;
     ch3CourtyardBentoDoneRef.current = false;
     ch3DarkPortalActiveRef.current = false;
+    ch3PostRooftopActiveRef.current = false;
     startChapter3SchoolScene('3b_hall', SCHOOL_CH3_TRIGGERS.hall.startSpot, {
       showIntroToast: false,
     });
@@ -11288,11 +11700,94 @@ export default function App() {
         startChapter1Scene2E({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
         return;
       }
+      const continuity = normalizeContinuityFlagsFromSave(snap);
+      if (snap.scene === '4b_zenite') {
+        ch3ClassroomCompletedRef.current = continuity.classroomCompleted;
+        ch3CourtyardBentoDoneRef.current = continuity.courtyardBentoDone;
+        ch3DarkPortalActiveRef.current = continuity.darkPortalActive;
+        ch3PostRooftopActiveRef.current = continuity.rooftopCompleted;
+        setPrologueBattleMode(false);
+        setTokyoBattleMode(false);
+        setPlazaBattleMode(false);
+        setZenithBattleMode(false);
+        setRooftopBattleMode(false);
+        setScene2BVictory(false);
+        setExplorationDialogue(null);
+        const startPos = snap.bunnyPos ?? ZENITH_4B_COORDS.startSpot;
+        const amiUnitPos = footPxToUnit(startPos.x, startPos.y);
+        const tecnaUnitPos = footPxToUnit(ZENITH_4B_COORDS.tecnaPos.x, ZENITH_4B_COORDS.tecnaPos.y);
+        const lunaUnitPos = footPxToUnit(ZENITH_4B_COORDS.lunaPos.x, ZENITH_4B_COORDS.lunaPos.y);
+        const amiRestored: Unit = {
+          ...hydrateFreshHeroFromProgress(
+            createAmiCivilUnit(Math.round(amiUnitPos.x), Math.round(amiUnitPos.y)),
+            heroProgressRef.current
+          ),
+          x: Math.round(amiUnitPos.x),
+          y: Math.round(amiUnitPos.y),
+          renderX: amiUnitPos.x,
+          renderY: amiUnitPos.y,
+          direction: startPos.dir ?? 'right',
+          animState: 'idle',
+        };
+        const tecnaRestored: Unit = {
+          ...hydrateFreshHeroFromProgress(
+            createTecnaCivilUnit(Math.round(tecnaUnitPos.x), Math.round(tecnaUnitPos.y)),
+            heroProgressRef.current
+          ),
+          x: Math.round(tecnaUnitPos.x),
+          y: Math.round(tecnaUnitPos.y),
+          renderX: tecnaUnitPos.x,
+          renderY: tecnaUnitPos.y,
+          direction: 'down',
+          animState: 'idle',
+        };
+        const lunaRestored: Unit = {
+          ...createLunaUnit(Math.round(lunaUnitPos.x), Math.round(lunaUnitPos.y)),
+          name: 'Luna',
+          templateId: 'luna_clean',
+          renderX: lunaUnitPos.x,
+          renderY: lunaUnitPos.y,
+          direction: 'right',
+          animState: 'idle',
+        };
+        const restoredRoster = [amiRestored, tecnaRestored, lunaRestored];
+        setUnits(restoredRoster);
+        unitsRef.current = restoredRoster;
+        renderStateRef.current.units = restoredRoster;
+        renderStateRef.current.map = ZENITH_PLATFORM_MAP;
+        renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1 };
+        bunnyPosRef.current = {
+          x: amiUnitPos.x,
+          y: amiUnitPos.y,
+          dir: startPos.dir ?? 'right',
+          animState: 'idle',
+        };
+        tecna4BForceFollowRef.current = false;
+        tecna4BStateRef.current = createInitialTecna4BState(
+          ZENITH_4B_COORDS.tecnaPos.x,
+          ZENITH_4B_COORDS.tecnaPos.y
+        );
+        updateExploration({
+          ...INACTIVE_EXPLORATION,
+          active: true,
+          scene: '4b_zenite',
+          stage: 'free_roam',
+          zenithInspectedIds: Array.from(zenithInspectedRef.current),
+          nearbyPrompt: null,
+          transformOverlay: null,
+        });
+        updateBattlePhase('chapter2_4b');
+        setScreenState('playing');
+        synthAudio.unlock();
+        synthAudio.setBgmMode('exploration');
+        return;
+      }
       if (snap.scene === '3a_sala') {
+        ch3ClassroomCompletedRef.current = continuity.classroomCompleted;
+        ch3CourtyardBentoDoneRef.current = continuity.courtyardBentoDone;
+        ch3DarkPortalActiveRef.current = continuity.darkPortalActive;
+        ch3PostRooftopActiveRef.current = continuity.rooftopCompleted;
         if (snap.classroomRoomId && snap.classroomRoomId !== '3a_principal') {
-          ch3CourtyardBentoDoneRef.current = Boolean(snap.courtyardBentoDone);
-          ch3DarkPortalActiveRef.current = Boolean(snap.darkPortalActive);
-          ch3PostRooftopActiveRef.current = Boolean(snap.postRooftopActive);
           startReusableClassroomSceneRef.current(snap.classroomRoomId, {
             x: snap.bunnyPos.x,
             y: snap.bunnyPos.y,
@@ -11309,9 +11804,10 @@ export default function App() {
         snap.scene === '3c_patio' ||
         snap.scene === '3d_telhado'
       ) {
-        ch3CourtyardBentoDoneRef.current = Boolean(snap.courtyardBentoDone);
-        ch3DarkPortalActiveRef.current = Boolean(snap.darkPortalActive);
-        ch3PostRooftopActiveRef.current = Boolean(snap.postRooftopActive);
+        ch3ClassroomCompletedRef.current = continuity.classroomCompleted;
+        ch3CourtyardBentoDoneRef.current = continuity.courtyardBentoDone;
+        ch3DarkPortalActiveRef.current = continuity.darkPortalActive;
+        ch3PostRooftopActiveRef.current = continuity.rooftopCompleted;
         startChapter3SchoolSceneRef.current(snap.scene, {
           x: snap.bunnyPos.x,
           y: snap.bunnyPos.y,
@@ -11323,7 +11819,8 @@ export default function App() {
         snap.scene === '5b_crown' ||
         snap.scene === '5c_base'
       ) {
-        ch3PostRooftopActiveRef.current = Boolean(snap.postRooftopActive ?? true);
+        ch3ClassroomCompletedRef.current = continuity.classroomCompleted;
+        ch3PostRooftopActiveRef.current = Boolean(snap.rooftopCompleted ?? snap.postRooftopActive ?? true);
         crownMamoruMetRef.current = Boolean(snap.crownMamoruMet);
         crownSecretDoorOpenRef.current = Boolean(snap.crownSecretDoorOpen);
         baseScannedRef.current = Boolean(snap.baseScanned);
@@ -11334,7 +11831,10 @@ export default function App() {
         return;
       }
       if (snap.scene === '2a_tokyo' && snap.scene2CMode) {
-        ch3PostRooftopActiveRef.current = Boolean(snap.postRooftopActive);
+        ch3ClassroomCompletedRef.current = continuity.classroomCompleted;
+        ch3CourtyardBentoDoneRef.current = continuity.courtyardBentoDone;
+        ch3DarkPortalActiveRef.current = continuity.darkPortalActive;
+        ch3PostRooftopActiveRef.current = continuity.rooftopCompleted;
         startChapter1Scene2CFromReturn({ x: snap.bunnyPos.x, y: snap.bunnyPos.y });
         return;
       }
@@ -11874,6 +12374,7 @@ export default function App() {
 
         if (isRooftopBattleRef.current) {
           battleStartCoinsRef.current = null;
+          ch3ClassroomCompletedRef.current = true;
           ch3DarkPortalActiveRef.current = false;
           ch3PostRooftopActiveRef.current = true;
           synthAudio.playSfx('victory');
@@ -11883,6 +12384,7 @@ export default function App() {
 
         if (isZenithBattleRef.current) {
           battleStartCoinsRef.current = null;
+          setZenithBattleMode(false);
           synthAudio.playSfx('victory');
           startChapter2Scene4BRef.current();
           return;
@@ -13739,7 +14241,7 @@ export default function App() {
                 label: 'Cap. 3 · Batalha no Telhado (5C)',
                 subtitle: 'Sailor Júpiter, Darcy & equipe 10×6',
                 kind: 'battle',
-                onSelect: () => startChapter3RooftopBattleRef.current(),
+                onSelect: () => startChapter3RooftopBattleRef.current({ forceReplay: true }),
               },
             ]}
           />
@@ -13767,6 +14269,7 @@ export default function App() {
               battlePhase !== 'chapter1_3a' &&
               battlePhase !== 'chapter1_end' &&
               battlePhase !== 'chapter2_4a' &&
+              battlePhase !== 'chapter2_4b' &&
               battlePhase !== 'chapter3_school' &&
               battlePhase !== 'chapter4_crown' && (
               <TacticalHud

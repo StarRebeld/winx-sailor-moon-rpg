@@ -382,6 +382,9 @@ export const TOKYO_NPC_ASSETS = {
     resolveAssetUrl('assets/aistudio/a05a2127aa522fb1aab1f7e81c0cbc217d7e2eabcee54e5a635f34fb95aa24f3_bfca5c82.png'),
 } as const;
 
+export const TOKYO_STREET_SIGNS_URL =
+  resolveAssetUrl('assets/props/tokyo_street_signs.png');
+
 export const ECONOMY_ICONS_SHEET_URL =
   resolveAssetUrl('assets/aistudio/9b979569a6c44678655c6f68cfba8cc060779a78b4377660010df2543eca3c7d_ea2d840c.png');
 

@@ -5051,4 +5051,102 @@ export function getProcessedDiaryFrame(url?: string | null): string | null {
   return null;
 }
 
+export type TokyoStreetPropSprites = Record<
+  'signpost' | 'school_pillar' | 'crown_easel' | 'vending_machine' | 'mailbox_sakura' | 'bench_hydrant',
+  HTMLCanvasElement
+>;
+
+const TOKYO_STREET_PROP_CELL_MAP: Array<{
+  kind: keyof TokyoStreetPropSprites;
+  col: number;
+  row: number;
+}> = [
+  { kind: 'signpost', col: 0, row: 0 },
+  { kind: 'school_pillar', col: 1, row: 0 },
+  { kind: 'crown_easel', col: 2, row: 0 },
+  { kind: 'vending_machine', col: 0, row: 1 },
+  { kind: 'mailbox_sakura', col: 1, row: 1 },
+  { kind: 'bench_hydrant', col: 2, row: 1 },
+];
+
+const tokyoStreetPropsCache = new Map<string, TokyoStreetPropSprites>();
+const tokyoStreetPropsLoading = new Set<string>();
+
+function trimAlphaCanvas(src: HTMLCanvasElement, alphaThreshold = 12): HTMLCanvasElement {
+  const ctx = src.getContext('2d');
+  if (!ctx) return src;
+  const { width: w, height: h } = src;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] > alphaThreshold) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return src;
+  const outW = maxX - minX + 1;
+  const outH = maxY - minY + 1;
+  const out = document.createElement('canvas');
+  out.width = outW;
+  out.height = outH;
+  const outCtx = out.getContext('2d');
+  outCtx?.drawImage(src, minX, minY, outW, outH, 0, 0, outW, outH);
+  return out;
+}
+
+async function processTokyoStreetPropsSheet(url: string): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const cols = 3;
+    const rows = 2;
+    const cellW = img.width / cols;
+    const cellH = img.height / rows;
+    const result = {} as TokyoStreetPropSprites;
+    for (const entry of TOKYO_STREET_PROP_CELL_MAP) {
+      const cellCanvas = document.createElement('canvas');
+      cellCanvas.width = Math.round(cellW);
+      cellCanvas.height = Math.round(cellH);
+      const cCtx = cellCanvas.getContext('2d');
+      if (cCtx) {
+        cCtx.drawImage(
+          img,
+          Math.round(entry.col * cellW),
+          Math.round(entry.row * cellH),
+          Math.round(cellW),
+          Math.round(cellH),
+          0,
+          0,
+          cellCanvas.width,
+          cellCanvas.height
+        );
+      }
+      result[entry.kind] = trimAlphaCanvas(cellCanvas);
+    }
+    tokyoStreetPropsCache.set(url, result);
+    notifyAssetListeners();
+  } catch (err) {
+    console.warn('Falha ao carregar sprites de props de Tóquio:', err);
+  } finally {
+    tokyoStreetPropsLoading.delete(url);
+  }
+}
+
+export function getProcessedTokyoStreetProps(url: string): TokyoStreetPropSprites | null {
+  const cached = tokyoStreetPropsCache.get(url);
+  if (cached) return cached;
+  if (!tokyoStreetPropsLoading.has(url)) {
+    tokyoStreetPropsLoading.add(url);
+    void processTokyoStreetPropsSheet(url);
+  }
+  return null;
+}
+
 export { mirrorCanvasHorizontal };

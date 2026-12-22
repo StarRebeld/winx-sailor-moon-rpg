@@ -1,6 +1,7 @@
 import type { SolidFootBox, FootHitbox } from './explorationPhysics';
 import { isFootBlocked25D, type Scene25DConfig, type Vec2 } from './house25d';
 import { INITIAL_COINS, getDefaultInventory } from './economy';
+import { normalizeContinuityFlagsFromSave } from './continuityGuards';
 import { normalizeHeroProgress } from './progression';
 import {
   createDarcyShadowSkills,
@@ -283,10 +284,16 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
         typeof rawRoom === 'string' && validRoomIds.has(rawRoom)
           ? (rawRoom as NonNullable<SavedGameState['exploration']>['classroomRoomId'])
           : undefined;
+      const continuity = normalizeContinuityFlagsFromSave(rawExp);
       return {
         ...rawExp,
         ...(classroomRoomId ? { classroomRoomId } : {}),
         collectedClassroomSnacks,
+        classroomCompleted: continuity.classroomCompleted,
+        courtyardBentoDone: continuity.courtyardBentoDone,
+        darkPortalActive: continuity.darkPortalActive,
+        rooftopCompleted: continuity.rooftopCompleted,
+        postRooftopActive: continuity.rooftopCompleted,
       };
     })(),
     units,

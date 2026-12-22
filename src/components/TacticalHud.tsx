@@ -12,6 +12,7 @@ import {
   Heart,
   Moon,
   Pause,
+  Search,
   Shield,
   ShieldAlert,
   ShieldOff,
@@ -47,7 +48,6 @@ import {
 import { AnimatedStatBar } from './AnimatedStatBar';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
-import { HudMedallionButton } from './HudMedallionButton';
 import { UnitInspectCard } from './UnitInspectCard';
 
 type FftMenuView = 'main' | 'act' | 'magic' | 'item';
@@ -287,7 +287,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
       {/* Faixa Superior: Cartão Minimalista da Unidade (Sup. Esq.) · Controles Compactos (Sup. Dir.) */}
       <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(5px,1cqh,9px)]">
-        <div className="pointer-events-auto min-w-0 w-[clamp(206px,26cqw,264px)] max-w-[44%] box-border">
+        <div className="pointer-events-auto min-w-0 w-[clamp(210px,26cqw,268px)] max-w-[48%] box-border">
           {selectedUnit ? (
             <div
               className={`w-full box-border rounded-xl bg-[rgba(11,15,38,0.78)] border border-[#E5C97B]/65 px-2.5 py-2 shadow-[0_8px_22px_rgba(0,0,0,0.52)] flex items-center gap-2.5 backdrop-blur-sm ${
@@ -345,7 +345,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     onDelta={handleHpDelta}
                   />
                   <span
-                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[44px] text-right transition-colors duration-200 ${
+                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[46px] text-right transition-colors duration-200 ${
                       hpFlash === 'loss'
                         ? 'text-rose-300'
                         : hpFlash === 'gain'
@@ -368,7 +368,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     onDelta={handleMpDelta}
                   />
                   <span
-                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[44px] text-right transition-colors duration-200 ${
+                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[46px] text-right transition-colors duration-200 ${
                       mpFlash === 'gain'
                         ? 'text-cyan-200'
                         : mpFlash === 'loss'
@@ -434,19 +434,25 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
         </div>
 
-        {/* Canto Superior Direito: Inspecionar (Lupa HD) + Moedas + 1×/2× + Encerrar Turno + Áudio + Pausa */}
-        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(5px,0.65cqw,8px)] min-w-0 shrink-0 box-border">
-          <HudMedallionButton
-            id="inspect"
-            label="Inspecionar"
-            ariaLabel={isInspecting ? 'Desativar modo Inspecionar' : 'Inspecionar unidade no tabuleiro'}
-            active={isInspecting}
-            sizeClass="w-[clamp(34px,6.2cqh,46px)] h-[clamp(34px,6.2cqh,46px)]"
+        {/* Canto Superior Direito: Inspecionar (Lupa compacta) + Moedas + Zona de Perigo + 1×/2× + Encerrar Turno + Áudio + Pausa */}
+        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.55cqw,7px)] min-w-0 shrink-0 box-border">
+          <button
+            type="button"
             onClick={() => {
               setMenuView('main');
               onSelectMode(isInspecting ? 'select' : 'inspect');
             }}
-          />
+            aria-pressed={isInspecting}
+            aria-label={isInspecting ? 'Desativar modo Inspecionar' : 'Inspecionar unidade'}
+            title={isInspecting ? 'Modo Inspecionar ativo — toque para sair' : 'Inspecionar unidade'}
+            className={`h-[clamp(28px,5.2cqh,38px)] w-[clamp(28px,5.2cqh,38px)] rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-all backdrop-blur-sm ${
+              isInspecting
+                ? 'bg-cyan-500/90 border-cyan-200 text-[#071326] shadow-[0_0_12px_rgba(34,211,238,0.55)]'
+                : 'bg-[rgba(11,15,38,0.78)] hover:bg-[#1E2A64] border-[#E5C97B]/55 text-cyan-200'
+            }`}
+          >
+            <Search className="w-[clamp(14px,2.2cqh,16.5px)] h-[clamp(14px,2.2cqh,16.5px)] shrink-0" />
+          </button>
 
           {!isTutorialBattle && (
             <div
