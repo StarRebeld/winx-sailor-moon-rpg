@@ -29,7 +29,16 @@ function getSavedGameSummary(saved: SavedGameState): {
   let chapterLabel = 'Prólogo';
   const scene = saved.exploration?.scene;
 
-  if (scene) {
+  if (saved.chapter6Completed) {
+    chapterLabel =
+      (saved.lightKeysCount ?? 0) >= 3
+        ? 'Torre Nebulosa · 3/3 Chaves'
+        : 'Cap. 6 · Exploração Livre';
+  } else if (saved.chapter5Completed) {
+    chapterLabel = 'Cap. 6 · Tóquio & Magix';
+  } else if (saved.overworldUnlocked) {
+    chapterLabel = 'Cap. 5 · Exploração Livre';
+  } else if (scene) {
     switch (scene) {
       case '1a_quarto':
       case '1b_terreo':

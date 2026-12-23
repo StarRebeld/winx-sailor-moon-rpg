@@ -1719,7 +1719,14 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           const p = 1 - b.life / b.maxLife;
           const vfxMeta = getHeroVfx4x4Meta(b.vfxSkillId);
           if (vfxMeta) {
-            const sheet = getProcessedGreenScreenGridFrames(vfxMeta.cacheKey, vfxMeta.url, 4, 4, true);
+            const sheet = getProcessedGreenScreenGridFrames(
+              vfxMeta.cacheKey,
+              vfxMeta.url,
+              4,
+              4,
+              !vfxMeta.emeraldSafe,
+              Boolean(vfxMeta.emeraldSafe)
+            );
             const col = Math.min(3, Math.floor(p * 4));
             const frame = sheet?.[vfxMeta.row * 4 + col];
             if (frame) {

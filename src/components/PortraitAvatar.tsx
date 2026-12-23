@@ -10,11 +10,13 @@ import {
   ALFEA_SPECIALISTS_ASSETS,
   CH4_SCENE1_ASSETS,
   CHAPTER5_ASSETS,
+  CHAPTER7_ASSETS,
   CHARACTER_ASSETS,
   HIKAWA_TEMPLE_ASSETS,
   MAGIX_MONSTERS_ASSETS,
 } from '../config/assetRegistry';
 import { CHAPTER5_SPRITE_RECTS } from '../game/chapter5';
+import { CHAPTER7_GENERALS_RECTS } from '../game/chapter7';
 import { CROWN_BASEMENT_ASSETS } from '../game/crownBasement';
 import type { PortraitMood } from '../game/types';
 
@@ -63,7 +65,10 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
     templateId === 'troll_pantano' ||
     templateId === 'gargula_torre' ||
     templateId === 'guardiao_pantano' ||
-    templateId === 'nephrite';
+    templateId === 'nephrite' ||
+    templateId === 'mirta' ||
+    templateId === 'zoisite' ||
+    templateId === 'kunzite';
 
   useEffect(() => {
     if (!asset.portraitGridUrl && !hasAutoPortrait && !isMayumi && !hasGreenScreenPortrait) return;
@@ -372,6 +377,63 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
         >
           <img
             src={nephritePortrait}
+            alt={name}
+            className="w-full h-full object-cover object-top pixelated"
+          />
+        </div>
+      );
+    }
+  }
+
+  if (templateId === 'mirta') {
+    const col = resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0;
+    const mirtaPortrait = getProcessedGreenScreenPortraitUrl(
+      'ch7_mirta',
+      CHAPTER7_ASSETS.mirtaSheetUrl,
+      3,
+      4,
+      0,
+      col,
+      true
+    );
+    if (mirtaPortrait) {
+      return (
+        <div
+          className={`${className} relative overflow-hidden flex items-end justify-center`}
+          style={{
+            background: `radial-gradient(circle at 50% 35%, ${p.aura}55 0%, ${p.primary}CC 70%, #070917 100%)`,
+          }}
+        >
+          <img
+            src={mirtaPortrait}
+            alt={name}
+            className="w-full h-full object-cover object-top pixelated"
+          />
+        </div>
+      );
+    }
+  }
+
+  if (templateId === 'zoisite' || templateId === 'kunzite') {
+    const base = templateId === 'zoisite' ? 0 : 4;
+    const frameIndex = resolvedMood === 'battle' || resolvedMood === 'cutin' ? base + 2 : base;
+    const genPortrait = getProcessedGreenScreenCustomPortraitUrl(
+      'ch7_generals',
+      CHAPTER7_ASSETS.generalsSheetUrl,
+      CHAPTER7_GENERALS_RECTS,
+      frameIndex,
+      true
+    );
+    if (genPortrait) {
+      return (
+        <div
+          className={`${className} relative overflow-hidden flex items-end justify-center`}
+          style={{
+            background: `radial-gradient(circle at 50% 35%, ${p.aura}55 0%, ${p.primary}CC 70%, #070917 100%)`,
+          }}
+        >
+          <img
+            src={genPortrait}
             alt={name}
             className="w-full h-full object-cover object-top pixelated"
           />

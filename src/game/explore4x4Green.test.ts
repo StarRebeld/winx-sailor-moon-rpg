@@ -5,15 +5,24 @@ import path from 'node:path';
 import {
   CHARACTER_ASSETS,
   EXPLORE_4X4_GREEN_ASSETS,
+  EXPLORE_4X4_SPECIALISTS_ASSETS,
 } from '../config/assetRegistry';
 import {
+  ALL_EXPLORE_4X4_ROSTER,
   EXPLORE_4X4_CIVIL_ROSTER,
   EXPLORE_4X4_DIRECTION_ROWS,
+  EXPLORE_4X4_SPECIALISTS_ROSTER,
   HERO_EXTENDED_STATE_REGISTRIES,
   applyGreenScreenChromaKeyRgba,
   getExplore4x4FrameIndex,
   resolveExploreDirection,
 } from './crownBasement';
+import {
+  ALL_OVERWORLD_LEADERS,
+  OVERWORLD_MAPS,
+  OVERWORLD_SPECIALIST_LEADERS,
+  getAvailableOverworldLeaders,
+} from './overworldData';
 import {
   resolveCharacterFrame,
   type ProcessedCharacterAssets,
@@ -193,5 +202,82 @@ test('extended hero state registries point idle and walk to the new 4x4 explorat
   assert.equal(
     HERO_EXTENDED_STATE_REGISTRIES.musa_winx.walk.sheetUrl,
     EXPLORE_4X4_GREEN_ASSETS.musaCivilUrl
+  );
+});
+
+test('Red Fountain Specialists 4x4 green-screen PNG assets exist on disk and wire CHARACTER_ASSETS', () => {
+  const entries = [
+    ['brandon', EXPLORE_4X4_SPECIALISTS_ASSETS.brandonUrl],
+    ['sky', EXPLORE_4X4_SPECIALISTS_ASSETS.skyUrl],
+    ['timmy', EXPLORE_4X4_SPECIALISTS_ASSETS.timmyUrl],
+    ['riven', EXPLORE_4X4_SPECIALISTS_ASSETS.rivenUrl],
+  ] as const;
+
+  for (const [id, url] of entries) {
+    const filePath = toPublicPath(url);
+    assert.equal(fs.existsSync(filePath), true, `Missing Specialist asset ${id}: ${filePath}`);
+    assert.ok(fs.statSync(filePath).size > 100_000, `Specialist asset unexpectedly small: ${filePath}`);
+    assert.equal(CHARACTER_ASSETS[id].spriteBundle?.layout, 'explore_4x4_green');
+    assert.equal(CHARACTER_ASSETS[id].spriteBundle?.sheet1Url, url);
+  }
+
+  assert.deepEqual(
+    EXPLORE_4X4_SPECIALISTS_ROSTER.map((r) => r.templateId),
+    ['brandon', 'sky', 'timmy', 'riven']
+  );
+  assert.equal(ALL_EXPLORE_4X4_ROSTER.length, 9);
+});
+
+test('green-screen chroma key strips #00FF00 while preserving Specialist cyan/teal cape and eye pixels unchanged', () => {
+  // 4x1 strip adjacent to transparency: [pure #00FF00 bg, teal cape, Sky bright cyan eye, deep teal shadow]
+  const rgba = new Uint8ClampedArray([
+    4, 255, 2, 255,      // #00FF00 background (sampled from Sky sheet)
+    42, 165, 160, 255,   // teal cape edge pixel (g slightly > b)
+    40, 198, 245, 255,   // Sky bright cyan eye
+    120, 212, 211, 255,  // Brandon light cyan cape highlight (sampled)
+  ]);
+  applyGreenScreenChromaKeyRgba(rgba, 4, 1);
+
+  assert.equal(rgba[3], 0, 'Pure green background must be removed');
+  assert.deepEqual(Array.from(rgba.slice(4, 8)), [42, 165, 160, 255], 'Teal cape pixel must be untouched');
+  assert.deepEqual(Array.from(rgba.slice(8, 12)), [40, 198, 245, 255], 'Sky cyan eye must be untouched');
+  assert.deepEqual(Array.from(rgba.slice(12, 16)), [120, 212, 211, 255], 'Brandon cyan highlight must be untouched');
+});
+
+test('Specialists unlock as overworld leaders only after Red Fountain unlock and hide duplicate NPCs', () => {
+  const locked = getAvailableOverworldLeaders(false);
+  assert.equal(locked.length, 10);
+  for (const id of ['brandon', 'sky', 'timmy', 'riven']) {
+    assert.equal(locked.some((h) => h.id === id), false);
+  }
+
+  const unlocked = getAvailableOverworldLeaders(true);
+  assert.equal(unlocked.length, 14);
+  assert.equal(ALL_OVERWORLD_LEADERS.length, 14);
+  assert.deepEqual(
+    OVERWORLD_SPECIALIST_LEADERS.map((s) => s.id),
+    ['brandon', 'sky', 'timmy', 'riven']
+  );
+  for (const sp of OVERWORLD_SPECIALIST_LEADERS) {
+    assert.equal(sp.source.kind, 'explore4x4');
+    assert.equal(sp.source.cacheKey, `explore_4x4_${sp.id}`);
+    assert.equal(sp.requiresSpecialistsUnlocked, true);
+  }
+
+  assert.equal(
+    OVERWORLD_MAPS.fonte_rubra.npcs?.find((n) => n.id === 'npc_sky_rf')?.hideWhenLeaderId,
+    'sky'
+  );
+  assert.equal(
+    OVERWORLD_MAPS.fonte_rubra.npcs?.find((n) => n.id === 'npc_brandon_rf')?.hideWhenLeaderId,
+    'brandon'
+  );
+  assert.equal(
+    OVERWORLD_MAPS.interior_fonte_rubra.npcs?.find((n) => n.id === 'npc_timmy_rf')?.hideWhenLeaderId,
+    'timmy'
+  );
+  assert.equal(
+    OVERWORLD_MAPS.interior_fonte_rubra.npcs?.find((n) => n.id === 'npc_riven_rf')?.hideWhenLeaderId,
+    'riven'
   );
 });

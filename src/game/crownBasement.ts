@@ -1,4 +1,9 @@
-import { CH4_SCENE2_ASSETS, EXPLORE_4X4_GREEN_ASSETS, HIKAWA_TEMPLE_ASSETS } from '../config/assetRegistry';
+import {
+  CH4_SCENE2_ASSETS,
+  EXPLORE_4X4_GREEN_ASSETS,
+  EXPLORE_4X4_SPECIALISTS_ASSETS,
+  HIKAWA_TEMPLE_ASSETS,
+} from '../config/assetRegistry';
 import type { Direction, PortraitMood } from './types';
 
 /**
@@ -98,6 +103,56 @@ export const EXPLORE_4X4_CIVIL_ROSTER: readonly Explore4x4CivilEntry[] = [
     accentColor: '#E11D48',
   },
 ] as const;
+
+export type Explore4x4SpecialistId = 'brandon' | 'sky' | 'timmy' | 'riven';
+
+export interface Explore4x4SpecialistEntry {
+  templateId: Explore4x4SpecialistId;
+  cacheKey: string;
+  name: string;
+  sheetUrl: string;
+  accentColor: string;
+}
+
+/**
+ * Registro oficial das 4 folhas 4×4 top-down em fundo verde (#00FF00) dos Especialistas da Fonte Rubra.
+ * Ordem das linhas: 0=down, 1=left, 2=right, 3=up | Coluna 0=idle, Colunas 1..3=caminhada suave.
+ */
+export const EXPLORE_4X4_SPECIALISTS_ROSTER: readonly Explore4x4SpecialistEntry[] = [
+  {
+    templateId: 'brandon',
+    cacheKey: 'explore_4x4_brandon',
+    name: 'Brandon',
+    sheetUrl: EXPLORE_4X4_SPECIALISTS_ASSETS.brandonUrl,
+    accentColor: '#34D399',
+  },
+  {
+    templateId: 'sky',
+    cacheKey: 'explore_4x4_sky',
+    name: 'Sky',
+    sheetUrl: EXPLORE_4X4_SPECIALISTS_ASSETS.skyUrl,
+    accentColor: '#38BDF8',
+  },
+  {
+    templateId: 'timmy',
+    cacheKey: 'explore_4x4_timmy',
+    name: 'Timmy',
+    sheetUrl: EXPLORE_4X4_SPECIALISTS_ASSETS.timmyUrl,
+    accentColor: '#60A5FA',
+  },
+  {
+    templateId: 'riven',
+    cacheKey: 'explore_4x4_riven',
+    name: 'Riven',
+    sheetUrl: EXPLORE_4X4_SPECIALISTS_ASSETS.rivenUrl,
+    accentColor: '#C084FC',
+  },
+] as const;
+
+export const ALL_EXPLORE_4X4_ROSTER: readonly (Explore4x4CivilEntry | Explore4x4SpecialistEntry)[] = [
+  ...EXPLORE_4X4_CIVIL_ROSTER,
+  ...EXPLORE_4X4_SPECIALISTS_ROSTER,
+];
 
 export const CROWN_BASEMENT_TITLE = 'CAPÍTULO 4 — THE CROWN BASEMENT';
 export const CROWN_BASEMENT_SUBTITLE = 'Alerta Duplo na Base Secreta';
@@ -684,6 +739,8 @@ export function applyGreenScreenChromaKeyRgba(
       const r = data[p];
       const g = data[p + 1];
       const b = data[p + 2];
+      // Strictly protect cyan/teal capes and eyes (high blue channel relative to red, close to or above green)
+      if (b >= 90 && b - r >= 25 && g - b <= 38) continue;
       const maxRB = r > b ? r : b;
       const excess = g - maxRB;
 

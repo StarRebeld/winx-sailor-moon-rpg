@@ -82,7 +82,12 @@ export type StatusEffectId =
   | 'melody_harmony'
   | 'magic_silence'
   | 'cursed_constellation'
-  | 'def_down_20';
+  | 'def_down_20'
+  | 'illusion_blind'
+  | 'confusion'
+  | 'stealth'
+  | 'pumpkin_curse'
+  | 'def_res_down_20';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -726,6 +731,16 @@ export interface SavedGameState {
   sailorVenusAwakened?: boolean;
   hikawaCompleted?: boolean;
   overworldUnlocked?: boolean;
+  specialistsUnlocked?: boolean;
+  chapter5Completed?: boolean;
+  chapter6Completed?: boolean;
+  chapter7Completed?: boolean;
+  tuxedoUnlocked?: boolean;
+  mirtaUnlocked?: boolean;
+  faragondaKeyCollected?: boolean;
+  lightKeysCount?: number;
+  overworldMapId?: string;
+  defeatedBossIds?: string[];
   juubanTeacherCutsceneDone?: boolean;
   mapId?:
     | 'salao_dourado'

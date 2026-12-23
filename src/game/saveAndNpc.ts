@@ -259,6 +259,29 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
   const sailorVenusAwakened = Boolean(obj.sailorVenusAwakened || ch4Scene2Completed);
   const hikawaCompleted = Boolean(obj.hikawaCompleted);
   const overworldUnlocked = Boolean(obj.overworldUnlocked || hikawaCompleted);
+  const specialistsUnlocked = Boolean(obj.specialistsUnlocked);
+  const chapter5Completed = Boolean(obj.chapter5Completed);
+  const chapter6Completed = Boolean(obj.chapter6Completed);
+  const chapter7Completed = Boolean(obj.chapter7Completed);
+  const tuxedoUnlocked = Boolean(obj.tuxedoUnlocked || chapter6Completed);
+  const mirtaUnlocked = Boolean(obj.mirtaUnlocked);
+  const faragondaKeyCollected = Boolean(obj.faragondaKeyCollected);
+  const rawLightKeys = obj.lightKeysCount;
+  const lightKeysCount =
+    typeof rawLightKeys === 'number' && Number.isFinite(rawLightKeys)
+      ? Math.min(3, Math.max(0, Math.floor(rawLightKeys)))
+      : undefined;
+  const overworldMapId =
+    typeof obj.overworldMapId === 'string' && obj.overworldMapId.length > 0
+      ? obj.overworldMapId
+      : undefined;
+  const defeatedBossIds = Array.isArray(obj.defeatedBossIds)
+    ? Array.from(
+        new Set(
+          obj.defeatedBossIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        )
+      )
+    : undefined;
   const rawExpInput =
     obj.exploration && typeof obj.exploration === 'object'
       ? (obj.exploration as SavedGameState['exploration'])
@@ -292,6 +315,16 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     sailorVenusAwakened,
     hikawaCompleted,
     overworldUnlocked,
+    specialistsUnlocked,
+    chapter5Completed,
+    chapter6Completed,
+    chapter7Completed,
+    tuxedoUnlocked,
+    mirtaUnlocked,
+    faragondaKeyCollected,
+    lightKeysCount,
+    overworldMapId,
+    defeatedBossIds,
     juubanTeacherCutsceneDone,
     mapId,
     coins,

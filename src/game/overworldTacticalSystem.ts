@@ -1,4 +1,7 @@
-import { HERO_VFX_4X4_GREEN_ASSETS } from '../config/assetRegistry';
+import {
+  HERO_VFX_4X4_GREEN_ASSETS,
+  SPECIALIST_VFX_4X4_GREEN_ASSETS,
+} from '../config/assetRegistry';
 import {
   SPECIALIST_HERO_IDS,
   createSpecialistUnitById,
@@ -10,6 +13,8 @@ import {
   createFloraWinxUnit,
   createSailorVUnit,
 } from './ch4Scene1';
+import { createTuxedoMaskUnit } from './chapter5';
+import { createMirtaUnit } from './chapter7';
 import { createMusaWinxUnit, createSailorMarsUnit } from './hikawaTemple';
 import type { OverworldHeroId } from './overworldData';
 import {
@@ -45,6 +50,8 @@ export interface HeroVfx4x4Meta {
   duration: number;
   glowColor: string;
   size: number;
+  /** Uses strict pure-green chroma key to preserve glowing emerald sword & cyan hologram pixels */
+  emeraldSafe?: boolean;
 }
 
 /**
@@ -123,6 +130,170 @@ export const HERO_VFX_4X4_MAP: Readonly<Record<string, HeroVfx4x4Meta>> = {
     glowColor: '#22D3EE',
     size: 192,
   },
+  // ===== SKY (Fonte Rubra — Nv. 5, 7, 10, 13) =====
+  sky_lamina_eraklyon: {
+    cacheKey: 'specialist_vfx_sky_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.skyVfxUrl,
+    row: 0,
+    mode: 'target_aoe',
+    duration: 0.62,
+    glowColor: '#38BDF8',
+    size: 136,
+    emeraldSafe: true,
+  },
+  sky_juramento_radiante: {
+    cacheKey: 'specialist_vfx_sky_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.skyVfxUrl,
+    row: 1,
+    mode: 'self_aura',
+    duration: 0.74,
+    glowColor: '#FACC15',
+    size: 138,
+    emeraldSafe: true,
+  },
+  sky_corte_solar: {
+    cacheKey: 'specialist_vfx_sky_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.skyVfxUrl,
+    row: 2,
+    mode: 'beam_line',
+    duration: 0.7,
+    glowColor: '#7DD3FC',
+    size: 162,
+    emeraldSafe: true,
+  },
+  sky_julgamento_rei: {
+    cacheKey: 'specialist_vfx_sky_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.skyVfxUrl,
+    row: 3,
+    mode: 'target_aoe',
+    duration: 0.92,
+    glowColor: '#FDE047',
+    size: 204,
+    emeraldSafe: true,
+  },
+  // ===== BRANDON (Fonte Rubra — Nv. 5, 7, 10, 13) =====
+  brandon_impacto_espada: {
+    cacheKey: 'specialist_vfx_brandon_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.brandonVfxUrl,
+    row: 0,
+    mode: 'target_aoe',
+    duration: 0.64,
+    glowColor: '#34D399',
+    size: 142,
+    emeraldSafe: true,
+  },
+  brandon_postura_aegis: {
+    cacheKey: 'specialist_vfx_brandon_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.brandonVfxUrl,
+    row: 1,
+    mode: 'self_aura',
+    duration: 0.74,
+    glowColor: '#6EE7B7',
+    size: 144,
+    emeraldSafe: true,
+  },
+  brandon_varredura_esmeralda: {
+    cacheKey: 'specialist_vfx_brandon_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.brandonVfxUrl,
+    row: 2,
+    mode: 'target_aoe',
+    duration: 0.76,
+    glowColor: '#10B981',
+    size: 186,
+    emeraldSafe: true,
+  },
+  brandon_bastilha_fonte: {
+    cacheKey: 'specialist_vfx_brandon_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.brandonVfxUrl,
+    row: 3,
+    mode: 'target_aoe',
+    duration: 0.92,
+    glowColor: '#34D399',
+    size: 210,
+    emeraldSafe: true,
+  },
+  // ===== TIMMY (Fonte Rubra — Nv. 5, 7, 10, 13) =====
+  timmy_tiro_plasma: {
+    cacheKey: 'specialist_vfx_timmy_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.timmyVfxUrl,
+    row: 0,
+    mode: 'projectile',
+    duration: 0.6,
+    glowColor: '#22D3EE',
+    size: 122,
+    emeraldSafe: true,
+  },
+  timmy_scanner_tatico: {
+    cacheKey: 'specialist_vfx_timmy_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.timmyVfxUrl,
+    row: 1,
+    mode: 'target_aoe',
+    duration: 0.78,
+    glowColor: '#67E8F9',
+    size: 184,
+    emeraldSafe: true,
+  },
+  timmy_pulso_pem: {
+    cacheKey: 'specialist_vfx_timmy_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.timmyVfxUrl,
+    row: 2,
+    mode: 'target_aoe',
+    duration: 0.74,
+    glowColor: '#38BDF8',
+    size: 174,
+    emeraldSafe: true,
+  },
+  timmy_artilharia_zenite: {
+    cacheKey: 'specialist_vfx_timmy_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.timmyVfxUrl,
+    row: 3,
+    mode: 'target_aoe',
+    duration: 0.94,
+    glowColor: '#0EA5E9',
+    size: 216,
+    emeraldSafe: true,
+  },
+  // ===== RIVEN (Fonte Rubra — Nv. 5, 7, 10, 13) =====
+  riven_laminas_violeta: {
+    cacheKey: 'specialist_vfx_riven_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.rivenVfxUrl,
+    row: 0,
+    mode: 'projectile',
+    duration: 0.62,
+    glowColor: '#C084FC',
+    size: 118,
+    emeraldSafe: true,
+  },
+  riven_passo_sombrio: {
+    cacheKey: 'specialist_vfx_riven_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.rivenVfxUrl,
+    row: 1,
+    mode: 'projectile',
+    duration: 0.68,
+    glowColor: '#A855F7',
+    size: 136,
+    emeraldSafe: true,
+  },
+  riven_corte_fantasma: {
+    cacheKey: 'specialist_vfx_riven_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.rivenVfxUrl,
+    row: 2,
+    mode: 'target_aoe',
+    duration: 0.7,
+    glowColor: '#E11D48',
+    size: 162,
+    emeraldSafe: true,
+  },
+  riven_tempestade_carmesim: {
+    cacheKey: 'specialist_vfx_riven_4x4',
+    url: SPECIALIST_VFX_4X4_GREEN_ASSETS.rivenVfxUrl,
+    row: 3,
+    mode: 'target_aoe',
+    duration: 0.92,
+    glowColor: '#E879F9',
+    size: 204,
+    emeraldSafe: true,
+  },
 };
 
 export function getHeroVfx4x4Meta(skillId: string | undefined | null): HeroVfx4x4Meta | null {
@@ -141,7 +312,7 @@ export interface OverworldHeroProgressEntry {
   bonusSpd: number;
 }
 
-export type PlayableSquadId = OverworldHeroId | SpecialistId;
+export type PlayableSquadId = OverworldHeroId | SpecialistId | 'tuxedo_mask' | 'mirta';
 export type OverworldProgressMap = Record<PlayableSquadId, OverworldHeroProgressEntry>;
 
 export const ALL_OVERWORLD_HERO_IDS: readonly OverworldHeroId[] = [
@@ -160,6 +331,8 @@ export const ALL_OVERWORLD_HERO_IDS: readonly OverworldHeroId[] = [
 export const ALL_SQUAD_UNIT_IDS: readonly PlayableSquadId[] = [
   ...ALL_OVERWORLD_HERO_IDS,
   ...SPECIALIST_HERO_IDS,
+  'tuxedo_mask',
+  'mirta',
 ];
 
 export function createBaseOverworldProgressEntry(): OverworldHeroProgressEntry {
@@ -191,6 +364,8 @@ export function createDefaultOverworldProgress(): OverworldProgressMap {
     brandon: createBaseOverworldProgressEntry(),
     timmy: createBaseOverworldProgressEntry(),
     riven: createBaseOverworldProgressEntry(),
+    tuxedo_mask: createBaseOverworldProgressEntry(),
+    mirta: createBaseOverworldProgressEntry(),
   };
 }
 
@@ -290,6 +465,10 @@ export function overworldTemplateToHeroId(templateId: string): PlayableSquadId |
       return 'timmy';
     case 'riven':
       return 'riven';
+    case 'tuxedo_mask':
+      return 'tuxedo_mask';
+    case 'mirta':
+      return 'mirta';
     default:
       return null;
   }
@@ -308,7 +487,11 @@ export function buildOverworldHeroUnit(
   idPrefix = 'ow'
 ): Unit {
   let raw: Unit;
-  if (isSpecialistId(heroId)) {
+  if (heroId === 'tuxedo_mask') {
+    raw = createTuxedoMaskUnit(`${idPrefix}_tuxedo_mask`, x, y, progress.tuxedo_mask?.level ?? OVERWORLD_START_LEVEL, false);
+  } else if (heroId === 'mirta') {
+    raw = createMirtaUnit(`${idPrefix}_mirta`, x, y, progress.mirta?.level ?? OVERWORLD_START_LEVEL);
+  } else if (isSpecialistId(heroId)) {
     raw = createSpecialistUnitById(heroId, x, y);
   } else {
     switch (heroId) {

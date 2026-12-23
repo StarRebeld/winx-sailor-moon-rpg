@@ -4,6 +4,7 @@ import {
   ALFEA_SPECIALISTS_ASSETS,
   CH4_SCENE1_ASSETS,
   CHAPTER5_ASSETS,
+  CHAPTER7_ASSETS,
   CHARACTER_ASSETS,
   CLASSROOM_3A_SHEET_URL,
   GALAXY_SPHERE_GALLERY_SHEET_URL,
@@ -27,6 +28,12 @@ import {
   createNephriteUnit,
   createTuxedoMaskUnit,
 } from '../game/chapter5';
+import {
+  CHAPTER7_GENERALS_RECTS,
+  createKunziteUnit,
+  createMirtaUnit,
+  createZoisiteUnit,
+} from '../game/chapter7';
 import {
   createBrandonUnit,
   createRivenUnit,
@@ -475,6 +482,30 @@ const GALLERY_DOSSIERS: Record<string, GalleryDossier> = {
     description:
       'Duelista ágil e impetuoso armado com energia violeta de alto dano crítico. Desbloqueado permanentemente ao concluir o Desafio da Arena da Fonte Rubra.',
   },
+  mirta: {
+    name: 'Mirta',
+    title: 'Ilusionista · Bruxa-Fada de Controle',
+    affiliation: 'Torre Nebulosa / Alfea (Aliada Secreta)',
+    combatStyle: 'Ilusões, Névoa de Confusão & Transmutação de Abóbora · Controle Tático',
+    description:
+      'Aprendiz gentil de Torre Nebulosa que sonha em se tornar fada. Avisou as Winx e as Sailors sobre a emboscada na Câmara do Coração, acabou transformada em abóbora por Icy e é desbloqueada como aliada jogável secreta por missão secundária (Nv. 5 com 1ª habilidade liberada).',
+  },
+  zoisite: {
+    name: 'Zoisite (Semente Implantada)',
+    title: 'Terceiro dos Quatro Reis Celestiais · Chefe do Cap. 7',
+    affiliation: 'Reino das Trevas · Capítulo 7',
+    combatStyle: 'Pétalas Negras, Furacão de Sombra & Juízo das Trevas · Área e Debuff',
+    description:
+      'Comandante sombrio de uniforme esmeralda com uma Semente das Trevas implantada no peito. Embosca as heroínas na Câmara do Coração da Torre Nebulosa ao lado de Icy para capturar os Cristais Arco-Íris.',
+  },
+  kunzite: {
+    name: 'Kunzite (Semente Implantada)',
+    title: 'General Supremo · Reservado para os Cap. 8–9',
+    affiliation: 'Reino das Trevas · Quatro Reis Celestiais',
+    combatStyle: 'Esfera do Abismo, Lâmina Dimensional & Aniquilação das Trevas',
+    description:
+      'O mais poderoso dos Quatro Reis Celestiais do Reino das Trevas. Aparece em uma silhueta ameaçadora no desfecho do Capítulo 7 e aguarda o confronto decisivo nos Capítulos 8 e 9.',
+  },
 };
 
 const PREVIEW_MOODS: Array<{ mood: PortraitMood; label: string }> = [
@@ -642,6 +673,84 @@ const SpritePreview: React.FC<{
           true
         );
         const base = templateId === 'nephrite' ? 0 : 4;
+        const col =
+          animState === 'walk'
+            ? Math.floor(elapsed * 2) % 2
+            : animState === 'cast'
+            ? 2
+            : animState === 'melee'
+            ? 3
+            : 0;
+        const f = frames?.[base + col];
+        if (f) {
+          const ratio = f.width / Math.max(1, f.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            f,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
+
+      if (templateId === 'mirta') {
+        const frames = getProcessedGreenScreenGridFrames(
+          'ch7_mirta',
+          CHAPTER7_ASSETS.mirtaSheetUrl,
+          3,
+          4,
+          true
+        );
+        const frameIdx =
+          animState === 'walk'
+            ? 2 * 4 + 1
+            : animState === 'cast'
+            ? 2 * 4 + 2
+            : animState === 'melee'
+            ? 2 * 4 + 3
+            : animState === 'guard'
+            ? 1 * 4 + 0
+            : animState === 'damage'
+            ? 1 * 4 + 2
+            : animState === 'defeat'
+            ? 0 * 4 + 3
+            : 2 * 4 + 0;
+        const f = frames?.[frameIdx];
+        if (f) {
+          const ratio = f.width / Math.max(1, f.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            f,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
+
+      if (templateId === 'zoisite' || templateId === 'kunzite') {
+        const frames = getProcessedGreenScreenCustomRectFrames(
+          'ch7_generals',
+          CHAPTER7_ASSETS.generalsSheetUrl,
+          CHAPTER7_GENERALS_RECTS,
+          true
+        );
+        const base = templateId === 'zoisite' ? 0 : 4;
         const col =
           animState === 'walk'
             ? Math.floor(elapsed * 2) % 2
@@ -933,6 +1042,9 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createBrandonUnit(0, 0),
     createTimmyUnit(0, 0),
     createRivenUnit(0, 0),
+    createMirtaUnit('gallery_mirta', 0, 0, 5),
+    createZoisiteUnit('gallery_zoisite', 0, 0, 9),
+    createKunziteUnit('gallery_kunzite', 0, 0, 11),
   ];
 
   const [activeTab, setActiveTab] = useState<'characters' | 'artifacts'>('characters');

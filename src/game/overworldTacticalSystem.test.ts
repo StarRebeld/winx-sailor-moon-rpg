@@ -2,8 +2,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { HERO_VFX_4X4_GREEN_ASSETS } from '../config/assetRegistry';
-import { applyGreenScreenTransformChromaKeyRgba } from './crownBasement';
+import {
+  HERO_VFX_4X4_GREEN_ASSETS,
+  SPECIALIST_VFX_4X4_GREEN_ASSETS,
+} from '../config/assetRegistry';
+import {
+  BRANDON_SKILLS,
+  RIVEN_SKILLS,
+  SKY_SKILLS,
+  TIMMY_SKILLS,
+} from './alfeaSpecialists';
+import {
+  applyGreenScreenTransformChromaKeyRgba,
+  applySpecialistEmeraldSafeChromaKeyRgba,
+} from './crownBasement';
 import { MUSA_WINX_SKILLS, SAILOR_MARS_SKILLS, createJadeiteBossUnit, createMinotauroBossUnit } from './hikawaTemple';
 import { OVERWORLD_MAPS, createOverworldEncounterUnits } from './overworldData';
 import {
@@ -194,4 +206,70 @@ test('parque_portal_tokyo, floresta_negra, and torre_nebulosa spawn patrolling m
   const parkUnits = createOverworldEncounterUnits('park');
   assert.ok(parkUnits.some((u) => u.faction === 'ally'));
   assert.ok(parkUnits.some((u) => u.faction === 'enemy'));
+});
+
+test('Red Fountain Specialists 4x4 green-screen VFX sheets exist on disk and map all 16 skills with emeraldSafe', () => {
+  const sheetUrls = [
+    SPECIALIST_VFX_4X4_GREEN_ASSETS.skyVfxUrl,
+    SPECIALIST_VFX_4X4_GREEN_ASSETS.brandonVfxUrl,
+    SPECIALIST_VFX_4X4_GREEN_ASSETS.timmyVfxUrl,
+    SPECIALIST_VFX_4X4_GREEN_ASSETS.rivenVfxUrl,
+  ];
+  for (const url of sheetUrls) {
+    const filePath = toPublicPath(url);
+    assert.equal(fs.existsSync(filePath), true, `Missing Specialist VFX sheet: ${filePath}`);
+    assert.ok(fs.statSync(filePath).size > 100_000, `Specialist VFX sheet unexpectedly small: ${filePath}`);
+  }
+
+  const groups = [
+    { url: SPECIALIST_VFX_4X4_GREEN_ASSETS.skyVfxUrl, skills: SKY_SKILLS },
+    { url: SPECIALIST_VFX_4X4_GREEN_ASSETS.brandonVfxUrl, skills: BRANDON_SKILLS },
+    { url: SPECIALIST_VFX_4X4_GREEN_ASSETS.timmyVfxUrl, skills: TIMMY_SKILLS },
+    { url: SPECIALIST_VFX_4X4_GREEN_ASSETS.rivenVfxUrl, skills: RIVEN_SKILLS },
+  ];
+
+  for (const { url, skills } of groups) {
+    assert.equal(skills.length, 4);
+    assert.deepEqual(
+      skills.map((s) => s.unlockLevel),
+      [5, 7, 10, 13]
+    );
+    skills.forEach((skill, row) => {
+      const meta = getHeroVfx4x4Meta(skill.id);
+      assert.ok(meta, `Missing Specialist VFX mapping for ${skill.id}`);
+      assert.equal(meta.url, url);
+      assert.equal(meta.row, row);
+      assert.equal(meta.emeraldSafe, true, `${skill.id} must use emeraldSafe chroma key`);
+    });
+  }
+});
+
+test('emeraldSafe chroma key strips Specialist VFX #00FF00 background while protecting emerald swords and cyan holograms', () => {
+  // Sampled RGB pixels directly from the 4 attached Specialist VFX sheets
+  const w = 4;
+  const h = 3;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const setPx = (x: number, y: number, r: number, g: number, b: number) => {
+    const i = (y * w + x) * 4;
+    rgba[i] = r;
+    rgba[i + 1] = g;
+    rgba[i + 2] = b;
+    rgba[i + 3] = 255;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) setPx(x, y, 18, 219, 19); // sampled VFX #00FF00 backdrop
+  }
+  setPx(0, 1, 54, 225, 85);   // Brandon emerald sword glow (sampled)
+  setPx(1, 1, 62, 223, 111);  // Brandon barrier dome shimmer (sampled)
+  setPx(2, 1, 38, 226, 80);   // Timmy cyan-green hologram line (sampled)
+  setPx(3, 1, 133, 255, 99);  // Timmy bright plasma core (sampled)
+
+  applySpecialistEmeraldSafeChromaKeyRgba(rgba, w, h);
+
+  assert.equal(rgba[3], 0, 'Outer VFX #00FF00 background must be stripped');
+  assert.equal(rgba[(2 * w + 3) * 4 + 3], 0, 'Bottom VFX #00FF00 corner must be stripped');
+  assert.equal(rgba[(1 * w + 0) * 4 + 3], 255, 'Brandon emerald sword glow must stay opaque');
+  assert.equal(rgba[(1 * w + 1) * 4 + 3], 255, 'Brandon barrier dome shimmer must stay opaque');
+  assert.equal(rgba[(1 * w + 2) * 4 + 3], 255, 'Timmy hologram line must stay opaque');
+  assert.equal(rgba[(1 * w + 3) * 4 + 3], 255, 'Timmy plasma core must stay opaque');
 });

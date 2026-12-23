@@ -44,7 +44,46 @@ import { HikawaTempleSceneView } from './components/HikawaTempleSceneView';
 import { OverworldExplorerView } from './components/OverworldExplorerView';
 import { CH4_BASEMENT_DONE_KEY } from './game/crownBasement';
 import { CH4_HIKAWA_DONE_KEY, OVERWORLD_UNLOCKED_KEY } from './game/hikawaTemple';
-import { loadChapter5Completed } from './game/chapter5';
+import {
+  CHAPTER5_COMPLETED_KEY,
+  CHAPTER5_STAGE_KEY,
+  loadChapter5Completed,
+} from './game/chapter5';
+import {
+  CHAPTER6_COMPLETED_KEY,
+  CHAPTER6_STAGE_KEY,
+  CLOUD_TOWER_GATE_OPENED_KEY,
+  FARAGONDA_KEY_STORAGE_KEY,
+  OVERWORLD_DEFEATED_BOSSES_KEY,
+  TUXEDO_UNLOCKED_KEY,
+  getCollectedLightKeys,
+  loadChapter6Completed,
+  loadDefeatedBossIds,
+  loadFaragondaKeyCollected,
+  loadTuxedoUnlocked,
+} from './game/chapter6';
+import {
+  CHAPTER7_COMPLETED_KEY,
+  CHAPTER7_STAGE_KEY,
+  MIRTA_UNLOCKED_KEY,
+  loadChapter7Completed,
+  loadMirtaUnlocked,
+} from './game/chapter7';
+import {
+  RED_FOUNTAIN_STAGE_KEY,
+  SPECIALISTS_UNLOCKED_KEY,
+  loadSpecialistsUnlocked,
+} from './game/alfeaSpecialists';
+import {
+  OVERWORLD_CHEST_STORAGE_KEY,
+  OVERWORLD_LAST_MAP_STORAGE_KEY,
+  OVERWORLD_LEADER_STORAGE_KEY,
+  type OverworldMapId,
+} from './game/overworldData';
+import {
+  OVERWORLD_PROGRESS_STORAGE_KEY,
+  OVERWORLD_SQUAD_STORAGE_KEY,
+} from './game/overworldTacticalSystem';
 import {
   BERYL_ORB_SHEET_URL,
   BUNNY_SLEEPING_HEAD_URL,
@@ -446,6 +485,28 @@ export default function App() {
   const [chapter5Completed, setChapter5Completed] = useState<boolean>(() =>
     loadChapter5Completed()
   );
+  const [chapter6Completed, setChapter6Completed] = useState<boolean>(() =>
+    loadChapter6Completed()
+  );
+  const [chapter7Completed, setChapter7Completed] = useState<boolean>(() =>
+    loadChapter7Completed()
+  );
+  const [mirtaUnlocked, setMirtaUnlocked] = useState<boolean>(() =>
+    loadMirtaUnlocked()
+  );
+  const [tuxedoUnlocked, setTuxedoUnlocked] = useState<boolean>(() =>
+    loadTuxedoUnlocked()
+  );
+  const [specialistsUnlocked, setSpecialistsUnlocked] = useState<boolean>(() =>
+    loadSpecialistsUnlocked()
+  );
+  const [defeatedBossIds, setDefeatedBossIds] = useState<string[]>(() =>
+    loadDefeatedBossIds()
+  );
+  const [faragondaKeyCollected, setFaragondaKeyCollected] = useState<boolean>(() =>
+    loadFaragondaKeyCollected()
+  );
+  const [overworldMapId, setOverworldMapId] = useState<OverworldMapId | undefined>(undefined);
   const [ch4JournalTemplateIds, setCh4JournalTemplateIds] = useState<string[]>([]);
   const [ch4Scene1Completed, setCh4Scene1Completed] = useState<boolean>(() => {
     try {
@@ -1270,6 +1331,27 @@ export default function App() {
         isPlazaBattle: inPlaza,
         isZenithBattle: inZenith,
         isRooftopBattle: inRooftop,
+        isCh4Scene1Battle: false,
+        ch4Scene1Completed: ch4Scene1Completed,
+        ch4Scene2Completed: ch4Scene2Completed,
+        sailorVenusAwakened: sailorVenusAwakened,
+        hikawaCompleted: hikawaCompleted,
+        overworldUnlocked: overworldUnlocked,
+        specialistsUnlocked: specialistsUnlocked,
+        chapter5Completed: chapter5Completed,
+        chapter6Completed: chapter6Completed,
+        chapter7Completed: chapter7Completed,
+        mirtaUnlocked: mirtaUnlocked,
+        tuxedoUnlocked: tuxedoUnlocked,
+        faragondaKeyCollected: faragondaKeyCollected,
+        lightKeysCount: getCollectedLightKeys({
+          specialistsUnlocked,
+          defeatedBossIds,
+          faragondaKeyCollected,
+          chapter6Completed,
+        }).collectedCount,
+        overworldMapId: overworldMapId,
+        defeatedBossIds: defeatedBossIds,
         juubanTeacherCutsceneDone:
           juubanTeacherCutsceneDoneRef.current ||
           inZenith ||
@@ -11741,6 +11823,17 @@ export default function App() {
       savedGame.exploration
     );
 
+    if (savedGame.overworldUnlocked) {
+      if (savedGame.overworldMapId) {
+        setOverworldMapId(savedGame.overworldMapId as OverworldMapId);
+      }
+      setOverworldUnlocked(true);
+      setHikawaCompleted(true);
+      setScreenState('playing');
+      setShowOverworld(true);
+      return;
+    }
+
     const resumeRooftop = Boolean(
       savedGame.isRooftopBattle || savedGame.mapId === 'escola_telhado_battle'
     );
@@ -14309,8 +14402,106 @@ export default function App() {
             bgmEnabled={settings.bgmEnabled}
             coins={coins}
             inventory={battleInventory}
+            initialMapId={overworldMapId}
             onChapter5Completed={() => {
               setChapter5Completed(true);
+              try {
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+                if (parsed) {
+                  const updated: SavedGameState = {
+                    ...parsed,
+                    overworldUnlocked: true,
+                    chapter5Completed: true,
+                  };
+                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+                  setSavedGame(updated);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onChapter6Completed={() => {
+              setChapter6Completed(true);
+              setTuxedoUnlocked(true);
+              try {
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+                if (parsed) {
+                  const updated: SavedGameState = {
+                    ...parsed,
+                    overworldUnlocked: true,
+                    chapter5Completed: true,
+                    chapter6Completed: true,
+                    tuxedoUnlocked: true,
+                  };
+                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+                  setSavedGame(updated);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onChapter7Completed={() => {
+              setChapter7Completed(true);
+              try {
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+                if (parsed) {
+                  const updated: SavedGameState = {
+                    ...parsed,
+                    overworldUnlocked: true,
+                    chapter5Completed: true,
+                    chapter6Completed: true,
+                    chapter7Completed: true,
+                  };
+                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+                  setSavedGame(updated);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onMapChange={(nextMapId) => {
+              setOverworldMapId(nextMapId);
+            }}
+            onProgressSync={(snap) => {
+              setSpecialistsUnlocked(snap.specialistsUnlocked);
+              setChapter5Completed((prev) => prev || snap.chapter5Completed);
+              setChapter6Completed((prev) => prev || snap.chapter6Completed);
+              setChapter7Completed((prev) => prev || snap.chapter7Completed);
+              setMirtaUnlocked((prev) => prev || snap.mirtaUnlocked);
+              setTuxedoUnlocked((prev) => prev || snap.tuxedoUnlocked);
+              setFaragondaKeyCollected((prev) => prev || snap.faragondaKeyCollected);
+              setDefeatedBossIds(snap.defeatedBossIds);
+              setOverworldMapId(snap.mapId);
+              try {
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+                if (parsed) {
+                  const updated: SavedGameState = {
+                    ...parsed,
+                    overworldUnlocked: true,
+                    overworldMapId: snap.mapId,
+                    specialistsUnlocked: snap.specialistsUnlocked,
+                    chapter5Completed: parsed.chapter5Completed || snap.chapter5Completed,
+                    chapter6Completed: parsed.chapter6Completed || snap.chapter6Completed,
+                    chapter7Completed: parsed.chapter7Completed || snap.chapter7Completed,
+                    mirtaUnlocked: parsed.mirtaUnlocked || snap.mirtaUnlocked,
+                    tuxedoUnlocked: parsed.tuxedoUnlocked || snap.tuxedoUnlocked,
+                    faragondaKeyCollected:
+                      parsed.faragondaKeyCollected || snap.faragondaKeyCollected,
+                    lightKeysCount: snap.lightKeysCount,
+                    defeatedBossIds: snap.defeatedBossIds,
+                    coins: coinsRef.current,
+                    inventory: battleInventoryRef.current,
+                  };
+                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+                  setSavedGame(updated);
+                }
+              } catch {
+                // ignore
+              }
             }}
             onAddCoins={(amount) => {
               setCoins((prev) => prev + amount);
@@ -15158,7 +15349,28 @@ export default function App() {
             hikawaCompleted: hikawaCompleted || Boolean(savedGame?.hikawaCompleted),
             overworldUnlocked:
               overworldUnlocked || hikawaCompleted || Boolean(savedGame?.overworldUnlocked),
-            chapter5Completed,
+            specialistsUnlocked:
+              specialistsUnlocked || Boolean(savedGame?.specialistsUnlocked),
+            chapter5Completed:
+              chapter5Completed || Boolean(savedGame?.chapter5Completed),
+            chapter6Completed:
+              chapter6Completed || Boolean(savedGame?.chapter6Completed),
+            chapter7Completed:
+              chapter7Completed || Boolean(savedGame?.chapter7Completed),
+            mirtaUnlocked:
+              mirtaUnlocked || Boolean(savedGame?.mirtaUnlocked),
+            tuxedoUnlocked:
+              tuxedoUnlocked || chapter6Completed || Boolean(savedGame?.tuxedoUnlocked),
+            faragondaKeyCollected:
+              faragondaKeyCollected || Boolean(savedGame?.faragondaKeyCollected),
+            defeatedBossIds,
+            lightKeysCount: getCollectedLightKeys({
+              specialistsUnlocked: specialistsUnlocked || Boolean(savedGame?.specialistsUnlocked),
+              defeatedBossIds,
+              faragondaKeyCollected:
+                faragondaKeyCollected || Boolean(savedGame?.faragondaKeyCollected),
+              chapter6Completed: chapter6Completed || Boolean(savedGame?.chapter6Completed),
+            }).collectedCount,
             battleTemplateIds:
               showCh4Scene1 || showCrownBasement || showHikawaTemple || showCh4Scene2
                 ? ch4JournalTemplateIds
@@ -15180,10 +15392,49 @@ export default function App() {
                 localStorage.removeItem(SAVE_STORAGE_KEY);
                 localStorage.removeItem(COINS_STORAGE_KEY);
                 localStorage.removeItem(INVENTORY_STORAGE_KEY);
+                localStorage.removeItem(CH4_S1_DONE_KEY);
+                localStorage.removeItem('winx_sm_ch4_s2_done');
+                localStorage.removeItem('winx_sm_sailor_venus_awakened');
+                localStorage.removeItem(CH4_BASEMENT_DONE_KEY);
+                localStorage.removeItem(CH4_HIKAWA_DONE_KEY);
+                localStorage.removeItem(OVERWORLD_UNLOCKED_KEY);
+                localStorage.removeItem(SPECIALISTS_UNLOCKED_KEY);
+                localStorage.removeItem(RED_FOUNTAIN_STAGE_KEY);
+                localStorage.removeItem(CHAPTER5_STAGE_KEY);
+                localStorage.removeItem(CHAPTER5_COMPLETED_KEY);
+                localStorage.removeItem(CHAPTER6_STAGE_KEY);
+                localStorage.removeItem(CHAPTER6_COMPLETED_KEY);
+                localStorage.removeItem(CHAPTER7_STAGE_KEY);
+                localStorage.removeItem(CHAPTER7_COMPLETED_KEY);
+                localStorage.removeItem(MIRTA_UNLOCKED_KEY);
+                localStorage.removeItem(TUXEDO_UNLOCKED_KEY);
+                localStorage.removeItem(FARAGONDA_KEY_STORAGE_KEY);
+                localStorage.removeItem(CLOUD_TOWER_GATE_OPENED_KEY);
+                localStorage.removeItem(OVERWORLD_DEFEATED_BOSSES_KEY);
+                localStorage.removeItem(OVERWORLD_CHEST_STORAGE_KEY);
+                localStorage.removeItem(OVERWORLD_LAST_MAP_STORAGE_KEY);
+                localStorage.removeItem(OVERWORLD_LEADER_STORAGE_KEY);
+                localStorage.removeItem(OVERWORLD_PROGRESS_STORAGE_KEY);
+                localStorage.removeItem(OVERWORLD_SQUAD_STORAGE_KEY);
                 clearCh4BattleSnapshot();
               } catch {
                 // ignore
               }
+              setCh4Scene1Completed(false);
+              setCh4Scene2Completed(false);
+              setSailorVenusAwakened(false);
+              setCrownBasementCompleted(false);
+              setHikawaCompleted(false);
+              setOverworldUnlocked(false);
+              setSpecialistsUnlocked(false);
+              setChapter5Completed(false);
+              setChapter6Completed(false);
+              setChapter7Completed(false);
+              setMirtaUnlocked(false);
+              setTuxedoUnlocked(false);
+              setFaragondaKeyCollected(false);
+              setDefeatedBossIds([]);
+              setOverworldMapId(undefined);
               const freshInv = getDefaultInventory();
               const freshProgress = createDefaultHeroProgress();
               setSavedGame(null);

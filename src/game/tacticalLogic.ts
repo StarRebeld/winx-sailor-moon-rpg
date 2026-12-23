@@ -98,6 +98,13 @@ export function getEffectiveStats(unit: Unit) {
       spd = Math.max(1, Math.round(spd * 0.8));
     } else if (eff.id === 'def_down_20') {
       def = Math.max(0, Math.round(def * 0.8));
+    } else if (eff.id === 'def_res_down_20') {
+      def = Math.max(0, Math.round(def * 0.8));
+      res = Math.max(0, Math.round(res * 0.8));
+    } else if (eff.id === 'pumpkin_curse') {
+      atk = Math.max(1, Math.round(atk * 0.5));
+      mag = Math.max(1, Math.round(mag * 0.5));
+      def = Math.max(0, Math.round(def * 0.5));
     }
   }
 

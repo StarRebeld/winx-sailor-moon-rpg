@@ -100,7 +100,15 @@ export interface JournalCampaignProgressInput {
   sailorVenusAwakened?: boolean;
   hikawaCompleted?: boolean;
   overworldUnlocked?: boolean;
+  specialistsUnlocked?: boolean;
   chapter5Completed?: boolean;
+  chapter6Completed?: boolean;
+  chapter7Completed?: boolean;
+  tuxedoUnlocked?: boolean;
+  mirtaUnlocked?: boolean;
+  faragondaKeyCollected?: boolean;
+  lightKeysCount?: number;
+  defeatedBossIds?: string[];
   /** Optional list of template IDs currently present in battle (unlocks them in the codex). */
   battleTemplateIds?: string[];
 }
@@ -345,6 +353,18 @@ export const JOURNAL_CHARACTERS: JournalCharacterEntry[] = [
     bio: 'Fada expressiva do reino musical de Melody que atravessou a fenda dimensional seguindo uma vibração maligna até o Templo Hikawa, completando a união das dez guardiãs.',
     unlockHint: 'Encontrada no Capítulo 4 · Templo Hikawa',
     silhouetteLabel: 'Fada da Música',
+  },
+  {
+    id: 'mirta',
+    templateId: 'mirta',
+    name: 'Mirta',
+    role: 'Ilusionista · Bruxa-Fada de Controle (Secreta)',
+    faction: 'support',
+    element: 'Ilusão · Sombras Amigas',
+    strengths: 'Espelho de Ilusão (-25% acerto), Névoa dos Sentimentos (Confusão 3×3), Véu das Sombras Amigas (Furtiva) e Transmutação de Abóbora (-50% ATQ/MAG/DEF).',
+    bio: 'Aprendiz gentil de Torre Nebulosa que arriscou tudo para avisar as Winx e as Sailor Senshi sobre a emboscada na Câmara do Coração. Atingida por um raio glacial de Icy, foi transformada em abóbora e recolhida por Flora para cuidados em Alfea.',
+    unlockHint: 'Encontrada no Capítulo 7 · Laboratório de Alquimia (Aliada secreta)',
+    silhouetteLabel: 'Aprendiz de Bruxa',
   },
 ];
 
@@ -961,6 +981,104 @@ export const JOURNAL_BESTIARY: JournalBestiaryEntry[] = [
     unlockHint: 'Encontrado no Capítulo 5 · Pátio de Alfea',
     silhouetteLabel: 'Rei Celestial das Estrelas',
   },
+  {
+    id: 'zoisite',
+    templateId: 'zoisite',
+    name: 'Zoisite (Semente)',
+    title: 'Mago das Pétalas Sombrias · Chefe Cap. 7',
+    tier: 'boss',
+    factionLabel: 'Reino das Trevas · Torre Nebulosa',
+    element: 'Trevas · Pétalas Sombrias',
+    habitat: 'Câmara do Coração · Torre Nebulosa (Capítulo 7)',
+    threatLevel: 5,
+    rewards: { xp: 240, coins: 280 },
+    stats: {
+      hp: 235,
+      mp: 110,
+      atk: 22,
+      mag: 33,
+      def: 16,
+      res: 20,
+      mov: 3,
+      spd: 16,
+    },
+    weakness: 'Ataques físicos diretos e proteção em área contra o Furacão de Sombra',
+    strategy:
+      'Evite agrupar heroínas em cruz diante do Juízo das Trevas e disperse o grupo quando ele preparar o Furacão de Sombra (3×3 com empurrão).',
+    lore: 'O terceiro dos Quatro Reis Celestiais do Reino das Trevas. Com a Semente das Trevas implantada em seu uniforme esmeralda, prepara uma emboscada junto a Icy na Câmara do Coração da Torre Nebulosa.',
+    skills: [
+      {
+        name: 'Estilhaços de Pétalas Negras',
+        mpCost: 14,
+        range: '1–4',
+        summary: 'Rajada perfurante de pétalas escuras de longo alcance.',
+      },
+      {
+        name: 'Furacão de Sombra',
+        mpCost: 18,
+        range: '1–3 (3×3)',
+        summary: 'Reduz −20% Defesa Física/Mágica e empurra 1 casa.',
+      },
+      {
+        name: 'Juízo das Trevas',
+        mpCost: 30,
+        range: '1–4 (Cruz +)',
+        summary: 'Explosão sombria em cruz de 5 casas.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 7 · Câmara do Coração',
+    silhouetteLabel: 'Mago das Pétalas Sombrias',
+  },
+  {
+    id: 'kunzite',
+    templateId: 'kunzite',
+    name: 'Kunzite (Semente)',
+    title: 'General Supremo · Capítulos 8 e 9',
+    tier: 'boss',
+    factionLabel: 'Reino das Trevas',
+    element: 'Trevas · Lâmina Dimensional',
+    habitat: 'Aguardando nos Capítulos 8 e 9',
+    threatLevel: 5,
+    rewards: { xp: 320, coins: 400 },
+    stats: {
+      hp: 290,
+      mp: 125,
+      atk: 30,
+      mag: 36,
+      def: 20,
+      res: 22,
+      mov: 4,
+      spd: 17,
+    },
+    weakness: 'Sinergia máxima e purificação em equipe',
+    strategy:
+      'General Supremo dos Quatro Reis Celestiais. Cuidado com a Lâmina Dimensional em linha reta e a Aniquilação das Trevas em área 3×3.',
+    lore: 'O mais temido dos Quatro Reis Celestiais do Reino das Trevas. Observa a queda de Zoisite das sombras enquanto prepara sua ofensiva para os Capítulos 8 e 9.',
+    skills: [
+      {
+        name: 'Esfera do Abismo',
+        mpCost: 16,
+        range: '1–4',
+        summary: 'Orbe sombria concentrada de longo alcance.',
+      },
+      {
+        name: 'Lâmina Dimensional',
+        mpCost: 22,
+        range: '1–4 (Linha)',
+        summary: 'Corte dimensional que atravessa toda uma fileira.',
+      },
+      {
+        name: 'Aniquilação das Trevas',
+        mpCost: 34,
+        range: '1–4 (3×3)',
+        summary: 'Explosão sombria absoluta em área 3×3.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Revelado no encerramento do Capítulo 7 · Aguardado nos Cap. 8 e 9',
+    silhouetteLabel: 'General Supremo das Trevas',
+  },
 ];
 
 export const JOURNAL_STATUS_GUIDE: JournalStatusGuideEntry[] = [
@@ -1127,6 +1245,9 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
     unlocked.add('sailor_mars');
     unlocked.add('musa_winx');
   }
+  if (input.chapter7Completed || input.mirtaUnlocked) {
+    unlocked.add('mirta');
+  }
 
   // Always unlock any unit currently seen in an active tactical battle
   const battleIds = input.battleTemplateIds ?? [];
@@ -1155,6 +1276,7 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
     if (tid === 'mayumi_osaka') unlocked.add('mayumi_osaka');
     if (tid === 'sailor_mars' || tid === 'rei_civil') unlocked.add('sailor_mars');
     if (tid === 'musa_winx' || tid === 'musa_civil') unlocked.add('musa_winx');
+    if (tid === 'mirta') unlocked.add('mirta');
   }
 
   return unlocked;
@@ -1183,6 +1305,10 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
   if (input.chapter5Completed || input.overworldUnlocked) {
     unlocked.add('nephrite');
   }
+  if (input.chapter7Completed) {
+    unlocked.add('zoisite');
+    unlocked.add('kunzite');
+  }
 
   const battleIds = input.battleTemplateIds ?? [];
   for (const tid of battleIds) {
@@ -1200,6 +1326,8 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     if (tid === 'jadeite') unlocked.add('jadeite');
     if (tid === 'minotauro_magix') unlocked.add('minotauro_magix');
     if (tid === 'nephrite') unlocked.add('nephrite');
+    if (tid === 'zoisite') unlocked.add('zoisite');
+    if (tid === 'kunzite') unlocked.add('kunzite');
   }
 
   return unlocked;
@@ -1358,21 +1486,81 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
       done: Boolean(input.baseScanned),
     };
   } else if (input.overworldUnlocked) {
-    primary = input.chapter5Completed
-      ? {
-          id: 'ch6_rainbow_crystals',
-          title: 'Avançar para o Capítulo 6 — Os 7 Cristais Arco-Íris',
-          hint: 'Tuxedo Mask alertou que os 7 Cristais Arco-Íris estão despertando entre Tóquio e Magix. Continue explorando enquanto prepara a equipe para o próximo capítulo!',
-          chapterLabel: 'Capítulo 6 · Gancho Liberado',
-          done: false,
-        }
-      : {
-          id: 'ch5_nephrite_ring',
-          title: 'O Anel de Solária e a Sombra de Nephrite!',
-          hint: 'Converse com Stella no Salão Principal de Alfea, conclua o Desafio da Arena na Fonte Rubra para desbloquear os 4 Especialistas e enfrente a emboscada de Nephrite no Pátio de Alfea ao lado de Tuxedo Mask.',
-          chapterLabel: 'Capítulo 5 · Alfea & Fonte Rubra',
-          done: false,
-        };
+    const forestBossCleared = Boolean(
+      input.defeatedBossIds?.includes('floresta_boss_guardiao')
+    );
+    const computedKeys =
+      typeof input.lightKeysCount === 'number'
+        ? input.lightKeysCount
+        : (forestBossCleared ? 1 : 0) +
+          (input.specialistsUnlocked ? 1 : 0) +
+          (input.faragondaKeyCollected ? 1 : 0);
+    if (!input.chapter5Completed) {
+      primary = !input.specialistsUnlocked
+        ? {
+            id: 'rf_arena_unlock',
+            title: 'Desafio da Arena na Fonte Rubra',
+            hint: 'Fale com Sky ou Brandon na Fonte Rubra (sul de Magix) e vença o treino tático 10×6 para desbloquear os 4 Especialistas e ganhar a Chave de Luz 2.',
+            chapterLabel: 'Exploração Livre · Fonte Rubra',
+            done: false,
+          }
+        : {
+            id: 'ch5_nephrite_ring',
+            title: 'O Anel de Solária e a Sombra de Nephrite!',
+            hint: 'Converse com Stella no Salão Principal de Alfea e enfrente a emboscada de Nephrite no Pátio de Alfea ao lado de Tuxedo Mask.',
+            chapterLabel: 'Capítulo 5 · Alfea',
+            done: false,
+          };
+    } else if (!input.chapter6Completed) {
+      primary = {
+        id: 'ch6_rainbow_crystals',
+        title: 'Capítulo 6 — Os 7 Cristais Arco-Íris',
+        hint: 'Vá ao Parque de Tóquio, ative os Cristais Arco-Íris junto ao portal, desbloqueie Tuxedo Mask permanentemente e conquiste a Chave de Luz de Tóquio!',
+        chapterLabel: 'Capítulo 6 · Parque de Tóquio',
+        done: false,
+      };
+    } else if (computedKeys < 3) {
+      primary = !input.defeatedBossIds?.includes('floresta_boss_guardiao')
+        ? {
+            id: 'light_key_forest',
+            title: 'Derrotar o Guardião Corrompido',
+            hint: 'Atravesse a Floresta Negra a leste de Magix e derrote o Guardião Corrompido para obter a Chave de Luz 1.',
+            chapterLabel: `Chaves de Luz (${computedKeys}/3)`,
+            done: false,
+          }
+        : !input.specialistsUnlocked
+        ? {
+            id: 'light_key_rf',
+            title: 'Conquistar a Chave da Fonte Rubra',
+            hint: 'Fale com Sky ou Brandon na Fonte Rubra e vença o treino tático 10×6 para obter a Chave de Luz 2 e desbloquear os 4 Especialistas.',
+            chapterLabel: `Chaves de Luz (${computedKeys}/3)`,
+            done: false,
+          }
+        : {
+            id: 'light_key_alfea',
+            title: 'Receber a Chave de Luz 3 em Alfea',
+            hint: 'Suba até o Escritório da Diretora Faragonda em Alfea e fale com ela para receber a Chave de Luz 3.',
+            chapterLabel: `Chaves de Luz (${computedKeys}/3)`,
+            done: false,
+          };
+    } else if (!input.chapter7Completed) {
+      primary = {
+        id: 'cloud_tower_unsealed',
+        title: 'Portões da Torre Nebulosa Desbloqueados!',
+        hint: 'Você reuniu as 3 Chaves de Luz! Entre no Laboratório de Alquimia para encontrar Mirta e depois enfrente Zoisite na Câmara do Coração (Capítulo 7)!',
+        chapterLabel: 'Capítulo 7 · Torre Nebulosa',
+        done: true,
+        progressText: '3/3',
+      };
+    } else {
+      primary = {
+        id: 'ch8_tokyo_hook',
+        title: 'Capítulo 8 — Rastro dos Cristais em Tóquio',
+        hint: 'Com Zoisite derrotado e a Semente das Trevas estilhaçada, os Cristais Arco-Íris ressoam apontando para Tóquio. Prepare-se para enfrentar Darcy, Stormy e Kunzite!',
+        chapterLabel: 'Capítulo 8 · Tóquio',
+        done: false,
+      };
+    }
   } else if (s === '4_2_base_secreta') {
     primary = {
       id: 'ch4_scene2_secret_base',
@@ -1440,8 +1628,17 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
       chapterLabel: 'Rua das Cerejeiras',
       done: false,
     },
-    ...(input.overworldUnlocked || input.chapter5Completed
+    ...(input.overworldUnlocked || input.chapter5Completed || input.chapter6Completed
       ? [
+          {
+            id: 'side_rf_specialists',
+            title: 'Especialistas da Fonte Rubra',
+            hint: input.specialistsUnlocked
+              ? 'Sky, Brandon, Timmy e Riven desbloqueados na Seleção de Equipe e como líderes!'
+              : 'Vença os 3 treinos da Arena da Fonte Rubra para desbloquear os 4 Especialistas e obter a Chave de Luz da Fonte Rubra.',
+            chapterLabel: 'Fonte Rubra',
+            done: Boolean(input.specialistsUnlocked),
+          },
           {
             id: 'side_ch5_nephrite',
             title: 'A Sombra de Nephrite (Alfea)',
@@ -1450,6 +1647,52 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
               : 'Vença a emboscada de Nephrite no Pátio Externo de Alfea com Tuxedo Mask como Aliado Convidado.',
             chapterLabel: 'Capítulo 5',
             done: Boolean(input.chapter5Completed),
+          },
+          {
+            id: 'side_ch6_rainbow',
+            title: 'Os 7 Cristais Arco-Íris (Tóquio)',
+            hint: input.chapter6Completed
+              ? 'Tuxedo Mask desbloqueado permanentemente e Chave de Luz de Tóquio obtida!'
+              : 'Após o Capítulo 5, ative os Cristais Arco-Íris no Parque de Tóquio para desbloquear Tuxedo Mask.',
+            chapterLabel: 'Capítulo 6',
+            done: Boolean(input.chapter6Completed),
+          },
+          {
+            id: 'side_light_keys',
+            title: 'As 3 Chaves de Luz (Torre Nebulosa)',
+            hint: 'Chave 1: Guardião Corrompido (Floresta Negra) · Chave 2: Treino com Sky/Brandon (Fonte Rubra) · Chave 3: Faragonda (Escritório de Alfea).',
+            chapterLabel: 'Torre Nebulosa',
+            done:
+              (typeof input.lightKeysCount === 'number'
+                ? input.lightKeysCount
+                : (input.defeatedBossIds?.includes('floresta_boss_guardiao') ? 1 : 0) +
+                  (input.specialistsUnlocked ? 1 : 0) +
+                  (input.faragondaKeyCollected ? 1 : 0)) >= 3,
+            progressText: `${
+              typeof input.lightKeysCount === 'number'
+                ? input.lightKeysCount
+                : (input.defeatedBossIds?.includes('floresta_boss_guardiao') ? 1 : 0) +
+                  (input.specialistsUnlocked ? 1 : 0) +
+                  (input.faragondaKeyCollected ? 1 : 0)
+            }/3`,
+          },
+          {
+            id: 'side_ch7_mirta_zoisite',
+            title: 'Invasão à Torre Nebulosa (Mirta & Zoisite)',
+            hint: input.chapter7Completed
+              ? 'Zoisite foi derrotado e a Semente estilhaçada! Icy recuou com Kunzite enquanto os Cristais Arco-Íris apontam para Tóquio (Cap. 8).'
+              : 'Entre no Laboratório de Alquimia para ouvir o segredo de Mirta e enfrente Zoisite e Icy na Câmara do Coração!',
+            chapterLabel: 'Capítulo 7',
+            done: Boolean(input.chapter7Completed),
+          },
+          {
+            id: 'side_mirta_secret',
+            title: 'O Segredo de Mirta (Aliada Secreta)',
+            hint: input.mirtaUnlocked
+              ? 'Mirta foi purificada e desbloqueada como Ilusionista jogável na Seleção de Equipe!'
+              : 'Flora recolheu Mirta em forma de abóbora para Alfea. Conclua a missão secundária futura para purificá-la e recrutá-la!',
+            chapterLabel: 'Secundária · Alfea',
+            done: Boolean(input.mirtaUnlocked),
           },
         ]
       : []),

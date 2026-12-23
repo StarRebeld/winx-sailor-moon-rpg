@@ -37,7 +37,10 @@ export type OverworldMapId =
   | 'interior_fonte_rubra'
   | 'loja_magix'
   | 'floresta_negra'
-  | 'torre_nebulosa';
+  | 'torre_nebulosa'
+  | 'corredor_torre_nebulosa'
+  | 'coracao_torre_nebulosa'
+  | 'laboratorio_torre_nebulosa';
 
 export type OverworldHeroId =
   | 'bunny'
@@ -51,6 +54,10 @@ export type OverworldHeroId =
   | 'tecna'
   | 'musa';
 
+export type OverworldSpecialistLeaderId = 'brandon' | 'sky' | 'timmy' | 'riven';
+
+export type OverworldLeaderId = OverworldHeroId | OverworldSpecialistLeaderId;
+
 export interface OverworldHeroDef {
   id: OverworldHeroId;
   templateId: string;
@@ -58,6 +65,19 @@ export interface OverworldHeroDef {
   shortName: string;
   series: 'Sailor Moon' | 'Winx';
   accentColor: string;
+  source:
+    | { kind: 'explore4x4'; cacheKey: string }
+    | { kind: 'cb'; sheet: 1 | 2; row: number; idleCol: number; walkCols: [number, number] };
+}
+
+export interface OverworldLeaderDef {
+  id: OverworldLeaderId;
+  templateId: string;
+  name: string;
+  shortName: string;
+  series: 'Sailor Moon' | 'Winx' | 'Especialistas';
+  accentColor: string;
+  requiresSpecialistsUnlocked?: boolean;
   source:
     | { kind: 'explore4x4'; cacheKey: string }
     | { kind: 'cb'; sheet: 1 | 2; row: number; idleCol: number; walkCols: [number, number] };
@@ -161,6 +181,64 @@ export const OVERWORLD_HEROES: readonly OverworldHeroDef[] = [
   },
 ] as const;
 
+/**
+ * Os 4 Especialistas da Fonte Rubra liberados como líderes de exploração livre
+ * após concluir o desafio da Arena da Fonte Rubra (desbloqueio permanente).
+ */
+export const OVERWORLD_SPECIALIST_LEADERS: readonly OverworldLeaderDef[] = [
+  {
+    id: 'brandon',
+    templateId: 'brandon',
+    name: 'Brandon',
+    shortName: 'Brandon',
+    series: 'Especialistas',
+    accentColor: '#34D399',
+    requiresSpecialistsUnlocked: true,
+    source: { kind: 'explore4x4', cacheKey: 'explore_4x4_brandon' },
+  },
+  {
+    id: 'sky',
+    templateId: 'sky',
+    name: 'Sky',
+    shortName: 'Sky',
+    series: 'Especialistas',
+    accentColor: '#38BDF8',
+    requiresSpecialistsUnlocked: true,
+    source: { kind: 'explore4x4', cacheKey: 'explore_4x4_sky' },
+  },
+  {
+    id: 'timmy',
+    templateId: 'timmy',
+    name: 'Timmy',
+    shortName: 'Timmy',
+    series: 'Especialistas',
+    accentColor: '#60A5FA',
+    requiresSpecialistsUnlocked: true,
+    source: { kind: 'explore4x4', cacheKey: 'explore_4x4_timmy' },
+  },
+  {
+    id: 'riven',
+    templateId: 'riven',
+    name: 'Riven',
+    shortName: 'Riven',
+    series: 'Especialistas',
+    accentColor: '#C084FC',
+    requiresSpecialistsUnlocked: true,
+    source: { kind: 'explore4x4', cacheKey: 'explore_4x4_riven' },
+  },
+] as const;
+
+export const ALL_OVERWORLD_LEADERS: readonly OverworldLeaderDef[] = [
+  ...OVERWORLD_HEROES,
+  ...OVERWORLD_SPECIALIST_LEADERS,
+];
+
+export function getAvailableOverworldLeaders(specialistsUnlocked: boolean): OverworldLeaderDef[] {
+  return specialistsUnlocked
+    ? [...ALL_OVERWORLD_LEADERS]
+    : [...OVERWORLD_HEROES];
+}
+
 export interface OverworldRect {
   x: number;
   y: number;
@@ -176,6 +254,8 @@ export interface OverworldWarpZone extends OverworldRect {
   spawnY: number;
   spawnDir: Direction;
   indicator: 'up' | 'down' | 'left' | 'right' | 'portal';
+  /** When true, warp is hidden/blocked until all 3 Light Keys unseal Cloud Tower gates */
+  requiresCloudTowerUnsealed?: boolean;
 }
 
 export type OverworldInteractKind =
@@ -188,12 +268,15 @@ export type OverworldInteractKind =
   | 'shop'
   | 'red_fountain_mission'
   | 'ch5_act1_ring'
-  | 'ch5_ambush';
+  | 'ch5_ambush'
+  | 'ch6_rainbow_crystals'
+  | 'ch7_act1_mirta'
+  | 'ch7_act2_zoisite';
 
 export interface OverworldNpcPlacement {
   id: string;
   name: string;
-  sheet: 'alfea_staff' | 'specialists' | 'explore4x4' | 'cb' | 'magix_npcs';
+  sheet: 'alfea_staff' | 'specialists' | 'explore4x4' | 'cb' | 'magix_npcs' | 'ch7_mirta';
   row: number;
   idleCol: number;
   talkCol: number;
@@ -208,8 +291,10 @@ export interface OverworldNpcPlacement {
   cbSheet?: 1 | 2;
   /** Optional facing direction for 4x4 civil NPCs */
   facing?: Direction;
-  /** Optional hero id — hides this NPC when the player is currently leading as that heroine */
-  hideWhenLeaderId?: OverworldHeroId;
+  /** Optional leader id — hides this NPC when the player is currently leading as that character */
+  hideWhenLeaderId?: OverworldLeaderId;
+  /** Optional clear visual marker rendered above this NPC */
+  questMarker?: 'gold_excl' | 'red_swords' | 'green_plus' | 'blue_dollar';
 }
 
 export interface OverworldInteractable {
@@ -442,6 +527,16 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         speakerName: 'Círculo de Cristais',
         text: 'As pedras rúnicas pulsam em azul e violeta, mantendo estável a ponte dimensional entre Tóquio e a Praça Central de Magix!',
       },
+      {
+        id: 'ch6_tokyo_crystals',
+        label: 'Cap. 6 · Cristais Arco-Íris',
+        x: 760,
+        y: 292,
+        radius: 82,
+        kind: 'ch6_rainbow_crystals',
+        speakerName: 'Os Sete Cristais Arco-Íris',
+        text: 'Os 7 Cristais Arco-Íris vibram diante do portal de Tóquio! Conclua o Capítulo 5 para liberar o confronto e conquistar a Chave de Luz de Tóquio.',
+      },
     ],
     monsters: [
       {
@@ -563,7 +658,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 82,
         kind: 'dialogue',
         speakerName: 'Cidadã de Magix',
-        text: 'Sejam bem-vindas à Praça Central! Dizem que para abrir o portão da Torre Nebulosa vocês precisarão reunir as 3 Chaves de Luz ocultas entre Tóquio, a Floresta Negra e a Fonte Rubra. Tenham cuidado com os monstros da Floresta Negra a leste — e desçam ao sul para treinar com os Especialistas da Fonte Rubra antes de avançar!',
+        text: 'Sejam bem-vindas à Praça Central! Para abrir o portão da Torre Nebulosa vocês precisam das 3 Chaves de Luz: derrotem o Guardião Corrompido na Floresta Negra (leste), vençam Sky e Brandon na Fonte Rubra (sul) e falem com Faragonda no Escritório de Alfea (norte)!',
       },
     ],
     npcs: [
@@ -733,7 +828,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 78,
         kind: 'rest',
         speakerName: 'Diretora Faragonda',
-        text: 'Minhas queridas alunas e Guardiãs! Recuperei 100% do HP e MP de todo o grupo gratuitamente. Para quebrar a barreira roxa da Torre Nebulosa, vocês precisarão investigar os 3 Selos das Trevas espalhados entre Tóquio, a Floresta Negra e a Fonte Rubra. Conversem com os Especialistas e preparem seus itens em Magix!',
+        text: 'Minhas queridas alunas e Guardiãs! Recuperei 100% do HP e MP de todo o grupo gratuitamente. Para quebrar a barreira roxa da Torre Nebulosa, venham falar comigo no meu Escritório (subindo pelo Salão Principal) para receber a Chave de Luz 3, vençam o treino na Fonte Rubra e derrotem o Guardião na Floresta Negra!',
       },
       {
         id: 'alfea_griselda',
@@ -950,7 +1045,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 96,
         kind: 'rest',
         speakerName: 'Diretora Faragonda',
-        text: 'Sejam sempre bem-vindas ao meu escritório! Restaurei gratuitamente 100% do HP e MP de todo o grupo. Lembrem-se: para quebrar a barreira roxa da Torre Nebulosa, é essencial investigar os 3 Selos das Trevas em Tóquio, na Floresta Negra e na Fonte Rubra!',
+        text: 'Sejam bem-vindas ao meu escritório! Restaurei gratuitamente 100% do HP e MP de todo o grupo. Como prova da confiança de Alfea, confio a vocês a Chave de Luz 3! Com ela, a chave da Floresta Negra e a da Fonte Rubra, os Portões da Torre Nebulosa se abrirão!',
       },
       {
         id: 'escritorio_griselda_npc',
@@ -1326,13 +1421,13 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     interactables: [
       {
         id: 'fonte_arena_mission',
-        label: 'Arena dos Especialistas',
+        label: 'Sky & Brandon · Arena',
         x: 640,
         y: 410,
-        radius: 105,
+        radius: 145,
         kind: 'red_fountain_mission',
-        speakerName: 'Sky · Arena da Fonte Rubra',
-        text: 'Conclua os 3 treinos de sincronia contra os Especialistas para desbloquear Sky, Brandon, Timmy e Riven como aliados permanentes!',
+        speakerName: 'Sky & Brandon · Arena da Fonte Rubra',
+        text: 'Quer testar sua formação em um treino tático amistoso 10×6 contra mim, Brandon, Timmy e Riven? Se vencerem, entregaremos a Chave de Luz 2 e estaremos todos prontos para lutar ao seu lado!',
       },
       {
         id: 'fonte_ship',
@@ -1357,6 +1452,8 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         y: 382,
         displayHeight: 88,
         labelColor: '#7DD3FC',
+        hideWhenLeaderId: 'sky',
+        questMarker: 'red_swords',
       },
       {
         id: 'npc_brandon_rf',
@@ -1370,6 +1467,8 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         displayHeight: 88,
         flipX: true,
         labelColor: '#6EE7B7',
+        hideWhenLeaderId: 'brandon',
+        questMarker: 'red_swords',
       },
     ],
     monsters: [],
@@ -1486,6 +1585,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         y: 306,
         displayHeight: 86,
         labelColor: '#93C5FD',
+        hideWhenLeaderId: 'timmy',
       },
       {
         id: 'npc_riven_rf',
@@ -1499,6 +1599,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         displayHeight: 88,
         flipX: true,
         labelColor: '#F0ABFC',
+        hideWhenLeaderId: 'riven',
       },
     ],
     monsters: [],
@@ -1632,6 +1733,20 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         spawnDir: 'left',
         indicator: 'left',
       },
+      {
+        id: 'torre_to_corredor',
+        label: 'Interior da Torre',
+        x: 685,
+        y: 238,
+        w: 130,
+        h: 42,
+        targetMap: 'corredor_torre_nebulosa',
+        spawnX: 640,
+        spawnY: 530,
+        spawnDir: 'up',
+        indicator: 'up',
+        requiresCloudTowerUnsealed: true,
+      },
     ],
     interactables: [
       {
@@ -1672,7 +1787,257 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
       },
     ],
     sealedBarrier: { x: 678, y: 196, w: 146, h: 78 },
-    miniPos: { x: 92, y: 52 },
+    miniPos: { x: 88, y: 52 },
+  },
+
+  corredor_torre_nebulosa: {
+    id: 'corredor_torre_nebulosa',
+    name: 'Corredor Orgânico · Torre Nebulosa',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_corredor_torre_nebulosa,
+    ambient: 'cloud_tower',
+    defaultSpawn: { x: 640, y: 530, dir: 'up' },
+    walkBounds: { x: 108, y: 120, w: 1076, h: 550 },
+    collisions: [
+      { x: 0, y: 0, w: 560, h: 245 },       // Parede superior esquerda, vitral e estandarte
+      { x: 720, y: 0, w: 560, h: 245 },     // Parede superior direita, vitral e estandarte
+      { x: 0, y: 245, w: 138, h: 475 },     // Parede esquerda e cristais roxos
+      { x: 1142, y: 245, w: 138, h: 18 },   // Borda direita acima do portal roxo
+      { x: 1138, y: 370, w: 142, h: 350 },  // Parede direita abaixo do portal roxo e cristais
+      { x: 0, y: 586, w: 558, h: 134 },     // Balaustrada inferior esquerda
+      { x: 722, y: 586, w: 558, h: 134 },   // Balaustrada inferior direita
+    ],
+    warps: [
+      {
+        id: 'corredor_to_torre',
+        label: 'Portões da Torre',
+        x: 568,
+        y: 598,
+        w: 144,
+        h: 68,
+        targetMap: 'torre_nebulosa',
+        spawnX: 750,
+        spawnY: 325,
+        spawnDir: 'down',
+        indicator: 'down',
+      },
+      {
+        id: 'corredor_to_lab',
+        label: 'Laboratório de Alquimia',
+        x: 572,
+        y: 128,
+        w: 136,
+        h: 72,
+        targetMap: 'laboratorio_torre_nebulosa',
+        spawnX: 640,
+        spawnY: 535,
+        spawnDir: 'up',
+        indicator: 'up',
+      },
+      {
+        id: 'corredor_to_coracao',
+        label: 'Câmara do Coração',
+        x: 1100,
+        y: 266,
+        w: 80,
+        h: 96,
+        targetMap: 'coracao_torre_nebulosa',
+        spawnX: 195,
+        spawnY: 345,
+        spawnDir: 'right',
+        indicator: 'portal',
+      },
+    ],
+    interactables: [
+      {
+        id: 'corredor_banner_info',
+        label: 'Selo da Torre',
+        x: 340,
+        y: 288,
+        radius: 76,
+        kind: 'dialogue',
+        speakerName: 'Corredor Orgânico da Torre Nebulosa',
+        text: 'As raízes vivas desta torre pulsam com magia roxa e esmeralda. A escadaria verde ao norte leva ao Laboratório de Alquimia; o portal roxo à direita conduz à Câmara do Coração.',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 88, y: 34 },
+  },
+
+  coracao_torre_nebulosa: {
+    id: 'coracao_torre_nebulosa',
+    name: 'Câmara do Coração · Torre Nebulosa',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_coracao_torre_nebulosa,
+    ambient: 'cloud_tower',
+    defaultSpawn: { x: 195, y: 345, dir: 'right' },
+    walkBounds: { x: 52, y: 185, w: 1170, h: 400 },
+    collisions: [
+      { x: 472, y: 0, w: 336, h: 282 },     // Pedestal e degraus do Coração da Torre Nebulosa
+      { x: 402, y: 0, w: 72, h: 248 },      // Coluna esquerda com vidro verde
+      { x: 806, y: 0, w: 72, h: 248 },      // Coluna direita com vidro verde
+      { x: 0, y: 0, w: 402, h: 224 },       // Parede superior esquerda
+      { x: 878, y: 0, w: 402, h: 224 },     // Parede superior direita
+      { x: 196, y: 205, w: 108, h: 72 },    // Pedestal de cristal roxo sup-esq
+      { x: 974, y: 205, w: 108, h: 72 },    // Pedestal de cristal roxo sup-dir
+      { x: 1138, y: 292, w: 142, h: 158 },  // Pedestal de cristal na parede direita
+      { x: 1192, y: 0, w: 88, h: 720 },     // Parede direita externa
+      { x: 0, y: 0, w: 108, h: 278 },       // Parede esquerda acima do portal roxo
+      { x: 0, y: 418, w: 108, h: 302 },     // Parede esquerda abaixo do portal roxo
+      { x: 0, y: 562, w: 1280, h: 158 },    // Balaustrada e cristais inferiores
+    ],
+    warps: [
+      {
+        id: 'coracao_to_corredor',
+        label: 'Corredor Orgânico',
+        x: 56,
+        y: 284,
+        w: 88,
+        h: 128,
+        targetMap: 'corredor_torre_nebulosa',
+        spawnX: 1048,
+        spawnY: 315,
+        spawnDir: 'left',
+        indicator: 'portal',
+      },
+    ],
+    interactables: [
+      {
+        id: 'coracao_cristal_altar',
+        label: 'Coração da Torre Nebulosa',
+        x: 640,
+        y: 316,
+        radius: 92,
+        kind: 'dialogue',
+        speakerName: 'Coração da Torre Nebulosa',
+        text: 'O cristal central suspenso vibra com energia arcana ancestral! Todo o salão do selo no chão está livre para grandes confrontos táticos 10×6.',
+      },
+      {
+        id: 'ch7_heart_zoisite',
+        label: 'Emboscada de Zoisite (Cap. 7)',
+        x: 640,
+        y: 416,
+        radius: 118,
+        kind: 'ch7_act2_zoisite',
+        speakerName: 'Zoisite & Icy',
+        text: 'Zoisite e Icy aguardam no selo central com uma Gárgula e um Espectro Sombrio!',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 96, y: 22 },
+  },
+
+  laboratorio_torre_nebulosa: {
+    id: 'laboratorio_torre_nebulosa',
+    name: 'Laboratório de Alquimia · Torre Nebulosa',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_laboratorio_torre_nebulosa,
+    ambient: 'cloud_tower',
+    defaultSpawn: { x: 640, y: 535, dir: 'up' },
+    walkBounds: { x: 48, y: 155, w: 1184, h: 515 },
+    collisions: [
+      { x: 480, y: 0, w: 320, h: 242 },     // Caldeirão central e pedestais de orbe roxo
+      { x: 0, y: 0, w: 480, h: 196 },       // Estantes de poções e cristais sup-esq
+      { x: 800, y: 0, w: 480, h: 196 },     // Estantes de poções e cristais sup-dir
+      { x: 118, y: 208, w: 222, h: 72 },    // Mesa de alquimia sup-esq
+      { x: 942, y: 208, w: 222, h: 72 },    // Mesa de alquimia sup-dir
+      { x: 0, y: 266, w: 92, h: 168 },      // Cápsula verde esquerda
+      { x: 1188, y: 266, w: 92, h: 168 },   // Cápsula verde direita
+      { x: 102, y: 368, w: 198, h: 86 },    // Mesa de alquimia e banquinho centro-esq
+      { x: 1018, y: 368, w: 198, h: 86 },   // Mesa de alquimia e banquinho centro-dir
+      { x: 0, y: 468, w: 106, h: 252 },     // Prateleira inferior esquerda
+      { x: 1174, y: 468, w: 106, h: 252 },  // Prateleira inferior direita
+      { x: 0, y: 594, w: 558, h: 126 },     // Balaustrada inferior esquerda
+      { x: 722, y: 594, w: 558, h: 126 },   // Balaustrada inferior direita
+    ],
+    warps: [
+      {
+        id: 'lab_to_corredor',
+        label: 'Corredor Orgânico',
+        x: 568,
+        y: 604,
+        w: 144,
+        h: 62,
+        targetMap: 'corredor_torre_nebulosa',
+        spawnX: 640,
+        spawnY: 265,
+        spawnDir: 'down',
+        indicator: 'down',
+      },
+    ],
+    interactables: [
+      {
+        id: 'ch7_lab_mirta',
+        label: 'Falar com Mirta (Cap. 7)',
+        x: 500,
+        y: 392,
+        radius: 92,
+        kind: 'ch7_act1_mirta',
+        speakerName: 'Mirta',
+        text: 'Rápido, antes que Icy nos veja! Tenho um aviso urgente sobre a emboscada na Câmara do Coração!',
+      },
+      {
+        id: 'lab_caldeirao_info',
+        label: 'Caldeirão Alquímico',
+        x: 640,
+        y: 284,
+        radius: 88,
+        kind: 'dialogue',
+        speakerName: 'Caldeirão das Bruxas',
+        text: 'Vapores esmeralda sobem do caldeirão marcado pela lua crescente. As poções aqui misturam energia da Torre Nebulosa com essências dimensionais.',
+      },
+      {
+        id: 'lab_mesa_info',
+        label: 'Grimório de Alquimia',
+        x: 356,
+        y: 392,
+        radius: 74,
+        kind: 'dialogue',
+        speakerName: 'Grimório das Bruxas',
+        text: 'Páginas abertas revelam fórmulas para energizar o Coração da Torre Nebulosa e proteger os selos arcanos do salão principal.',
+      },
+      {
+        id: 'lab_bau_alquimia',
+        label: 'Baú Alquímico',
+        x: 964,
+        y: 536,
+        radius: 76,
+        kind: 'chest',
+        speakerName: 'Baú do Laboratório',
+        text: 'Você encontrou 180 moedas e 1 Elixir Completo guardados no Laboratório de Alquimia!',
+        chestCoins: 180,
+        chestItemName: 'Elixir Completo',
+        chestItems: [
+          {
+            id: 'elixir_completo',
+            name: 'Elixir Completo',
+            quantity: 1,
+            healHp: 120,
+            healMp: 80,
+            purifies: true,
+            iconKey: 'cereais',
+            description: 'Restaura +120 HP e +80 MP (cura total e purifica debuffs).',
+          },
+        ],
+      },
+    ],
+    npcs: [
+      {
+        id: 'npc_mirta_lab',
+        name: 'Mirta',
+        sheet: 'ch7_mirta',
+        row: 0,
+        idleCol: 0,
+        talkCol: 2,
+        x: 500,
+        y: 392,
+        displayHeight: 82,
+        labelColor: '#FDBA74',
+        questMarker: 'gold_excl',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 82, y: 18 },
   },
 };
 
@@ -1682,12 +2047,23 @@ function rectsOverlap(a: OverworldRect, b: OverworldRect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+export interface WalkabilityOptions {
+  /** When true, removes the Cloud Tower purple barrier collision after gathering all 3 Light Keys */
+  cloudTowerUnsealed?: boolean;
+}
+
+export function isCloudTowerBarrierCollision(map: OverworldMapDef, col: OverworldRect): boolean {
+  if (map.id !== 'torre_nebulosa') return false;
+  return col.x === 665 && col.y === 180 && col.w === 170 && col.h === 98;
+}
+
 export function isPointWalkable(
   map: OverworldMapDef,
   x: number,
   y: number,
   halfW = 14,
-  halfH = 10
+  halfH = 10,
+  options?: WalkabilityOptions
 ): boolean {
   const box: OverworldRect = { x: x - halfW, y: y - halfH, w: halfW * 2, h: halfH * 2 };
   const b = map.walkBounds;
@@ -1695,6 +2071,9 @@ export function isPointWalkable(
     return false;
   }
   for (const col of map.collisions) {
+    if (options?.cloudTowerUnsealed && isCloudTowerBarrierCollision(map, col)) {
+      continue;
+    }
     if (rectsOverlap(box, col)) return false;
   }
   return true;
@@ -1705,14 +2084,15 @@ export function clampAndSlideMovement(
   curX: number,
   curY: number,
   dx: number,
-  dy: number
+  dy: number,
+  options?: WalkabilityOptions
 ): { x: number; y: number } {
   let nextX = curX;
   let nextY = curY;
-  if (isPointWalkable(map, curX + dx, curY)) {
+  if (isPointWalkable(map, curX + dx, curY, 14, 10, options)) {
     nextX = curX + dx;
   }
-  if (isPointWalkable(map, nextX, curY + dy)) {
+  if (isPointWalkable(map, nextX, curY + dy, 14, 10, options)) {
     nextY = curY + dy;
   }
   return { x: nextX, y: nextY };

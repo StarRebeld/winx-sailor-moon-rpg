@@ -32,8 +32,8 @@ function toPublicPath(assetUrl: string): string {
   return path.join('public', assetUrl.replace(/^\.\//, ''));
 }
 
-test('All 14 official 16:9 overworld backdrop assets exist on disk', () => {
-  assert.equal(Object.keys(OVERWORLD_MAP_ASSETS).length, 14);
+test('All 17 official 16:9 overworld backdrop assets exist on disk', () => {
+  assert.equal(Object.keys(OVERWORLD_MAP_ASSETS).length, 17);
   for (const [key, url] of Object.entries(OVERWORLD_MAP_ASSETS)) {
     const filePath = toPublicPath(url);
     assert.equal(fs.existsSync(filePath), true, `Missing overworld map ${key}: ${filePath}`);
@@ -100,6 +100,50 @@ test('Realistic collision keeps water, buildings, and sealed Cloud Tower gate bl
   // Sliding movement keeps player against barrier instead of sticking/tunneling
   const slid = clampAndSlideMovement(tower, 750, 290, 20, -40);
   assert.ok(slid.y >= 280, 'Player must not clip into Cloud Tower sealed gate');
+});
+
+test('Cloud Tower 3 interior maps connect bidirectionally with realistic obstacle collisions', () => {
+  const tower = OVERWORLD_MAPS.torre_nebulosa;
+  const corridor = OVERWORLD_MAPS.corredor_torre_nebulosa;
+  const heart = OVERWORLD_MAPS.coracao_torre_nebulosa;
+  const lab = OVERWORLD_MAPS.laboratorio_torre_nebulosa;
+
+  // Exterior gate warp opens only once 3/3 Light Keys unseal Cloud Tower
+  const gateWarp = tower.warps.find((w) => w.id === 'torre_to_corredor');
+  assert.ok(gateWarp && gateWarp.requiresCloudTowerUnsealed === true);
+  assert.equal(gateWarp.targetMap, 'corredor_torre_nebulosa');
+
+  // Corridor warps: bottom -> exterior, top green stairs -> lab, right purple portal -> heart
+  assert.equal(corridor.warps.find((w) => w.id === 'corredor_to_torre')?.targetMap, 'torre_nebulosa');
+  assert.equal(corridor.warps.find((w) => w.id === 'corredor_to_lab')?.targetMap, 'laboratorio_torre_nebulosa');
+  assert.equal(corridor.warps.find((w) => w.id === 'corredor_to_coracao')?.targetMap, 'coracao_torre_nebulosa');
+  assert.equal(isPointWalkable(corridor, 640, 400), true, 'Corridor stone floor must be walkable');
+  assert.equal(isPointWalkable(corridor, 260, 160), false, 'Corridor upper wall must block');
+  assert.equal(isPointWalkable(corridor, 1110, 315), true, 'Corridor right purple portal must be reachable');
+
+  // Heart Chamber: left purple portal returns to corridor, center seal open, crystal pedestal & columns block
+  const heartBack = heart.warps.find((w) => w.id === 'coracao_to_corredor');
+  assert.equal(heartBack?.targetMap, 'corredor_torre_nebulosa');
+  assert.equal(isPointWalkable(heart, 640, 420), true, 'Heart Chamber arcane seal center must stay open for 10x6 battles');
+  assert.equal(isPointWalkable(heart, 640, 200), false, 'Cloud Tower Heart crystal pedestal must block');
+  assert.equal(isPointWalkable(heart, 250, 240), false, 'Left purple crystal pedestal must block');
+  assert.equal(isPointWalkable(heart, 1020, 240), false, 'Right purple crystal pedestal must block');
+  assert.equal(isPointWalkable(heart, 438, 200), false, 'Top-left green glass column must block');
+  assert.equal(isPointWalkable(heart, 842, 200), false, 'Top-right green glass column must block');
+
+  // Alchemy Lab: bottom door returns to corridor stairs, cauldron/tables/capsules block, corridors walkable
+  const labBack = lab.warps.find((w) => w.id === 'lab_to_corredor');
+  assert.equal(labBack?.targetMap, 'corredor_torre_nebulosa');
+  assert.equal(isPointWalkable(lab, 640, 200), false, 'Central cauldron must block');
+  assert.equal(isPointWalkable(lab, 220, 240), false, 'Upper-left alchemy table must block');
+  assert.equal(isPointWalkable(lab, 1050, 240), false, 'Upper-right alchemy table must block');
+  assert.equal(isPointWalkable(lab, 60, 340), false, 'Left green glass capsule must block');
+  assert.equal(isPointWalkable(lab, 1220, 340), false, 'Right green glass capsule must block');
+  assert.equal(isPointWalkable(lab, 200, 410), false, 'Mid-left alchemy desk must block');
+  assert.equal(isPointWalkable(lab, 1110, 410), false, 'Mid-right alchemy desk must block');
+  assert.equal(isPointWalkable(lab, 640, 400), true, 'Lab central corridor must be free');
+  assert.equal(isPointWalkable(lab, 220, 325), true, 'Gap between left alchemy tables must be walkable');
+  assert.equal(isPointWalkable(lab, 964, 536), true, 'Alchemy chest position must be walkable');
 });
 
 test('Patrolling monsters and 10x6 tactical encounters generate valid Forest & Cloud Tower battles', () => {
@@ -175,11 +219,11 @@ test('Alfea College 4 interior maps connect bidirectionally with chests, NPCs, r
   assert.equal(eter?.quantity, 2, '1 ether in dormitorio + 1 in pocoes = 2');
   assert.equal(elixir?.quantity, 1, '1 elixir in escritorio = 1');
 
-  // Escritório: Faragonda heals (rest) + mentions 3 Selos das Trevas, Griselda gives tactical tips
+  // Escritório: Faragonda heals (rest) + grants Chave de Luz 3, Griselda gives tactical tips
   const faragonda = escritorio.interactables.find((it) => it.id === 'escritorio_faragonda_npc');
   const griselda = escritorio.interactables.find((it) => it.id === 'escritorio_griselda_npc');
   assert.equal(faragonda?.kind, 'rest');
-  assert.match(faragonda?.text ?? '', /3 Selos das Trevas/);
+  assert.match(faragonda?.text ?? '', /Chave de Luz 3/);
   assert.ok(griselda && griselda.kind === 'dialogue');
   assert.ok(escritorio.npcs?.some((n) => n.name === 'Faragonda' && n.sheet === 'alfea_staff'));
   assert.ok(escritorio.npcs?.some((n) => n.name === 'Griselda' && n.sheet === 'alfea_staff'));
@@ -232,12 +276,12 @@ test('Magix NPCs (Shopkeeper & Citizen) register 2x2 green-screen sheet with cya
     ['Poção de Vida', 'Éter de Magix', 'Elixir Completo', 'Amuleto Purificador']
   );
 
-  // Citizen dialogue covers 3 Chaves de Luz, Floresta Negra, and Especialistas da Fonte Rubra
+  // Citizen dialogue covers 3 Chaves de Luz, Floresta Negra, Fonte Rubra, and Alfea
   const citizen = praca.interactables.find((it) => it.id === 'magix_citizen_info');
   assert.equal(citizen?.kind, 'dialogue');
   assert.match(citizen?.text ?? '', /3 Chaves de Luz/);
   assert.match(citizen?.text ?? '', /Floresta Negra/);
-  assert.match(citizen?.text ?? '', /Especialistas da Fonte Rubra/);
+  assert.match(citizen?.text ?? '', /Fonte Rubra/);
   assert.equal(findNearbyInteractable(praca, cidadaNpc.x, cidadaNpc.y)?.id, 'magix_citizen_info');
   // Must stay distinct from the central fountain rest point
   assert.equal(findNearbyInteractable(praca, 640, 452)?.id, 'magix_fountain_info');

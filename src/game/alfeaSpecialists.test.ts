@@ -93,10 +93,18 @@ test('Alfea, Red Fountain, Magix Shop, and Hikawa Sacred Flame placements exist 
   assert.equal(createGriseldaUnit().templateId, 'griselda');
 
   const rf = OVERWORLD_MAPS.fonte_rubra;
-  assert.ok(rf.interactables.some((i) => i.kind === 'red_fountain_mission'));
+  const arenaTrigger = rf.interactables.find((i) => i.kind === 'red_fountain_mission');
+  assert.ok(arenaTrigger, 'Missing red_fountain_mission trigger in fonte_rubra');
   assert.ok(rf.warps.some((w) => w.targetMap === 'interior_fonte_rubra'));
   for (const name of ['Sky', 'Brandon']) {
-    assert.ok(rf.npcs?.some((n) => n.name === name && n.sheet === 'specialists'));
+    const npc = rf.npcs?.find((n) => n.name === name && n.sheet === 'specialists');
+    assert.ok(npc, `Missing ${name} NPC in fonte_rubra`);
+    assert.equal(npc.questMarker, 'red_swords', `${name} should display red crossed-swords marker`);
+    const dist = Math.hypot(npc.x - arenaTrigger.x, npc.y - arenaTrigger.y);
+    assert.ok(
+      dist <= arenaTrigger.radius,
+      `${name} (${npc.x},${npc.y}) is outside arena trigger radius ${arenaTrigger.radius} (dist=${dist.toFixed(1)})`
+    );
   }
 
   const rfInterior = OVERWORLD_MAPS.interior_fonte_rubra;
@@ -123,11 +131,18 @@ test('Red Fountain 3-stage Arena Challenge builds valid opponent teams', () => {
   const allies = [
     buildOverworldHeroUnit('bunny', 0, 0, progress),
     buildOverworldHeroUnit('bloom', 0, 1, progress),
+    buildOverworldHeroUnit('rei', 0, 2, progress),
+    buildOverworldHeroUnit('musa', 0, 3, progress),
   ];
   const arenaUnits = createRedFountainArenaUnits(RED_FOUNTAIN_MISSIONS[2], allies);
-  assert.equal(arenaUnits.filter((u) => u.faction === 'ally').length, 2);
-  assert.equal(arenaUnits.filter((u) => u.faction === 'enemy').length, 4);
-  assert.ok(arenaUnits.some((u) => u.faction === 'enemy' && u.isBoss && u.templateId === 'sky'));
+  assert.equal(arenaUnits.filter((u) => u.faction === 'ally').length, 4);
+  const opponents = arenaUnits.filter((u) => u.faction === 'enemy');
+  assert.equal(opponents.length, 4);
+  assert.deepEqual(
+    opponents.map((u) => u.templateId),
+    ['sky', 'brandon', 'timmy', 'riven']
+  );
+  assert.ok(opponents.some((u) => u.isBoss && u.templateId === 'sky'));
 });
 
 test('Magix Magic Shop purchases items with coins and purifying items cleanse debuffs', () => {

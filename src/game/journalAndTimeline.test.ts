@@ -99,8 +99,8 @@ test('computeProjectedTurnOrder projects 6 real SPD turns, responds to buffs/deb
   assert.ok(stormyCount >= 2, `Expected fast Stormy to repeat in 6 slots, got ${stormyCount}`);
 });
 
-test('Journal codex has all 20 Season 1 characters with ZERO Queen Beryl spoilers and 9 tactical status guides', () => {
-  assert.equal(JOURNAL_CHARACTERS.length, 20);
+test('Journal codex has all 21 characters with ZERO Queen Beryl spoilers and 9 tactical status guides', () => {
+  assert.equal(JOURNAL_CHARACTERS.length, 21);
   const expectedIds = [
     'galaxia',
     'sailor_moon',
@@ -122,6 +122,7 @@ test('Journal codex has all 20 Season 1 characters with ZERO Queen Beryl spoiler
     'mayumi_osaka',
     'sailor_mars',
     'musa_winx',
+    'mirta',
   ];
   assert.deepEqual(
     JOURNAL_CHARACTERS.map((c) => c.id),
@@ -212,7 +213,7 @@ test('Journal missions and codex unlock progression accurately across Prologue t
 });
 
 test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, and progressive unlocks', () => {
-  assert.equal(JOURNAL_BESTIARY.length, 14);
+  assert.equal(JOURNAL_BESTIARY.length, 16);
   const expectedIds = [
     'shadow_fiend',
     'zenith_drone',
@@ -228,6 +229,8 @@ test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, a
     'jadeite',
     'minotauro_magix',
     'nephrite',
+    'zoisite',
+    'kunzite',
   ];
   assert.deepEqual(
     JOURNAL_BESTIARY.map((e) => e.id),

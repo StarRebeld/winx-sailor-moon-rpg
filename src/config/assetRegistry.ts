@@ -414,6 +414,18 @@ export const EXPLORE_4X4_GREEN_ASSETS = {
 } as const;
 
 /**
+ * Folhas oficiais 4×4 top-down em fundo verde (#00FF00) dos Especialistas da Fonte Rubra:
+ * Linha 0 = Baixo (frente), Linha 1 = Esquerda, Linha 2 = Direita, Linha 3 = Cima (costas).
+ * Coluna 0 = Parado (idle), Colunas 1..3 = 3 quadros de caminhada suave.
+ */
+export const EXPLORE_4X4_SPECIALISTS_ASSETS = {
+  brandonUrl: './assets/aistudio/image_a0d6d625.png',
+  skyUrl: './assets/aistudio/image__1__3599d8d0.png',
+  timmyUrl: './assets/aistudio/image__2__24883df8.png',
+  rivenUrl: './assets/aistudio/image__3__bfa1bbe5.png',
+} as const;
+
+/**
  * Folhas green-screen (#00FF00) do Capítulo 4 — Cena 2 (Templo Hikawa):
  * - heroesSheetUrl (4x4): Rei (R0), Sailor Mars (R1), Musa civil (R2), Musa Magic Winx (R3)
  * - transformSheetUrl (2x6): Rei → Sailor Mars (R0), Musa → Magic Winx (R1)
@@ -437,6 +449,20 @@ export const HERO_VFX_4X4_GREEN_ASSETS = {
 } as const;
 
 /**
+ * Folhas oficiais 4×4 de efeitos visuais (VFX) em fundo verde (#00FF00) dos Especialistas da Fonte Rubra:
+ * - skyVfxUrl: R0 Corte da Phantoblade, R1 Égide de Eraklyon, R2 Investida Real, R3 Lâmina Soberana de Luz
+ * - brandonVfxUrl: R0 Golpe Esmagador, R1 Provocação do Guardião, R2 Impacto Sísmico, R3 Fúria da Montanha
+ * - timmyVfxUrl: R0 Disparo de Plasma, R1 Varredura Holográfica, R2 Granada EMP, R3 Canhão Orbital da Fonte Rubra
+ * - rivenVfxUrl: R0 Bumerangue Sombrio, R1 Passo Fantasma, R2 Corte Duplo Carmesim, R3 Tempestade de Lâminas Roxas
+ */
+export const SPECIALIST_VFX_4X4_GREEN_ASSETS = {
+  skyVfxUrl: './assets/aistudio/image_c8363b33.png',
+  brandonVfxUrl: './assets/aistudio/image_0ed25222.png',
+  timmyVfxUrl: './assets/aistudio/image_0724d2a2.png',
+  rivenVfxUrl: './assets/aistudio/image_6653c284.png',
+} as const;
+
+/**
  * Os 8 cenários oficiais em 16:9 (perspectiva ortogonal reta) do Overworld conectado:
  * Hub de Tóquio ↔ Parque/Portal ↔ Praça de Magix ↔ Alfea / Fonte Rubra / Floresta Negra ↔ Torre Nebulosa.
  */
@@ -454,6 +480,12 @@ export const OVERWORLD_MAP_ASSETS = {
   bg_loja_magix: './assets/aistudio/image_3199da8d-08fb-4ea5-bb2b-77f63f9f72e7_48a36ade.jpg',
   bg_floresta_negra: './assets/aistudio/image__11__08f610d1.jpg',
   bg_torre_nebulosa: './assets/aistudio/image__12__22f35091.jpg',
+  bg_corredor_torre_nebulosa:
+    './assets/aistudio/3712d9cfe57823381326d622eaa5fe12504ac939e988561f13c7f324457cded7_2cdf10b0.png',
+  bg_coracao_torre_nebulosa:
+    './assets/aistudio/fb927a754b969b60843bb603cec3d2ffcfd4cc40a4ae7de22f8c76eeab47eb02_1d081151.png',
+  bg_laboratorio_torre_nebulosa:
+    './assets/aistudio/0dd15f44b2222d5fadf7c4eaf576da6ab47b34f0781bb6a1fb43b9be9cc80872_22c7909b.png',
   bg_templo_hikawa: HIKAWA_TEMPLE_ASSETS.bgUrl,
 } as const;
 
@@ -495,6 +527,21 @@ export const MAGIX_MONSTERS_ASSETS = {
  */
 export const CHAPTER5_ASSETS = {
   sheetUrl: './assets/aistudio/image_e3ed4e6f.png',
+} as const;
+
+/**
+ * Folhas oficiais em fundo verde (#00FF00) do Capítulo 7 ("Invasão à Torre Nebulosa, Zoisite e o Segredo de Mirta!"):
+ * - mirtaSheetUrl (3×4): R0 Aprendiz de Bruxa [Idle, Corrida, Alerta, Atingida por Gelo],
+ *   R1 Abóbora Amaldiçoada [Parada, Pulando, Brilho de Purificação, Volta ao Normal],
+ *   R2 Aliada Jogável [Idle Combate, Corrida, Conjuração de Ilusão, Transmutação de Abóbora]
+ * - generalsSheetUrl (2×4): R0 Zoisite [Idle, Avanço, Redemoinho de Pétalas, Rajada de Estilhaços],
+ *   R1 Kunzite [Idle, Avanço, Esfera das Trevas, Corte Sombrio]
+ */
+export const CHAPTER7_ASSETS = {
+  mirtaSheetUrl:
+    './assets/aistudio/69faabfb8d368c38ff1251d090f3556ee0274c2d4f4f3aa592e788e97fdd2fc8_476f07c3.png',
+  generalsSheetUrl:
+    './assets/aistudio/c1a4c0b05aac1ad9a5b442b5fad358e1f71197986d7cad9229b86b0671117d77_13694161.png',
 } as const;
 
 /**
@@ -1535,6 +1582,54 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     },
     archetype: 'boss',
   },
+  mirta: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#4C1D95',
+      secondary: '#1E1B4B',
+      hair: '#DC2626',
+      skin: '#FDE4D2',
+      aura: '#F97316',
+      accent: '#C084FC',
+    },
+    archetype: 'witch',
+  },
+  zoisite: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#14532D',
+      secondary: '#E2E8F0',
+      hair: '#FACC15',
+      skin: '#FDE4D2',
+      aura: '#A855F7',
+      accent: '#E879F9',
+    },
+    archetype: 'boss',
+  },
+  kunzite: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#E2E8F0',
+      secondary: '#312E81',
+      hair: '#CBD5E1',
+      skin: '#FDE4D2',
+      aura: '#9333EA',
+      accent: '#FACC15',
+    },
+    archetype: 'boss',
+  },
   faragonda: {
     portraitUrl: null,
     cutInUrl: null,
@@ -1572,6 +1667,11 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     cutInUrl: null,
     portraitGridUrl: null,
     spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_SPECIALISTS_ASSETS.skyUrl,
+      smooth: false,
+    },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
       primary: '#2563EB',
@@ -1588,6 +1688,11 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     cutInUrl: null,
     portraitGridUrl: null,
     spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_SPECIALISTS_ASSETS.brandonUrl,
+      smooth: false,
+    },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
       primary: '#0F766E',
@@ -1604,6 +1709,11 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     cutInUrl: null,
     portraitGridUrl: null,
     spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_SPECIALISTS_ASSETS.timmyUrl,
+      smooth: false,
+    },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
       primary: '#0284C7',
@@ -1620,6 +1730,11 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     cutInUrl: null,
     portraitGridUrl: null,
     spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_SPECIALISTS_ASSETS.rivenUrl,
+      smooth: false,
+    },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
       primary: '#9333EA',
