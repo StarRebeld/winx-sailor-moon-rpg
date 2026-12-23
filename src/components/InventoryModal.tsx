@@ -17,6 +17,31 @@ interface InventoryModalProps {
   onClose: () => void;
 }
 
+interface TechParticle {
+  id: number;
+  dx: number;
+  dy: number;
+  size: number;
+  delayMs: number;
+  color: string;
+  shape: 'square' | 'diamond' | 'bar';
+}
+
+const TECH_OPEN_PARTICLES: TechParticle[] = Array.from({ length: 18 }, (_, i) => {
+  const angle = (i / 18) * Math.PI * 2 + (i % 2 === 0 ? 0.12 : -0.1);
+  const dist = 115 + (i % 3) * 48;
+  const palette = ['#22D3EE', '#34D399', '#A78BFA', '#67E8F9'];
+  return {
+    id: i,
+    dx: Math.round(Math.cos(angle) * dist),
+    dy: Math.round(Math.sin(angle) * dist * 0.72),
+    size: i % 3 === 0 ? 9 : i % 2 === 0 ? 6 : 5,
+    delayMs: (i % 4) * 28,
+    color: palette[i % palette.length],
+    shape: i % 3 === 0 ? 'diamond' : i % 4 === 1 ? 'bar' : 'square',
+  };
+});
+
 export const InventoryModal: React.FC<InventoryModalProps> = ({
   open = true,
   coins,
@@ -31,6 +56,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isRendered, setIsRendered] = useState(open);
   const [isClosing, setIsClosing] = useState(false);
+  const [techBurstKey, setTechBurstKey] = useState(0);
+  const [showTechBurst, setShowTechBurst] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -38,13 +65,19 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       setIsClosing(false);
       setSelectedItemId(null);
       setFeedback(null);
-      return;
+      setTechBurstKey((k) => k + 1);
+      setShowTechBurst(true);
+      const burstTimer = window.setTimeout(() => {
+        setShowTechBurst(false);
+      }, 720);
+      return () => window.clearTimeout(burstTimer);
     }
     if (!isRendered) return;
     setIsClosing(true);
     const timer = window.setTimeout(() => {
       setIsRendered(false);
       setIsClosing(false);
+      setShowTechBurst(false);
     }, 190);
     return () => window.clearTimeout(timer);
   }, [open, isRendered]);
@@ -70,7 +103,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
     if (!activeItem) return;
     const needsHp = activeItem.healHp > 0 && ally.hp < ally.maxHp;
     const needsMp = (activeItem.healMp ?? 0) > 0 && ally.mp < ally.maxMp;
-    if (!needsHp && !needsMp) {
+    const hasDebuff = Boolean(
+      activeItem.purifies &&
+        (ally.stunned || ally.statusEffects?.some((s) => s.kind === 'debuff'))
+    );
+    if (!needsHp && !needsMp && !hasDebuff) {
       setFeedback(`${ally.name} já está com HP/MP cheios!`);
       return;
     }
@@ -100,16 +137,63 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
         if (!isClosing) onClose();
       }}
     >
+      {/* Partículas tecnológicas e anel holográfico ao abrir a mochila */}
+      {showTechBurst && !isClosing && (
+        <div
+          key={techBurstKey}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+        >
+          <div className="absolute left-1/2 top-1/2 w-[min(320px,65cqw)] aspect-square rounded-full border-2 border-cyan-300/75 shadow-[0_0_24px_rgba(34,211,238,0.55)] animate-tech-bag-ring" />
+          <div className="absolute left-1/2 top-1/2 w-[min(220px,45cqw)] aspect-square rounded-full border border-emerald-300/65 animate-tech-bag-ring [animation-delay:70ms]" />
+          {TECH_OPEN_PARTICLES.map((pt) => (
+            <span
+              key={pt.id}
+              className="absolute left-1/2 top-1/2 animate-tech-bag-particle"
+              style={
+                {
+                  width: pt.shape === 'bar' ? pt.size * 2.2 : pt.size,
+                  height: pt.shape === 'bar' ? Math.max(2, pt.size * 0.45) : pt.size,
+                  marginLeft: -pt.size / 2,
+                  marginTop: -pt.size / 2,
+                  backgroundColor: pt.color,
+                  boxShadow: `0 0 10px ${pt.color}`,
+                  borderRadius: pt.shape === 'diamond' ? '1px' : '2px',
+                  clipPath:
+                    pt.shape === 'diamond'
+                      ? 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)'
+                      : undefined,
+                  '--tp-dx': `${pt.dx}px`,
+                  '--tp-dy': `${pt.dy}px`,
+                  '--tp-delay': `${pt.delayMs}ms`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
       <div
-        className={`w-full max-w-[min(560px,94cqw)] max-h-[92cqh] flex flex-col overflow-hidden rounded-2xl bg-[#0B0F26]/97 border-2 border-[#E5C97B]/80 shadow-[0_14px_40px_rgba(0,0,0,0.82)] ${
-          isClosing ? 'animate-modal-panel-out' : 'animate-modal-panel-in'
+        className={`relative w-full max-w-[min(560px,94cqw)] max-h-[92cqh] flex flex-col overflow-hidden rounded-2xl bg-[#0B0F26]/97 border-2 border-cyan-300/70 shadow-[0_14px_40px_rgba(0,0,0,0.82)] ${
+          isClosing ? 'animate-modal-panel-out' : 'animate-tech-bag-panel'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Varredura holográfica sutil ao abrir */}
+        {showTechBurst && !isClosing && (
+          <div
+            key={`scan-${techBurstKey}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+          >
+            <div className="w-full h-14 bg-gradient-to-b from-transparent via-cyan-300/24 to-transparent animate-tech-bag-scan" />
+          </div>
+        )}
+
         {/* Cabeçalho */}
-        <div className="shrink-0 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-[#12193B] border-b border-[#E5C97B]/40 flex items-center justify-between gap-2">
+        <div className="shrink-0 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-[#12193B] border-b border-cyan-300/40 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Backpack className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300 shrink-0" />
+            <Backpack className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-300 shrink-0" />
             <h2 className="font-display text-base sm:text-xl font-bold text-amber-100 truncate">
               {activeItem ? `Usar ${activeItem.name}` : 'Itens / Mochila'}
             </h2>

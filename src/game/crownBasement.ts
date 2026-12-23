@@ -1030,15 +1030,119 @@ export function applyGreenScreenTransformChromaKeyRgba(
       const maxRB = r > b ? r : b;
       const excess = g - maxRB;
 
-      if (excess >= 106 && g >= 160 && r <= 105 && b <= 105) {
+      if (excess >= 116 && g >= 175 && r <= 102 && b <= 102) {
         data[p + 3] = 0;
-      } else if (excess >= 88 && g >= 150 && r <= 102 && b <= 102) {
+      } else if (excess >= 102 && g >= 170 && r <= 102 && b <= 102) {
         // Soft anti-aliased edge feathering on true neon-green fringe only
-        const fade = Math.max(0.2, 1 - (excess - 88) / 24);
+        const fade = Math.max(0.2, 1 - (excess - 102) / 24);
         data[p + 3] = Math.round(data[p + 3] * fade);
         data[p + 1] = Math.min(g, maxRB + 16);
       } else if (excess >= 24 && r <= 110 && b <= 110) {
         data[p + 1] = Math.min(g, maxRB + 14);
+      }
+    }
+  }
+}
+
+/**
+ * Tight #00FF00 chroma-key tuned for the 4×4 Specialists combat sprite sheet:
+ * pure neon background sits strictly within (g >= 180, excess >= 145, r <= 58, b <= 45),
+ * preserving 100% of Brandon's glowing green energy sword/slash (b ~ 60..97),
+ * Timmy's green-cyan hologram, and all character eyes.
+ */
+export function isSpecialistPureChromaGreenPixel(
+  r: number,
+  g: number,
+  b: number
+): boolean {
+  const maxRB = r > b ? r : b;
+  const excess = g - maxRB;
+  return g >= 180 && excess >= 145 && r <= 58 && b <= 45;
+}
+
+export function applySpecialistEmeraldSafeChromaKeyRgba(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number
+): void {
+  const total = width * height;
+  if (total <= 0) return;
+
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const tryEnqueue = (x: number, y: number) => {
+    if (x < 0 || x >= width || y < 0 || y >= height) return;
+    const idx = y * width + x;
+    if (visited[idx]) return;
+    const p = idx * 4;
+    if (isSpecialistPureChromaGreenPixel(data[p], data[p + 1], data[p + 2])) {
+      visited[idx] = 1;
+      queue[tail++] = idx;
+    }
+  };
+
+  for (let x = 0; x < width; x++) {
+    tryEnqueue(x, 0);
+    tryEnqueue(x, height - 1);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    tryEnqueue(0, y);
+    tryEnqueue(width - 1, y);
+  }
+
+  while (head < tail) {
+    const idx = queue[head++];
+    data[idx * 4 + 3] = 0;
+    const x = idx % width;
+    const y = (idx - x) / width;
+    tryEnqueue(x - 1, y);
+    tryEnqueue(x + 1, y);
+    tryEnqueue(x, y - 1);
+    tryEnqueue(x, y + 1);
+  }
+
+  // Pass 2: remove strictly enclosed pure neon-green pockets between cape/legs/arms
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    if (data[p + 3] === 0) continue;
+    const r = data[p];
+    const g = data[p + 1];
+    const b = data[p + 2];
+    const maxRB = r > b ? r : b;
+    if (g >= 205 && g - maxRB >= 165 && r <= 42 && b <= 32) {
+      data[p + 3] = 0;
+    }
+  }
+
+  // Pass 3: very gentle edge fringe cleanup only for pixels touching transparency (spares sword glow & holo)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x;
+      const p = idx * 4;
+      if (data[p + 3] === 0) continue;
+
+      const touchesTransparent =
+        (x > 0 && data[(idx - 1) * 4 + 3] === 0) ||
+        (x < width - 1 && data[(idx + 1) * 4 + 3] === 0) ||
+        (y > 0 && data[(idx - width) * 4 + 3] === 0) ||
+        (y < height - 1 && data[(idx + width) * 4 + 3] === 0);
+
+      if (!touchesTransparent) continue;
+
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
+      const maxRB = r > b ? r : b;
+      const excess = g - maxRB;
+
+      if (excess >= 132 && g >= 175 && r <= 56 && b <= 42) {
+        data[p + 3] = 0;
+      } else if (excess >= 112 && g >= 165 && r <= 58 && b <= 44) {
+        const fade = Math.max(0.25, 1 - (excess - 112) / 28);
+        data[p + 3] = Math.round(data[p + 3] * fade);
       }
     }
   }

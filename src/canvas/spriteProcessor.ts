@@ -14,6 +14,7 @@ import { TOKYO_PROPS_GRID, TOKYO_PROP_CELLS, type TokyoPropKind } from '../game/
 import {
   applyGreenScreenChromaKeyRgba,
   applyGreenScreenTransformChromaKeyRgba,
+  applySpecialistEmeraldSafeChromaKeyRgba,
 } from '../game/crownBasement';
 import {
   sliceTransformGridRects,
@@ -4982,7 +4983,8 @@ async function processGreenScreenGridSheet(
   url: string,
   rows: number,
   cols: number,
-  wingSafe = false
+  wingSafe = false,
+  emeraldSafe = false
 ): Promise<void> {
   try {
     const img = await loadRawImage(url);
@@ -5007,7 +5009,9 @@ async function processGreenScreenGridSheet(
         }
         rctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
         const imgData = rctx.getImageData(0, 0, sw, sh);
-        if (wingSafe) {
+        if (emeraldSafe) {
+          applySpecialistEmeraldSafeChromaKeyRgba(imgData.data, sw, sh);
+        } else if (wingSafe) {
           applyGreenScreenTransformChromaKeyRgba(imgData.data, sw, sh);
         } else {
           applyGreenScreenChromaKeyRgba(imgData.data, sw, sh);
@@ -5073,15 +5077,16 @@ export function getProcessedGreenScreenGridFrames(
   url: string,
   rows = 4,
   cols = 4,
-  wingSafe = false
+  wingSafe = false,
+  emeraldSafe = false
 ): HTMLCanvasElement[] | null {
-  const cacheKey = `${key}:${rows}x${cols}${wingSafe ? ':ws' : ''}`;
+  const cacheKey = `${key}:${rows}x${cols}${wingSafe ? ':ws' : ''}${emeraldSafe ? ':es' : ''}`;
   const cached = greenScreenGridCache.get(cacheKey);
   if (cached) return cached;
   if (greenScreenGridFailed.has(cacheKey)) return null;
   if (!greenScreenGridLoading.has(cacheKey)) {
     greenScreenGridLoading.add(cacheKey);
-    void processGreenScreenGridSheet(cacheKey, url, rows, cols, wingSafe);
+    void processGreenScreenGridSheet(cacheKey, url, rows, cols, wingSafe, emeraldSafe);
   }
   return null;
 }
@@ -5236,3 +5241,159 @@ export function getProcessedGreenScreenTransformFrames(
   }
   return null;
 }
+
+export interface GreenScreenCustomRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Optional rects in source-image coordinates to clear before chroma-keying (prevents neighbor overlap). */
+  maskRects?: ReadonlyArray<{ x: number; y: number; w: number; h: number }>;
+}
+
+const greenCustomRectCache = new Map<string, HTMLCanvasElement[]>();
+const greenCustomRectLoading = new Set<string>();
+const greenCustomRectFailed = new Set<string>();
+const greenCustomPortraitCache = new Map<string, string>();
+
+async function processGreenScreenCustomRectSheet(
+  cacheKey: string,
+  url: string,
+  rects: ReadonlyArray<GreenScreenCustomRect>,
+  wingSafe: boolean
+): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const frames: HTMLCanvasElement[] = [];
+
+    for (const rect of rects) {
+      const sx = Math.max(0, Math.min(img.naturalWidth - 1, Math.round(rect.x)));
+      const sy = Math.max(0, Math.min(img.naturalHeight - 1, Math.round(rect.y)));
+      const sw = Math.max(1, Math.min(img.naturalWidth - sx, Math.round(rect.w)));
+      const sh = Math.max(1, Math.min(img.naturalHeight - sy, Math.round(rect.h)));
+
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = sw;
+      rawCanvas.height = sh;
+      const rctx = rawCanvas.getContext('2d', { willReadFrequently: true });
+      if (!rctx) {
+        frames.push(rawCanvas);
+        continue;
+      }
+      rctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      if (rect.maskRects) {
+        for (const mr of rect.maskRects) {
+          rctx.clearRect(mr.x - sx, mr.y - sy, mr.w, mr.h);
+        }
+      }
+      const imgData = rctx.getImageData(0, 0, sw, sh);
+      if (wingSafe) {
+        applyGreenScreenTransformChromaKeyRgba(imgData.data, sw, sh);
+      } else {
+        applyGreenScreenTransformChromaKeyRgba(imgData.data, sw, sh);
+      }
+      rctx.putImageData(imgData, 0, 0);
+
+      let minX = sw;
+      let minY = sh;
+      let maxX = -1;
+      let maxY = -1;
+      const d = imgData.data;
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          if (d[(y * sw + x) * 4 + 3] > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) {
+        frames.push(rawCanvas);
+        continue;
+      }
+      const pad = 4;
+      const bx = Math.max(0, minX - pad);
+      const by = Math.max(0, minY - pad);
+      const bw = Math.min(sw - bx, maxX - minX + 1 + pad * 2);
+      const bh = Math.min(sh - by, maxY - minY + 1 + pad * 2);
+
+      const trimmed = document.createElement('canvas');
+      trimmed.width = bw;
+      trimmed.height = bh;
+      const tctx = trimmed.getContext('2d');
+      if (tctx) {
+        tctx.drawImage(rawCanvas, bx, by, bw, bh, 0, 0, bw, bh);
+      }
+      frames.push(trimmed);
+    }
+
+    greenCustomRectCache.set(cacheKey, frames);
+    greenCustomRectFailed.delete(cacheKey);
+    notifyAssetListeners();
+  } catch (err) {
+    greenCustomRectFailed.add(cacheKey);
+    console.warn(`Falha ao processar sprite custom green-screen ${cacheKey}:`, err);
+  } finally {
+    greenCustomRectLoading.delete(cacheKey);
+  }
+}
+
+/**
+ * Slices custom source rectangles from a neon #00FF00 green-screen sheet while preserving
+ * internal green eyes, stems, and details.
+ */
+export function getProcessedGreenScreenCustomRectFrames(
+  key: string,
+  url: string,
+  rects: ReadonlyArray<GreenScreenCustomRect>,
+  wingSafe = true
+): HTMLCanvasElement[] | null {
+  const cacheKey = `${key}:custom:${rects.length}${wingSafe ? ':ws' : ''}`;
+  const cached = greenCustomRectCache.get(cacheKey);
+  if (cached) return cached;
+  if (greenCustomRectFailed.has(cacheKey)) return null;
+  if (!greenCustomRectLoading.has(cacheKey)) {
+    greenCustomRectLoading.add(cacheKey);
+    void processGreenScreenCustomRectSheet(cacheKey, url, rects, wingSafe);
+  }
+  return null;
+}
+
+/**
+ * Memoized bust-up PNG portrait cropped from a custom-rect green-screen sprite frame.
+ */
+export function getProcessedGreenScreenCustomPortraitUrl(
+  key: string,
+  url: string,
+  rects: ReadonlyArray<GreenScreenCustomRect>,
+  frameIndex: number,
+  wingSafe = true
+): string | null {
+  const frames = getProcessedGreenScreenCustomRectFrames(key, url, rects, wingSafe);
+  const frame = frames?.[frameIndex];
+  if (!frame) return null;
+  const memoKey = `${key}:custom:${rects.length}:p:${frameIndex}`;
+  const existing = greenCustomPortraitCache.get(memoKey);
+  if (existing) return existing;
+
+  try {
+    const out = document.createElement('canvas');
+    out.width = 160;
+    out.height = 160;
+    const octx = out.getContext('2d');
+    if (!octx) return null;
+    octx.imageSmoothingEnabled = false;
+    const cropH = Math.max(1, Math.round(frame.height * 0.56));
+    const side = Math.min(frame.width, cropH * 1.15);
+    const sx = Math.max(0, (frame.width - side) / 2);
+    octx.drawImage(frame, sx, 0, side, cropH, 8, 8, 144, 144);
+    const dataUrl = out.toDataURL('image/png');
+    greenCustomPortraitCache.set(memoKey, dataUrl);
+    return dataUrl;
+  } catch {
+    return null;
+  }
+}
+

@@ -9,8 +9,13 @@ import {
   createMusaWinxUnit,
   createSailorMarsUnit,
 } from './hikawaTemple';
+import {
+  createGargulaTorreUnit,
+  createGuardiaoPantanoUnit,
+  createTrollPantanoUnit,
+} from './magixMonsters';
 import { createSailorMoonUnit } from './scenarios';
-import type { Direction, Unit } from './types';
+import type { Direction, InventoryItem, Unit } from './types';
 
 export const OVERWORLD_LOGICAL_W = 1280;
 export const OVERWORLD_LOGICAL_H = 720;
@@ -24,7 +29,13 @@ export type OverworldMapId =
   | 'parque_portal_tokyo'
   | 'praca_magix'
   | 'patio_alfea'
+  | 'salao_alfea'
+  | 'escritorio_faragonda'
+  | 'dormitorio_winx'
+  | 'sala_pocoes_alfea'
   | 'fonte_rubra'
+  | 'interior_fonte_rubra'
+  | 'loja_magix'
   | 'floresta_negra'
   | 'torre_nebulosa';
 
@@ -175,12 +186,14 @@ export type OverworldInteractKind =
   | 'crown_arcade'
   | 'training'
   | 'shop'
-  | 'red_fountain_mission';
+  | 'red_fountain_mission'
+  | 'ch5_act1_ring'
+  | 'ch5_ambush';
 
 export interface OverworldNpcPlacement {
   id: string;
   name: string;
-  sheet: 'alfea_staff' | 'specialists';
+  sheet: 'alfea_staff' | 'specialists' | 'explore4x4' | 'cb' | 'magix_npcs';
   row: number;
   idleCol: number;
   talkCol: number;
@@ -189,6 +202,14 @@ export interface OverworldNpcPlacement {
   displayHeight: number;
   flipX?: boolean;
   labelColor: string;
+  /** Optional 4x4 civil sheet key when sheet === 'explore4x4' */
+  exploreCacheKey?: string;
+  /** Optional Crown Basement sheet number when sheet === 'cb' */
+  cbSheet?: 1 | 2;
+  /** Optional facing direction for 4x4 civil NPCs */
+  facing?: Direction;
+  /** Optional hero id — hides this NPC when the player is currently leading as that heroine */
+  hideWhenLeaderId?: OverworldHeroId;
 }
 
 export interface OverworldInteractable {
@@ -202,13 +223,20 @@ export interface OverworldInteractable {
   text: string;
   chestCoins?: number;
   chestItemName?: string;
+  chestItems?: InventoryItem[];
 }
 
 export interface OverworldMonsterSpawn {
   id: string;
-  kind: 'dark_specter' | 'minotauro_magix' | 'jadeite';
+  kind:
+    | 'dark_specter'
+    | 'minotauro_magix'
+    | 'jadeite'
+    | 'troll_pantano'
+    | 'gargula_torre'
+    | 'guardiao_pantano';
   label: string;
-  encounterTier: 'park' | 'forest' | 'cloud_tower';
+  encounterTier: 'park' | 'forest' | 'forest_boss' | 'cloud_tower';
   baseX: number;
   baseY: number;
   patrolRadiusX: number;
@@ -502,6 +530,19 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         spawnDir: 'right',
         indicator: 'right',
       },
+      {
+        id: 'magix_to_loja',
+        label: 'Loja Mágica',
+        x: 325,
+        y: 222,
+        w: 106,
+        h: 52,
+        targetMap: 'loja_magix',
+        spawnX: 640,
+        spawnY: 525,
+        spawnDir: 'up',
+        indicator: 'up',
+      },
     ],
     interactables: [
       {
@@ -515,18 +556,129 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         text: 'As águas cintilantes de Magix recarregam a energia mágica das heroínas. HP e MP totalmente restaurados!',
       },
       {
-        id: 'magix_magic_shop',
-        label: 'Loja Mágica',
-        x: 345,
-        y: 268,
+        id: 'magix_citizen_info',
+        label: 'Cidadã de Magix',
+        x: 785,
+        y: 376,
         radius: 82,
-        kind: 'shop',
-        speakerName: 'Loja de Itens Mágicos de Magix',
-        text: 'Bem-vindas ao Empório Arcano! Escolha poções, éteres e amuletos para fortalecer sua expedição.',
+        kind: 'dialogue',
+        speakerName: 'Cidadã de Magix',
+        text: 'Sejam bem-vindas à Praça Central! Dizem que para abrir o portão da Torre Nebulosa vocês precisarão reunir as 3 Chaves de Luz ocultas entre Tóquio, a Floresta Negra e a Fonte Rubra. Tenham cuidado com os monstros da Floresta Negra a leste — e desçam ao sul para treinar com os Especialistas da Fonte Rubra antes de avançar!',
+      },
+    ],
+    npcs: [
+      {
+        id: 'npc_cidada_magix',
+        name: 'Cidadã',
+        sheet: 'magix_npcs',
+        row: 1,
+        idleCol: 0,
+        talkCol: 1,
+        x: 785,
+        y: 372,
+        displayHeight: 86,
+        labelColor: '#67E8F9',
       },
     ],
     monsters: [],
     miniPos: { x: 54, y: 52 },
+  },
+
+  loja_magix: {
+    id: 'loja_magix',
+    name: 'Loja Mágica de Magix',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_loja_magix,
+    ambient: 'magix_day',
+    defaultSpawn: { x: 640, y: 525, dir: 'up' },
+    walkBounds: { x: 48, y: 165, w: 1184, h: 520 },
+    collisions: [
+      { x: 0, y: 0, w: 1280, h: 215 },      // Parede superior, vitrais e prateleiras
+      { x: 405, y: 215, w: 470, h: 102 },   // Balcão central da Lojista
+      { x: 0, y: 0, w: 105, h: 542 },       // Parede esquerda e estante de pergaminhos
+      { x: 185, y: 300, w: 118, h: 162 },   // Vitrine de vidro esquerda
+      { x: 1168, y: 0, w: 112, h: 485 },    // Parede direita e balcão de cristais
+      { x: 958, y: 268, w: 152, h: 98 },    // Mesa de poções à direita
+      { x: 978, y: 422, w: 148, h: 96 },    // Arara de roupas mágicas
+      { x: 1172, y: 488, w: 62, h: 50 },    // Baú no canto inferior direito
+      { x: 0, y: 548, w: 520, h: 172 },     // Parede inferior esquerda
+      { x: 760, y: 548, w: 520, h: 172 },   // Parede inferior direita
+    ],
+    warps: [
+      {
+        id: 'loja_to_magix',
+        label: 'Praça de Magix',
+        x: 565,
+        y: 590,
+        w: 150,
+        h: 82,
+        targetMap: 'praca_magix',
+        spawnX: 378,
+        spawnY: 312,
+        spawnDir: 'down',
+        indicator: 'down',
+      },
+    ],
+    interactables: [
+      {
+        id: 'loja_magic_shop',
+        label: 'Lojista · Comprar Itens',
+        x: 640,
+        y: 342,
+        radius: 105,
+        kind: 'shop',
+        speakerName: 'Lojista de Magix · Boutique de Poções',
+        text: 'Bem-vindas à Boutique de Poções de Magix! Escolha Poções de Vida, Éteres de Magix, Elixires Completos e Amuletos Purificadores usando suas moedas.',
+      },
+      {
+        id: 'loja_magix_chest',
+        label: 'Baú da Boutique',
+        x: 1142,
+        y: 518,
+        radius: 86,
+        kind: 'chest',
+        speakerName: 'Baú da Loja Mágica',
+        text: 'Você encontrou 90 moedas, 1 Poção de Vida e 1 Éter de Magix esquecidos junto às caixas de estoque!',
+        chestCoins: 90,
+        chestItemName: 'Poção de Vida + Éter de Magix',
+        chestItems: [
+          {
+            id: 'pocao_vida',
+            name: 'Poção de Vida',
+            quantity: 1,
+            healHp: 50,
+            healMp: 0,
+            iconKey: 'melonpan',
+            description: 'Restaura +50 HP de uma aliada.',
+          },
+          {
+            id: 'eter_magix',
+            name: 'Éter de Magix',
+            quantity: 1,
+            healHp: 0,
+            healMp: 30,
+            iconKey: 'chocolate',
+            description: 'Restaura +30 MP de uma aliada.',
+          },
+        ],
+      },
+    ],
+    npcs: [
+      {
+        id: 'npc_lojista_magix',
+        name: 'Lojista',
+        sheet: 'magix_npcs',
+        row: 0,
+        idleCol: 0,
+        talkCol: 1,
+        x: 640,
+        y: 238,
+        displayHeight: 88,
+        labelColor: '#E9D5FF',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 40, y: 40 },
   },
 
   patio_alfea: {
@@ -558,6 +710,19 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         spawnDir: 'down',
         indicator: 'down',
       },
+      {
+        id: 'alfea_to_salao',
+        label: 'Entrar em Alfea',
+        x: 595,
+        y: 195,
+        w: 90,
+        h: 50,
+        targetMap: 'salao_alfea',
+        spawnX: 640,
+        spawnY: 565,
+        spawnDir: 'up',
+        indicator: 'up',
+      },
     ],
     interactables: [
       {
@@ -579,6 +744,16 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         kind: 'dialogue',
         speakerName: 'Inspetora Griselda',
         text: 'Mantenham a disciplina, jovens! Antes de enfrentarem os perigos da Torre Nebulosa, passem na Loja Mágica de Magix para abastecer seu inventário e completem o treino na Arena da Fonte Rubra.',
+      },
+      {
+        id: 'ch5_nephrite_ambush',
+        label: 'Cap. 5 · Emboscada de Nephrite',
+        x: 640,
+        y: 430,
+        radius: 85,
+        kind: 'ch5_ambush',
+        speakerName: 'Constelação Sombria',
+        text: 'As estrelas sobre o Pátio de Alfea estão pulsando com energia roxa. Uma presença sombria se aproxima do Anel de Solária...',
       },
     ],
     npcs: [
@@ -611,6 +786,503 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     miniPos: { x: 54, y: 20 },
   },
 
+  salao_alfea: {
+    id: 'salao_alfea',
+    name: 'Salão Principal de Alfea',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_salao_alfea,
+    ambient: 'alfea_day',
+    defaultSpawn: { x: 640, y: 565, dir: 'up' },
+    walkBounds: { x: 24, y: 110, w: 1232, h: 575 },
+    collisions: [
+      { x: 0, y: 0, w: 588, h: 215 },       // Parede superior esquerda
+      { x: 692, y: 0, w: 588, h: 215 },     // Parede superior direita
+      { x: 0, y: 215, w: 170, h: 150 },     // Parede acima da ala esquerda
+      { x: 0, y: 446, w: 170, h: 274 },     // Parede abaixo da ala esquerda
+      { x: 1110, y: 215, w: 170, h: 150 },  // Parede acima da ala direita
+      { x: 1110, y: 446, w: 170, h: 274 },  // Parede abaixo da ala direita
+      { x: 170, y: 446, w: 155, h: 52 },    // Coluna/divisória inf-esq
+      { x: 955, y: 446, w: 155, h: 52 },    // Coluna/divisória inf-dir
+      { x: 0, y: 632, w: 530, h: 88 },      // Parede inferior esquerda
+      { x: 750, y: 632, w: 530, h: 88 },    // Parede inferior direita
+      { x: 525, y: 185, w: 56, h: 132 },    // Corrimão esquerdo da escadaria
+      { x: 699, y: 185, w: 56, h: 132 },    // Corrimão direito da escadaria
+      { x: 315, y: 195, w: 96, h: 42 },     // Sofá sup-esq
+      { x: 870, y: 195, w: 96, h: 42 },     // Sofá sup-dir
+      { x: 320, y: 590, w: 86, h: 36 },     // Banco inf-esq
+      { x: 875, y: 590, w: 86, h: 36 },     // Banco inf-dir
+      { x: 1082, y: 216, w: 48, h: 44 },    // Baú sup-dir
+    ],
+    warps: [
+      {
+        id: 'salao_to_patio',
+        label: 'Pátio de Alfea',
+        x: 585,
+        y: 615,
+        w: 110,
+        h: 72,
+        targetMap: 'patio_alfea',
+        spawnX: 640,
+        spawnY: 280,
+        spawnDir: 'down',
+        indicator: 'down',
+      },
+      {
+        id: 'salao_to_escritorio',
+        label: 'Escritório de Faragonda',
+        x: 590,
+        y: 116,
+        w: 100,
+        h: 68,
+        targetMap: 'escritorio_faragonda',
+        spawnX: 640,
+        spawnY: 545,
+        spawnDir: 'up',
+        indicator: 'up',
+      },
+      {
+        id: 'salao_to_dormitorio',
+        label: 'Dormitório das Winx',
+        x: 26,
+        y: 365,
+        w: 96,
+        h: 78,
+        targetMap: 'dormitorio_winx',
+        spawnX: 1085,
+        spawnY: 405,
+        spawnDir: 'left',
+        indicator: 'left',
+      },
+      {
+        id: 'salao_to_pocoes',
+        label: 'Sala de Poções',
+        x: 1155,
+        y: 365,
+        w: 98,
+        h: 78,
+        targetMap: 'sala_pocoes_alfea',
+        spawnX: 168,
+        spawnY: 396,
+        spawnDir: 'right',
+        indicator: 'right',
+      },
+    ],
+    interactables: [
+      {
+        id: 'salao_alfea_chest',
+        label: 'Baú Real de Alfea',
+        x: 1078,
+        y: 268,
+        radius: 82,
+        kind: 'chest',
+        speakerName: 'Baú do Salão Principal',
+        text: 'Você encontrou 100 moedas e 1 Poção de Vida escondidas na ala superior do Salão de Alfea!',
+        chestCoins: 100,
+        chestItemName: 'Poção de Vida',
+        chestItems: [
+          {
+            id: 'pocao_vida',
+            name: 'Poção de Vida',
+            quantity: 1,
+            healHp: 50,
+            healMp: 0,
+            iconKey: 'melonpan',
+            description: 'Restaura +50 HP de uma aliada.',
+          },
+        ],
+      },
+      {
+        id: 'ch5_stella_ring',
+        label: 'Cap. 5 · Anel de Solária',
+        x: 640,
+        y: 410,
+        radius: 85,
+        kind: 'ch5_act1_ring',
+        speakerName: 'Stella · Anel de Solária',
+        text: 'O Anel de Solária está ressoando antes do evento conjunto entre Alfea e os Especialistas da Fonte Rubra!',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 42, y: 12 },
+  },
+
+  escritorio_faragonda: {
+    id: 'escritorio_faragonda',
+    name: 'Escritório da Diretora Faragonda',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_escritorio_faragonda,
+    ambient: 'alfea_day',
+    defaultSpawn: { x: 640, y: 545, dir: 'up' },
+    walkBounds: { x: 170, y: 175, w: 940, h: 515 },
+    collisions: [
+      { x: 465, y: 145, w: 350, h: 172 },  // Pódio e mesa principal da Diretora Faragonda
+      { x: 0, y: 0, w: 465, h: 218 },      // Estantes superiores esq
+      { x: 815, y: 0, w: 465, h: 218 },    // Estantes superiores dir
+      { x: 0, y: 270, w: 300, h: 155 },    // Estantes centrais esq
+      { x: 980, y: 270, w: 300, h: 155 },  // Estantes centrais dir
+      { x: 0, y: 455, w: 290, h: 175 },    // Estantes inferiores esq
+      { x: 990, y: 455, w: 290, h: 175 },  // Estantes inferiores dir
+      { x: 0, y: 625, w: 530, h: 95 },     // Parede inferior esq
+      { x: 750, y: 625, w: 530, h: 95 },   // Parede inferior dir
+      { x: 1072, y: 238, w: 46, h: 42 },   // Baú sup-dir
+    ],
+    warps: [
+      {
+        id: 'escritorio_to_salao',
+        label: 'Salão de Alfea',
+        x: 585,
+        y: 615,
+        w: 110,
+        h: 72,
+        targetMap: 'salao_alfea',
+        spawnX: 640,
+        spawnY: 255,
+        spawnDir: 'down',
+        indicator: 'down',
+      },
+    ],
+    interactables: [
+      {
+        id: 'escritorio_faragonda_npc',
+        label: 'Diretora Faragonda',
+        x: 640,
+        y: 336,
+        radius: 96,
+        kind: 'rest',
+        speakerName: 'Diretora Faragonda',
+        text: 'Sejam sempre bem-vindas ao meu escritório! Restaurei gratuitamente 100% do HP e MP de todo o grupo. Lembrem-se: para quebrar a barreira roxa da Torre Nebulosa, é essencial investigar os 3 Selos das Trevas em Tóquio, na Floresta Negra e na Fonte Rubra!',
+      },
+      {
+        id: 'escritorio_griselda_npc',
+        label: 'Inspetora Griselda',
+        x: 375,
+        y: 368,
+        radius: 86,
+        kind: 'dialogue',
+        speakerName: 'Inspetora Griselda',
+        text: 'Dica tática: posicione tanques como Brandon ou Makoto à frente para bloquear investidas inimigas e use Timmy, Tecna ou Ami para atingir alvos com alta DEF usando ataques mágicos e efeitos de controle!',
+      },
+      {
+        id: 'escritorio_faragonda_chest',
+        label: 'Baú da Diretoria',
+        x: 1055,
+        y: 288,
+        radius: 82,
+        kind: 'chest',
+        speakerName: 'Baú do Escritório',
+        text: 'Você encontrou 150 moedas e 1 Elixir Completo no baú reservado da diretoria!',
+        chestCoins: 150,
+        chestItemName: 'Elixir Completo',
+        chestItems: [
+          {
+            id: 'elixir_completo',
+            name: 'Elixir Completo',
+            quantity: 1,
+            healHp: 120,
+            healMp: 80,
+            purifies: true,
+            iconKey: 'cereais',
+            description: 'Restaura +120 HP e +80 MP (cura total e purifica debuffs).',
+          },
+        ],
+      },
+    ],
+    npcs: [
+      {
+        id: 'npc_faragonda_office',
+        name: 'Faragonda',
+        sheet: 'alfea_staff',
+        row: 0,
+        idleCol: 0,
+        talkCol: 2,
+        x: 640,
+        y: 222,
+        displayHeight: 88,
+        labelColor: '#FDE68A',
+      },
+      {
+        id: 'npc_griselda_office',
+        name: 'Griselda',
+        sheet: 'alfea_staff',
+        row: 1,
+        idleCol: 0,
+        talkCol: 2,
+        x: 370,
+        y: 356,
+        displayHeight: 90,
+        labelColor: '#5EEAD4',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 42, y: 4 },
+  },
+
+  dormitorio_winx: {
+    id: 'dormitorio_winx',
+    name: 'Dormitório das Winx',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_dormitorio_winx,
+    ambient: 'alfea_day',
+    defaultSpawn: { x: 1085, y: 405, dir: 'left' },
+    walkBounds: { x: 160, y: 215, w: 1095, h: 390 },
+    collisions: [
+      { x: 0, y: 0, w: 1280, h: 218 },     // Parede superior, penteadeiras e quartos
+      { x: 1110, y: 0, w: 170, h: 355 },   // Parede direita acima da porta
+      { x: 1110, y: 446, w: 170, h: 274 }, // Parede direita abaixo da porta
+      { x: 0, y: 268, w: 320, h: 128 },    // Ala lateral esquerda sup
+      { x: 0, y: 425, w: 320, h: 190 },    // Ala lateral esquerda inf
+      { x: 0, y: 602, w: 1280, h: 118 },   // Parede inferior
+      { x: 525, y: 305, w: 230, h: 172 },  // Sofás e mesa de chá central
+      { x: 160, y: 210, w: 46, h: 44 },    // Baú sup-esq
+    ],
+    warps: [
+      {
+        id: 'dormitorio_to_salao',
+        label: 'Salão de Alfea',
+        x: 1165,
+        y: 355,
+        w: 92,
+        h: 90,
+        targetMap: 'salao_alfea',
+        spawnX: 175,
+        spawnY: 405,
+        spawnDir: 'right',
+        indicator: 'right',
+      },
+    ],
+    interactables: [
+      {
+        id: 'dormitorio_winx_sofas',
+        label: 'Sofás (Descansar)',
+        x: 640,
+        y: 392,
+        radius: 150,
+        kind: 'rest',
+        speakerName: 'Sala Comunal das Winx',
+        text: 'Um chá quentinho nos sofás do dormitório renova as forças de todo o grupo! HP e MP restaurados gratuitamente para 100%.',
+      },
+      {
+        id: 'dormitorio_winx_chest',
+        label: 'Baú do Dormitório',
+        x: 198,
+        y: 266,
+        radius: 82,
+        kind: 'chest',
+        speakerName: 'Baú do Dormitório das Winx',
+        text: 'Você encontrou 120 moedas e 1 Éter de Magix guardado no canto do dormitório!',
+        chestCoins: 120,
+        chestItemName: 'Éter de Magix',
+        chestItems: [
+          {
+            id: 'eter_magix',
+            name: 'Éter de Magix',
+            quantity: 1,
+            healHp: 0,
+            healMp: 30,
+            iconKey: 'chocolate',
+            description: 'Restaura +30 MP de uma aliada.',
+          },
+        ],
+      },
+    ],
+    npcs: [
+      {
+        id: 'npc_bloom_dorm',
+        name: 'Bloom',
+        sheet: 'explore4x4',
+        exploreCacheKey: 'explore_4x4_bloom',
+        facing: 'right',
+        hideWhenLeaderId: 'bloom',
+        row: 0,
+        idleCol: 0,
+        talkCol: 0,
+        x: 472,
+        y: 386,
+        displayHeight: 76,
+        labelColor: '#7DD3FC',
+      },
+      {
+        id: 'npc_flora_dorm',
+        name: 'Flora',
+        sheet: 'explore4x4',
+        exploreCacheKey: 'explore_4x4_flora',
+        facing: 'left',
+        hideWhenLeaderId: 'flora',
+        row: 0,
+        idleCol: 0,
+        talkCol: 0,
+        x: 806,
+        y: 382,
+        displayHeight: 76,
+        labelColor: '#F9A8D4',
+      },
+      {
+        id: 'npc_musa_dorm',
+        name: 'Musa',
+        sheet: 'explore4x4',
+        exploreCacheKey: 'explore_4x4_musa',
+        facing: 'down',
+        hideWhenLeaderId: 'musa',
+        row: 0,
+        idleCol: 0,
+        talkCol: 0,
+        x: 640,
+        y: 280,
+        displayHeight: 74,
+        labelColor: '#FDA4AF',
+      },
+      {
+        id: 'npc_stella_dorm',
+        name: 'Stella',
+        sheet: 'cb',
+        cbSheet: 1,
+        facing: 'right',
+        hideWhenLeaderId: 'stella',
+        row: 3,
+        idleCol: 0,
+        talkCol: 1,
+        x: 536,
+        y: 516,
+        displayHeight: 76,
+        labelColor: '#FDE047',
+      },
+      {
+        id: 'npc_tecna_dorm',
+        name: 'Tecna',
+        sheet: 'cb',
+        cbSheet: 1,
+        facing: 'left',
+        flipX: true,
+        hideWhenLeaderId: 'tecna',
+        row: 3,
+        idleCol: 2,
+        talkCol: 3,
+        x: 742,
+        y: 516,
+        displayHeight: 76,
+        labelColor: '#D8B4FE',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 26, y: 12 },
+  },
+
+  sala_pocoes_alfea: {
+    id: 'sala_pocoes_alfea',
+    name: 'Sala de Poções e Magia',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_sala_pocoes_alfea,
+    ambient: 'alfea_day',
+    defaultSpawn: { x: 168, y: 396, dir: 'right' },
+    walkBounds: { x: 24, y: 210, w: 1095, h: 455 },
+    collisions: [
+      { x: 0, y: 0, w: 165, h: 350 },     // Parede esq acima da porta
+      { x: 0, y: 442, w: 165, h: 278 },   // Parede esq abaixo da porta
+      { x: 1110, y: 0, w: 170, h: 720 },  // Parede direita e armários
+      { x: 0, y: 0, w: 465, h: 215 },     // Estantes sup-esq
+      { x: 815, y: 0, w: 465, h: 215 },   // Estantes sup-dir
+      { x: 465, y: 135, w: 350, h: 175 }, // Pódio do caldeirão e bancada central
+      { x: 215, y: 235, w: 155, h: 52 },  // Bancada sup-esq
+      { x: 910, y: 235, w: 155, h: 52 },  // Bancada sup-dir
+      { x: 215, y: 326, w: 155, h: 46 },  // Fileira 1
+      { x: 418, y: 326, w: 155, h: 46 },
+      { x: 706, y: 326, w: 155, h: 46 },
+      { x: 910, y: 326, w: 155, h: 46 },
+      { x: 215, y: 410, w: 155, h: 46 },  // Fileira 2
+      { x: 418, y: 410, w: 155, h: 46 },
+      { x: 706, y: 410, w: 155, h: 46 },
+      { x: 910, y: 410, w: 155, h: 46 },
+      { x: 215, y: 492, w: 155, h: 46 },  // Fileira 3
+      { x: 418, y: 492, w: 155, h: 46 },
+      { x: 706, y: 492, w: 155, h: 46 },
+      { x: 910, y: 492, w: 155, h: 46 },
+      { x: 0, y: 602, w: 505, h: 118 },   // Parede inferior esq
+      { x: 790, y: 602, w: 490, h: 118 }, // Parede inferior dir
+      { x: 505, y: 658, w: 285, h: 62 },  // Fundo do nicho do baú
+    ],
+    warps: [
+      {
+        id: 'pocoes_to_salao',
+        label: 'Salão de Alfea',
+        x: 22,
+        y: 350,
+        w: 96,
+        h: 90,
+        targetMap: 'salao_alfea',
+        spawnX: 1095,
+        spawnY: 405,
+        spawnDir: 'left',
+        indicator: 'left',
+      },
+    ],
+    interactables: [
+      {
+        id: 'sala_pocoes_chest',
+        label: 'Baú de Poções',
+        x: 735,
+        y: 616,
+        radius: 86,
+        kind: 'chest',
+        speakerName: 'Baú do Laboratório de Poções',
+        text: 'Você encontrou 60 moedas, 2 Poções de Vida e 1 Éter de Magix!',
+        chestCoins: 60,
+        chestItemName: '2× Poção de Vida + 1× Éter de Magix',
+        chestItems: [
+          {
+            id: 'pocao_vida',
+            name: 'Poção de Vida',
+            quantity: 2,
+            healHp: 50,
+            healMp: 0,
+            iconKey: 'melonpan',
+            description: 'Restaura +50 HP de uma aliada.',
+          },
+          {
+            id: 'eter_magix',
+            name: 'Éter de Magix',
+            quantity: 1,
+            healHp: 0,
+            healMp: 30,
+            iconKey: 'chocolate',
+            description: 'Restaura +30 MP de uma aliada.',
+          },
+        ],
+      },
+      {
+        id: 'pocoes_livro_fisico',
+        label: 'Tomo: Dano Físico',
+        x: 495,
+        y: 348,
+        radius: 78,
+        kind: 'dialogue',
+        speakerName: 'Tomo: Ataques Físicos vs. DEF',
+        text: 'Golpes físicos escalam com ATQ e sofrem redução pela DEF inimiga. Espadachins e guerreiras como Sky, Brandon, Riven e Sailor Jupiter são letais contra magos e bruxas de defesa física baixa!',
+      },
+      {
+        id: 'pocoes_livro_magico',
+        label: 'Grimório: Dano Mágico',
+        x: 784,
+        y: 432,
+        radius: 78,
+        kind: 'dialogue',
+        speakerName: 'Grimório: Ataques Mágicos vs. RES',
+        text: 'Feitiços escalam com MAG e ignoram armadura física, sendo reduzidos apenas por RES. Use Bloom, Stella, Ami, Tecna ou Timmy contra monstros blindados de alta DEF como o Minotauro de Magix!',
+      },
+      {
+        id: 'pocoes_caldeirao',
+        label: 'Caldeirão Dourado',
+        x: 640,
+        y: 332,
+        radius: 82,
+        kind: 'dialogue',
+        speakerName: 'Caldeirão do Prof. Palladium',
+        text: 'A essência borbulhante ensina uma regra de ouro: contra chefes que aplicam Queimadura, Silêncio ou Paralisia, tenha sempre um Amuleto Purificador ou Elixir Completo na mochila!',
+      },
+    ],
+    monsters: [],
+    miniPos: { x: 64, y: 12 },
+  },
+
   fonte_rubra: {
     id: 'fonte_rubra',
     name: 'Pátio da Fonte Rubra',
@@ -637,6 +1309,19 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         spawnDir: 'up',
         indicator: 'up',
       },
+      {
+        id: 'fonte_to_interior',
+        label: 'Centro Tático',
+        x: 245,
+        y: 266,
+        w: 112,
+        h: 52,
+        targetMap: 'interior_fonte_rubra',
+        spawnX: 640,
+        spawnY: 540,
+        spawnDir: 'up',
+        indicator: 'up',
+      },
     ],
     interactables: [
       {
@@ -656,8 +1341,8 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         y: 375,
         radius: 74,
         kind: 'dialogue',
-        speakerName: 'Timmy · Nave dos Especialistas',
-        text: 'Os sensores de radar confirmam que a energia da Torre Nebulosa cresce a cada minuto. Complete nosso treino na arena para embarcaremos juntos nessa missão!',
+        speakerName: 'Computador da Nave',
+        text: 'Os sensores confirmam que a energia da Torre Nebulosa cresce a cada minuto. Conversem com Timmy e Riven no Centro Tático e vençam o treino de Sky e Brandon na arena!',
       },
     ],
     npcs: [
@@ -686,6 +1371,110 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         flipX: true,
         labelColor: '#6EE7B7',
       },
+    ],
+    monsters: [],
+    miniPos: { x: 54, y: 82 },
+  },
+
+  interior_fonte_rubra: {
+    id: 'interior_fonte_rubra',
+    name: 'Centro Tático da Fonte Rubra',
+    region: 'Dimensão Mágica',
+    bgUrl: OVERWORLD_MAP_ASSETS.bg_interior_fonte_rubra,
+    ambient: 'red_fountain',
+    defaultSpawn: { x: 640, y: 540, dir: 'up' },
+    walkBounds: { x: 48, y: 150, w: 1184, h: 535 },
+    collisions: [
+      { x: 48, y: 150, w: 260, h: 72 },     // Suportes de espadas sup-esq
+      { x: 48, y: 220, w: 58, h: 350 },     // Parede e armas laterais esq
+      { x: 132, y: 272, w: 116, h: 66 },    // Vitrine de espadas
+      { x: 132, y: 376, w: 116, h: 68 },    // Vitrine de escudos e bestas
+      { x: 132, y: 482, w: 118, h: 56 },    // Bancada de ferramentas inf-esq
+      { x: 278, y: 256, w: 34, h: 80 },     // Mesa auxiliar arsenal
+      { x: 308, y: 150, w: 102, h: 174 },   // Divisória sup arsenal/comando
+      { x: 308, y: 412, w: 102, h: 178 },   // Divisória inf arsenal/comando
+      { x: 410, y: 140, w: 462, h: 118 },   // Consoles e telas de comando
+      { x: 545, y: 340, w: 190, h: 118 },   // Mesa holográfica azul central
+      { x: 872, y: 150, w: 102, h: 174 },   // Divisória sup comando/armários
+      { x: 872, y: 412, w: 102, h: 178 },   // Divisória inf comando/armários
+      { x: 974, y: 150, w: 162, h: 82 },    // Armários superiores
+      { x: 1146, y: 185, w: 54, h: 42 },    // Baú sup-dir sala dos armários
+      { x: 1110, y: 286, w: 120, h: 286 },  // Armaduras, capacetes e armários dir
+      { x: 974, y: 465, w: 46, h: 85 },     // Terminal inferior direito
+      { x: 0, y: 580, w: 582, h: 140 },     // Parede inferior esquerda
+      { x: 698, y: 580, w: 582, h: 140 },   // Parede inferior direita
+    ],
+    warps: [
+      {
+        id: 'interior_fonte_to_patio',
+        label: 'Pátio da Fonte Rubra',
+        x: 582,
+        y: 602,
+        w: 116,
+        h: 72,
+        targetMap: 'fonte_rubra',
+        spawnX: 300,
+        spawnY: 348,
+        spawnDir: 'down',
+        indicator: 'down',
+      },
+    ],
+    interactables: [
+      {
+        id: 'rf_timmy_tactics',
+        label: 'Timmy (Táticas)',
+        x: 498,
+        y: 316,
+        radius: 86,
+        kind: 'dialogue',
+        speakerName: 'Timmy · Terminais de Comando',
+        text: 'Os dados confirmam: ataques Mágicos ignoram DEF e atingem inimigos blindados como o Troll do Pântano, mas monstros místicos como as Gárgulas resistem melhor via RES. Vençam o desafio na arena externa com Sky e Brandon para desbloquear todos os 4 Especialistas!',
+      },
+      {
+        id: 'rf_riven_tactics',
+        label: 'Riven (Arsenal)',
+        x: 786,
+        y: 396,
+        radius: 86,
+        kind: 'dialogue',
+        speakerName: 'Riven · Mesa Holográfica',
+        text: 'Dica rápida: golpes Físicos de espadas e punhos perfuram fácil alvos de baixa DEF. Assim que derrotarem o treino da arena lá fora, meu estilo ágil e as defesas de Sky e Brandon estarão liberados na Seleção de Equipe!',
+      },
+      {
+        id: 'interior_fonte_chest',
+        label: 'Baú do Arsenal',
+        x: 1152,
+        y: 256,
+        radius: 82,
+        kind: 'chest',
+        speakerName: 'Baú da Sala dos Armários',
+        text: 'Você encontrou 120 moedas, 1 Amuleto Purificador e 1 Poção de Vida guardados nos armários da Fonte Rubra!',
+        chestCoins: 120,
+        chestItemName: 'Amuleto Purificador + Poção de Vida',
+        chestItems: [
+          {
+            id: 'amuleto_purificador',
+            name: 'Amuleto Purificador',
+            quantity: 1,
+            healHp: 25,
+            healMp: 0,
+            purifies: true,
+            iconKey: 'cereais',
+            description: 'Purifica todos os status negativos e restaura +25 HP.',
+          },
+          {
+            id: 'pocao_vida',
+            name: 'Poção de Vida',
+            quantity: 1,
+            healHp: 50,
+            healMp: 0,
+            iconKey: 'melonpan',
+            description: 'Restaura +50 HP de uma aliada.',
+          },
+        ],
+      },
+    ],
+    npcs: [
       {
         id: 'npc_timmy_rf',
         name: 'Timmy',
@@ -693,10 +1482,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         row: 2,
         idleCol: 0,
         talkCol: 2,
-        x: 842,
-        y: 368,
+        x: 498,
+        y: 306,
         displayHeight: 86,
-        flipX: true,
         labelColor: '#93C5FD',
       },
       {
@@ -706,14 +1494,15 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         row: 3,
         idleCol: 0,
         talkCol: 2,
-        x: 472,
-        y: 445,
+        x: 786,
+        y: 386,
         displayHeight: 88,
+        flipX: true,
         labelColor: '#F0ABFC',
       },
     ],
     monsters: [],
-    miniPos: { x: 54, y: 82 },
+    miniPos: { x: 40, y: 88 },
   },
 
   floresta_negra: {
@@ -776,39 +1565,41 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     monsters: [
       {
         id: 'floresta_patrol_1',
-        kind: 'dark_specter',
-        label: 'Espectro Sombrio',
+        kind: 'troll_pantano',
+        label: 'Troll do Pântano Negro',
         encounterTier: 'forest',
-        baseX: 545,
-        baseY: 345,
-        patrolRadiusX: 75,
+        baseX: 525,
+        baseY: 365,
+        patrolRadiusX: 70,
         patrolRadiusY: 28,
-        speed: 1.3,
+        speed: 1.05,
         phaseOffset: 0,
       },
       {
         id: 'floresta_patrol_2',
-        kind: 'minotauro_magix',
-        label: 'Minotauro de Magix',
+        kind: 'troll_pantano',
+        label: 'Troll do Pântano Negro',
         encounterTier: 'forest',
-        baseX: 760,
-        baseY: 420,
-        patrolRadiusX: 60,
-        patrolRadiusY: 35,
+        baseX: 715,
+        baseY: 432,
+        patrolRadiusX: 58,
+        patrolRadiusY: 30,
         speed: 0.9,
-        phaseOffset: 2.1,
+        phaseOffset: 2.2,
       },
       {
-        id: 'floresta_patrol_3',
-        kind: 'dark_specter',
-        label: 'Espectro da Névoa',
-        encounterTier: 'forest',
-        baseX: 690,
-        baseY: 285,
-        patrolRadiusX: 85,
-        patrolRadiusY: 16,
-        speed: 1.5,
-        phaseOffset: 4.0,
+        id: 'floresta_boss_guardiao',
+        kind: 'guardiao_pantano',
+        label: 'Guardião Corrompido (Chefe)',
+        encounterTier: 'forest_boss',
+        baseX: 785,
+        baseY: 295,
+        patrolRadiusX: 28,
+        patrolRadiusY: 10,
+        speed: 0.55,
+        phaseOffset: 0.6,
+        sightRadius: 215,
+        chaseSpeed: 88,
       },
     ],
     miniPos: { x: 74, y: 52 },
@@ -857,27 +1648,27 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     monsters: [
       {
         id: 'torre_patrol_1',
-        kind: 'jadeite',
-        label: 'Eco de Jadeite (Alto Nível)',
+        kind: 'gargula_torre',
+        label: 'Gárgula da Torre Nebulosa',
         encounterTier: 'cloud_tower',
-        baseX: 615,
-        baseY: 425,
-        patrolRadiusX: 90,
+        baseX: 590,
+        baseY: 412,
+        patrolRadiusX: 95,
         patrolRadiusY: 36,
-        speed: 1.15,
+        speed: 1.25,
         phaseOffset: 0.4,
       },
       {
         id: 'torre_patrol_2',
-        kind: 'minotauro_magix',
-        label: 'Guardião de Magix (Alto Nível)',
+        kind: 'gargula_torre',
+        label: 'Gárgula da Torre Nebulosa',
         encounterTier: 'cloud_tower',
         baseX: 920,
-        baseY: 430,
-        patrolRadiusX: 70,
+        baseY: 425,
+        patrolRadiusX: 72,
         patrolRadiusY: 45,
-        speed: 1.0,
-        phaseOffset: 2.5,
+        speed: 1.15,
+        phaseOffset: 2.6,
       },
     ],
     sealedBarrier: { x: 678, y: 196, w: 146, h: 78 },
@@ -980,7 +1771,7 @@ export function computePatrolPosition(
  * Usa `squadIds` (até 5 heroínas selecionadas na tela pré-batalha) e respeita o progresso salvo (Nv. 5 inicial).
  */
 export function createOverworldEncounterUnits(
-  tier: 'park' | 'forest' | 'cloud_tower',
+  tier: 'park' | 'forest' | 'forest_boss' | 'cloud_tower',
   allyUnitsOverride?: Unit[]
 ): Unit[] {
   let allies: Unit[];
@@ -1047,24 +1838,31 @@ export function createOverworldEncounterUnits(
   if (tier === 'cloud_tower') {
     const jadeite = createJadeiteBossUnit(8, 1);
     const mino = createMinotauroBossUnit(7, 4);
-    const spec1 = createDarkSpecterUnit('ow_ct_spec_1', 6, 2);
-    const spec2 = createDarkSpecterUnit('ow_ct_spec_2', 8, 3);
+    const garg1 = createGargulaTorreUnit('ow_ct_gargula_1', 6, 2, 7);
+    const garg2 = createGargulaTorreUnit('ow_ct_gargula_2', 8, 3, 7);
     return [
       ...allies,
       { ...jadeite, id: 'ow_ct_jadeite', hp: 142, maxHp: 142, mag: 26, atk: 21 },
       { ...mino, id: 'ow_ct_mino', hp: 158, maxHp: 158, atk: 26 },
-      { ...spec1, hp: 72, maxHp: 72, mag: 19 },
-      { ...spec2, hp: 72, maxHp: 72, mag: 19 },
+      garg1,
+      garg2,
     ];
   }
 
+  if (tier === 'forest_boss') {
+    const boss = createGuardiaoPantanoUnit('ow_fr_boss_guardiao', 7, 3, 6);
+    const troll1 = createTrollPantanoUnit('ow_fr_boss_troll_1', 6, 1, 5);
+    const troll2 = createTrollPantanoUnit('ow_fr_boss_troll_2', 8, 4, 5);
+    return [...allies, boss, troll1, troll2];
+  }
+
   const mino = createMinotauroBossUnit(7, 3);
-  const spec1 = createDarkSpecterUnit('ow_fr_spec_1', 6, 1);
+  const troll = createTrollPantanoUnit('ow_fr_troll_1', 6, 1, 5);
   const spec2 = createDarkSpecterUnit('ow_fr_spec_2', 8, 4);
   return [
     ...allies,
     { ...mino, id: 'ow_fr_mino', hp: 112, maxHp: 112 },
-    { ...spec1, hp: 58, maxHp: 58 },
+    troll,
     { ...spec2, hp: 58, maxHp: 58 },
   ];
 }

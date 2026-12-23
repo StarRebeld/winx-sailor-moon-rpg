@@ -80,7 +80,9 @@ export type StatusEffectId =
   | 'passion_crit'
   | 'fragile_resonance'
   | 'melody_harmony'
-  | 'magic_silence';
+  | 'magic_silence'
+  | 'cursed_constellation'
+  | 'def_down_20';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -342,6 +344,7 @@ export interface InventoryItem {
   quantity: number;
   healHp: number;
   healMp?: number;
+  purifies?: boolean;
   price?: number;
   iconKey?: EconomyIconId;
   description: string;

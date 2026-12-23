@@ -2,7 +2,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { OVERWORLD_MAP_ASSETS } from '../config/assetRegistry';
+import {
+  CHARACTER_ASSETS,
+  MAGIX_MONSTERS_ASSETS,
+  MAGIX_NPC_ASSETS,
+  OVERWORLD_MAP_ASSETS,
+} from '../config/assetRegistry';
+import { MAGIX_SHOP_CATALOG } from './alfeaSpecialists';
+import { applyGreenScreenTransformChromaKeyRgba } from './crownBasement';
+import { addItemToInventory } from './economy';
+import {
+  createGargulaTorreUnit,
+  createGuardiaoPantanoUnit,
+  createTrollPantanoUnit,
+} from './magixMonsters';
 import {
   OVERWORLD_HEROES,
   OVERWORLD_MAPS,
@@ -19,7 +32,8 @@ function toPublicPath(assetUrl: string): string {
   return path.join('public', assetUrl.replace(/^\.\//, ''));
 }
 
-test('All 8 official 16:9 overworld backdrop assets exist on disk', () => {
+test('All 14 official 16:9 overworld backdrop assets exist on disk', () => {
+  assert.equal(Object.keys(OVERWORLD_MAP_ASSETS).length, 14);
   for (const [key, url] of Object.entries(OVERWORLD_MAP_ASSETS)) {
     const filePath = toPublicPath(url);
     assert.equal(fs.existsSync(filePath), true, `Missing overworld map ${key}: ${filePath}`);
@@ -112,3 +126,270 @@ test('Patrolling monsters and 10x6 tactical encounters generate valid Forest & C
   assert.ok(ctJadeite && frMino && ctMino);
   assert.ok(ctMino.maxHp > frMino.maxHp, 'Cloud Tower enemies must be higher level than Forest');
 });
+
+test('Alfea College 4 interior maps connect bidirectionally with chests, NPCs, rest sofas, and combat tip books', () => {
+  const patio = OVERWORLD_MAPS.patio_alfea;
+  const salao = OVERWORLD_MAPS.salao_alfea;
+  const escritorio = OVERWORLD_MAPS.escritorio_faragonda;
+  const dormitorio = OVERWORLD_MAPS.dormitorio_winx;
+  const pocoes = OVERWORLD_MAPS.sala_pocoes_alfea;
+
+  // Bidirectional doorway links
+  assert.ok(patio.warps.some((w) => w.targetMap === 'salao_alfea'));
+  assert.ok(salao.warps.some((w) => w.targetMap === 'patio_alfea'));
+  assert.ok(salao.warps.some((w) => w.targetMap === 'escritorio_faragonda'));
+  assert.ok(salao.warps.some((w) => w.targetMap === 'dormitorio_winx'));
+  assert.ok(salao.warps.some((w) => w.targetMap === 'sala_pocoes_alfea'));
+  assert.ok(escritorio.warps.some((w) => w.targetMap === 'salao_alfea'));
+  assert.ok(dormitorio.warps.some((w) => w.targetMap === 'salao_alfea'));
+  assert.ok(pocoes.warps.some((w) => w.targetMap === 'salao_alfea'));
+
+  // Arrival points on all Alfea connections must NOT immediately re-trigger a warp
+  const alfeaMaps = [patio, salao, escritorio, dormitorio, pocoes];
+  for (const m of alfeaMaps) {
+    for (const w of m.warps) {
+      const target = OVERWORLD_MAPS[w.targetMap];
+      assert.equal(
+        findTriggeredWarp(target, w.spawnX, w.spawnY),
+        null,
+        `Warp ${w.id} spawns inside another warp on ${target.id} at (${w.spawnX}, ${w.spawnY})`
+      );
+    }
+  }
+
+  // All 4 interior maps have an interactive chest granting items and stacking via addItemToInventory
+  let testInv = [] as ReturnType<typeof addItemToInventory>;
+  for (const interior of [salao, escritorio, dormitorio, pocoes]) {
+    const chest = interior.interactables.find((it) => it.kind === 'chest');
+    assert.ok(chest, `Missing chest on ${interior.id}`);
+    assert.ok((chest.chestItems?.length ?? 0) >= 1, `Chest on ${interior.id} must grant chestItems`);
+    for (const ci of chest.chestItems ?? []) {
+      const { quantity, ...def } = ci;
+      testInv = addItemToInventory(testInv, def, quantity);
+    }
+  }
+  const pocao = testInv.find((it) => it.id === 'pocao_vida');
+  const eter = testInv.find((it) => it.id === 'eter_magix');
+  const elixir = testInv.find((it) => it.id === 'elixir_completo');
+  assert.equal(pocao?.quantity, 3, '1 potion in salao + 2 in pocoes = 3');
+  assert.equal(eter?.quantity, 2, '1 ether in dormitorio + 1 in pocoes = 2');
+  assert.equal(elixir?.quantity, 1, '1 elixir in escritorio = 1');
+
+  // Escritório: Faragonda heals (rest) + mentions 3 Selos das Trevas, Griselda gives tactical tips
+  const faragonda = escritorio.interactables.find((it) => it.id === 'escritorio_faragonda_npc');
+  const griselda = escritorio.interactables.find((it) => it.id === 'escritorio_griselda_npc');
+  assert.equal(faragonda?.kind, 'rest');
+  assert.match(faragonda?.text ?? '', /3 Selos das Trevas/);
+  assert.ok(griselda && griselda.kind === 'dialogue');
+  assert.ok(escritorio.npcs?.some((n) => n.name === 'Faragonda' && n.sheet === 'alfea_staff'));
+  assert.ok(escritorio.npcs?.some((n) => n.name === 'Griselda' && n.sheet === 'alfea_staff'));
+
+  // Dormitório: rest point on sofas + Winx fairies hiding when selected as leader
+  const sofas = dormitorio.interactables.find((it) => it.id === 'dormitorio_winx_sofas');
+  assert.equal(sofas?.kind, 'rest');
+  assert.ok((dormitorio.npcs?.length ?? 0) >= 4);
+  for (const npc of dormitorio.npcs ?? []) {
+    assert.ok(npc.hideWhenLeaderId, `Dormitory NPC ${npc.name} must define hideWhenLeaderId`);
+    assert.ok(npc.sheet === 'explore4x4' || npc.sheet === 'cb');
+  }
+
+  // Sala de Poções: books explaining Physical vs. Magical damage
+  const fisBook = pocoes.interactables.find((it) => it.id === 'pocoes_livro_fisico');
+  const magBook = pocoes.interactables.find((it) => it.id === 'pocoes_livro_magico');
+  assert.ok(fisBook && /Físic|DEF/i.test(fisBook.text));
+  assert.ok(magBook && /Mágic|RES/i.test(magBook.text));
+});
+
+test('Magix NPCs (Shopkeeper & Citizen) register 2x2 green-screen sheet with cyan/mint protection and wire Praça Central de Magix', () => {
+  assert.match(MAGIX_NPC_ASSETS.magixNpcsSheetUrl, /^\.\/assets\/aistudio\//);
+  const sheetPath = toPublicPath(MAGIX_NPC_ASSETS.magixNpcsSheetUrl);
+  assert.equal(fs.existsSync(sheetPath), true, `Missing Magix NPC sheet: ${sheetPath}`);
+  assert.ok(fs.statSync(sheetPath).size > 50_000);
+
+  const praca = OVERWORLD_MAPS.praca_magix;
+  const loja = OVERWORLD_MAPS.loja_magix;
+  const lojistaNpc = loja.npcs?.find((n) => n.id === 'npc_lojista_magix');
+  const cidadaNpc = praca.npcs?.find((n) => n.id === 'npc_cidada_magix');
+  assert.ok(lojistaNpc && cidadaNpc);
+  assert.equal(praca.npcs?.some((n) => n.id === 'npc_lojista_magix'), false, 'Lojista moved inside loja_magix');
+  assert.equal(lojistaNpc.sheet, 'magix_npcs');
+  assert.equal(lojistaNpc.row, 0);
+  assert.equal(lojistaNpc.idleCol, 0);
+  assert.equal(lojistaNpc.talkCol, 1);
+  assert.equal(cidadaNpc.sheet, 'magix_npcs');
+  assert.equal(cidadaNpc.row, 1);
+  assert.equal(cidadaNpc.idleCol, 0);
+  assert.equal(cidadaNpc.talkCol, 1);
+
+  assert.equal(isPointWalkable(praca, cidadaNpc.x, cidadaNpc.y), true, 'Cidadã must stand in walkable plaza by fountain');
+
+  // Shop interactable sits inside loja_magix behind the central counter and exposes all 4 required Magix shop items
+  const shop = loja.interactables.find((it) => it.id === 'loja_magic_shop');
+  assert.equal(shop?.kind, 'shop');
+  assert.ok(findNearbyInteractable(loja, shop.x, shop.y)?.id === 'loja_magic_shop');
+  assert.deepEqual(
+    MAGIX_SHOP_CATALOG.map((it) => it.name),
+    ['Poção de Vida', 'Éter de Magix', 'Elixir Completo', 'Amuleto Purificador']
+  );
+
+  // Citizen dialogue covers 3 Chaves de Luz, Floresta Negra, and Especialistas da Fonte Rubra
+  const citizen = praca.interactables.find((it) => it.id === 'magix_citizen_info');
+  assert.equal(citizen?.kind, 'dialogue');
+  assert.match(citizen?.text ?? '', /3 Chaves de Luz/);
+  assert.match(citizen?.text ?? '', /Floresta Negra/);
+  assert.match(citizen?.text ?? '', /Especialistas da Fonte Rubra/);
+  assert.equal(findNearbyInteractable(praca, cidadaNpc.x, cidadaNpc.y)?.id, 'magix_citizen_info');
+  // Must stay distinct from the central fountain rest point
+  assert.equal(findNearbyInteractable(praca, 640, 452)?.id, 'magix_fountain_info');
+
+  // Chroma-key check on 4x4 synthetic tile matching real sampled pixels from image_6e716347.png
+  const rgba = new Uint8ClampedArray([
+    // Row 0: pure/sampled #00FF00 background around all outer borders
+    20, 251, 11, 255,   22, 250, 13, 255,   20, 251, 11, 255,   22, 250, 13, 255,
+    // Row 1: background | cyan hair | aqua eye/hair | background
+    20, 251, 11, 255,  116, 235, 215, 255, 121, 223, 237, 255,  22, 250, 13, 255,
+    // Row 2: background | emerald potion glow | mint sparkle | background
+    20, 251, 11, 255,   46, 104, 90, 255,  164, 202, 203, 255,  22, 250, 13, 255,
+    // Row 3: bottom #00FF00 background
+    20, 251, 11, 255,   22, 250, 13, 255,   20, 251, 11, 255,   22, 250, 13, 255,
+  ]);
+  applyGreenScreenTransformChromaKeyRgba(rgba, 4, 4);
+  // Outer background stripped
+  assert.equal(rgba[3], 0);
+  assert.equal(rgba[(1 * 4 + 0) * 4 + 3], 0);
+  assert.equal(rgba[(3 * 4 + 3) * 4 + 3], 0);
+  // Cyan hair, aqua highlight, emerald potion glow, and mint sparkle remain 100% opaque
+  assert.equal(rgba[(1 * 4 + 1) * 4 + 3], 255);
+  assert.equal(rgba[(1 * 4 + 2) * 4 + 3], 255);
+  assert.equal(rgba[(2 * 4 + 1) * 4 + 3], 255);
+  assert.equal(rgba[(2 * 4 + 2) * 4 + 3], 255);
+});
+
+test('Magix monsters (Troll, Gargoyle, Corrupted Swamp Guardian) register 3x4 sheet, moss-green protection, gallery entries, and map patrols', () => {
+  assert.match(MAGIX_MONSTERS_ASSETS.sheetUrl, /^\.\/assets\/aistudio\//);
+  const sheetPath = toPublicPath(MAGIX_MONSTERS_ASSETS.sheetUrl);
+  assert.equal(fs.existsSync(sheetPath), true, `Missing Magix monsters sheet: ${sheetPath}`);
+  assert.ok(fs.statSync(sheetPath).size > 50_000);
+
+  // Gallery/asset slots + unit factories with 3 skills each
+  const troll = createTrollPantanoUnit();
+  const garg = createGargulaTorreUnit();
+  const boss = createGuardiaoPantanoUnit();
+  for (const unit of [troll, garg, boss]) {
+    assert.ok(CHARACTER_ASSETS[unit.templateId], `Missing CHARACTER_ASSETS slot for ${unit.templateId}`);
+    assert.equal(unit.faction, 'enemy');
+    assert.equal(unit.skills.length, 3);
+    assert.ok(unit.title.length > 0);
+  }
+  assert.equal(boss.isBoss, true);
+
+  // Map patrols & boss placement must all be walkable at t=0
+  const forest = OVERWORLD_MAPS.floresta_negra;
+  const tower = OVERWORLD_MAPS.torre_nebulosa;
+  const forestTrolls = forest.monsters.filter((m) => m.kind === 'troll_pantano');
+  const forestBoss = forest.monsters.find((m) => m.kind === 'guardiao_pantano');
+  const towerGargs = tower.monsters.filter((m) => m.kind === 'gargula_torre');
+  assert.ok(forestTrolls.length >= 2, 'Floresta Negra must have patrolling Swamp Trolls');
+  assert.ok(forestBoss, 'Floresta Negra must have Corrupted Swamp Guardian boss');
+  assert.equal(forestBoss.encounterTier, 'forest_boss');
+  assert.ok(towerGargs.length >= 2, 'Torre Nebulosa must have patrolling Gargoyles');
+
+  for (const m of [...forestTrolls, forestBoss, ...towerGargs]) {
+    const map = m.kind === 'gargula_torre' ? tower : forest;
+    assert.equal(
+      isPointWalkable(map, m.baseX, m.baseY),
+      true,
+      `Monster ${m.id} (${m.baseX},${m.baseY}) must be walkable on ${map.id}`
+    );
+  }
+
+  // Tactical encounter compositions
+  const frUnits = createOverworldEncounterUnits('forest');
+  assert.ok(frUnits.some((u) => u.templateId === 'troll_pantano'));
+  const bossUnits = createOverworldEncounterUnits('forest_boss');
+  assert.ok(bossUnits.some((u) => u.templateId === 'guardiao_pantano' && u.isBoss));
+  assert.equal(bossUnits.filter((u) => u.templateId === 'troll_pantano').length, 2);
+  const ctUnits = createOverworldEncounterUnits('cloud_tower');
+  assert.equal(ctUnits.filter((u) => u.templateId === 'gargula_torre').length, 2);
+
+  // Moss-green chroma safety test matching sampled pixels from image_a8a05cc0.png
+  const rgba = new Uint8ClampedArray([
+    22, 243, 15, 255,  24, 240, 15, 255,  26, 241, 15, 255,  29, 239, 16, 255,
+    22, 243, 15, 255,  56, 168, 58, 255,  81, 123, 49, 255,  24, 240, 15, 255,
+    22, 243, 15, 255,  24, 149, 19, 255, 100, 202, 103, 255, 24, 240, 15, 255,
+    22, 243, 15, 255,  24, 240, 15, 255,  26, 241, 15, 255,  29, 239, 16, 255,
+  ]);
+  applyGreenScreenTransformChromaKeyRgba(rgba, 4, 4);
+  assert.equal(rgba[3], 0);
+  assert.equal(rgba[(3 * 4 + 3) * 4 + 3], 0);
+  // Moss-green troll skin, hair, smoke aura, and treant foliage stay 100% opaque
+  assert.equal(rgba[(1 * 4 + 1) * 4 + 3], 255);
+  assert.equal(rgba[(1 * 4 + 2) * 4 + 3], 255);
+  assert.equal(rgba[(2 * 4 + 1) * 4 + 3], 255);
+  assert.equal(rgba[(2 * 4 + 2) * 4 + 3], 255);
+});
+
+test('Red Fountain interior and Magix Shop interior connect bidirectionally with chests, NPCs, and non-overlapping warps', () => {
+  const patioRf = OVERWORLD_MAPS.fonte_rubra;
+  const interiorRf = OVERWORLD_MAPS.interior_fonte_rubra;
+  const pracaMagix = OVERWORLD_MAPS.praca_magix;
+  const lojaMagix = OVERWORLD_MAPS.loja_magix;
+
+  // Bidirectional warps
+  assert.ok(patioRf.warps.some((w) => w.targetMap === 'interior_fonte_rubra'));
+  assert.ok(interiorRf.warps.some((w) => w.targetMap === 'fonte_rubra'));
+  assert.ok(pracaMagix.warps.some((w) => w.targetMap === 'loja_magix'));
+  assert.ok(lojaMagix.warps.some((w) => w.targetMap === 'praca_magix'));
+
+  // No warp spawns inside another warp zone
+  for (const map of [patioRf, interiorRf, pracaMagix, lojaMagix]) {
+    for (const w of map.warps) {
+      const target = OVERWORLD_MAPS[w.targetMap];
+      assert.equal(
+        findTriggeredWarp(target, w.spawnX, w.spawnY),
+        null,
+        `Warp ${w.id} spawns inside another warp on ${target.id} at (${w.spawnX}, ${w.spawnY})`
+      );
+    }
+  }
+
+  // Sky & Brandon remain outside at Red Fountain; Timmy & Riven are inside with tactical tips
+  assert.deepEqual(
+    (patioRf.npcs ?? []).map((n) => n.name).sort(),
+    ['Brandon', 'Sky']
+  );
+  assert.deepEqual(
+    (interiorRf.npcs ?? []).map((n) => n.name).sort(),
+    ['Riven', 'Timmy']
+  );
+  const timmyTip = interiorRf.interactables.find((it) => it.id === 'rf_timmy_tactics');
+  const rivenTip = interiorRf.interactables.find((it) => it.id === 'rf_riven_tactics');
+  assert.ok(timmyTip && /Físic|Mágic/i.test(timmyTip.text));
+  assert.ok(rivenTip && /Especialistas|Arena/i.test(rivenTip.text));
+
+  // Interactive chests exist in top-right of Red Fountain interior and bottom-right of Magix shop
+  const rfChest = interiorRf.interactables.find((it) => it.kind === 'chest');
+  const lojaChest = lojaMagix.interactables.find((it) => it.kind === 'chest');
+  assert.ok(rfChest && rfChest.x > 1000 && rfChest.y < 360);
+  assert.ok((rfChest.chestItems?.length ?? 0) >= 1);
+  assert.ok(lojaChest && lojaChest.x > 1000 && lojaChest.y > 420);
+  assert.ok((lojaChest.chestItems?.length ?? 0) >= 1);
+
+  // Chest items stack properly
+  let inv = [] as ReturnType<typeof addItemToInventory>;
+  for (const chest of [rfChest, lojaChest]) {
+    for (const ci of chest.chestItems ?? []) {
+      const { quantity, ...def } = ci;
+      inv = addItemToInventory(inv, def, quantity);
+    }
+  }
+  assert.equal(inv.find((it) => it.id === 'pocao_vida')?.quantity, 2);
+  assert.equal(inv.find((it) => it.id === 'eter_magix')?.quantity, 1);
+  assert.equal(inv.find((it) => it.id === 'amuleto_purificador')?.quantity, 1);
+
+  // Interior collisions block the central holographic table and shop counter
+  assert.equal(isPointWalkable(interiorRf, 640, 390), false, 'Blue holographic table must block walking');
+  assert.equal(isPointWalkable(lojaMagix, 640, 290), false, 'Magix shop counter must block walking');
+  assert.equal(isPointWalkable(lojaMagix, 640, 420), true, 'Floor in front of Magix shop counter must be walkable');
+});
+

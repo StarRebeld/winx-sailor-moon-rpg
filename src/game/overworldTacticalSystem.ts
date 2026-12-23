@@ -391,7 +391,8 @@ export function computeBattleXpTotal(enemies: Unit[]): number {
       e.isBoss ||
       e.templateId === 'jadeite' ||
       e.templateId === 'minotauro_magix' ||
-      e.templateId === 'knut';
+      e.templateId === 'knut' ||
+      e.templateId === 'guardiao_pantano';
     total += isBoss ? XP_ELITE_OR_BOSS_ENEMY : XP_COMMON_ENEMY;
   }
   return Math.max(XP_COMMON_ENEMY, total);
@@ -566,10 +567,18 @@ export function getOverworldAoeTiles(
 export type EnemyAiRole = 'tank' | 'mage_flanker' | 'boss_aoe';
 
 export function classifyEnemyRole(unit: Pick<Unit, 'templateId' | 'isBoss'>): EnemyAiRole {
-  if (unit.templateId === 'jadeite' || unit.templateId === 'morga') return 'boss_aoe';
+  if (
+    unit.templateId === 'jadeite' ||
+    unit.templateId === 'morga' ||
+    unit.templateId === 'guardiao_pantano' ||
+    unit.templateId === 'nephrite'
+  ) {
+    return 'boss_aoe';
+  }
   if (
     unit.templateId === 'minotauro_magix' ||
     unit.templateId === 'knut' ||
+    unit.templateId === 'troll_pantano' ||
     unit.templateId === 'brandon' ||
     unit.templateId === 'sky'
   ) {

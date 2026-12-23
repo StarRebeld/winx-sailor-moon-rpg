@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Users, X } from 'lucide-react';
 import {
+  ALFEA_SPECIALISTS_ASSETS,
   CH4_SCENE1_ASSETS,
+  CHAPTER5_ASSETS,
   CHARACTER_ASSETS,
   CLASSROOM_3A_SHEET_URL,
   GALAXY_SPHERE_GALLERY_SHEET_URL,
   HIKAWA_TEMPLE_ASSETS,
   JUPITER_PEN_GALLERY_SHEET_URL,
+  MAGIX_MONSTERS_ASSETS,
   MERCURY_PEN_GALLERY_SHEET_URL,
   MOON_BROOCH_GALLERY_SHEET_URL,
   SOLARIA_RING_GALLERY_SHEET_URL,
@@ -20,11 +23,29 @@ import {
   createSailorVUnit,
 } from '../game/ch4Scene1';
 import {
+  CHAPTER5_SPRITE_RECTS,
+  createNephriteUnit,
+  createTuxedoMaskUnit,
+} from '../game/chapter5';
+import {
+  createBrandonUnit,
+  createRivenUnit,
+  createSkyUnit,
+  createTimmyUnit,
+  isSpecialistId,
+  resolveSpecialistCombatFrameIndex,
+} from '../game/alfeaSpecialists';
+import {
   createJadeiteBossUnit,
   createMinotauroBossUnit,
   createMusaWinxUnit,
   createSailorMarsUnit,
 } from '../game/hikawaTemple';
+import {
+  createGargulaTorreUnit,
+  createGuardiaoPantanoUnit,
+  createTrollPantanoUnit,
+} from '../game/magixMonsters';
 import {
   createAmiCivilUnit,
   createBerylUnit,
@@ -51,6 +72,7 @@ import {
   getProcessedCh4GridFrames,
   getProcessedCharacterAssets,
   getProcessedClassroom3ASheet,
+  getProcessedGreenScreenCustomRectFrames,
   getProcessedGreenScreenGridFrames,
   resolveCharacterFrame,
   subscribeProcessedAssets,
@@ -389,6 +411,70 @@ const GALLERY_DOSSIERS: Record<string, GalleryDossier> = {
     description:
       'Sombras encapuzadas invocadas pelas forças sombrias de Beryl e das Trix. Patrulham o Parque, a Floresta Negra e os arredores da Torre Nebulosa em busca de heroínas vulneráveis.',
   },
+  troll_pantano: {
+    name: 'Troll do Pântano Negro',
+    title: 'Bruto Musgoso · Tanque',
+    affiliation: 'Floresta Negra · Dimensão Mágica',
+    combatStyle: 'Pancada de Lama, Rugido Tóxico & Impacto Sísmico',
+    description:
+      'Criatura corpulenta coberta de musgo e contaminada por um cristal violeta no ombro. Patrulha a Floresta Negra liberando névoa tóxica e socando o chão em área.',
+  },
+  gargula_torre: {
+    name: 'Gárgula da Torre Nebulosa',
+    title: 'Sentinela Alada · Arcanista',
+    affiliation: 'Torre Nebulosa · As Trix',
+    combatStyle: 'Garra de Pedra, Olhar Arcano & Mergulho Nebuloso',
+    description:
+      'Estátua animada por runas sombrias que patrulha os arredores do portão selado da Torre Nebulosa, combinando alta mobilidade aérea com descargas violetas.',
+  },
+  guardiao_pantano: {
+    name: 'Guardião Corrompido do Pântano',
+    title: 'Chefe Ancestral da Floresta',
+    affiliation: 'Floresta Negra · Núcleo Violeta',
+    combatStyle: 'Chicote de Vinha Sombria, Erupção de Raízes & Núcleo Violeta',
+    description:
+      'Antigo espírito arbóreo corrompido por um núcleo roxo no peito. Guarda o fundo da clareira da Floresta Negra antes da ponte que leva à Torre Nebulosa.',
+  },
+  nephrite: {
+    name: 'Nephrite (Semente Implantada)',
+    title: 'Segundo dos Quatro Reis Celestiais',
+    affiliation: 'Reino das Trevas · Capítulo 5',
+    combatStyle: 'Mago Estelar Sombrio · Estrela das Trevas, Constelação Maldita & Julgamento',
+    description:
+      'General elegante e implacável do Reino das Trevas despertado pela Semente das Trevas implantada no peito. Lê constelações malignas para localizar e tentar roubar o Anel de Solária no Pátio de Alfea.',
+  },
+  sky: {
+    name: 'Sky',
+    title: 'Paladino · Espada de Luz',
+    affiliation: 'Especialistas da Fonte Rubra',
+    combatStyle: 'Espada de Energia Azul · Ataque Equilibrado & Cura Real',
+    description:
+      'Líder dos Especialistas da Fonte Rubra e príncipe de Eraklyon. Desbloqueado permanentemente ao concluir o Desafio da Arena da Fonte Rubra.',
+  },
+  brandon: {
+    name: 'Brandon',
+    title: 'Tanque Espadachim',
+    affiliation: 'Especialistas da Fonte Rubra',
+    combatStyle: 'Espada de Energia Verde · Defesa & Varredura Esmeralda',
+    description:
+      'Escudeiro carismático e resistente que segura a linha de frente com sua espada de energia verde. Desbloqueado ao vencer a Arena da Fonte Rubra.',
+  },
+  timmy: {
+    name: 'Timmy',
+    title: 'Atirador / Suporte Tech',
+    affiliation: 'Especialistas da Fonte Rubra',
+    combatStyle: 'Pistola de Plasma & Holograma Tático · Alcance & Buffs',
+    description:
+      'Estrategista brilhante dos Especialistas que combina disparos de plasma e scanners holográficos para neutralizar inimigos. Desbloqueado na Arena da Fonte Rubra.',
+  },
+  riven: {
+    name: 'Riven',
+    title: 'Assassino Ágil',
+    affiliation: 'Especialistas da Fonte Rubra',
+    combatStyle: 'Bumerangue de Energia Violeta · Críticos & Mobilidade',
+    description:
+      'Duelista ágil e impetuoso armado com energia violeta de alto dano crítico. Desbloqueado permanentemente ao concluir o Desafio da Arena da Fonte Rubra.',
+  },
 };
 
 const PREVIEW_MOODS: Array<{ mood: PortraitMood; label: string }> = [
@@ -483,6 +569,127 @@ const SpritePreview: React.FC<{
             ? 3
             : 0;
         const f = frames?.[row * 4 + col];
+        if (f) {
+          const ratio = f.width / Math.max(1, f.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            f,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
+
+      if (
+        templateId === 'troll_pantano' ||
+        templateId === 'gargula_torre' ||
+        templateId === 'guardiao_pantano'
+      ) {
+        const frames = getProcessedGreenScreenGridFrames(
+          'magix_monsters',
+          MAGIX_MONSTERS_ASSETS.sheetUrl,
+          3,
+          4,
+          true
+        );
+        const row =
+          templateId === 'troll_pantano'
+            ? 0
+            : templateId === 'gargula_torre'
+            ? 1
+            : 2;
+        const col =
+          animState === 'walk'
+            ? Math.floor(elapsed * 2) % 2
+            : animState === 'cast'
+            ? 2
+            : animState === 'melee'
+            ? 3
+            : 0;
+        const f = frames?.[row * 4 + col];
+        if (f) {
+          const ratio = f.width / Math.max(1, f.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            f,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
+
+      if (templateId === 'nephrite' || templateId === 'tuxedo_mask') {
+        const frames = getProcessedGreenScreenCustomRectFrames(
+          'chapter5_sheet',
+          CHAPTER5_ASSETS.sheetUrl,
+          CHAPTER5_SPRITE_RECTS,
+          true
+        );
+        const base = templateId === 'nephrite' ? 0 : 4;
+        const col =
+          animState === 'walk'
+            ? Math.floor(elapsed * 2) % 2
+            : animState === 'cast'
+            ? 2
+            : animState === 'melee'
+            ? 3
+            : 0;
+        const f = frames?.[base + col];
+        if (f) {
+          const ratio = f.width / Math.max(1, f.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            f,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
+
+      if (isSpecialistId(templateId)) {
+        const frames = getProcessedGreenScreenGridFrames(
+          'specialists_combat_4x4',
+          ALFEA_SPECIALISTS_ASSETS.specialistsCombat4x4Url,
+          4,
+          4,
+          false,
+          true
+        );
+        const pose =
+          animState === 'walk'
+            ? Math.floor(elapsed * 2.2) % 2 === 0
+              ? 'walk'
+              : 'run'
+            : animState === 'cast'
+            ? 'skill_cast'
+            : animState === 'melee'
+            ? 'attack'
+            : 'walk';
+        const f = frames?.[resolveSpecialistCombatFrameIndex(templateId, pose)];
         if (f) {
           const ratio = f.width / Math.max(1, f.height);
           const maxH = canvas.height - 8;
@@ -717,6 +924,15 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createMinotauroBossUnit(),
     createKnutUnit(),
     createDarkSpecterUnit('gallery_dark_specter', 0, 0),
+    createTrollPantanoUnit('gallery_troll_pantano', 0, 0),
+    createGargulaTorreUnit('gallery_gargula_torre', 0, 0),
+    createGuardiaoPantanoUnit('gallery_guardiao_pantano', 0, 0),
+    createTuxedoMaskUnit('gallery_tuxedo_mask', 0, 0, 6, true),
+    createNephriteUnit('gallery_nephrite', 0, 0, 7),
+    createSkyUnit(0, 0),
+    createBrandonUnit(0, 0),
+    createTimmyUnit(0, 0),
+    createRivenUnit(0, 0),
   ];
 
   const [activeTab, setActiveTab] = useState<'characters' | 'artifacts'>('characters');

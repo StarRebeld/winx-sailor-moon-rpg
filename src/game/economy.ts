@@ -142,32 +142,57 @@ export function buyShopItem(
 
 export function applyItemToUnit(
   unit: Unit,
-  item: Pick<InventoryItem, 'healHp' | 'healMp'>
-): { unit: Unit; healedHp: number; healedMp: number } {
+  item: Pick<InventoryItem, 'healHp' | 'healMp' | 'purifies'>
+): { unit: Unit; healedHp: number; healedMp: number; purifiedCount: number } {
   const hpGain = item.healHp > 0 ? Math.min(item.healHp, Math.max(0, unit.maxHp - unit.hp)) : 0;
   const mpAmt = item.healMp ?? 0;
   const mpGain = mpAmt > 0 ? Math.min(mpAmt, Math.max(0, unit.maxMp - unit.mp)) : 0;
+  let nextStatuses = unit.statusEffects;
+  let purifiedCount = 0;
+  let nextStunned = unit.stunned;
+  if (item.purifies) {
+    if (unit.statusEffects?.length) {
+      const remaining = unit.statusEffects.filter((s) => s.kind !== 'debuff');
+      purifiedCount = unit.statusEffects.length - remaining.length;
+      nextStatuses = remaining.length > 0 ? remaining : undefined;
+    }
+    if (unit.stunned) {
+      nextStunned = false;
+      purifiedCount += 1;
+    }
+  }
   return {
     unit: {
       ...unit,
       hp: Math.min(unit.maxHp, unit.hp + hpGain),
       mp: Math.min(unit.maxMp, unit.mp + mpGain),
+      statusEffects: nextStatuses,
+      stunned: nextStunned,
     },
     healedHp: hpGain,
     healedMp: mpGain,
+    purifiedCount,
   };
 }
 
-export function formatItemEffectLabel(item: Pick<InventoryItem, 'healHp' | 'healMp'>): string {
+export function formatItemEffectLabel(
+  item: Pick<InventoryItem, 'healHp' | 'healMp' | 'purifies'>
+): string {
   const parts: string[] = [];
   if (item.healHp > 0) parts.push(`+${item.healHp} HP`);
   if ((item.healMp ?? 0) > 0) parts.push(`+${item.healMp} MP`);
+  if (item.purifies) parts.push('Purifica');
   return parts.join(' / ');
 }
 
-export function formatActualHealText(healedHp: number, healedMp: number): string {
+export function formatActualHealText(
+  healedHp: number,
+  healedMp: number,
+  purifiedCount = 0
+): string {
   const parts: string[] = [];
   if (healedHp > 0) parts.push(`+${healedHp} HP`);
   if (healedMp > 0) parts.push(`+${healedMp} MP`);
+  if (purifiedCount > 0) parts.push('Purificado!');
   return parts.length > 0 ? parts.join(' ') : 'Já estava cheio!';
 }

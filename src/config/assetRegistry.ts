@@ -445,7 +445,13 @@ export const OVERWORLD_MAP_ASSETS = {
   bg_parque_portal_tokyo: './assets/aistudio/image__7__cf971101.jpg',
   bg_praca_magix: './assets/aistudio/image__9__67a1b67e.jpg',
   bg_patio_alfea: './assets/aistudio/image__8__30aaf830.jpg',
+  bg_salao_alfea: './assets/aistudio/image_3c3c7fba.png',
+  bg_escritorio_faragonda: './assets/aistudio/image_ae66023a.png',
+  bg_dormitorio_winx: './assets/aistudio/image_35f56c75.png',
+  bg_sala_pocoes_alfea: './assets/aistudio/image_333f1933.png',
   bg_fonte_rubra: './assets/aistudio/image__10__67570fae.jpg',
+  bg_interior_fonte_rubra: './assets/aistudio/image_55d57d6f.png',
+  bg_loja_magix: './assets/aistudio/image_3199da8d-08fb-4ea5-bb2b-77f63f9f72e7_48a36ade.jpg',
   bg_floresta_negra: './assets/aistudio/image__11__08f610d1.jpg',
   bg_torre_nebulosa: './assets/aistudio/image__12__22f35091.jpg',
   bg_templo_hikawa: HIKAWA_TEMPLE_ASSETS.bgUrl,
@@ -454,11 +460,41 @@ export const OVERWORLD_MAP_ASSETS = {
 /**
  * Folhas oficiais em fundo verde (#00FF00) de Alfea e Fonte Rubra:
  * - alfeaStaffSheetUrl (2×4): R0 Diretora Faragonda, R1 Inspetora Griselda
- * - specialistsSheetUrl (4×3): R0 Sky, R1 Brandon, R2 Timmy, R3 Riven
+ * - specialistsSheetUrl (4×3): R0 Sky, R1 Brandon, R2 Timmy, R3 Riven (NPC/retratos)
+ * - specialistsCombat4x4Url (4×4): Ciclos de caminhada, corrida/dash, conjuração com arma e ataque/disparo
  */
 export const ALFEA_SPECIALISTS_ASSETS = {
-  alfeaStaffSheetUrl: './assets/aistudio/image_20641557-ae5d-418f-8369-2030f62f4186_980fc53a.jpg',
-  specialistsSheetUrl: './assets/aistudio/image_f7d7739c-f88b-482f-808f-fe5caff4b5fb_aa5c4813.jpg',
+  alfeaStaffSheetUrl: './assets/aistudio/image_1b10e603.png',
+  specialistsSheetUrl: './assets/aistudio/image_2070cd07.png',
+  specialistsCombat4x4Url: './assets/aistudio/image_a00477d6-309c-4508-8b8b-87e2614f907e_25db2a48.jpg',
+} as const;
+
+/**
+ * Folha oficial 2×2 em fundo verde (#00FF00) dos NPCs autênticos de Magix:
+ * - Linha 0: Lojista da Boutique/Poções de Magix (Col 0 Idle, Col 1 Fala/Ação)
+ * - Linha 1: Cidadã de Magix (Col 0 Idle, Col 1 Fala/Ação)
+ */
+export const MAGIX_NPC_ASSETS = {
+  magixNpcsSheetUrl: './assets/aistudio/image_6e716347.png',
+} as const;
+
+/**
+ * Folha oficial 3×4 em fundo verde (#00FF00) dos 3 monstros da Floresta Negra e Torre Nebulosa:
+ * - Linha 0: Troll do Pântano Negro (Idle, Walk, Cast/Rugido, Ataque Sísmico)
+ * - Linha 1: Gárgula da Torre Nebulosa (Idle, Voo, Olhar Arcano, Garra)
+ * - Linha 2: Guardião Corrompido do Pântano — Chefe (Idle, Walk, Raízes, Chicote Sombrio)
+ */
+export const MAGIX_MONSTERS_ASSETS = {
+  sheetUrl: './assets/aistudio/image_a8a05cc0.png',
+} as const;
+
+/**
+ * Folha oficial 2×4 em fundo verde (#00FF00) do Capítulo 5 ("O Anel de Solária e a Sombra de Nephrite!"):
+ * - Linha 0: Nephrite — General do Reino das Trevas (Semente Implantada) [Idle, Avanço, Conjuração Estelar, Raio Estelar]
+ * - Linha 1: Tuxedo Mask [Idle, Corrida, Arremesso de Rosa Carmesim, Golpe com Bengala]
+ */
+export const CHAPTER5_ASSETS = {
+  sheetUrl: './assets/aistudio/image_e3ed4e6f.png',
 } as const;
 
 /**
@@ -1431,6 +1467,70 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       hair: '#451A03',
       skin: '#92400E',
       aura: '#9333EA',
+      accent: '#E879F9',
+    },
+    archetype: 'boss',
+  },
+  troll_pantano: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#4D6B3B',
+      secondary: '#3B2F2F',
+      hair: '#5A7E3C',
+      skin: '#6B7E52',
+      aura: '#A855F7',
+      accent: '#84CC16',
+    },
+    archetype: 'sentinel',
+  },
+  gargula_torre: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#475569',
+      secondary: '#1E293B',
+      hair: '#64748B',
+      skin: '#64748B',
+      aura: '#C084FC',
+      accent: '#E879F9',
+    },
+    archetype: 'sentinel',
+  },
+  guardiao_pantano: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#5C4033',
+      secondary: '#3F6212',
+      hair: '#65A30D',
+      skin: '#785A3D',
+      aura: '#9333EA',
+      accent: '#D946EF',
+    },
+    archetype: 'boss',
+  },
+  nephrite: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#4C1D95',
+      secondary: '#E2E8F0',
+      hair: '#78350F',
+      skin: '#F5D6BA',
+      aura: '#A855F7',
       accent: '#E879F9',
     },
     archetype: 'boss',

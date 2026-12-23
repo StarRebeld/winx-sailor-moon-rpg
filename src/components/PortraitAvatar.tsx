@@ -1,11 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   getProcessedCh4PortraitDataUrl,
+  getProcessedGreenScreenCustomPortraitUrl,
   getProcessedGreenScreenPortraitUrl,
   getProcessedPortraitSet,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
-import { CH4_SCENE1_ASSETS, CHARACTER_ASSETS, HIKAWA_TEMPLE_ASSETS } from '../config/assetRegistry';
+import {
+  ALFEA_SPECIALISTS_ASSETS,
+  CH4_SCENE1_ASSETS,
+  CHAPTER5_ASSETS,
+  CHARACTER_ASSETS,
+  HIKAWA_TEMPLE_ASSETS,
+  MAGIX_MONSTERS_ASSETS,
+} from '../config/assetRegistry';
+import { CHAPTER5_SPRITE_RECTS } from '../game/chapter5';
 import { CROWN_BASEMENT_ASSETS } from '../game/crownBasement';
 import type { PortraitMood } from '../game/types';
 
@@ -37,12 +46,31 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
   const hasAutoPortrait =
     templateId === 'zenith_drone' || templateId === 'zenith_robot';
 
+  const hasGreenScreenPortrait =
+    templateId === 'minako_civil' ||
+    templateId === 'rei_civil' ||
+    templateId === 'sailor_mars' ||
+    templateId === 'musa_civil' ||
+    templateId === 'musa_winx' ||
+    templateId === 'jadeite' ||
+    templateId === 'minotauro_magix' ||
+    templateId === 'faragonda' ||
+    templateId === 'griselda' ||
+    templateId === 'sky' ||
+    templateId === 'brandon' ||
+    templateId === 'timmy' ||
+    templateId === 'riven' ||
+    templateId === 'troll_pantano' ||
+    templateId === 'gargula_torre' ||
+    templateId === 'guardiao_pantano' ||
+    templateId === 'nephrite';
+
   useEffect(() => {
-    if (!asset.portraitGridUrl && !hasAutoPortrait && !isMayumi) return;
+    if (!asset.portraitGridUrl && !hasAutoPortrait && !isMayumi && !hasGreenScreenPortrait) return;
     return subscribeProcessedAssets(() => {
       setAssetVersion((v) => v + 1);
     });
-  }, [asset.portraitGridUrl, hasAutoPortrait, isMayumi]);
+  }, [asset.portraitGridUrl, hasAutoPortrait, isMayumi, hasGreenScreenPortrait]);
 
   const p = asset.palette;
 
@@ -223,6 +251,78 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
       row: 1,
       col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
     },
+    faragonda: {
+      key: 'alfea_staff',
+      url: ALFEA_SPECIALISTS_ASSETS.alfeaStaffSheetUrl,
+      rows: 2,
+      cols: 4,
+      row: 0,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 3 : 0,
+    },
+    griselda: {
+      key: 'alfea_staff',
+      url: ALFEA_SPECIALISTS_ASSETS.alfeaStaffSheetUrl,
+      rows: 2,
+      cols: 4,
+      row: 1,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
+    sky: {
+      key: 'specialists',
+      url: ALFEA_SPECIALISTS_ASSETS.specialistsSheetUrl,
+      rows: 4,
+      cols: 3,
+      row: 0,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 1 : 0,
+    },
+    brandon: {
+      key: 'specialists',
+      url: ALFEA_SPECIALISTS_ASSETS.specialistsSheetUrl,
+      rows: 4,
+      cols: 3,
+      row: 1,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 1 : 0,
+    },
+    timmy: {
+      key: 'specialists',
+      url: ALFEA_SPECIALISTS_ASSETS.specialistsSheetUrl,
+      rows: 4,
+      cols: 3,
+      row: 2,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 1 : 0,
+    },
+    riven: {
+      key: 'specialists',
+      url: ALFEA_SPECIALISTS_ASSETS.specialistsSheetUrl,
+      rows: 4,
+      cols: 3,
+      row: 3,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 1 : 0,
+    },
+    troll_pantano: {
+      key: 'magix_monsters',
+      url: MAGIX_MONSTERS_ASSETS.sheetUrl,
+      rows: 3,
+      cols: 4,
+      row: 0,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
+    gargula_torre: {
+      key: 'magix_monsters',
+      url: MAGIX_MONSTERS_ASSETS.sheetUrl,
+      rows: 3,
+      cols: 4,
+      row: 1,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
+    guardiao_pantano: {
+      key: 'magix_monsters',
+      url: MAGIX_MONSTERS_ASSETS.sheetUrl,
+      rows: 3,
+      cols: 4,
+      row: 2,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
   };
   const hikawaSpec = hikawaPortraitMap[templateId];
   if (hikawaSpec) {
@@ -245,6 +345,33 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
         >
           <img
             src={portraitUrl}
+            alt={name}
+            className="w-full h-full object-cover object-top pixelated"
+          />
+        </div>
+      );
+    }
+  }
+
+  if (templateId === 'nephrite') {
+    const frameIndex = resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0;
+    const nephritePortrait = getProcessedGreenScreenCustomPortraitUrl(
+      'chapter5_sheet',
+      CHAPTER5_ASSETS.sheetUrl,
+      CHAPTER5_SPRITE_RECTS,
+      frameIndex,
+      true
+    );
+    if (nephritePortrait) {
+      return (
+        <div
+          className={`${className} relative overflow-hidden flex items-end justify-center`}
+          style={{
+            background: `radial-gradient(circle at 50% 35%, ${p.aura}55 0%, ${p.primary}CC 70%, #070917 100%)`,
+          }}
+        >
+          <img
+            src={nephritePortrait}
             alt={name}
             className="w-full h-full object-cover object-top pixelated"
           />

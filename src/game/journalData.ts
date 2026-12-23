@@ -100,6 +100,7 @@ export interface JournalCampaignProgressInput {
   sailorVenusAwakened?: boolean;
   hikawaCompleted?: boolean;
   overworldUnlocked?: boolean;
+  chapter5Completed?: boolean;
   /** Optional list of template IDs currently present in battle (unlocks them in the codex). */
   battleTemplateIds?: string[];
 }
@@ -301,12 +302,12 @@ export const JOURNAL_CHARACTERS: JournalCharacterEntry[] = [
     id: 'tuxedo_mask',
     templateId: 'tuxedo_mask',
     name: 'Tuxedo Mask',
-    role: 'Cavaleiro do Luar',
+    role: 'Cavalheiro Duelista · Aliado Convidado (Cap. 5)',
     faction: 'support',
-    element: 'Luar · Mistério',
-    strengths: 'Aparições estratégicas com rosas vermelhas que purificam energias malignas.',
-    bio: 'Misterioso cavaleiro de cartola e capa que surge sob a lua cheia para destruir a Semente do Mal e resgatar Mayumi Osaka em segurança.',
-    unlockHint: 'Encontrado no Capítulo 4 · Telhado Noturno',
+    element: 'Luar · Rosas Carmesins',
+    strengths: 'Rosa Carmesim (interrompe buffs/crítico alto), Golpe da Bengala (empurra + -20% DEF) e Tuxedo La Smoking Bomber (Cruz +).',
+    bio: 'Misterioso cavaleiro de cartola e capa vermelha que protege Stella e enfrenta Nephrite como Aliado Convidado no Capítulo 5. Previsto como unidade jogável nos Capítulos 7–8.',
+    unlockHint: 'Encontrado no Capítulo 4 · Telhado Noturno / Capítulo 5 · Alfea',
     silhouetteLabel: 'Cavaleiro Mascarado',
   },
   {
@@ -911,6 +912,55 @@ export const JOURNAL_BESTIARY: JournalBestiaryEntry[] = [
     unlockHint: 'Encontrado no Capítulo 4 · Templo Hikawa',
     silhouetteLabel: 'Fera de Magix',
   },
+  {
+    id: 'nephrite',
+    templateId: 'nephrite',
+    name: 'Nephrite (Semente)',
+    title: 'Quatro Reis Celestiais',
+    tier: 'boss',
+    factionLabel: 'Reino das Trevas',
+    element: 'Trevas · Constelações Negras',
+    habitat: 'Pátio Externo de Alfea (Capítulo 5 · Noite)',
+    threatLevel: 5,
+    rewards: { xp: 180, coins: 220 },
+    stats: {
+      hp: 210,
+      mp: 96,
+      atk: 19,
+      mag: 29,
+      def: 15,
+      res: 18,
+      mov: 3,
+      spd: 14,
+    },
+    weakness: 'Rosa Carmesim, Golpe da Bengala (quebra de DEF) e ataques físicos',
+    strategy:
+      'Use a Rosa Carmesim de Tuxedo Mask para interromper carregamentos e evite alinhar 3+ heroínas diante do Julgamento das Estrelas Negras.',
+    lore: 'O segundo dos Quatro Reis Celestiais do Reino das Trevas. Desperto pela Semente das Trevas implantada no peito, invade Alfea à noite para roubar o Anel de Solária de Stella.',
+    skills: [
+      {
+        name: 'Estrela das Trevas',
+        mpCost: 14,
+        range: '1–4',
+        summary: 'Disparo estelar sombrio de longo alcance.',
+      },
+      {
+        name: 'Constelação Maldita',
+        mpCost: 18,
+        range: '1–3 (3×3)',
+        summary: 'Reduz −20% de Defesa Mágica (RES) e Velocidade (SPD) por 2 turnos.',
+      },
+      {
+        name: 'Julgamento das Estrelas Negras',
+        mpCost: 30,
+        range: '1–4 (Linha)',
+        summary: 'Feixe estelar devastador em linha reta que atravessa uma fileira.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 5 · Pátio de Alfea',
+    silhouetteLabel: 'Rei Celestial das Estrelas',
+  },
 ];
 
 export const JOURNAL_STATUS_GUIDE: JournalStatusGuideEntry[] = [
@@ -1130,6 +1180,9 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     unlocked.add('jadeite');
     unlocked.add('minotauro_magix');
   }
+  if (input.chapter5Completed || input.overworldUnlocked) {
+    unlocked.add('nephrite');
+  }
 
   const battleIds = input.battleTemplateIds ?? [];
   for (const tid of battleIds) {
@@ -1146,6 +1199,7 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     if (tid === 'knut') unlocked.add('knut');
     if (tid === 'jadeite') unlocked.add('jadeite');
     if (tid === 'minotauro_magix') unlocked.add('minotauro_magix');
+    if (tid === 'nephrite') unlocked.add('nephrite');
   }
 
   return unlocked;
@@ -1303,6 +1357,22 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
       chapterLabel: 'Capítulo 3 · Base Secreta',
       done: Boolean(input.baseScanned),
     };
+  } else if (input.overworldUnlocked) {
+    primary = input.chapter5Completed
+      ? {
+          id: 'ch6_rainbow_crystals',
+          title: 'Avançar para o Capítulo 6 — Os 7 Cristais Arco-Íris',
+          hint: 'Tuxedo Mask alertou que os 7 Cristais Arco-Íris estão despertando entre Tóquio e Magix. Continue explorando enquanto prepara a equipe para o próximo capítulo!',
+          chapterLabel: 'Capítulo 6 · Gancho Liberado',
+          done: false,
+        }
+      : {
+          id: 'ch5_nephrite_ring',
+          title: 'O Anel de Solária e a Sombra de Nephrite!',
+          hint: 'Converse com Stella no Salão Principal de Alfea, conclua o Desafio da Arena na Fonte Rubra para desbloquear os 4 Especialistas e enfrente a emboscada de Nephrite no Pátio de Alfea ao lado de Tuxedo Mask.',
+          chapterLabel: 'Capítulo 5 · Alfea & Fonte Rubra',
+          done: false,
+        };
   } else if (s === '4_2_base_secreta') {
     primary = {
       id: 'ch4_scene2_secret_base',
@@ -1370,6 +1440,19 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
       chapterLabel: 'Rua das Cerejeiras',
       done: false,
     },
+    ...(input.overworldUnlocked || input.chapter5Completed
+      ? [
+          {
+            id: 'side_ch5_nephrite',
+            title: 'A Sombra de Nephrite (Alfea)',
+            hint: input.chapter5Completed
+              ? 'Stella recuperou o Anel de Solária, Nephrite recuou com a Semente rachada e Tuxedo Mask avisou sobre os 7 Cristais Arco-Íris!'
+              : 'Vença a emboscada de Nephrite no Pátio Externo de Alfea com Tuxedo Mask como Aliado Convidado.',
+            chapterLabel: 'Capítulo 5',
+            done: Boolean(input.chapter5Completed),
+          },
+        ]
+      : []),
   ];
 
   return { primary, secondary };

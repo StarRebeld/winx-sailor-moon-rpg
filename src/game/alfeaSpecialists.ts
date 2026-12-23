@@ -1,5 +1,5 @@
-import type { ShopItemDefinition } from './economy';
-import type { Skill, Unit } from './types';
+import { addItemToInventory, type ShopItemDefinition } from './economy';
+import type { InventoryItem, Skill, Unit } from './types';
 
 export const SPECIALISTS_UNLOCKED_KEY = 'winx_sm_specialists_unlocked_v1';
 export const RED_FOUNTAIN_STAGE_KEY = 'winx_sm_red_fountain_stage_v1';
@@ -15,6 +15,30 @@ export interface SpecialistRosterMeta {
   roleTitle: string;
   accentColor: string;
   sheetRow: 0 | 1 | 2 | 3;
+}
+
+export type SpecialistCombatPose = 'walk' | 'run' | 'skill_cast' | 'attack';
+
+/**
+ * Colunas da folha oficial 4×4 de combate/movimento dos Especialistas:
+ * Col 0 = Caminhada (walk)
+ * Col 1 = Corrida / Dash (run)
+ * Col 2 = Conjuração com arma de energia (skill_cast) — espada azul/verde, holograma, bumerangue
+ * Col 3 = Ataque / Disparo (attack)
+ */
+export const SPECIALIST_COMBAT_FRAME_COLS: Record<SpecialistCombatPose, 0 | 1 | 2 | 3> = {
+  walk: 0,
+  run: 1,
+  skill_cast: 2,
+  attack: 3,
+};
+
+export function resolveSpecialistCombatFrameIndex(
+  id: SpecialistId,
+  pose: SpecialistCombatPose
+): number {
+  const row = id === 'sky' ? 0 : id === 'brandon' ? 1 : id === 'timmy' ? 2 : 3;
+  return row * 4 + SPECIALIST_COMBAT_FRAME_COLS[pose];
 }
 
 export const SPECIALIST_ROSTER: readonly SpecialistRosterMeta[] = [
@@ -154,6 +178,7 @@ export const SKY_SKILLS: Skill[] = [
     unlockLevel: 5,
     projectileId: 'moon_tiara',
     description: 'Nv. 5 · Golpe de espada energética de luz sagrada em um alvo.',
+    quote: 'Pela honra de Eraklyon, Lâmina de Luz!',
   },
   {
     id: 'sky_juramento_radiante',
@@ -169,6 +194,7 @@ export const SKY_SKILLS: Skill[] = [
     unlockLevel: 7,
     projectileId: 'healing_glow',
     description: 'Nv. 7 · Restaura +36 HP de um aliado e inspira coragem real.',
+    quote: 'Enquanto eu estiver aqui, ninguém cai!',
   },
   {
     id: 'sky_corte_solar',
@@ -185,6 +211,7 @@ export const SKY_SKILLS: Skill[] = [
     unlockLevel: 10,
     projectileId: 'sun_beam',
     description: 'Nv. 10 · Onda luminosa perfurante em linha reta de 3 casas.',
+    quote: 'Brilhe, espada — Corte Solar!',
   },
   {
     id: 'sky_julgamento_rei',
@@ -200,6 +227,7 @@ export const SKY_SKILLS: Skill[] = [
     unlockLevel: 13,
     projectileId: 'sun_beam',
     description: 'Nv. 13 (SUPREMA) · Impacto de luz em cruz de 5 casas de alto dano.',
+    quote: 'Luz real concentrada — Julgamento do Rei!',
   },
 ];
 
@@ -207,7 +235,7 @@ export const BRANDON_SKILLS: Skill[] = [
   {
     id: 'brandon_impacto_espada',
     name: 'Impacto de Espada',
-    iconKey: 'bolt',
+    iconKey: 'slash',
     mpCost: 9,
     minRange: 1,
     maxRange: 2,
@@ -225,6 +253,7 @@ export const BRANDON_SKILLS: Skill[] = [
     },
     projectileId: 'spark_bolt',
     description: 'Nv. 5 · Golpe pesado com a espada verde que reduz a defesa do inimigo.',
+    quote: 'Vamos abrir essa guarda — Impacto de Espada!',
   },
   {
     id: 'brandon_postura_aegis',
@@ -249,11 +278,12 @@ export const BRANDON_SKILLS: Skill[] = [
     },
     projectileId: 'healing_glow',
     description: 'Nv. 7 · Recupera +22 HP e reforça a guarda defensiva na linha de frente.',
+    quote: 'Eu seguro a linha de frente — pode deixar comigo!',
   },
   {
     id: 'brandon_varredura_esmeralda',
     name: 'Varredura Esmeralda',
-    iconKey: 'leaf',
+    iconKey: 'slash',
     mpCost: 18,
     minRange: 1,
     maxRange: 2,
@@ -264,6 +294,7 @@ export const BRANDON_SKILLS: Skill[] = [
     unlockLevel: 10,
     projectileId: 'spark_bolt',
     description: 'Nv. 10 · Giro amplo atingindo inimigos em anel ao redor do alvo.',
+    quote: 'Todo mundo para trás — Varredura Esmeralda!',
   },
   {
     id: 'brandon_bastilha_fonte',
@@ -280,6 +311,7 @@ export const BRANDON_SKILLS: Skill[] = [
     unlockLevel: 13,
     projectileId: 'spark_bolt',
     description: 'Nv. 13 (SUPREMA) · Golpe sísmico 3×3 devastando inimigos próximos.',
+    quote: 'Força total da Fonte Rubra — Bastilha!',
   },
 ];
 
@@ -287,7 +319,7 @@ export const TIMMY_SKILLS: Skill[] = [
   {
     id: 'timmy_tiro_plasma',
     name: 'Tiro de Plasma',
-    iconKey: 'water',
+    iconKey: 'storm',
     mpCost: 10,
     minRange: 2,
     maxRange: 4,
@@ -297,6 +329,7 @@ export const TIMMY_SKILLS: Skill[] = [
     unlockLevel: 5,
     projectileId: 'techno_beam',
     description: 'Nv. 5 · Disparo de precisão longo alcance da pistola energética.',
+    quote: 'Alvo travado na mira — Tiro de Plasma!',
   },
   {
     id: 'timmy_scanner_tatico',
@@ -319,11 +352,12 @@ export const TIMMY_SKILLS: Skill[] = [
     },
     projectileId: 'techno_beam',
     description: 'Nv. 7 · Analisa pontos fracos reduzindo DEF e RES do alvo por 2 turnos.',
+    quote: 'Ponto fraco detectado! Atualizando telemetria.',
   },
   {
     id: 'timmy_pulso_pem',
     name: 'Pulso PEM',
-    iconKey: 'bolt',
+    iconKey: 'storm',
     mpCost: 20,
     minRange: 1,
     maxRange: 4,
@@ -342,6 +376,7 @@ export const TIMMY_SKILLS: Skill[] = [
     },
     projectileId: 'techno_beam',
     description: 'Nv. 10 · Pulso eletromagnético em cruz que bloqueia magias por 1 turno.',
+    quote: 'Desativando sistemas inimigos — Pulso PEM!',
   },
   {
     id: 'timmy_artilharia_zenite',
@@ -359,6 +394,7 @@ export const TIMMY_SKILLS: Skill[] = [
     unlockLevel: 13,
     projectileId: 'techno_beam',
     description: 'Nv. 13 (SUPREMA) · Bombardeio 3×3 que restaura +12 MP a todo o grupo.',
+    quote: 'Coordenadas de Zênite confirmadas — fogo!',
   },
 ];
 
@@ -366,7 +402,7 @@ export const RIVEN_SKILLS: Skill[] = [
   {
     id: 'riven_laminas_violeta',
     name: 'Lâminas Violeta',
-    iconKey: 'dark',
+    iconKey: 'shadow',
     mpCost: 10,
     minRange: 1,
     maxRange: 2,
@@ -377,11 +413,12 @@ export const RIVEN_SKILLS: Skill[] = [
     unlockLevel: 5,
     projectileId: 'void_orb',
     description: 'Nv. 5 · Ataque duplo veloz com alta chance de golpe crítico.',
+    quote: 'Rápido demais para reagir — Lâminas Violeta!',
   },
   {
     id: 'riven_passo_sombrio',
     name: 'Passo Sombrio',
-    iconKey: 'dark',
+    iconKey: 'shadow',
     mpCost: 14,
     minRange: 1,
     maxRange: 3,
@@ -399,6 +436,7 @@ export const RIVEN_SKILLS: Skill[] = [
     },
     projectileId: 'void_orb',
     description: 'Nv. 7 · Investida certeira deixando dano contínuo por 2 turnos.',
+    quote: 'Nem tente desviar — Passo Sombrio!',
   },
   {
     id: 'riven_corte_fantasma',
@@ -423,6 +461,7 @@ export const RIVEN_SKILLS: Skill[] = [
     },
     projectileId: 'void_orb',
     description: 'Nv. 10 · Cone frontal de lâminas que reduz o ataque mágico inimigo.',
+    quote: 'Saiam da minha frente — Corte Fantasma!',
   },
   {
     id: 'riven_tempestade_carmesim',
@@ -440,6 +479,7 @@ export const RIVEN_SKILLS: Skill[] = [
     unlockLevel: 13,
     projectileId: 'void_orb',
     description: 'Nv. 13 (SUPREMA) · Rasgo letal em linha de 5 casas com crítico elevado.',
+    quote: 'Acabou — Tempestade Carmesim!',
   },
 ];
 
@@ -707,6 +747,32 @@ export const MAGIX_SHOP_CATALOG: readonly MagixShopItem[] = [
     description: 'Purifica todos os status negativos e restaura +25 HP.',
   },
 ] as const;
+
+export function buyMagixShopItem(
+  coins: number,
+  inventory: InventoryItem[],
+  itemId: string
+): { ok: boolean; coins: number; inventory: InventoryItem[]; item?: MagixShopItem } {
+  const def = MAGIX_SHOP_CATALOG.find((s) => s.id === itemId);
+  if (!def || coins < def.price) {
+    return { ok: false, coins, inventory };
+  }
+  return {
+    ok: true,
+    coins: coins - def.price,
+    inventory: addItemToInventory(inventory, {
+      id: def.id,
+      name: def.name,
+      healHp: def.healHp,
+      healMp: def.healMp,
+      purifies: def.purifies,
+      price: def.price,
+      iconKey: def.iconKey,
+      description: def.description,
+    }),
+    item: def,
+  };
+}
 
 export function createRedFountainArenaUnits(
   mission: RedFountainMissionDef,

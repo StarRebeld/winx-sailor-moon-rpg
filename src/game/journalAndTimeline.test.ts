@@ -212,7 +212,7 @@ test('Journal missions and codex unlock progression accurately across Prologue t
 });
 
 test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, and progressive unlocks', () => {
-  assert.equal(JOURNAL_BESTIARY.length, 13);
+  assert.equal(JOURNAL_BESTIARY.length, 14);
   const expectedIds = [
     'shadow_fiend',
     'zenith_drone',
@@ -227,6 +227,7 @@ test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, a
     'knut',
     'jadeite',
     'minotauro_magix',
+    'nephrite',
   ];
   assert.deepEqual(
     JOURNAL_BESTIARY.map((e) => e.id),

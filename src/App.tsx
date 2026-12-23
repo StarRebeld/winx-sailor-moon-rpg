@@ -44,6 +44,7 @@ import { HikawaTempleSceneView } from './components/HikawaTempleSceneView';
 import { OverworldExplorerView } from './components/OverworldExplorerView';
 import { CH4_BASEMENT_DONE_KEY } from './game/crownBasement';
 import { CH4_HIKAWA_DONE_KEY, OVERWORLD_UNLOCKED_KEY } from './game/hikawaTemple';
+import { loadChapter5Completed } from './game/chapter5';
 import {
   BERYL_ORB_SHEET_URL,
   BUNNY_SLEEPING_HEAD_URL,
@@ -442,6 +443,9 @@ export default function App() {
       return false;
     }
   });
+  const [chapter5Completed, setChapter5Completed] = useState<boolean>(() =>
+    loadChapter5Completed()
+  );
   const [ch4JournalTemplateIds, setCh4JournalTemplateIds] = useState<string[]>([]);
   const [ch4Scene1Completed, setCh4Scene1Completed] = useState<boolean>(() => {
     try {
@@ -13834,7 +13838,11 @@ export default function App() {
         Boolean(selectedUnit);
 
       synthAudio.playSfx('heal');
-      const healLabel = formatActualHealText(applied.healedHp, applied.healedMp);
+      const healLabel = formatActualHealText(
+        applied.healedHp,
+        applied.healedMp,
+        applied.purifiedCount
+      );
       emitBurst(
         targetAlly.x,
         targetAlly.y,
@@ -14301,8 +14309,17 @@ export default function App() {
             bgmEnabled={settings.bgmEnabled}
             coins={coins}
             inventory={battleInventory}
+            onChapter5Completed={() => {
+              setChapter5Completed(true);
+            }}
             onAddCoins={(amount) => {
               setCoins((prev) => prev + amount);
+            }}
+            onCoinsChange={(nextCoins) => {
+              setCoins(nextCoins);
+            }}
+            onInventoryChange={(nextInv) => {
+              setBattleInventory(nextInv);
             }}
             onToggleAudio={handleToggleAudio}
             onOpenJournal={() => {
@@ -15141,6 +15158,7 @@ export default function App() {
             hikawaCompleted: hikawaCompleted || Boolean(savedGame?.hikawaCompleted),
             overworldUnlocked:
               overworldUnlocked || hikawaCompleted || Boolean(savedGame?.overworldUnlocked),
+            chapter5Completed,
             battleTemplateIds:
               showCh4Scene1 || showCrownBasement || showHikawaTemple || showCh4Scene2
                 ? ch4JournalTemplateIds

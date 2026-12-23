@@ -93,6 +93,11 @@ export function getEffectiveStats(unit: Unit) {
       mov += 1;
     } else if (eff.id === 'magic_silence') {
       spd = Math.max(1, spd - 3);
+    } else if (eff.id === 'cursed_constellation') {
+      res = Math.max(0, Math.round(res * 0.8));
+      spd = Math.max(1, Math.round(spd * 0.8));
+    } else if (eff.id === 'def_down_20') {
+      def = Math.max(0, Math.round(def * 0.8));
     }
   }
 
