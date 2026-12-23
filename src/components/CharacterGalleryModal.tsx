@@ -1,10 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import { CHARACTER_ASSETS, CLASSROOM_3A_SHEET_URL } from '../config/assetRegistry';
+import { Sparkles, Users, X } from 'lucide-react';
+import {
+  CHARACTER_ASSETS,
+  CLASSROOM_3A_SHEET_URL,
+  GALAXY_SPHERE_GALLERY_SHEET_URL,
+  JUPITER_PEN_GALLERY_SHEET_URL,
+  MERCURY_PEN_GALLERY_SHEET_URL,
+  MOON_BROOCH_GALLERY_SHEET_URL,
+  SOLARIA_RING_GALLERY_SHEET_URL,
+  VENUS_PEN_GALLERY_SHEET_URL,
+} from '../config/assetRegistry';
+import {
+  createBloomWinxUnit,
+  createFloraWinxUnit,
+  createSailorVUnit,
+} from '../game/ch4Scene1';
 import {
   createAmiCivilUnit,
   createBerylUnit,
   createBunnyCivilUnit,
+  createFairyStellaUnit,
   createGalaxiaUnit,
   createIkukoUnit,
   createLunaUnit,
@@ -12,6 +27,7 @@ import {
   createPrologueBattleEnemies,
   createSailorJupiterUnit,
   createSailorMercuryUnit,
+  createSailorMoonUnit,
   createTecnaCivilUnit,
   createMakotoCivilUnit,
   createMamoruCivilUnit,
@@ -22,6 +38,7 @@ import {
 import type { PortraitMood, SpriteAnimState, Unit } from '../game/types';
 import { getCharacterSpriteSheet } from '../canvas/spriteGenerator';
 import {
+  getProcessedCh4GridFrames,
   getProcessedCharacterAssets,
   getProcessedClassroom3ASheet,
   resolveCharacterFrame,
@@ -31,6 +48,7 @@ import { PortraitAvatar } from './PortraitAvatar';
 
 interface CharacterGalleryModalProps {
   onClose: () => void;
+  sailorVenusAwakened?: boolean;
 }
 
 const PREVIEW_POSES: Array<{ state: SpriteAnimState; label: string }> = [
@@ -42,6 +60,285 @@ const PREVIEW_POSES: Array<{ state: SpriteAnimState; label: string }> = [
   { state: 'damage', label: 'Dano' },
   { state: 'defeat', label: 'KO' },
 ];
+
+interface GalleryDossier {
+  name: string;
+  title: string;
+  affiliation: string;
+  combatStyle: string;
+  description: string;
+}
+
+interface GalleryArtifact {
+  id: string;
+  assetKey: string;
+  sheetUrl: string;
+  rows: number;
+  cols: number;
+  name: string;
+  category: string;
+  bearer: string;
+  description: string;
+  frameLabels: string[];
+  registryRef: string;
+}
+
+const ARTIFACT_PROCESS_OPTS = {
+  preserveWhiteInterior: false,
+  cleanEnclosedPockets: true,
+  minEnclosedArea: 40,
+  floodMinWhite: 230,
+  floodMaxChroma: 22,
+} as const;
+
+const GALLERY_ARTIFACTS: GalleryArtifact[] = [
+  {
+    id: 'esfera_galactica',
+    assetKey: 'gallery_esfera_galactica',
+    sheetUrl: GALAXY_SPHERE_GALLERY_SHEET_URL,
+    rows: 1,
+    cols: 3,
+    name: 'Esfera Galáctica',
+    category: 'Artefato Cósmico / Relíquia Interdimensional',
+    bearer: 'Galática (cobiçada por Queen Beryl e pelas Trix)',
+    description:
+      'Uma relíquia ancestral que concentra a energia de múltiplos universos e estabiliza as fronteiras entre as dimensões. Ao ser corrompida e disputada por Galática, Queen Beryl e as Trix (Icy, Darcy e Stormy), sua instabilidade abriu as fendas que conectam Tóquio à Dimensão Mágica.',
+    frameLabels: ['Estável', 'Instável', 'Corrompida'],
+    registryRef: 'GALAXY_SPHERE_GALLERY_SHEET_URL',
+  },
+  {
+    id: 'broche_transformacao',
+    assetKey: 'gallery_broche_transformacao',
+    sheetUrl: MOON_BROOCH_GALLERY_SHEET_URL,
+    rows: 1,
+    cols: 3,
+    name: 'Broche de Transformação',
+    category: 'Artefato Mágico · Inventário de Bunny',
+    bearer: 'Bunny Tsukino / Sailor Moon',
+    description:
+      'Entregue por Luna, este broche dourado com uma lua crescente e quatro gemas coloridas fica guardado no inventário de Bunny. Ao pronunciar as palavras mágicas, ele libera a luz lunar que a transforma na guerreira Sailor Moon.',
+    frameLabels: ['Fechado', 'Brilhando', 'Aberto'],
+    registryRef: 'MOON_BROOCH_GALLERY_SHEET_URL',
+  },
+  {
+    id: 'anel_solaria',
+    assetKey: 'gallery_anel_solaria',
+    sheetUrl: SOLARIA_RING_GALLERY_SHEET_URL,
+    rows: 1,
+    cols: 3,
+    name: 'Anel de Solária (Cetro Solar)',
+    category: 'Artefato Mágico Real · Inventário de Stella',
+    bearer: 'Stella',
+    description:
+      'Uma joia real passada de geração em geração pela família real de Solária. Guardado no inventário de Stella em forma de anel dourado, ele se transforma instantaneamente em um poderoso cetro solar capaz de disparar feixes de luz e abrir portais dimensionais entre reinos.',
+    frameLabels: ['Anel', 'Brilhando', 'Cetro Solar'],
+    registryRef: 'SOLARIA_RING_GALLERY_SHEET_URL',
+  },
+  {
+    id: 'caneta_mercurio',
+    assetKey: 'gallery_caneta_mercurio',
+    sheetUrl: MERCURY_PEN_GALLERY_SHEET_URL,
+    rows: 1,
+    cols: 3,
+    name: 'Caneta de Transformação de Mercúrio',
+    category: 'Artefato Mágico · Inventário de Ami',
+    bearer: 'Ami Mizuno / Sailor Mercury',
+    description:
+      'Entregue por Luna, esta caneta mágica azul-celeste com detalhes dourados e o símbolo de Mercúrio fica guardada no inventário de Ami. Ao erguê-la e pronunciar as palavras de transformação, ela desperta seus poderes aquáticos como Sailor Mercury.',
+    frameLabels: ['Repouso', 'Brilhando', 'Transformando'],
+    registryRef: 'MERCURY_PEN_GALLERY_SHEET_URL',
+  },
+  {
+    id: 'caneta_jupiter',
+    assetKey: 'gallery_caneta_jupiter',
+    sheetUrl: JUPITER_PEN_GALLERY_SHEET_URL,
+    rows: 1,
+    cols: 3,
+    name: 'Caneta de Transformação de Júpiter',
+    category: 'Artefato Mágico · Relíquia de Makoto',
+    bearer: 'Makoto Kino / Sailor Jupiter',
+    description:
+      'Entregue por Luna quando Makoto despertou como guerreira, esta caneta mágica verde-esmeralda com detalhes dourados e o símbolo planetário de Júpiter canaliza a energia das tempestades para transformá-la em Sailor Jupiter.',
+    frameLabels: ['Repouso', 'Brilhando', 'Transformando'],
+    registryRef: 'JUPITER_PEN_GALLERY_SHEET_URL',
+  },
+  {
+    id: 'caneta_venus',
+    assetKey: 'gallery_caneta_venus',
+    sheetUrl: VENUS_PEN_GALLERY_SHEET_URL,
+    rows: 1,
+    cols: 3,
+    name: 'Caneta de Transformação de Vênus',
+    category: 'Artefato Mágico · Relíquia de Minako',
+    bearer: 'Minako Aino / Sailor Vênus',
+    description:
+      'Entregue por Artemis para despertar seus poderes celestiais, esta caneta mágica dourada e laranja com o símbolo planetário de Vênus canaliza a energia das estrelas e do amor para transformá-la em Sailor Vênus.',
+    frameLabels: ['Repouso', 'Brilhando', 'Transformando'],
+    registryRef: 'VENUS_PEN_GALLERY_SHEET_URL',
+  },
+];
+
+const BUNNY_SAILOR_MOON_DOSSIER: GalleryDossier = {
+  name: 'Bunny Tsukino / Sailor Moon',
+  title: 'Guardiã do Amor e da Justiça',
+  affiliation: 'Tóquio / Guardiãs Lunares',
+  combatStyle: 'Luz Lunar & Purificação · Médio Alcance e Suporte',
+  description:
+    'Uma estudante alegre e um pouco atrapalhada de Tóquio cuja vida muda ao encontrar a gata falante Luna. Usando o Broche de Transformação guardado em seu inventário, Bunny se transforma em Sailor Moon e lidera as Guardiãs ao lado das Fadas de Magix contra Queen Beryl, as Trix e Galática.',
+};
+
+const AMI_SAILOR_MERCURY_DOSSIER: GalleryDossier = {
+  name: 'Ami Mizuno / Sailor Mercury',
+  title: 'Guardiã da Água e da Sabedoria',
+  affiliation: 'Tóquio / Guardiãs Lunares',
+  combatStyle: 'Água, Névoa e Análise Tática · Suporte e Médio Alcance',
+  description:
+    'A mente mais brilhante das Guardiãs Lunares e melhor amiga de Bunny. Calma, gentil e altamente estratégica, Ami utiliza sua inteligência excepcional para detectar distorções dimensionais, analisar pontos fracos dos inimigos e proteger a equipe com névoa e rajadas de água.',
+};
+
+const MAKOTO_SAILOR_JUPITER_DOSSIER: GalleryDossier = {
+  name: 'Makoto Kino / Sailor Jupiter',
+  title: 'Guardiã do Trovão e da Coragem',
+  affiliation: 'Tóquio / Guardiãs Lunares',
+  combatStyle: 'Relâmpagos, Natureza & Força Física · Linha de Frente e Médio Alcance',
+  description:
+    'Estudante transferida para a Escola Juuban com força física impressionante e um coração protetor. Leal e determinada, Makoto canaliza o poder dos trovões e das plantas para defender suas amigas na linha de frente contra o Reino Sombrio, as Trix e Galática.',
+};
+
+const MINAKO_SAILOR_VENUS_DOSSIER: GalleryDossier = {
+  name: 'Minako Aino / Sailor Vênus (Sailor V)',
+  title: 'Guardiã do Amor e da Beleza',
+  affiliation: 'Tóquio / Guardiãs Lunares',
+  combatStyle: 'Luz Dourada, Feixes Estelares & Correntes de Amor · Médio/Longo Alcance',
+  description:
+    'A primeira guerreira a despertar em Tóquio ao lado de seu parceiro Artemis, atuando inicialmente sob a identidade mascarada da lendária Sailor V. Ao se reunir com as outras Guardiãs e as Winx no Crown Arcade, Minako deixa a máscara de lado e assume seu verdadeiro posto como Sailor Vênus.',
+};
+
+const STELLA_DOSSIER: GalleryDossier = {
+  name: 'Stella',
+  title: 'Fada do Sol Reluzente (Magic Winx)',
+  affiliation: 'Solária / Alfea — Clube das Winx',
+  combatStyle: 'Luz Solar & Rajadas de Energia · Médio/Longo Alcance e Área',
+  description:
+    'Princesa herdeira de Solária e melhor amiga de Bloom. Otimista e radiante, canaliza o poder do sol e das estrelas através do seu Anel de Solária (Cetro Solar) para iluminar a batalha e proteger suas aliadas.',
+};
+
+const MAMORU_TUXEDO_MASK_DOSSIER: GalleryDossier = {
+  name: 'Mamoru Chiba / Tuxedo Mask (Príncipe Endymion)',
+  title: 'Protetor da Terra & Guardião Mascarado',
+  affiliation: 'Tóquio / Reino da Terra (Milênio de Prata)',
+  combatStyle:
+    'Rosas Carmesim, Bengala Telescópica & Apoio Tático · Médio Alcance e Interrupção',
+  description:
+    'Um estudante universitário de Tóquio aparentemente reservado que guarda o alter ego do misterioso Tuxedo Mask e a herança ancestral do Príncipe Endymion. Sem precisar de nenhum artefato, ele se transforma automaticamente através de visões e da ressonância com a energia da Terra sempre que Sailor Moon está em perigo, surgindo para arremessar suas rosas vermelhas e proteger ambos os mundos.',
+};
+
+const TECNA_DOSSIER: GalleryDossier = {
+  name: 'Tecna',
+  title: 'Fada da Tecnologia (Magic Winx)',
+  affiliation: 'Zênite / Alfea — Clube das Winx',
+  combatStyle:
+    'Barreiras Digitais, Feixes de Energia & Análise · Defesa e Médio Alcance',
+  description:
+    'Vinda do reino tecnológico de Zênite, Tecna analisa cada combate com lógica precisa. Seus escudos digitais e feixes energéticos são fundamentais para conter anomalias dimensionais e proteger o grupo.',
+};
+
+const GALLERY_DOSSIERS: Record<string, GalleryDossier> = {
+  galaxia: {
+    name: 'Galática',
+    title: 'Soberana do Vazio Dimensional',
+    affiliation: 'Dimensões Interdimensionais / Aliança Sombria',
+    combatStyle: 'Energia Cósmica Sombria · Longo Alcance e Área',
+    description:
+      'Uma entidade cósmica de poder avassalador obcecada pelo controle absoluto da Esfera Galáctica. Ao romper as barreiras entre Tóquio e a Dimensão Mágica, Galática forjou uma aliança perigosa com Queen Beryl e as Trix, mergulhando os dois mundos na crise da Destruição de Dimensões.',
+  },
+  bunny_civil: BUNNY_SAILOR_MOON_DOSSIER,
+  sailor_moon: BUNNY_SAILOR_MOON_DOSSIER,
+  ami_civil: AMI_SAILOR_MERCURY_DOSSIER,
+  sailor_mercury: AMI_SAILOR_MERCURY_DOSSIER,
+  makoto_civil: MAKOTO_SAILOR_JUPITER_DOSSIER,
+  sailor_jupiter: MAKOTO_SAILOR_JUPITER_DOSSIER,
+  sailor_v: MINAKO_SAILOR_VENUS_DOSSIER,
+  sailor_venus: MINAKO_SAILOR_VENUS_DOSSIER,
+  minako_civil: MINAKO_SAILOR_VENUS_DOSSIER,
+  mamoru_civil: MAMORU_TUXEDO_MASK_DOSSIER,
+  tuxedo_mask: MAMORU_TUXEDO_MASK_DOSSIER,
+  beryl: {
+    name: 'Queen Beryl',
+    title: 'Rainha do Reino Sombrio',
+    affiliation: 'Reino Sombrio',
+    combatStyle:
+      'Magia Negra, Energia de Metalia & Invocação de Youmas · Longo Alcance',
+    description:
+      'Governante implacável do Reino Sombrio que serve à entidade maligna Metalia e busca drenar a energia da Terra para conquistar o Cristal de Prata. Ao cruzar caminhos com Galática e as Trix, expandiu suas forças pelas fendas dimensionais entre Tóquio e Magix.',
+  },
+  icy: {
+    name: 'Icy',
+    title: 'Bruxa do Gelo (As Trix)',
+    affiliation: 'Torre Nebulosa / As Trix',
+    combatStyle: 'Gelo Cortante & Rajadas Glaciais · Médio/Longo Alcance',
+    description:
+      'A fria e calculista líder do trio de bruxas de Torre Nebulosa. Obcecada em roubar a Chama do Dragão de Bloom e dominar a Dimensão Mágica, Icy usa tempestades de gelo para congelar e deter qualquer adversário.',
+  },
+  darcy: {
+    name: 'Darcy',
+    title: 'Bruxa das Trevas e das Ilusões (As Trix)',
+    affiliation: 'Torre Nebulosa / As Trix',
+    combatStyle:
+      'Ilusões Ópticas, Hipnose & Trevas · Controle e Longo Alcance',
+    description:
+      'Manipuladora e estrategista das Trix, especialista em enganar os sentidos de suas vítimas com sombras, multiplicações ilusórias e rajadas de energia escura.',
+  },
+  stormy: {
+    name: 'Stormy',
+    title: 'Bruxa das Tempestades e dos Raios (As Trix)',
+    affiliation: 'Torre Nebulosa / As Trix',
+    combatStyle:
+      'Ciclones, Ventos Cortantes & Relâmpagos · Área e Longo Alcance',
+    description:
+      'A mais explosiva e impetuosa das Trix. Invoca furacões, ventos cortantes e descargas elétricas devastadoras para arrasar o campo de batalha.',
+  },
+  mega_trix: {
+    name: 'Megatrix',
+    title: 'Fusão Suprema das Trix',
+    affiliation: 'Torre Nebulosa / Aliança Sombria',
+    combatStyle:
+      'Gelo, Trevas e Tempestades Combinados · Poder Colossal em Área',
+    description:
+      'A forma monstruosa e suprema resultante da fusão entre Icy, Darcy e Stormy, potencializada no crossover pela energia da Esfera Galáctica. Reunindo gelo absoluto, ilusões sombrias e tempestades cataclísmicas em um único corpo, é a maior ameaça mágica enfrentada pelas Guardiãs e pelas Winx.',
+  },
+  bloom_winx: {
+    name: 'Bloom',
+    title: 'Fada da Chama do Dragão (Magic Winx)',
+    affiliation: 'Gardênia (Terra) / Alfea — Clube das Winx',
+    combatStyle:
+      'Fogo Ancestral & Rajadas Ígneas · Médio/Longo Alcance e Alto Dano',
+    description:
+      'Uma garota criada na Terra que descobriu guardar a Chama do Dragão, a centelha mágica primordial que criou toda a Dimensão Mágica. Corajosa e determinada, lidera as Winx ao lado de Sailor Moon para salvar os dois mundos.',
+  },
+  stella_civil: STELLA_DOSSIER,
+  stella_winx: STELLA_DOSSIER,
+  tecna_civil: TECNA_DOSSIER,
+  tecna_winx: TECNA_DOSSIER,
+  flora_winx: {
+    name: 'Flora',
+    title: 'Fada da Natureza (Magic Winx)',
+    affiliation: 'Linphea / Alfea — Clube das Winx',
+    combatStyle:
+      'Vinhas, Pétalas & Escudos Botânicos · Controle de Área e Suporte',
+    description:
+      'Gentil, serena e ligada a toda forma de vida, Flora vem do reino florido de Linphea. Invoca vinhas espinhosas, tempestades de pétalas e barreiras botânicas para prender inimigos e restaurar o equilíbrio.',
+  },
+  musa_winx: {
+    name: 'Musa',
+    title: 'Fada da Música (Magic Winx)',
+    affiliation: 'Melodia / Alfea — Clube das Winx',
+    combatStyle:
+      'Ondas Sonoras, Acordes Protetores & Sinfonias · Área e Suporte',
+    description:
+      'Originária do reino musical de Melodia, Musa converte ritmos e sentimentos em ondas sonoras mágicas que desorientam os oponentes e fortalecem o espírito das aliadas.',
+  },
+};
 
 const PREVIEW_MOODS: Array<{ mood: PortraitMood; label: string }> = [
   { mood: 'neutral', label: 'Neutro' },
@@ -160,13 +457,77 @@ const SpritePreview: React.FC<{
       ref={canvasRef}
       width={84}
       height={84}
-      className="w-20 h-20 pixelated rounded-xl bg-[#090C1C] border border-purple-300/30 shrink-0"
+      className="w-16 h-16 sm:w-20 sm:h-20 pixelated rounded-xl bg-[#090C1C] border border-purple-300/30 shrink-0"
+    />
+  );
+};
+
+const ArtifactFrameCanvas: React.FC<{
+  artifact: GalleryArtifact;
+  frameIndex: number | 'auto';
+  sizeClass?: string;
+  canvasSize?: number;
+}> = ({ artifact, frameIndex, sizeClass = 'w-20 h-20 sm:w-24 sm:h-24', canvasSize = 128 }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [assetTick, setAssetTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeProcessedAssets(() => setAssetTick((t) => t + 1));
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let step = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const frames = getProcessedCh4GridFrames(
+        artifact.assetKey,
+        artifact.sheetUrl,
+        artifact.rows,
+        artifact.cols,
+        ARTIFACT_PROCESS_OPTS
+      );
+      if (!frames || frames.length === 0) return;
+      const idx =
+        frameIndex === 'auto'
+          ? step % frames.length
+          : Math.min(frames.length - 1, Math.max(0, frameIndex));
+      const frame = frames[idx];
+      if (!frame) return;
+      const pad = Math.round(canvas.width * 0.06);
+      const maxW = canvas.width - pad * 2;
+      const maxH = canvas.height - pad * 2;
+      const scale = Math.min(maxW / Math.max(1, frame.width), maxH / Math.max(1, frame.height));
+      const dw = frame.width * scale;
+      const dh = frame.height * scale;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(frame, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      step += 1;
+    };
+
+    draw();
+    if (frameIndex !== 'auto') return;
+    const timer = window.setInterval(draw, 950);
+    return () => window.clearInterval(timer);
+  }, [artifact, frameIndex, assetTick]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={canvasSize}
+      height={canvasSize}
+      className={`${sizeClass} pixelated block`}
     />
   );
 };
 
 export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
   onClose,
+  sailorVenusAwakened = false,
 }) => {
   const allCharacters: Unit[] = [
     createGalaxiaUnit(),
@@ -174,6 +535,40 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     ...createPrologueBattleEnemies(),
     createBerylUnit(),
     createBunnyCivilUnit(),
+    createSailorMoonUnit(),
+    createBloomWinxUnit(),
+    createFairyStellaUnit(),
+    createFloraWinxUnit(),
+    {
+      id: 'gallery_musa_winx',
+      templateId: 'musa_winx',
+      name: 'Musa',
+      title: 'Fada da Música (Magic Winx)',
+      series: 'Winx',
+      faction: 'ally',
+      x: 0,
+      y: 0,
+      renderX: 0,
+      renderY: 0,
+      hp: 86,
+      maxHp: 86,
+      mp: 72,
+      maxMp: 72,
+      atk: 14,
+      mag: 22,
+      def: 9,
+      res: 13,
+      mov: 4,
+      spd: 16,
+      hasMoved: false,
+      hasActed: false,
+      animState: 'idle',
+      animTimer: 0,
+      direction: 'right',
+      hitFlashTimer: 0,
+      lore: 'Originária do reino musical de Melodia, Musa converte ritmos e sentimentos em ondas sonoras mágicas que desorientam os oponentes e fortalecem o espírito das aliadas.',
+      skills: [],
+    },
     createLunaUnit(),
     createIkukoUnit(),
     {
@@ -212,16 +607,25 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createTecnaWinxUnit(),
     createMakotoCivilUnit(),
     createSailorJupiterUnit(),
+    createSailorVUnit(2, 2, sailorVenusAwakened),
     createMamoruCivilUnit(),
     createZenithDroneUnit(1, 7, 1),
     createZenithRobotUnit(1, 8, 2),
   ];
 
+  const [activeTab, setActiveTab] = useState<'characters' | 'artifacts'>('characters');
   const [selectedId, setSelectedId] = useState(allCharacters[0].id);
+  const [selectedArtifactId, setSelectedArtifactId] = useState(GALLERY_ARTIFACTS[0].id);
+  const [artifactFrameMode, setArtifactFrameMode] = useState<number | 'auto'>('auto');
   const [previewPose, setPreviewPose] = useState<SpriteAnimState>('idle');
   const [previewMood, setPreviewMood] = useState<PortraitMood>('neutral');
   const current =
     allCharacters.find((c) => c.id === selectedId) ?? allCharacters[0];
+  const currentArtifact =
+    GALLERY_ARTIFACTS.find((a) => a.id === selectedArtifactId) ?? GALLERY_ARTIFACTS[0];
+  const currentDossier = GALLERY_DOSSIERS[current.templateId];
+  const displayName = currentDossier?.name ?? current.name;
+  const displayTitle = currentDossier?.title ?? current.title;
   const hasPortraitGrid =
     Boolean(
       (CHARACTER_ASSETS[current.templateId] ?? CHARACTER_ASSETS.galaxia).portraitGridUrl
@@ -234,28 +638,222 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
       className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-[clamp(6px,1.5cqh,16px)]"
       role="dialog"
       aria-modal="true"
-      aria-label="Galeria de Personagens"
+      aria-label="Galeria"
     >
       <div className="w-full max-w-[min(896px,95cqw)] max-h-[92cqh] rounded-2xl bg-[#0B0F26] border border-amber-300/40 shadow-2xl flex flex-col overflow-hidden">
-        <div className="shrink-0 flex items-center justify-between px-3.5 py-2 sm:px-5 sm:py-3 border-b border-slate-700/70">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-amber-200 truncate">
-              Galeria de Personagens
+        <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5 border-b border-slate-700/70">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-base sm:text-xl font-bold text-amber-200 truncate leading-tight">
+              {activeTab === 'characters' ? 'Galeria de Personagens' : 'Galeria · Artefatos'}
             </h2>
-            <p className="text-[12.5px] sm:text-sm text-slate-200 truncate">
-              Elenco Dimensional · Retratos HD, Sprites e Slots Customizáveis
+            <p className="text-[11px] sm:text-xs text-slate-300 truncate leading-tight">
+              {activeTab === 'characters'
+                ? 'Elenco Dimensional · Retratos HD e Sprites'
+                : 'Artefatos & Relíquias · Itens da História'}
             </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 rounded-xl bg-[#070A1B] border border-slate-700/70 p-0.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('characters')}
+              className={`min-h-[30px] sm:min-h-[34px] px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                activeTab === 'characters'
+                  ? 'bg-amber-400 text-[#080B1A]'
+                  : 'text-slate-300 hover:text-amber-100'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>Personagens</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('artifacts')}
+              className={`min-h-[30px] sm:min-h-[34px] px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                activeTab === 'artifacts'
+                  ? 'bg-purple-500 text-white'
+                  : 'text-slate-300 hover:text-purple-200'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>Artefatos</span>
+            </button>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar galeria"
-            className="min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+            className="min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
+        {activeTab === 'artifacts' ? (
+          <div className="flex-1 grid grid-cols-12 overflow-hidden min-h-0">
+            {/* Lista lateral de artefatos */}
+            <div className="col-span-4 border-r border-slate-700/70 overflow-y-auto p-2 sm:p-3 space-y-1.5">
+              <div className="px-1 text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-purple-300/90">
+                Artefatos / Relíquias
+              </div>
+              {GALLERY_ARTIFACTS.map((artifact) => {
+                const active = artifact.id === currentArtifact.id;
+                return (
+                  <button
+                    key={artifact.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedArtifactId(artifact.id);
+                      setArtifactFrameMode('auto');
+                    }}
+                    className={`w-full min-h-[44px] px-2 sm:px-2.5 py-1.5 rounded-xl border text-left transition-colors flex items-center gap-2 cursor-pointer ${
+                      active
+                        ? 'bg-purple-500/20 border-purple-300 text-purple-100'
+                        : 'bg-[#101634] hover:bg-[#171F48] border-slate-700/50 text-slate-200'
+                    }`}
+                  >
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-[#080B1C] border border-purple-300/35 flex items-center justify-center shrink-0 overflow-hidden">
+                      <ArtifactFrameCanvas
+                        artifact={artifact}
+                        frameIndex={0}
+                        sizeClass="w-8 h-8 sm:w-10 sm:h-10"
+                        canvasSize={64}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] sm:text-sm font-bold truncate">
+                        {artifact.name}
+                      </div>
+                      <div className="text-[11px] sm:text-xs text-slate-300 truncate">
+                        Relíquia
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Ficha detalhada do artefato */}
+            <div className="col-span-8 min-w-0 overflow-y-auto overflow-x-hidden p-2.5 sm:p-4 space-y-2.5 sm:space-y-3.5">
+              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-2.5 sm:gap-4 min-w-0">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl border-2 border-purple-300/60 bg-[radial-gradient(circle_at_50%_50%,rgba(168,85,247,0.22),#080B1C_72%)] flex items-center justify-center shrink-0 overflow-hidden shadow-[0_0_20px_rgba(168,85,247,0.22)]">
+                  <ArtifactFrameCanvas
+                    artifact={currentArtifact}
+                    frameIndex={artifactFrameMode}
+                    sizeClass="w-22 h-22 sm:w-26 sm:h-26"
+                    canvasSize={160}
+                  />
+                </div>
+                <div className="flex-1 w-full min-w-0 space-y-2">
+                  <div className="min-w-0">
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-amber-100 break-words leading-tight">
+                      {currentArtifact.name}
+                    </h3>
+                    <p className="text-[12.5px] sm:text-sm text-purple-200 break-words leading-snug">
+                      {currentArtifact.category}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setArtifactFrameMode('auto')}
+                      className={`px-2 py-1 rounded text-[11px] sm:text-xs font-semibold border cursor-pointer ${
+                        artifactFrameMode === 'auto'
+                          ? 'bg-amber-400 text-[#080B1A] border-amber-200'
+                          : 'bg-[#12183A] text-slate-200 border-slate-600 hover:border-amber-300/60'
+                      }`}
+                    >
+                      Ciclo (3×1)
+                    </button>
+                    {currentArtifact.frameLabels.map((label, idx) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => setArtifactFrameMode(idx)}
+                        className={`px-2 py-1 rounded text-[11px] sm:text-xs font-semibold border cursor-pointer ${
+                          artifactFrameMode === idx
+                            ? 'bg-purple-500 text-white border-purple-300'
+                            : 'bg-[#12183A] text-slate-200 border-slate-600 hover:border-purple-300/60'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Prévia dos 3 quadros recortados (3×1) */}
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                {currentArtifact.frameLabels.map((label, idx) => {
+                  const selected = artifactFrameMode === idx;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => setArtifactFrameMode(idx)}
+                      className={`rounded-xl p-1.5 sm:p-2 border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-purple-500/20 border-purple-300'
+                          : 'bg-[#090C1C] border-slate-700/70 hover:border-purple-300/50'
+                      }`}
+                    >
+                      <ArtifactFrameCanvas
+                        artifact={currentArtifact}
+                        frameIndex={idx}
+                        sizeClass="w-12 h-12 sm:w-16 sm:h-16"
+                        canvasSize={112}
+                      />
+                      <span className="text-[10.5px] sm:text-xs font-semibold text-slate-200 truncate max-w-full">
+                        {label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Ficha completa do artefato */}
+              <div className="rounded-xl bg-[#101532] border border-purple-300/35 p-2.5 sm:p-3 space-y-2 min-w-0">
+                <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-purple-300">
+                  Ficha do Artefato
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 text-[12px] sm:text-[13px] min-w-0">
+                  <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-1.5 min-w-0">
+                    <span className="text-slate-400 font-semibold">Nome: </span>
+                    <span className="text-amber-100 font-semibold break-words">
+                      {currentArtifact.name}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-1.5 min-w-0">
+                    <span className="text-slate-400 font-semibold">Categoria: </span>
+                    <span className="text-purple-200 font-semibold break-words">
+                      {currentArtifact.category}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-1.5 min-w-0 sm:col-span-2">
+                    <span className="text-slate-400 font-semibold">Portadora / Alvo: </span>
+                    <span className="text-rose-200 font-medium break-words">
+                      {currentArtifact.bearer}
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-2 text-[12.5px] sm:text-[13.5px] leading-relaxed min-w-0">
+                  <span className="text-slate-400 font-semibold">Descrição: </span>
+                  <span className="text-slate-100 break-words">
+                    &ldquo;{currentArtifact.description}&rdquo;
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#070A18] border border-slate-800 px-3 py-2 text-[11.5px] sm:text-[12.5px] text-slate-300 break-words">
+                Slot de Asset (3×1 sem fundo):{' '}
+                <span className="font-mono-nums text-amber-200">
+                  {currentArtifact.registryRef}
+                </span>{' '}
+                em <span className="text-slate-200">src/config/assetRegistry.ts</span>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="flex-1 grid grid-cols-12 overflow-hidden min-h-0">
           {/* Lista lateral de seleção */}
           <div className="col-span-4 border-r border-slate-700/70 overflow-y-auto p-2 sm:p-3 space-y-1">
@@ -296,18 +894,18 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
           </div>
 
           {/* Detalhes do personagem selecionado */}
-          <div className="col-span-8 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4">
-            <div className="flex items-start gap-3 sm:gap-4">
-              <div className="flex flex-col items-center gap-1.5 shrink-0">
-                <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-amber-300/60 bg-[#080B1C]">
+          <div className="col-span-8 min-w-0 overflow-y-auto overflow-x-hidden p-2.5 sm:p-4 space-y-2.5 sm:space-y-3.5">
+            <div className="flex flex-col sm:flex-row items-start gap-2.5 sm:gap-4 min-w-0">
+              <div className="flex flex-row sm:flex-col items-center gap-2 sm:gap-1.5 w-full sm:w-auto shrink-0">
+                <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-amber-300/60 bg-[#080B1C] shrink-0">
                   <PortraitAvatar
                     templateId={current.templateId}
-                    name={current.name}
+                    name={displayName}
                     mood={previewMood}
                   />
                 </div>
                 {hasPortraitGrid && (
-                  <div className="grid grid-cols-2 gap-1 w-full">
+                  <div className="grid grid-cols-2 gap-1 flex-1 sm:flex-none sm:w-28 min-w-0">
                     {PREVIEW_MOODS.map((m) => {
                       const label =
                         current.templateId === 'mega_trix'
@@ -400,9 +998,16 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                             : m.mood === 'damage'
                             ? 'Pensativo'
                             : 'Sério'
-                          : current.templateId === 'sailor_mercury' ||
+                          : current.templateId === 'sailor_moon' ||
+                            current.templateId === 'bloom_winx' ||
+                            current.templateId === 'stella_winx' ||
+                            current.templateId === 'flora_winx' ||
+                            current.templateId === 'sailor_mercury' ||
                             current.templateId === 'tecna_winx' ||
-                            current.templateId === 'sailor_jupiter'
+                            current.templateId === 'sailor_jupiter' ||
+                            current.templateId === 'sailor_v' ||
+                            current.templateId === 'sailor_venus' ||
+                            current.templateId === 'minako_civil'
                           ? m.mood === 'neutral'
                             ? 'Neutra'
                             : m.mood === 'battle'
@@ -418,7 +1023,7 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                           key={m.mood}
                           type="button"
                           onClick={() => setPreviewMood(m.mood)}
-                          className={`px-2 py-1 rounded text-[12px] sm:text-[13px] font-semibold cursor-pointer border ${
+                          className={`px-1.5 py-1 rounded text-[11px] sm:text-[12px] font-semibold cursor-pointer border truncate min-w-0 ${
                             previewMood === m.mood
                               ? 'bg-amber-400 text-[#080B1A] border-amber-200'
                               : 'bg-[#12183A] text-slate-200 border-slate-600 hover:border-amber-300/60'
@@ -432,14 +1037,14 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                 )}
               </div>
 
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-display text-lg sm:text-xl font-bold text-amber-100">
-                      {current.name}
+              <div className="flex-1 w-full min-w-0 space-y-2">
+                <div className="flex items-start justify-between gap-2.5 min-w-0">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-amber-100 break-words leading-tight">
+                      {displayName}
                     </h3>
-                    <p className="text-[13px] sm:text-sm text-purple-200">
-                      {current.title} · {current.series}
+                    <p className="text-[12.5px] sm:text-sm text-purple-200 break-words leading-snug">
+                      {displayTitle} · {current.series}
                     </p>
                   </div>
                   <SpritePreview
@@ -512,29 +1117,69 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+            </div>
 
-                <p className="text-[13.5px] sm:text-[15px] text-slate-200 leading-relaxed">
-                  {current.lore}
-                </p>
-
-                <div className="grid grid-cols-5 gap-2 pt-1 text-center font-mono-nums">
-                  {[
-                    ['HP', current.maxHp],
-                    ['MP', current.maxMp],
-                    ['ATQ', current.atk],
-                    ['MAG', current.mag],
-                    ['MOV', current.mov],
-                  ].map(([label, val]) => (
-                    <div
-                      key={String(label)}
-                      className="rounded-lg bg-[#12183A] border border-slate-600/70 py-1.5"
-                    >
-                      <div className="text-[12px] sm:text-[13px] font-semibold text-slate-300">{label}</div>
-                      <div className="text-[15px] sm:text-base font-bold text-amber-200">{val}</div>
-                    </div>
-                  ))}
+            {currentDossier ? (
+              <div className="rounded-xl bg-[#101532] border border-amber-300/35 p-2.5 sm:p-3 space-y-2 min-w-0">
+                <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-amber-300">
+                  Ficha da Personagem
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 text-[12px] sm:text-[13px] min-w-0">
+                  <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-1.5 min-w-0">
+                    <span className="text-slate-400 font-semibold">Nome: </span>
+                    <span className="text-amber-100 font-semibold break-words">
+                      {currentDossier.name}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-1.5 min-w-0">
+                    <span className="text-slate-400 font-semibold">Título: </span>
+                    <span className="text-purple-200 font-semibold break-words">
+                      {currentDossier.title}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-1.5 min-w-0">
+                    <span className="text-slate-400 font-semibold">Afiliação: </span>
+                    <span className="text-rose-200 font-medium break-words">
+                      {currentDossier.affiliation}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-1.5 min-w-0">
+                    <span className="text-slate-400 font-semibold">Estilo de Combate: </span>
+                    <span className="text-sky-200 font-medium break-words">
+                      {currentDossier.combatStyle}
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#0A0E24] border border-slate-700/70 px-2.5 py-2 text-[12.5px] sm:text-[13.5px] leading-relaxed min-w-0">
+                  <span className="text-slate-400 font-semibold">Descrição: </span>
+                  <span className="text-slate-100 break-words">
+                    &ldquo;{currentDossier.description}&rdquo;
+                  </span>
                 </div>
               </div>
+            ) : (
+              <p className="text-[13px] sm:text-[14.5px] text-slate-200 leading-relaxed break-words">
+                {current.lore}
+              </p>
+            )}
+
+            <div className="grid grid-cols-5 gap-1.5 sm:gap-2 text-center font-mono-nums">
+              {[
+                ['HP', current.maxHp],
+                ['MP', current.maxMp],
+                ['ATQ', current.atk],
+                ['MAG', current.mag],
+                ['MOV', current.mov],
+              ].map(([label, val]) => (
+                <div
+                  key={String(label)}
+                  className="rounded-lg bg-[#12183A] border border-slate-600/70 py-1.5"
+                >
+                  <div className="text-[12px] sm:text-[13px] font-semibold text-slate-300">{label}</div>
+                  <div className="text-[15px] sm:text-base font-bold text-amber-200">{val}</div>
+                </div>
+              ))}
             </div>
 
             <div>
@@ -584,6 +1229,7 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

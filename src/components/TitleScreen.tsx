@@ -65,10 +65,15 @@ function getSavedGameSummary(saved: SavedGameState): {
       case '5c_base':
         chapterLabel = 'Cap. 3 · Base Secreta';
         break;
+      case '4_1_telhado_noturno':
+        chapterLabel = 'Cap. 4 · Telhado Noturno';
+        break;
       default:
         chapterLabel = 'Campanha';
         break;
     }
+  } else if (saved.isCh4Scene1Battle || saved.mapId === 'telhado_noturno_ch4') {
+    chapterLabel = 'Cap. 4 · Telhado Noturno';
   } else if (saved.isRooftopBattle || saved.mapId === 'escola_telhado_battle') {
     chapterLabel = 'Cap. 3 · Telhado';
   } else if (saved.isZenithBattle || saved.mapId === 'plataforma_zenite_battle') {

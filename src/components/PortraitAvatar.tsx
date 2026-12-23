@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
+  getProcessedCh4PortraitDataUrl,
   getProcessedPortraitSet,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
-import { CHARACTER_ASSETS } from '../config/assetRegistry';
+import { CH4_SCENE1_ASSETS, CHARACTER_ASSETS } from '../config/assetRegistry';
 import type { PortraitMood } from '../game/types';
 
 interface PortraitAvatarProps {
@@ -30,22 +31,55 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
     setImgError(false);
   }, [templateId, resolvedMood]);
 
+  const isMayumi = templateId === 'mayumi_osaka';
   const hasAutoPortrait =
     templateId === 'zenith_drone' || templateId === 'zenith_robot';
 
   useEffect(() => {
-    if (!asset.portraitGridUrl && !hasAutoPortrait) return;
+    if (!asset.portraitGridUrl && !hasAutoPortrait && !isMayumi) return;
     return subscribeProcessedAssets(() => {
       setAssetVersion((v) => v + 1);
     });
-  }, [asset.portraitGridUrl, hasAutoPortrait]);
+  }, [asset.portraitGridUrl, hasAutoPortrait, isMayumi]);
+
+  const p = asset.palette;
+
+  if (isMayumi && !imgError) {
+    // Bottom-left [2] = confused/dizzy HD portrait; bottom-right [3] = possessed HD portrait
+    const mayumiIdx = resolvedMood === 'damage' || resolvedMood === 'battle' ? 3 : 2;
+    const mayumiUrl = getProcessedCh4PortraitDataUrl(
+      'ch4_mayumi_possession',
+      CH4_SCENE1_ASSETS.mayumiOsakaPossessionUrl,
+      2,
+      2,
+      mayumiIdx
+    );
+    if (mayumiUrl) {
+      return (
+        <div
+          className={`${className} relative overflow-hidden flex items-end justify-center`}
+          style={{
+            background:
+              mayumiIdx === 3
+                ? 'radial-gradient(circle at 50% 35%, rgba(168,85,247,0.48) 0%, rgba(46,16,101,0.92) 70%, #070917 100%)'
+                : 'radial-gradient(circle at 50% 35%, rgba(196,181,253,0.42) 0%, rgba(30,27,75,0.88) 70%, #070917 100%)',
+          }}
+        >
+          <img
+            src={mayumiUrl}
+            alt={name}
+            onError={() => setImgError(true)}
+            className="w-full h-full object-cover object-top"
+          />
+        </div>
+      );
+    }
+  }
 
   const processedGrid =
     asset.portraitGridUrl || hasAutoPortrait
       ? getProcessedPortraitSet(templateId, asset.portraitGridUrl)
       : null;
-
-  const p = asset.palette;
 
   if (processedGrid && !imgError) {
     const quadrantUrl = processedGrid[resolvedMood] ?? processedGrid.neutral;

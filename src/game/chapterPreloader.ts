@@ -6,7 +6,8 @@ export type ChapterPackId =
   | 'ch1_part2'
   | 'ch2_zenith'
   | 'ch3_school'
-  | 'ch3_crown';
+  | 'ch3_crown'
+  | 'ch4_scene1';
 
 export interface ChapterAssetPackSpec {
   id: ChapterPackId;
@@ -23,6 +24,7 @@ export const CHAPTER_PACK_ORDER: readonly ChapterPackId[] = [
   'ch2_zenith',
   'ch3_school',
   'ch3_crown',
+  'ch4_scene1',
 ] as const;
 
 export const CHAPTER_ASSET_PACKS: Record<ChapterPackId, ChapterAssetPackSpec> = {
@@ -61,6 +63,24 @@ export const CHAPTER_ASSET_PACKS: Record<ChapterPackId, ChapterAssetPackSpec> = 
     label: 'Capítulo 3 · Salão Crown & Base',
     characters: ['mamoru_civil'],
     projectilePrefixes: [],
+  },
+  ch4_scene1: {
+    id: 'ch4_scene1',
+    label: 'Capítulo 4 · A Guardiã do Amor',
+    characters: [
+      'sailor_v',
+      'sailor_v_explore',
+      'artemis',
+      'bloom_civil',
+      'bloom_winx',
+      'flora_civil',
+      'flora_winx',
+      'morga',
+      'knut',
+      'dark_specter',
+      'tuxedo_mask',
+    ],
+    projectilePrefixes: [],
     includeAllRemainingProjectiles: true,
   },
 };
@@ -84,6 +104,7 @@ export function getChapterPackForPhaseOrScene(
     return 'ch3_school';
   }
   if (scene === '5a_centro' || scene === '5b_crown' || scene === '5c_base') return 'ch3_crown';
+  if (scene === '4_1_telhado_noturno') return 'ch4_scene1';
 
   if (phase === 'chapter1_1a' || phase === 'chapter1_1b') return 'ch1_part1';
   if (
@@ -99,6 +120,7 @@ export function getChapterPackForPhaseOrScene(
   if (phase === 'chapter2_4a' || phase === 'chapter2_4b') return 'ch2_zenith';
   if (phase === 'chapter1_3a' || phase === 'chapter3_school') return 'ch3_school';
   if (phase === 'chapter4_crown') return 'ch3_crown';
+  if (phase === 'chapter4_scene1') return 'ch4_scene1';
 
   return 'prologue';
 }
@@ -111,6 +133,7 @@ export function resolveInitialChapterPack(
   saved: SavedGameState | null | undefined
 ): ChapterPackId {
   if (!saved || saved.isPrologueBattle) return 'prologue';
+  if (saved.isCh4Scene1Battle || saved.mapId === 'telhado_noturno_ch4') return 'ch4_scene1';
   if (saved.isRooftopBattle || saved.mapId === 'escola_telhado_battle') return 'ch3_school';
   if (saved.isZenithBattle || saved.mapId === 'plataforma_zenite_battle') return 'ch2_zenith';
   if (

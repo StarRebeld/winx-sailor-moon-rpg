@@ -31,6 +31,38 @@
   }
 }
 
+html[data-game-fullscreen="true"],
+html[data-game-fullscreen="true"] body,
+html[data-game-fullscreen="true"] #root {
+  overflow: hidden;
+  background-color: #050611;
+}
+
+html[data-game-fullscreen="true"] main,
+html:fullscreen main,
+html:-webkit-full-screen main {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  gap: 0;
+  background-color: #050611;
+}
+
+html[data-game-fullscreen="true"] .game-fullscreen-frame,
+html:fullscreen .game-fullscreen-frame,
+html:-webkit-full-screen .game-fullscreen-frame {
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
+  max-width: none;
+  max-height: none;
+  border: none;
+  box-shadow: none;
+}
+
 .font-display {
   font-family: var(--font-display);
 }

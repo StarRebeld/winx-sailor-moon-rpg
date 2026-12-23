@@ -47,6 +47,7 @@ import {
 } from '../game/progression';
 import { AnimatedStatBar } from './AnimatedStatBar';
 import { EconomyIcon } from './EconomyIcon';
+import { FullscreenToggleButton } from './FullscreenToggleButton';
 import { PortraitAvatar } from './PortraitAvatar';
 import { UnitInspectCard } from './UnitInspectCard';
 
@@ -226,7 +227,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
       : null;
 
   return (
-    <div className="absolute inset-0 z-20 w-full max-w-full box-border overflow-hidden pointer-events-none">
+    <div className="absolute inset-0 z-20 w-full max-w-full box-border overflow-hidden pointer-events-none @container">
       {levelUpBanner && (
         <div className="pointer-events-none absolute top-[clamp(46px,8.5cqh,72px)] left-1/2 -translate-x-1/2 z-40 px-3 max-w-[96%]">
           <div className="rounded-xl bg-[#1A1335]/96 border-2 border-amber-300 px-4 py-2 shadow-[0_0_28px_rgba(250,204,21,0.65)] text-center">
@@ -248,8 +249,8 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
       )}
       {/* Barra compacta de seleção de alvo ou modo Inspecionar */}
       {((canControlSelected && isTargeting) || isInspecting) && targetHint && (
-        <div className="pointer-events-auto absolute top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-lg bg-[#0A102B]/96 border-2 border-[#E5C97B]/90 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.72)] text-[clamp(13px,2.1cqh,15px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[92%]">
-          <Sparkles className={`w-4 h-4 shrink-0 ${isInspecting ? 'text-cyan-300' : 'text-amber-300'}`} />
+        <div className="pointer-events-auto absolute top-[clamp(44px,13.8cqh,54px)] @[860px]:top-[clamp(8px,1.5cqh,14px)] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-lg bg-[#0A102B]/96 border-2 border-[#E5C97B]/90 px-[clamp(8px,1.1cqw,14px)] py-[clamp(2.5px,0.6cqh,6px)] shadow-[0_8px_28px_rgba(0,0,0,0.72)] text-[clamp(10px,1.9cqh,15px)] text-amber-100 font-bold backdrop-blur-sm whitespace-nowrap max-w-[92%]">
+          <Sparkles className={`w-3.5 h-3.5 @[860px]:w-4 @[860px]:h-4 shrink-0 ${isInspecting ? 'text-cyan-300' : 'text-amber-300'}`} />
           <span className="truncate">{targetHint}</span>
           <button
             type="button"
@@ -257,7 +258,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               setMenuView('main');
               onSelectMode('select');
             }}
-            className="text-[clamp(12px,1.9cqh,13.5px)] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-[#E5C97B]/60 text-amber-50 font-bold cursor-pointer shrink-0 transition-colors"
+            className="text-[clamp(9.5px,1.75cqh,13.5px)] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-[#E5C97B]/60 text-amber-50 font-bold cursor-pointer shrink-0 transition-colors"
           >
             Cancelar
           </button>
@@ -266,10 +267,10 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
       {/* Faixa discreta e fina no topo central indicando apenas a fase atual */}
       {!isTargeting && !isInspecting && (
-        <div className="pointer-events-none flex absolute top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20 justify-center">
+        <div className="pointer-events-none flex absolute top-[clamp(44px,13.8cqh,54px)] @[860px]:top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20 justify-center">
           <div
             aria-live="polite"
-            className={`px-3.5 py-1 rounded-full border backdrop-blur-sm shadow-md font-display text-[clamp(10.5px,1.7cqh,12.5px)] font-bold uppercase tracking-[0.18em] leading-none whitespace-nowrap transition-colors ${
+            className={`px-[clamp(9px,1.1cqw,14px)] py-[clamp(2px,0.45cqh,4px)] rounded-full border backdrop-blur-sm shadow-md font-display text-[clamp(9.5px,1.6cqh,12.5px)] font-bold uppercase tracking-[0.12em] @[860px]:tracking-[0.18em] leading-none whitespace-nowrap transition-colors ${
               phase === 'enemy'
                 ? 'bg-[rgba(42,14,36,0.78)] border-rose-400/60 text-rose-200'
                 : 'bg-[rgba(11,15,38,0.78)] border-[#E5C97B]/65 text-amber-100'
@@ -286,16 +287,16 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
       )}
 
       {/* Faixa Superior: Cartão Minimalista da Unidade (Sup. Esq.) · Controles Compactos (Sup. Dir.) */}
-      <div className="w-full max-w-full box-border flex justify-between items-start gap-2 px-[clamp(8px,1.2cqw,14px)] py-[clamp(5px,1cqh,9px)]">
-        <div className="pointer-events-auto min-w-0 w-[clamp(210px,26cqw,268px)] max-w-[48%] box-border">
+      <div className="w-full max-w-full box-border flex justify-between items-start gap-[clamp(4px,0.8cqw,8px)] px-[clamp(6px,1cqw,14px)] py-[clamp(4px,0.9cqh,9px)]">
+        <div className="pointer-events-auto min-w-0 w-[clamp(142px,23.5cqw,258px)] max-w-[46%] box-border">
           {selectedUnit ? (
             <div
-              className={`w-full box-border rounded-xl bg-[rgba(11,15,38,0.78)] border border-[#E5C97B]/65 px-2.5 py-2 shadow-[0_8px_22px_rgba(0,0,0,0.52)] flex items-center gap-2.5 backdrop-blur-sm ${
+              className={`w-full box-border rounded-xl bg-[rgba(11,15,38,0.78)] border border-[#E5C97B]/65 px-[clamp(5px,0.75cqw,10px)] py-[clamp(4px,0.75cqh,8px)] shadow-[0_8px_22px_rgba(0,0,0,0.52)] flex items-center gap-[clamp(5px,0.75cqw,10px)] backdrop-blur-sm ${
                 hpFlash === 'loss' ? 'animate-card-hit-flash border-rose-400/75' : ''
               }`}
             >
               <div
-                className={`w-12 h-12 rounded-lg overflow-hidden border shrink-0 bg-[#121738] ${
+                className={`w-[clamp(34px,6.4cqh,48px)] h-[clamp(34px,6.4cqh,48px)] rounded-lg overflow-hidden border shrink-0 bg-[#121738] ${
                   selectedUnit.faction === 'ally'
                     ? 'border-[#E5C97B]/90'
                     : 'border-purple-400/90'
@@ -314,10 +315,10 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 />
               </div>
 
-              <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5">
+              <div className="flex-1 min-w-0 flex flex-col justify-center gap-[clamp(3px,0.6cqh,6px)]">
                 {/* Linha 1: Nome em branco nítido + nível discreto à direita */}
-                <div className="flex items-baseline justify-between gap-2 min-w-0 leading-none">
-                  <span className="font-sans text-[13.5px] font-bold text-white truncate">
+                <div className="flex items-baseline justify-between gap-1.5 min-w-0 leading-none">
+                  <span className="font-sans text-[clamp(10.5px,1.9cqh,13.5px)] font-bold text-white truncate">
                     {selectedUnit.name}
                   </span>
                   {(() => {
@@ -327,25 +328,25 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     const entry = heroProgress?.[heroId];
                     const lvl = entry?.level ?? selectedUnit.level ?? 1;
                     return (
-                      <span className="font-mono-nums text-[11px] font-semibold text-amber-200/85 shrink-0">
+                      <span className="font-mono-nums text-[clamp(9px,1.5cqh,11px)] font-semibold text-amber-200/85 shrink-0">
                         {formatLevelLabel(lvl)}
                       </span>
                     );
                   })()}
                 </div>
 
-                {/* Linha 2: Barra fina de HP (8px, gradiente esmeralda) + valores alinhados à direita */}
-                <div className="flex items-center gap-2 leading-none">
+                {/* Linha 2: Barra fina de HP (gradiente esmeralda) + valores alinhados à direita */}
+                <div className="flex items-center gap-[clamp(4px,0.6cqw,8px)] leading-none">
                   <AnimatedStatBar
                     unitKey={selectedUnit.id}
                     kind="hp"
                     value={selectedUnit.hp}
                     max={selectedUnit.maxHp}
-                    heightClass="h-2"
+                    heightClass="h-[clamp(6px,1.15cqh,8px)]"
                     onDelta={handleHpDelta}
                   />
                   <span
-                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[46px] text-right transition-colors duration-200 ${
+                    className={`font-mono-nums text-[clamp(9px,1.55cqh,11px)] font-bold tabular-nums shrink-0 min-w-[clamp(36px,4.2cqw,46px)] text-right transition-colors duration-200 ${
                       hpFlash === 'loss'
                         ? 'text-rose-300'
                         : hpFlash === 'gain'
@@ -357,18 +358,18 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   </span>
                 </div>
 
-                {/* Linha 3: Barra fina de MP (8px, gradiente azul-safira) + valores alinhados à direita */}
-                <div className="flex items-center gap-2 leading-none">
+                {/* Linha 3: Barra fina de MP (gradiente azul-safira) + valores alinhados à direita */}
+                <div className="flex items-center gap-[clamp(4px,0.6cqw,8px)] leading-none">
                   <AnimatedStatBar
                     unitKey={selectedUnit.id}
                     kind="mp"
                     value={selectedUnit.mp}
                     max={selectedUnit.maxMp}
-                    heightClass="h-2"
+                    heightClass="h-[clamp(6px,1.15cqh,8px)]"
                     onDelta={handleMpDelta}
                   />
                   <span
-                    className={`font-mono-nums text-[11px] font-bold tabular-nums shrink-0 min-w-[46px] text-right transition-colors duration-200 ${
+                    className={`font-mono-nums text-[clamp(9px,1.55cqh,11px)] font-bold tabular-nums shrink-0 min-w-[clamp(36px,4.2cqw,46px)] text-right transition-colors duration-200 ${
                       mpFlash === 'gain'
                         ? 'text-cyan-200'
                         : mpFlash === 'loss'
@@ -382,7 +383,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-[rgba(11,15,38,0.78)] border border-[#E5C97B]/45 px-3 py-2 text-[12.5px] font-medium text-slate-100 truncate shadow-lg backdrop-blur-sm">
+            <div className="rounded-xl bg-[rgba(11,15,38,0.78)] border border-[#E5C97B]/45 px-2.5 py-1.5 text-[clamp(10.5px,1.8cqh,12.5px)] font-medium text-slate-100 truncate shadow-lg backdrop-blur-sm">
               {phase === 'enemy' ? 'Aguardando ação inimiga...' : 'Selecione uma aliada'}
             </div>
           )}
@@ -434,8 +435,8 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           )}
         </div>
 
-        {/* Canto Superior Direito: Inspecionar (Lupa compacta) + Moedas + Zona de Perigo + 1×/2× + Encerrar Turno + Áudio + Pausa */}
-        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.55cqw,7px)] min-w-0 shrink-0 box-border">
+        {/* Canto Superior Direito: Inspecionar (Lupa compacta) + Moedas + [Desktop: Zona de Perigo + 1×/2×] + Encerrar Turno + Áudio + Tela Cheia + Pausa */}
+        <div className="pointer-events-auto flex items-center justify-end gap-[clamp(4px,0.6cqw,7px)] min-w-0 shrink-0 box-border">
           <button
             type="button"
             onClick={() => {
@@ -445,23 +446,23 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             aria-pressed={isInspecting}
             aria-label={isInspecting ? 'Desativar modo Inspecionar' : 'Inspecionar unidade'}
             title={isInspecting ? 'Modo Inspecionar ativo — toque para sair' : 'Inspecionar unidade'}
-            className={`h-[clamp(28px,5.2cqh,38px)] w-[clamp(28px,5.2cqh,38px)] rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-all backdrop-blur-sm ${
+            className={`h-[clamp(30px,5.8cqh,38px)] w-[clamp(30px,5.8cqh,38px)] rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-all backdrop-blur-sm ${
               isInspecting
                 ? 'bg-cyan-500/90 border-cyan-200 text-[#071326] shadow-[0_0_12px_rgba(34,211,238,0.55)]'
                 : 'bg-[rgba(11,15,38,0.78)] hover:bg-[#1E2A64] border-[#E5C97B]/55 text-cyan-200'
             }`}
           >
-            <Search className="w-[clamp(14px,2.2cqh,16.5px)] h-[clamp(14px,2.2cqh,16.5px)] shrink-0" />
+            <Search className="w-[clamp(13.5px,2.25cqh,16.5px)] h-[clamp(13.5px,2.25cqh,16.5px)] shrink-0" />
           </button>
 
           {!isTutorialBattle && (
             <div
               aria-label={`Saldo: ${coins} Moedas`}
-              className="h-[clamp(28px,5.2cqh,38px)] px-[clamp(7px,0.9cqw,11px)] rounded-lg bg-[rgba(11,15,38,0.78)] backdrop-blur-sm border border-[#E5C97B]/65 text-amber-200 font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold flex items-center gap-1 shadow-lg whitespace-nowrap shrink-0"
+              className="h-[clamp(30px,5.8cqh,38px)] px-[clamp(6px,0.85cqw,11px)] rounded-lg bg-[rgba(11,15,38,0.78)] backdrop-blur-sm border border-[#E5C97B]/65 text-amber-200 font-mono-nums text-[clamp(11px,2cqh,15px)] font-extrabold flex items-center gap-[clamp(2.5px,0.4cqw,4px)] shadow-lg whitespace-nowrap shrink-0"
             >
               <EconomyIcon
                 id="coin"
-                className="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)]"
+                className="w-[clamp(14px,2.3cqh,18px)] h-[clamp(14px,2.3cqh,18px)]"
                 alt="Moedas"
               />
               <span>{coins}</span>
@@ -483,13 +484,13 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                   ? 'Zona de Perigo ativa — toque para ocultar'
                   : 'Mostrar alcance combinado dos inimigos'
               }
-              className={`h-[clamp(28px,5.2cqh,38px)] w-[clamp(28px,5.2cqh,38px)] rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-all backdrop-blur-sm ${
+              className={`hidden @[860px]:flex h-[clamp(30px,5.8cqh,38px)] w-[clamp(30px,5.8cqh,38px)] rounded-lg border items-center justify-center shrink-0 cursor-pointer transition-all backdrop-blur-sm ${
                 showDangerZone
                   ? 'bg-rose-600/85 border-rose-300 text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]'
                   : 'bg-[rgba(11,15,38,0.78)] hover:bg-[#1E2A64] border-[#E5C97B]/50 text-rose-200/90'
               }`}
             >
-              <ShieldAlert className="w-[clamp(14px,2.2cqh,16.5px)] h-[clamp(14px,2.2cqh,16.5px)] shrink-0" />
+              <ShieldAlert className="w-[clamp(13.5px,2.25cqh,16.5px)] h-[clamp(13.5px,2.25cqh,16.5px)] shrink-0" />
             </button>
           )}
 
@@ -499,13 +500,13 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               onClick={onToggleEnemySpeed}
               aria-label={`Velocidade do turno inimigo: ${enemySpeed}x`}
               title={enemySpeed === 2 ? 'Turno inimigo rápido (2×)' : 'Turno inimigo normal (1×)'}
-              className={`h-[clamp(28px,5.2cqh,38px)] px-2 rounded-lg border font-mono-nums text-[clamp(11.5px,1.8cqh,13.5px)] font-extrabold flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors backdrop-blur-sm ${
+              className={`hidden @[860px]:flex h-[clamp(30px,5.8cqh,38px)] px-[clamp(6px,0.75cqw,9px)] rounded-lg border font-mono-nums text-[clamp(11px,1.8cqh,13.5px)] font-extrabold items-center gap-0.5 shrink-0 cursor-pointer transition-colors backdrop-blur-sm ${
                 enemySpeed === 2
                   ? 'bg-amber-400/95 border-amber-200 text-[#090B1A]'
                   : 'bg-[rgba(11,15,38,0.78)] hover:bg-[#1E2A64] border-[#E5C97B]/50 text-amber-100'
               }`}
             >
-              <FastForward className="w-3 h-3 shrink-0" />
+              <FastForward className="w-[clamp(10.5px,1.75cqh,12px)] h-[clamp(10.5px,1.75cqh,12px)] shrink-0" />
               <span>{enemySpeed}×</span>
             </button>
           )}
@@ -515,22 +516,21 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             disabled={!isPlayerTurn}
             onClick={onEndTurn}
             aria-label="Encerrar Turno"
-            className={`h-[clamp(28px,5.2cqh,38px)] px-[clamp(9px,1.1cqw,13px)] rounded-lg border text-[clamp(13px,2.1cqh,15px)] font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`mx-[clamp(2px,0.5cqw,6px)] h-[clamp(30px,5.8cqh,38px)] px-[clamp(8px,1.05cqw,14px)] rounded-lg border text-[clamp(10.5px,1.9cqh,15px)] font-bold flex items-center gap-[clamp(3.5px,0.5cqw,6px)] whitespace-nowrap shrink-0 transition-all ${
               isPlayerTurn
                 ? 'bg-purple-600/95 hover:bg-purple-500 border-amber-300/70 text-white shadow-[0_3px_14px_rgba(147,51,234,0.45)] cursor-pointer'
                 : 'bg-slate-800/80 border-slate-700 text-slate-400 cursor-not-allowed'
             }`}
           >
-            <SkipForward className="w-[clamp(13px,2.1cqh,16px)] h-[clamp(13px,2.1cqh,16px)] shrink-0" />
-            <span className="hidden md:inline">Encerrar </span>
-            <span>Turno</span>
+            <SkipForward className="w-[clamp(12px,2cqh,16px)] h-[clamp(12px,2cqh,16px)] shrink-0" />
+            <span>Encerrar Turno</span>
           </button>
 
           <button
             type="button"
             onClick={onToggleAudio}
             aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
-            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-[clamp(30px,5.8cqh,38px)] h-[clamp(30px,5.8cqh,38px)] rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
           >
             {bgmEnabled ? (
               <Volume2 className="w-[clamp(14px,2.3cqh,17px)] h-[clamp(14px,2.3cqh,17px)] text-amber-300" />
@@ -539,11 +539,16 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             )}
           </button>
 
+          <FullscreenToggleButton
+            className="w-[clamp(30px,5.8cqh,38px)] h-[clamp(30px,5.8cqh,38px)] rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            iconClassName="w-[clamp(14px,2.3cqh,17px)] h-[clamp(14px,2.3cqh,17px)] text-amber-300 shrink-0"
+          />
+
           <button
             type="button"
             onClick={onOpenPause}
             aria-label="Pausar jogo"
-            className="w-[clamp(28px,5.2cqh,38px)] h-[clamp(28px,5.2cqh,38px)] rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-[clamp(30px,5.8cqh,38px)] h-[clamp(30px,5.8cqh,38px)] rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
           >
             <Pause className="w-[clamp(14px,2.3cqh,17px)] h-[clamp(14px,2.3cqh,17px)] text-amber-300" />
           </button>
@@ -572,7 +577,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
           <div className="flex items-end gap-2 max-h-full min-h-0">
             {/* Janela 1: Menu Principal FFT */}
-            <div className="w-[clamp(158px,18.5cqw,202px)] max-h-[58cqh] overflow-y-auto rounded-md bg-gradient-to-b from-[#111942]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/88 shadow-[0_6px_22px_rgba(0,0,0,0.75),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1.5 backdrop-blur-sm shrink-0">
+            <div className="w-[clamp(146px,18.5cqw,202px)] max-h-[58cqh] overflow-y-auto rounded-md bg-gradient-to-b from-[#111942]/96 to-[#090E29]/96 border-2 border-[#E5C97B]/88 shadow-[0_6px_22px_rgba(0,0,0,0.75),inset_0_0_0_1px_rgba(255,255,255,0.16)] p-1.5 backdrop-blur-sm shrink-0">
               <div className="px-1.5 pb-1 mb-1 border-b border-[#E5C97B]/35 flex items-center justify-between text-[clamp(12px,1.9cqh,13.5px)] font-display font-bold uppercase tracking-wider text-amber-200">
                 <span>Comando</span>
                 <span className="text-[clamp(11.5px,1.8cqh,13px)] text-sky-200 font-sans normal-case font-semibold">

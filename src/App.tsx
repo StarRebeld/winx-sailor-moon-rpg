@@ -37,6 +37,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
 import { TacticalHud } from './components/TacticalHud';
 import { TitleScreen } from './components/TitleScreen';
+import { Chapter4Scene1View } from './components/Chapter4Scene1View';
+import { Chapter4Scene2View } from './components/Chapter4Scene2View';
 import {
   BERYL_ORB_SHEET_URL,
   BUNNY_SLEEPING_HEAD_URL,
@@ -65,6 +67,8 @@ import {
   formatActualHealText,
   getDefaultInventory,
 } from './game/economy';
+import { CH4_S1_DONE_KEY, clearCh4BattleSnapshot } from './game/ch4BattleState';
+import { CLASSROOM_3A_DIALOGUES } from './game/classroomDialogues';
 import {
   canEnterCrownArcade,
   normalizeContinuityFlagsFromSave,
@@ -72,6 +76,10 @@ import {
   shouldShowSchoolDarkPortal,
   shouldTriggerRooftopBattle,
 } from './game/continuityGuards';
+import {
+  deriveJuubanTeacherCutsceneDoneFromSave,
+  resolveSchoolGateDestination,
+} from './game/schoolTransitions';
 import {
   DEFAULT_PROLOGUE_VISUALS,
   INACTIVE_EXPLORATION,
@@ -368,44 +376,6 @@ type ExplorationInteractKind =
   | 'base_ami'
   | 'tokyo_prop';
 
-/** Diálogos iniciais da Cena 3A — substitua aqui pelas falas finais do seu roteiro */
-const CLASSROOM_3A_DIALOGUES: Record<
-  ClassroomNpcId,
-  {
-    speakerName: string;
-    speakerTitle: string;
-    portraitMood: 'neutral' | 'battle' | 'damage';
-    text: string;
-    harunaPoseDuring?: HarunaPose;
-  }
-> = {
-  haruna: {
-    speakerName: 'Professora Haruna',
-    speakerTitle: 'Sala de Aula · Escola Juuban',
-    portraitMood: 'neutral',
-    harunaPoseDuring: 'explaining',
-    text: 'Bom dia, Bunny! Que bom que chegou a tempo hoje. Pode ir até o seu lugar perto da janela — já vamos começar a aula.',
-  },
-  naru: {
-    speakerName: 'Naru Osaka',
-    speakerTitle: 'Melhor Amiga · Colega de Classe',
-    portraitMood: 'neutral',
-    text: 'Ei, Bunny! Guardei a carteira perto da janela pra você... e olha, ainda tem uma carteira vazia logo ao lado!',
-  },
-  umino: {
-    speakerName: 'Umino',
-    speakerTitle: 'Colega de Classe',
-    portraitMood: 'neutral',
-    text: 'Ouvi dizer que pode chegar alguém novo na nossa turma hoje! Será que vai sentar naquela carteira vazia ali?',
-  },
-  stella: {
-    speakerName: 'Stella',
-    speakerTitle: 'Aluna Nova · Princesa de Solaria',
-    portraitMood: 'neutral',
-    text: 'Ufa, acho que quase entreguei o disfarce de "aluna de Gardênia"... Mas essa escola cheia de cerejeiras é tão tranquila! Obrigada por deixar eu sentar aqui, Bunny.',
-  },
-};
-
 interface ExplorationWalkGoal {
   waypoints: Vec2[];
   waypointIndex: number;
@@ -441,6 +411,33 @@ export default function App() {
   const [showShopModal, setShowShopModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [showJournalModal, setShowJournalModal] = useState(false);
+  const [showCh4Scene1, setShowCh4Scene1] = useState(false);
+  const [showCh4Scene2, setShowCh4Scene2] = useState(false);
+  const [ch4JournalTemplateIds, setCh4JournalTemplateIds] = useState<string[]>([]);
+  const [ch4Scene1Completed, setCh4Scene1Completed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('winx_sm_ch4_s1_done') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [ch4Scene2Completed, setCh4Scene2Completed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('winx_sm_ch4_s2_done') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [sailorVenusAwakened, setSailorVenusAwakened] = useState<boolean>(() => {
+    try {
+      return (
+        localStorage.getItem('winx_sm_sailor_venus_awakened') === '1' ||
+        localStorage.getItem('winx_sm_ch4_s2_done') === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
   const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
   const [showDangerZone, setShowDangerZone] = useState(false);
   const [isSceneLoading, setIsSceneLoading] = useState(false);
@@ -595,6 +592,7 @@ export default function App() {
   const ch3CourtyardBentoDoneRef = useRef(false);
   const ch3DarkPortalActiveRef = useRef(false);
   const ch3PostRooftopActiveRef = useRef(false);
+  const juubanTeacherCutsceneDoneRef = useRef(false);
   const crownMamoruMetRef = useRef(false);
   const crownSecretDoorOpenRef = useRef(false);
   const baseScannedRef = useRef(false);
@@ -1239,6 +1237,11 @@ export default function App() {
         isPlazaBattle: inPlaza,
         isZenithBattle: inZenith,
         isRooftopBattle: inRooftop,
+        juubanTeacherCutsceneDone:
+          juubanTeacherCutsceneDoneRef.current ||
+          inZenith ||
+          inRooftop ||
+          Boolean(options?.exploration?.juubanTeacherCutsceneDone),
         mapId,
         units: nextUnits,
         metrics: nextMetrics,
@@ -1296,6 +1299,8 @@ export default function App() {
         collectedClassroomSnacks:
           overrides?.collectedClassroomSnacks ??
           Array.from(collectedClassroomSnacksRef.current),
+        juubanTeacherCutsceneDone:
+          overrides?.juubanTeacherCutsceneDone ?? juubanTeacherCutsceneDoneRef.current,
       };
       saveProgress(unitsRef.current, 1, metricsRef.current, {
         isTokyoBattle: false,
@@ -2636,6 +2641,7 @@ export default function App() {
     ch3CourtyardBentoDoneRef.current = false;
     ch3DarkPortalActiveRef.current = false;
     ch3PostRooftopActiveRef.current = false;
+    juubanTeacherCutsceneDoneRef.current = false;
     crownMamoruMetRef.current = false;
     crownSecretDoorOpenRef.current = false;
     baseScannedRef.current = false;
@@ -3934,6 +3940,15 @@ export default function App() {
       getProcessedClassroom3ASheet(CLASSROOM_3A_SHEET_URL);
 
       const isResume = Boolean(entryOverride);
+      const skipTeacherCutscene =
+        isResume ||
+        juubanTeacherCutsceneDoneRef.current ||
+        ch3ClassroomCompletedRef.current ||
+        ch3PostRooftopActiveRef.current;
+      if (!skipTeacherCutscene) {
+        // Marca permanentemente assim que a cutscene da bronca da professora inicia pela 1ª vez
+        juubanTeacherCutsceneDoneRef.current = true;
+      }
       const sceneCfg = getScene25DConfig('3a_sala');
       const hb = getFootHitbox25D('3a_sala');
       const deskBoxes = getClassroom3ASolidBoxes();
@@ -3969,9 +3984,9 @@ export default function App() {
         direction: isResume ? 'right' : 'down',
       };
 
-      const initialHarunaPose: HarunaPose = isResume ? 'explaining' : 'angry';
+      const initialHarunaPose: HarunaPose = skipTeacherCutscene ? 'explaining' : 'angry';
       harunaPoseRef.current = initialHarunaPose;
-      harunaDefaultPoseRef.current = isResume ? 'explaining' : 'idle';
+      harunaDefaultPoseRef.current = skipTeacherCutscene ? 'explaining' : 'idle';
 
       const nextCast = [bunnyUnit, stellaUnit];
       setUnits(nextCast);
@@ -3980,11 +3995,11 @@ export default function App() {
       renderStateRef.current.map = CLASSROOM_3A_MAP;
       renderStateRef.current.cameraTarget = { x: 640, y: 360, zoom: 1.0 };
 
-      bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: isResume ? 'right' : 'down', animState: 'idle' };
+      bunnyPosRef.current = { x: bSpot.x, y: bSpot.y, dir: skipTeacherCutscene ? 'right' : 'down', animState: 'idle' };
       followerPosRef.current = {
         x: sSpot.x,
         y: sSpot.y,
-        dir: isResume ? 'right' : 'down',
+        dir: skipTeacherCutscene ? 'right' : 'down',
         animState: 'idle',
       };
       activeLeaderRef.current = 'bunny';
@@ -3995,7 +4010,7 @@ export default function App() {
         ...prev,
         active: true,
         scene: '3a_sala',
-        stage: isResume ? 'free_roam' : 'cutscene',
+        stage: skipTeacherCutscene ? 'free_roam' : 'cutscene',
         bunnyOutfit: 'uniform',
         stellaOutfit: 'uniform',
         activeLeader: 'bunny',
@@ -4031,9 +4046,10 @@ export default function App() {
         activeLeader: 'bunny',
         classroomRoomId: '3a_principal',
         collectedClassroomSnacks: Array.from(collectedClassroomSnacksRef.current),
+        juubanTeacherCutsceneDone: true,
       });
 
-      if (isResume) return;
+      if (skipTeacherCutscene) return;
 
       const setHarunaPose = (pose: HarunaPose) => {
         harunaPoseRef.current = pose;
@@ -5884,7 +5900,22 @@ export default function App() {
       }
 
       if (kind === 'classroom_door') {
-        startChapter1Scene3A();
+        const dest = resolveSchoolGateDestination({
+          juubanTeacherCutsceneDone: juubanTeacherCutsceneDoneRef.current,
+          classroomCompleted: ch3ClassroomCompletedRef.current,
+          courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+          darkPortalActive: ch3DarkPortalActiveRef.current,
+          rooftopCompleted: ch3PostRooftopActiveRef.current,
+          postRooftopActive: ch3PostRooftopActiveRef.current,
+          crownMamoruMet: crownMamoruMetRef.current,
+          crownSecretDoorOpen: crownSecretDoorOpenRef.current,
+          baseScanned: baseScannedRef.current,
+        });
+        if (dest === '3b_hall') {
+          startChapter3SchoolSceneRef.current('3b_hall', { x: 225, y: 582 });
+        } else {
+          startChapter1Scene3A();
+        }
         return;
       }
 
@@ -6572,6 +6603,7 @@ export default function App() {
       if (choiceId === 'scene3a_conclude') {
         synthAudio.playSfx('select');
         ch3ClassroomCompletedRef.current = true;
+        juubanTeacherCutsceneDoneRef.current = true;
         activeClassroomNpcRef.current = null;
         harunaPoseRef.current = harunaDefaultPoseRef.current;
         setExplorationDialogue(null);
@@ -6595,6 +6627,7 @@ export default function App() {
 
       if (choiceId === 'scene4b_conclude') {
         synthAudio.playSfx('chapter_banner');
+        juubanTeacherCutsceneDoneRef.current = true;
         setExplorationDialogue(null);
         heldDirsRef.current.clear();
         walkGoalRef.current = null;
@@ -8667,7 +8700,18 @@ export default function App() {
         ) {
           walkGoalRef.current = null;
           heldDirsRef.current.clear();
-          if (ch3PostRooftopActiveRef.current) {
+          const schoolDest = resolveSchoolGateDestination({
+            juubanTeacherCutsceneDone: juubanTeacherCutsceneDoneRef.current,
+            classroomCompleted: ch3ClassroomCompletedRef.current,
+            courtyardBentoDone: ch3CourtyardBentoDoneRef.current,
+            darkPortalActive: ch3DarkPortalActiveRef.current,
+            rooftopCompleted: ch3PostRooftopActiveRef.current,
+            postRooftopActive: ch3PostRooftopActiveRef.current,
+            crownMamoruMet: crownMamoruMetRef.current,
+            crownSecretDoorOpen: crownSecretDoorOpenRef.current,
+            baseScanned: baseScannedRef.current,
+          });
+          if (schoolDest === '3b_hall') {
             startChapter3SchoolSceneRef.current('3b_hall', { x: 225, y: 582 });
           } else {
             startChapter1Scene3A();
@@ -10168,6 +10212,7 @@ export default function App() {
         showExplorationToast(toastMsg, 2600);
       }
 
+      juubanTeacherCutsceneDoneRef.current = true;
       saveUnifiedExplorationState(scene, startFoot, 'up', {
         scene2CMode: true,
         bunnyOutfit: 'uniform',
@@ -10178,6 +10223,7 @@ export default function App() {
         darkPortalActive: showPortal,
         rooftopCompleted: ch3PostRooftopActiveRef.current,
         postRooftopActive: ch3PostRooftopActiveRef.current,
+        juubanTeacherCutsceneDone: true,
       });
     },
     [
@@ -11657,6 +11703,10 @@ export default function App() {
     );
     heroProgressRef.current = restoredProgress;
     setHeroProgress(restoredProgress);
+    juubanTeacherCutsceneDoneRef.current = deriveJuubanTeacherCutsceneDoneFromSave(
+      savedGame,
+      savedGame.exploration
+    );
 
     const resumeRooftop = Boolean(
       savedGame.isRooftopBattle || savedGame.mapId === 'escola_telhado_battle'
@@ -14130,10 +14180,112 @@ export default function App() {
       )}
       {/* Moldura travada em 16:9 horizontal responsiva para celular e desktop */}
       <div
-        className="relative w-[min(100vw,calc(100dvh*16/9))] h-[min(100dvh,calc(100vw*9/16))] max-w-full max-h-full aspect-video box-border bg-[#070918] shadow-[0_0_60px_rgba(88,28,135,0.4)] overflow-hidden"
+        className="game-fullscreen-frame relative w-[min(100vw,calc(100dvh*16/9))] h-[min(100dvh,calc(100vw*9/16))] max-w-full max-h-full aspect-video box-border bg-[#070918] shadow-[0_0_60px_rgba(88,28,135,0.4)] overflow-hidden"
         style={{ containerType: 'size' }}
       >
-        {screenState === 'title' ? (
+        {showCh4Scene2 ? (
+          <Chapter4Scene2View
+            bgmEnabled={settings.bgmEnabled}
+            alreadyCompleted={ch4Scene2Completed || Boolean(savedGame?.ch4Scene2Completed)}
+            onToggleAudio={handleToggleAudio}
+            onComplete={() => {
+              setCh4Scene2Completed(true);
+              setSailorVenusAwakened(true);
+              try {
+                localStorage.setItem('winx_sm_ch4_s2_done', '1');
+                localStorage.setItem('winx_sm_sailor_venus_awakened', '1');
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+                if (parsed) {
+                  const updated: SavedGameState = {
+                    ...parsed,
+                    ch4Scene2Completed: true,
+                    sailorVenusAwakened: true,
+                  };
+                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+                  setSavedGame(updated);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onExitToTitle={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowCh4Scene2(false);
+              setScreenState('title');
+            }}
+            onOpenJournal={(tplIds) => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              if (tplIds && tplIds.length > 0) setCh4JournalTemplateIds(tplIds);
+              setShowJournalModal(true);
+            }}
+          />
+        ) : showCh4Scene1 ? (
+          <Chapter4Scene1View
+            coins={coins}
+            inventory={battleInventory}
+            alreadyCompleted={ch4Scene1Completed || Boolean(savedGame?.ch4Scene1Completed)}
+            venusAwakened={
+              sailorVenusAwakened || Boolean(savedGame?.sailorVenusAwakened)
+            }
+            bgmEnabled={settings.bgmEnabled}
+            onToggleAudio={handleToggleAudio}
+            onConsumeInventoryItem={(itemId) => {
+              setBattleInventory((prev) => consumeInventoryItem(prev, itemId));
+            }}
+            onRestoreInventory={(items) => {
+              const cloned = items.map((it) => ({ ...it }));
+              battleInventoryRef.current = cloned;
+              setBattleInventory(cloned);
+            }}
+            onAwardCoins={(amount) => {
+              if (amount <= 0) return;
+              const nextCoins = coinsRef.current + amount;
+              coinsRef.current = nextCoins;
+              setCoins(nextCoins);
+            }}
+            onOpenSettings={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowSettings(true);
+            }}
+            onComplete={() => {
+              setCh4Scene1Completed(true);
+              try {
+                localStorage.setItem(CH4_S1_DONE_KEY, '1');
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+                if (parsed) {
+                  const updated: SavedGameState = { ...parsed, ch4Scene1Completed: true };
+                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+                  setSavedGame(updated);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onOpenScene2={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowCh4Scene1(false);
+              setShowCh4Scene2(true);
+            }}
+            onExitToTitle={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowCh4Scene1(false);
+              setScreenState('title');
+            }}
+            onOpenJournal={(tplIds) => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              if (tplIds && tplIds.length > 0) setCh4JournalTemplateIds(tplIds);
+              setShowJournalModal(true);
+            }}
+          />
+        ) : screenState === 'title' ? (
           <TitleScreen
             hasSave={Boolean(savedGame)}
             savedGame={savedGame}
@@ -14242,6 +14394,28 @@ export default function App() {
                 subtitle: 'Sailor Júpiter, Darcy & equipe 10×6',
                 kind: 'battle',
                 onSelect: () => startChapter3RooftopBattleRef.current({ forceReplay: true }),
+              },
+              {
+                id: 'scene_ch4_1',
+                label: 'Cap. 4 · A Guardiã do Amor (Cena 1)',
+                subtitle: 'Sailor V, Artemis, Bloom, Flora vs Morga & Knut',
+                kind: 'battle',
+                onSelect: () => {
+                  synthAudio.unlock();
+                  synthAudio.playSfx('select');
+                  setShowCh4Scene1(true);
+                },
+              },
+              {
+                id: 'scene_ch4_2',
+                label: 'Cap. 4 · Nasce Sailor Vênus! (Cena 2)',
+                subtitle: 'Sala Secreta Crown · Minako, Artemis & revelação',
+                kind: 'story',
+                onSelect: () => {
+                  synthAudio.unlock();
+                  synthAudio.playSfx('select');
+                  setShowCh4Scene2(true);
+                },
               },
             ]}
           />
@@ -14613,9 +14787,21 @@ export default function App() {
             restartLabel = 'Reiniciar Quarto (1A)';
             handlePauseRestart = startChapter1Scene1A;
           }
+          const inTacticalBattle = !explorationState.active && (battlePhase === 'player' || battlePhase === 'enemy');
           return (
             <PauseModal
               restartLabel={restartLabel}
+              showDangerZone={inTacticalBattle ? showDangerZone : undefined}
+              onToggleDangerZone={
+                inTacticalBattle
+                  ? () => {
+                      synthAudio.playSfx('select');
+                      setShowDangerZone((v) => !v);
+                    }
+                  : undefined
+              }
+              enemySpeed={inTacticalBattle ? (settings.enemySpeed ?? 1) : undefined}
+              onToggleEnemySpeed={inTacticalBattle ? handleToggleEnemySpeed : undefined}
               onResume={() => setScreenState('playing')}
               onRestart={handlePauseRestart}
               onOpenSettings={() => setShowSettings(true)}
@@ -14658,7 +14844,12 @@ export default function App() {
         )}
 
         {showGallery && (
-          <CharacterGalleryModal onClose={() => setShowGallery(false)} />
+          <CharacterGalleryModal
+            onClose={() => setShowGallery(false)}
+            sailorVenusAwakened={
+              sailorVenusAwakened || Boolean(savedGame?.sailorVenusAwakened)
+            }
+          />
         )}
 
         <DialogueLogModal
@@ -14717,15 +14908,40 @@ export default function App() {
           }}
         />
 
+        {!showCh4Scene1 &&
+          !showCh4Scene2 &&
+          screenState !== 'title' &&
+          explorationState.active &&
+          explorationState.scene === '5c_base' &&
+          explorationState.baseScanned && (
+            <button
+              type="button"
+              onClick={() => {
+                synthAudio.unlock();
+                synthAudio.playSfx('select');
+                setShowCh4Scene1(true);
+              }}
+              className="fixed bottom-4 right-4 z-[60] flex items-center gap-2 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-xs sm:text-sm px-4 py-2.5 rounded-xl border-2 border-white/70 shadow-2xl cursor-pointer transition"
+            >
+              Continuar · Cap. 4 Cena 1 ▸
+            </button>
+          )}
+
         <JournalModal
           open={showJournalModal}
           progress={{
-            mode: explorationState.active
+            mode: showCh4Scene1 || showCh4Scene2
+              ? 'exploration'
+              : explorationState.active
               ? 'exploration'
               : isPrologueBattle
               ? 'prologue_battle'
               : 'tactical_battle',
-            scene: explorationState.scene,
+            scene: showCh4Scene2
+              ? '4_2_base_secreta'
+              : showCh4Scene1
+              ? '4_1_telhado_noturno'
+              : explorationState.scene,
             scene2CMode: explorationState.scene2CMode,
             bunnyOutfit: explorationState.bunnyOutfit,
             toastPickedUp: explorationState.toastPickedUp,
@@ -14741,7 +14957,14 @@ export default function App() {
             crownMamoruMet: explorationState.crownMamoruMet,
             crownSecretDoorOpen: explorationState.crownSecretDoorOpen,
             baseScanned: explorationState.baseScanned,
-            battleTemplateIds: units.map((u) => u.templateId),
+            ch4Scene1Completed: ch4Scene1Completed || Boolean(savedGame?.ch4Scene1Completed),
+            ch4Scene2Completed: ch4Scene2Completed || Boolean(savedGame?.ch4Scene2Completed),
+            sailorVenusAwakened:
+              sailorVenusAwakened || Boolean(savedGame?.sailorVenusAwakened),
+            battleTemplateIds:
+              showCh4Scene1 || showCh4Scene2
+                ? ch4JournalTemplateIds
+                : units.map((u) => u.templateId),
           }}
           onClose={() => {
             synthAudio.playSfx('select');
@@ -14759,6 +14982,7 @@ export default function App() {
                 localStorage.removeItem(SAVE_STORAGE_KEY);
                 localStorage.removeItem(COINS_STORAGE_KEY);
                 localStorage.removeItem(INVENTORY_STORAGE_KEY);
+                clearCh4BattleSnapshot();
               } catch {
                 // ignore
               }

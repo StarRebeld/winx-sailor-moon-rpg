@@ -2,6 +2,7 @@ import type { SolidFootBox, FootHitbox } from './explorationPhysics';
 import { isFootBlocked25D, type Scene25DConfig, type Vec2 } from './house25d';
 import { INITIAL_COINS, getDefaultInventory } from './economy';
 import { normalizeContinuityFlagsFromSave } from './continuityGuards';
+import { deriveJuubanTeacherCutsceneDoneFromSave } from './schoolTransitions';
 import { normalizeHeroProgress } from './progression';
 import {
   createDarcyShadowSkills,
@@ -250,6 +251,26 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
       ? Math.floor(obj.turnNumber)
       : 1;
 
+  const isCh4Scene1Battle = Boolean(
+    obj.isCh4Scene1Battle || obj.mapId === 'telhado_noturno_ch4'
+  );
+  const ch4Scene1Completed = Boolean(obj.ch4Scene1Completed);
+  const rawExpInput =
+    obj.exploration && typeof obj.exploration === 'object'
+      ? (obj.exploration as SavedGameState['exploration'])
+      : null;
+  const juubanTeacherCutsceneDone = deriveJuubanTeacherCutsceneDoneFromSave(
+    {
+      juubanTeacherCutsceneDone: Boolean(obj.juubanTeacherCutsceneDone),
+      isZenithBattle,
+      isRooftopBattle,
+      isCh4Scene1Battle,
+      ch4Scene1Completed,
+      mapId,
+    },
+    rawExpInput
+  );
+
   return {
     version: UNIFIED_SAVE_VERSION,
     savedAt: typeof obj.savedAt === 'number' ? obj.savedAt : Date.now(),
@@ -261,12 +282,15 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     isPlazaBattle,
     isZenithBattle,
     isRooftopBattle,
+    isCh4Scene1Battle,
+    ch4Scene1Completed,
+    juubanTeacherCutsceneDone,
     mapId,
     coins,
     inventory,
     heroProgress: normalizeHeroProgress(obj.heroProgress),
     exploration: (() => {
-      const rawExp = obj.exploration as SavedGameState['exploration'];
+      const rawExp = rawExpInput;
       if (!rawExp || typeof rawExp !== 'object') return null;
       const validRoomIds = new Set([
         '3a_principal',
@@ -294,6 +318,7 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
         darkPortalActive: continuity.darkPortalActive,
         rooftopCompleted: continuity.rooftopCompleted,
         postRooftopActive: continuity.rooftopCompleted,
+        juubanTeacherCutsceneDone,
       };
     })(),
     units,

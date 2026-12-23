@@ -77,6 +77,11 @@ export function getEffectiveStats(unit: Unit) {
       atk = Math.round(atk * 1.35);
       mag = Math.round(mag * 1.35);
       mov += 1;
+    } else if (eff.id === 'fire_shield') {
+      def += 3;
+      res += 6;
+    } else if (eff.id === 'root' || eff.id === 'love_chain') {
+      mov = 0;
     }
   }
 
@@ -663,8 +668,13 @@ export function chooseEnemyAction(
     return Math.max(0, effective - shieldPenalty) + debuffBonus + killBonus + (100 - target.hp) * 0.2;
   };
 
+  const isMeleeRusher = enemy.aiProfile === 'melee_rusher';
   const evaluatePositionScore = (pos: GridPoint, minAllyDist: number, isRangedSkill: boolean): number => {
     const terrainScore = getTerrainDefenseBonus(map.terrain[pos.y]?.[pos.x]) * 4.5;
+    if (isMeleeRusher) {
+      // Knut e flanqueadores agressivos sempre avançam para colar nas aliadas!
+      return terrainScore + (minAllyDist === 1 ? 26 : Math.max(0, 14 - minAllyDist * 3));
+    }
     const spacingScore = isRangedSkill && minAllyDist >= 2 ? 4 : 0;
     return terrainScore + spacingScore;
   };

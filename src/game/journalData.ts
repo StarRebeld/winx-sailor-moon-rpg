@@ -79,7 +79,7 @@ export interface JournalStatusGuideEntry {
 
 export interface JournalCampaignProgressInput {
   mode: 'prologue_battle' | 'exploration' | 'tactical_battle';
-  scene?: ExplorationRenderState['scene'];
+  scene?: ExplorationRenderState['scene'] | '4_2_base_secreta';
   scene2CMode?: boolean;
   bunnyOutfit?: ExplorationRenderState['bunnyOutfit'];
   toastPickedUp?: boolean;
@@ -95,6 +95,9 @@ export interface JournalCampaignProgressInput {
   crownMamoruMet?: boolean;
   crownSecretDoorOpen?: boolean;
   baseScanned?: boolean;
+  ch4Scene1Completed?: boolean;
+  ch4Scene2Completed?: boolean;
+  sailorVenusAwakened?: boolean;
   /** Optional list of template IDs currently present in battle (unlocks them in the codex). */
   battleTemplateIds?: string[];
 }
@@ -231,6 +234,90 @@ export const JOURNAL_CHARACTERS: JournalCharacterEntry[] = [
     bio: 'Estudante universitário reservado e gentil que ajuda no balcão dourado do Salão de Jogos Crown. Adora provocar Bunny sobre as notas da escola, mas guarda um olhar misterioso.',
     unlockHint: 'Encontrado no Capítulo 3 · Salão Crown',
     silhouetteLabel: 'Jovem Misterioso',
+  },
+  {
+    id: 'sailor_v',
+    templateId: 'sailor_v',
+    name: 'Sailor V',
+    role: 'A Guardiã do Amor',
+    faction: 'ally',
+    element: 'Luz · Estrelas',
+    strengths: 'Crescent Beam em linha, Espelho Crescente com Cegueira e Venus Love-Me Chain que imobiliza inimigos.',
+    bio: 'Heroína mascarada carismática e ágil que protege as noites de Tóquio antes mesmo da união completa das outras Sailors. Combina golpes acrobáticos com feixes dourados de luz.',
+    unlockHint: 'Encontrada no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Guardiã Mascarada',
+  },
+  {
+    id: 'sailor_venus',
+    templateId: 'sailor_venus',
+    name: 'Sailor Vênus',
+    role: 'Guardiã do Amor e da Beleza',
+    faction: 'ally',
+    element: 'Luz · Estrelas',
+    strengths: 'Crescent Beam em linha, V-Star Shower, Espelho Crescente e Venus Love-Me Chain (Suprema).',
+    bio: 'Identidade verdadeira de Minako Aino. Após guardar a máscara vermelha na Sala Secreta do Crown Arcade, assume seu posto oficial como Sailor Vênus com a tiara dourada na testa.',
+    unlockHint: 'Despertada no Capítulo 4 — Cena 2 · Sala Secreta',
+    silhouetteLabel: 'Guardiã de Vênus',
+  },
+  {
+    id: 'artemis',
+    templateId: 'artemis',
+    name: 'Artemis',
+    role: 'Gato Guardião de Vênus',
+    faction: 'support',
+    element: 'Conselho · Sabedoria',
+    strengths: 'Rastreamento de fendas dimensionais e orientação tática para Sailor V e as fadas de Magix.',
+    bio: 'Gato branco falante marcado por uma lua crescente dourada na testa. Parceiro inseparável de Sailor V, monitora anomalias sombrias sobre a Torre de Tóquio e ajuda as recém-chegadas.',
+    unlockHint: 'Encontrado no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Gato Branco Guardião',
+  },
+  {
+    id: 'bloom_winx',
+    templateId: 'bloom_winx',
+    name: 'Bloom',
+    role: 'Fada da Chama do Dragão',
+    faction: 'ally',
+    element: 'Fogo · Dragão',
+    strengths: 'Esfera de Fogo, Escudo de Fogo (+DEF/+RES) e Fúria do Dragão devastadora em área 3×3.',
+    bio: 'Jovem corajosa de coração ardente recém-chegada de Magix com suas amigas fadas. Em forma Magic Winx, canaliza a Chama do Dragão para enfrentar as sombras ao lado de Sailor V.',
+    unlockHint: 'Encontrada no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Fada do Fogo',
+  },
+  {
+    id: 'flora_winx',
+    templateId: 'flora_winx',
+    name: 'Flora',
+    role: 'Fada da Natureza',
+    faction: 'ally',
+    element: 'Natureza · Pétalas',
+    strengths: 'Hera Aprisionadora que enraíza inimigos, Brisa de Pétalas com cura + regeneração e Véu de Pólen.',
+    bio: 'Gentil e sábia fada da Natureza vinda de Magix. Usa vinhas vivas para conter monstros ferozes e pétalas curativas para manter toda a equipe de pé durante o combate.',
+    unlockHint: 'Encontrada no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Fada das Flores',
+  },
+  {
+    id: 'tuxedo_mask',
+    templateId: 'tuxedo_mask',
+    name: 'Tuxedo Mask',
+    role: 'Cavaleiro do Luar',
+    faction: 'support',
+    element: 'Luar · Mistério',
+    strengths: 'Aparições estratégicas com rosas vermelhas que purificam energias malignas.',
+    bio: 'Misterioso cavaleiro de cartola e capa que surge sob a lua cheia para destruir a Semente do Mal e resgatar Mayumi Osaka em segurança.',
+    unlockHint: 'Encontrado no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Cavaleiro Mascarado',
+  },
+  {
+    id: 'mayumi_osaka',
+    templateId: 'mayumi_osaka',
+    name: 'Mayumi Osaka',
+    role: 'Mãe da Naru',
+    faction: 'support',
+    element: 'Coração Inocente',
+    strengths: 'Bondade e coragem serena; alvo inocente da Semente do Mal antes de ser salva.',
+    bio: 'Mãe carinhosa da Naru, melhor amiga da Bunny em Tóquio. Atraiu uma Semente do Mal no telhado noturno e foi brevemente transformada na Youma Morga até ser libertada pela rosa vermelha de Tuxedo Mask.',
+    unlockHint: 'Encontrada no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Civil de Tóquio',
   },
 ];
 
@@ -580,6 +667,140 @@ export const JOURNAL_BESTIARY: JournalBestiaryEntry[] = [
     unlockHint: 'Encontrada no Prólogo · Castelo da Rainha Beryl',
     silhouetteLabel: 'Soberana Sombria',
   },
+  {
+    id: 'dark_specter',
+    templateId: 'dark_specter',
+    name: 'Espectro Sombrio',
+    title: 'Flanqueador da Fenda',
+    tier: 'monster',
+    factionLabel: 'Horda das Sombras',
+    element: 'Trevas · Névoa',
+    habitat: 'Telhado Noturno de Tóquio (Capítulo 4 · Cena 1)',
+    threatLevel: 2,
+    rewards: { xp: 40, coins: 20 },
+    stats: {
+      hp: 58,
+      mp: 28,
+      atk: 16,
+      mag: 10,
+      def: 7,
+      res: 7,
+      mov: 4,
+      spd: 15,
+    },
+    weakness: 'Feixes de Luz e ataques de área em cruz',
+    strategy:
+      'Flanqueadores velozes de curto alcance (MOV 4, SPD 15). Use Hera Aprisionadora ou Venus Love-Me Chain para travá-los longe de Flora.',
+    lore: 'Criatura encapuzada formada pela névoa sombria que vaza sobre Tóquio. Age em dupla para cercar defensoras desavisadas.',
+    skills: [
+      {
+        name: 'Arranhão Espectral',
+        mpCost: 6,
+        range: '1',
+        summary: 'Corte sombrio rápido de curto alcance.',
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Sombra Encapuzada',
+  },
+  {
+    id: 'morga',
+    templateId: 'morga',
+    name: 'Morga',
+    title: 'Youma do Reino Sombrio',
+    tier: 'boss',
+    factionLabel: 'Reino Sombrio',
+    element: 'Trevas · Dreno Vital',
+    habitat: 'Telhado Noturno de Tóquio (Capítulo 4 · Cena 1)',
+    threatLevel: 4,
+    rewards: { xp: 95, coins: 110 },
+    stats: {
+      hp: 118,
+      mp: 56,
+      atk: 19,
+      mag: 20,
+      def: 10,
+      res: 11,
+      mov: 3,
+      spd: 13,
+    },
+    weakness: 'Chama do Dragão e Luz Dourada concentrada',
+    strategy:
+      'O Raio Drenador recupera 30% do dano causado. Mantenha Cegueira ou Escudo de Fogo ativos para minimizar sua cura vital.',
+    lore: 'Criatura youma cruel capaz de atacar com cabelos chicoteantes e sugar energia vital sob a escuridão noturna de Tóquio.',
+    skills: [
+      {
+        name: 'Chicote de Cabelo',
+        mpCost: 10,
+        range: '1–2',
+        summary: 'Golpe chicoteante de alcance 2 (Poder 16).',
+      },
+      {
+        name: 'Raio Drenador',
+        mpCost: 16,
+        range: '1–3',
+        summary: 'Causa dano mágico e cura 30% do dano causado.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrada no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Youma das Trevas',
+  },
+  {
+    id: 'knut',
+    templateId: 'knut',
+    name: 'Knut',
+    title: 'Ogro das Trix',
+    tier: 'boss',
+    factionLabel: 'Serviçal das Trix',
+    element: 'Força Bruta · Impacto',
+    habitat: 'Telhado Noturno de Tóquio (Capítulo 4 · Cena 1)',
+    threatLevel: 4,
+    rewards: { xp: 95, coins: 110 },
+    stats: {
+      hp: 134,
+      mp: 48,
+      atk: 23,
+      mag: 10,
+      def: 14,
+      res: 8,
+      mov: 4,
+      spd: 9,
+    },
+    weakness: 'Magia Elemental (RES 8 < DEF 14) e controle de movimento',
+    strategy:
+      'Knut luta 100% corpo a corpo e sempre avança em linha reta. Imobilize-o com Enraizado ou Corrente Dourada antes do Giro Selvagem.',
+    lore: 'Ogro grandalhão e atrapalhado a serviço das Trix. Empunha uma clava pesada e confia apenas em força bruta para esmagar adversários.',
+    skills: [
+      {
+        name: 'Clavada Pesada',
+        mpCost: 8,
+        range: '1',
+        summary: 'Pancada corpo a corpo brutal com a clava.',
+      },
+      {
+        name: 'Terremoto de Clava',
+        mpCost: 14,
+        range: '1',
+        summary: 'Impacto físico com chance de atordoar.',
+      },
+      {
+        name: 'Giro Selvagem',
+        mpCost: 18,
+        range: '0–1 (3×3)',
+        summary: 'Gira a clava atingindo todas as casas ao redor.',
+        isSupreme: true,
+      },
+      {
+        name: 'Rugido das Trix',
+        mpCost: 12,
+        range: 'Pessoal',
+        summary: 'Fortalece o próximo avanço corpo a corpo.',
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 4 · Telhado Noturno',
+    silhouetteLabel: 'Ogro Brutamontes',
+  },
 ];
 
 export const JOURNAL_STATUS_GUIDE: JournalStatusGuideEntry[] = [
@@ -697,6 +918,8 @@ export function getCampaignStageOrder(input: JournalCampaignProgressInput): numb
   if (s === '5a_centro') return 6;
   if (s === '5b_crown') return 7;
   if (s === '5c_base') return 8;
+  if (s === '4_2_base_secreta' || input.ch4Scene2Completed) return 10;
+  if (s === '4_1_telhado_noturno' || input.ch4Scene1Completed) return 9;
   // Tactical battles after prologue unlock based on participating template IDs
   return 3;
 }
@@ -726,6 +949,19 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
   if (stage >= 7 || input.crownMamoruMet) {
     unlocked.add('mamoru');
   }
+  // Chapter 4 Scene 1 (Telhado Noturno de Tóquio) unlocks Sailor V, Artemis, Bloom, Flora, Tuxedo Mask & Mayumi Osaka
+  if (stage >= 9 || input.ch4Scene1Completed) {
+    unlocked.add('sailor_v');
+    unlocked.add('artemis');
+    unlocked.add('bloom_winx');
+    unlocked.add('flora_winx');
+    unlocked.add('tuxedo_mask');
+    unlocked.add('mayumi_osaka');
+  }
+  // Chapter 4 Scene 2 (Sala Secreta do Crown Arcade) awakens Sailor Vênus (unmasked)
+  if (stage >= 10 || input.ch4Scene2Completed || input.sailorVenusAwakened) {
+    unlocked.add('sailor_venus');
+  }
 
   // Always unlock any unit currently seen in an active tactical battle
   const battleIds = input.battleTemplateIds ?? [];
@@ -745,6 +981,13 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
     if (tid === 'stormy') unlocked.add('stormy');
     if (tid === 'luna' || tid === 'luna_clean') unlocked.add('luna');
     if (tid === 'mamoru_civil') unlocked.add('mamoru');
+    if (tid === 'sailor_v' || tid === 'sailor_v_explore') unlocked.add('sailor_v');
+    if (tid === 'sailor_venus' || tid === 'minako_civil') unlocked.add('sailor_venus');
+    if (tid === 'artemis') unlocked.add('artemis');
+    if (tid === 'bloom_winx' || tid === 'bloom_civil') unlocked.add('bloom_winx');
+    if (tid === 'flora_winx' || tid === 'flora_civil') unlocked.add('flora_winx');
+    if (tid === 'tuxedo_mask') unlocked.add('tuxedo_mask');
+    if (tid === 'mayumi_osaka') unlocked.add('mayumi_osaka');
   }
 
   return unlocked;
@@ -761,6 +1004,11 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     unlocked.add('zenith_drone');
     unlocked.add('zenith_robot');
   }
+  if (stage >= 9 || input.ch4Scene1Completed) {
+    unlocked.add('dark_specter');
+    unlocked.add('morga');
+    unlocked.add('knut');
+  }
 
   const battleIds = input.battleTemplateIds ?? [];
   for (const tid of battleIds) {
@@ -772,6 +1020,9 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     if (tid === 'stormy') unlocked.add('stormy');
     if (tid === 'mega_trix') unlocked.add('mega_trix');
     if (tid === 'beryl') unlocked.add('beryl');
+    if (tid === 'dark_specter') unlocked.add('dark_specter');
+    if (tid === 'morga') unlocked.add('morga');
+    if (tid === 'knut') unlocked.add('knut');
   }
 
   return unlocked;
@@ -929,6 +1180,30 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
       chapterLabel: 'Capítulo 3 · Base Secreta',
       done: Boolean(input.baseScanned),
     };
+  } else if (s === '4_2_base_secreta') {
+    primary = {
+      id: 'ch4_scene2_secret_base',
+      title: input.ch4Scene2Completed
+        ? 'Avançar para Capítulo 4 — Cena 3 · Templo Hikawa'
+        : 'Testemunhar o despertar de Sailor Vênus',
+      hint: input.ch4Scene2Completed
+        ? 'Minako guardou a máscara de Sailor V e se uniu ao grupo como Sailor Vênus! Novo alerta detectado no Templo Hikawa.'
+        : 'Acompanhe o reencontro de Artemis e Luna na Sala Secreta do Crown Arcade.',
+      chapterLabel: 'Capítulo 4 · Cena 2 · Sala Secreta',
+      done: Boolean(input.ch4Scene2Completed),
+    };
+  } else if (s === '4_1_telhado_noturno') {
+    primary = {
+      id: 'ch4_scene1_rooftop',
+      title: input.ch4Scene1Completed
+        ? 'Preparar-se para o Capítulo 4 — Cena 2'
+        : 'Libertar Mayumi Osaka no Telhado Noturno',
+      hint: input.ch4Scene1Completed
+        ? 'Tuxedo Mask destruiu a Semente do Mal e levou Mayumi em segurança. Tecna e Luna trouxeram alertas urgentes!'
+        : 'Lute ao lado de Sailor V, Bloom e Flora (Magic Winx) contra Morga, Knut e os Espectros Sombrios.',
+      chapterLabel: 'Capítulo 4 · Cena 1 · Telhado Noturno',
+      done: Boolean(input.ch4Scene1Completed),
+    };
   } else {
     primary = {
       id: 'tactical_battle',
@@ -940,6 +1215,16 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
   }
 
   const secondary: JournalMissionItem[] = [
+    {
+      id: 'side_venus_awakening',
+      title: 'Nasce Sailor Vênus! (Sala Secreta)',
+      hint:
+        input.ch4Scene2Completed || input.sailorVenusAwakened
+          ? 'Minako revelou ser Sailor V, guardou sua máscara vermelha e assumiu seu posto oficial como Sailor Vênus. Templo Hikawa liberado!'
+          : 'Conclua o Capítulo 4 — Cena 2 para revelar a verdadeira identidade de Sailor V.',
+      chapterLabel: 'Capítulo 4 · Cena 2',
+      done: Boolean(input.ch4Scene2Completed || input.sailorVenusAwakened),
+    },
     {
       id: 'side_snacks',
       title: 'Lanchinhos da Escola Juuban',

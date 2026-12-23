@@ -1180,11 +1180,26 @@ export function resolveSingleTargetStrike(
     bursts.push({ x: knockDest.x, y: knockDest.y, color: '#38BDF8', count: 14 });
   }
 
+  const lifestealHeal =
+    kind === 'skill' && skill?.lifestealPct && finalDamage > 0
+      ? Math.max(1, Math.round((finalDamage * skill.lifestealPct) / 100))
+      : 0;
+  if (lifestealHeal > 0) {
+    popups.push({
+      x: attacker.x,
+      y: attacker.y - 0.55,
+      text: `+${lifestealHeal} HP`,
+      kind: 'heal',
+    });
+    bursts.push({ x: attacker.x, y: attacker.y, color: '#C084FC', count: 10 });
+  }
+
   const nextUnits = units.map((u) => {
     if (u.id === attacker.id) {
       const nextAttackerStatuses = consumeOvercharged(u.statusEffects);
       return {
         ...u,
+        hp: lifestealHeal > 0 ? Math.min(u.maxHp, u.hp + lifestealHeal) : u.hp,
         mp: Math.max(0, u.mp - mpSpent),
         barrierHp: (u.barrierHp ?? 0) + selfBarrierGain,
         statusEffects: appliedSelfStatus

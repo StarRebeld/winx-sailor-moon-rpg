@@ -1,6 +1,5 @@
 import type { SolidFootBox, FootHitbox } from './explorationPhysics';
 import type { ExplorationSceneId } from './types';
-import { getTokyoPropSolidBoxes } from './tokyoStreetProps';
 
 export interface Vec2 {
   x: number;
@@ -35,6 +34,7 @@ export interface Scene25DConfig {
     | '3b_corredor_2f'
     | '3c_patio'
     | '3d_telhado'
+    | '3e_sala_aula'
     | '5a_centro'
     | '5b_crown'
     | '5c_base';
@@ -547,7 +547,6 @@ export function getTokyo2CSolidBoxes(studentPos?: Vec2 | null): SolidFootBox[] {
     TOKYO_2C_NPCS.vendor.solidBox,
     TOKYO_2C_NPCS.naru.solidBox,
     TOKYO_2C_NPCS.citizen.solidBox,
-    ...getTokyoPropSolidBoxes('2a_tokyo'),
   ];
   if (studentPos) {
     boxes.push({
@@ -998,16 +997,6 @@ export const SCENE_3A_25D: Scene25DConfig = {
         { x: 24, y: 702 },
       ],
     },
-    {
-      // Apron at the sliding wooden classroom door for walking cleanly into/out of reusable rooms
-      id: 'classroom_sliding_door_apron',
-      points: [
-        { x: 590, y: 196 },
-        { x: 748, y: 196 },
-        { x: 748, y: 268 },
-        { x: 590, y: 268 },
-      ],
-    },
   ],
   solidPolygons: [
     {
@@ -1153,69 +1142,6 @@ export const CLASSROOM_3A_COORDS = {
   podium: { x: 1008, y: 334, targetHeight: 171 },
 } as const;
 
-export const CLASSROOM_3A_EMPTY_DESK_HEIGHT = 151;
-export const CLASSROOM_3A_SEATED_STUDENT_HEIGHT = 180;
-
-/**
- * Maps each heroine to her exact row-2 empty desk during the Scene 3A class cutscene:
- * Bunny near the cherry-blossom window (col 1), Stella beside her (col 2).
- */
-export const CLASSROOM_3A_SEATED_DESK_IDS = {
-  bunny: 'desk_empty_stella',
-  stella: 'desk_r2c2',
-} as const;
-
-export interface Classroom3ASeatPlacement {
-  deskId: string;
-  deskX: number;
-  deskY: number;
-  deskHeight: number;
-  scale: number;
-  /** Seated heroine horizontal center positioned over the chair seat behind the desk */
-  seatX: number;
-  /** Full-sprite feet anchor Y so head & torso align with seated classmates (baseH=180) */
-  seatFeetY: number;
-  /** Draw height for bunny_3x3_dir normalized sprite frames (NORM_H=120, visible=86/120) */
-  drawHeight: number;
-  /** Expected head top Y in world pixels for proportion checks */
-  headTopY: number;
-  /** Bottom clip Y cleanly tucked inside/under the wooden desktop so legs never poke out */
-  clipBottomY: number;
-  /** Facing direction toward the blackboard on the right */
-  direction: 'right';
-}
-
-/**
- * Computes the exact isometric chair-seat visual anchor behind an empty flipped desk
- * (`flipX = true`, `baseH = 151`) matched to Naru/Umino/students (`baseH = 180`).
- * Walkable aisle approach spots remain untouched in CLASSROOM_3A_COORDS.
- */
-export function computeClassroom3ASeatPlacement(
-  desk: Pick<ClassroomDeskDef, 'id' | 'x' | 'y'>,
-  overrideScale?: number
-): Classroom3ASeatPlacement {
-  const tDepth = Math.max(0, Math.min(1, (desk.y - 250) / 410));
-  const scale = overrideScale ?? 0.88 + tDepth * 0.24;
-  const deskHeight = CLASSROOM_3A_EMPTY_DESK_HEIGHT * scale;
-  const drawHeight = 204 * scale;
-  const visibleRatio = 86 / 120; // Matches TARGET_REF_HEIGHT / NORM_H in spriteProcessor
-  const headTopY = desk.y - CLASSROOM_3A_SEATED_STUDENT_HEIGHT * scale;
-  const seatFeetY = headTopY + drawHeight * visibleRatio;
-  return {
-    deskId: desk.id,
-    deskX: desk.x,
-    deskY: desk.y,
-    deskHeight,
-    scale,
-    seatX: desk.x - 18 * scale,
-    seatFeetY,
-    drawHeight,
-    headTopY,
-    clipBottomY: desk.y - 54 * scale,
-    direction: 'right',
-  };
-}
-
 export const CLASSROOM_3A_NPCS = {
   haruna: {
     id: 'haruna' as const,
@@ -1264,153 +1190,35 @@ export function pickClassroom3ANpcByDistance(
   return best ? best.id : null;
 }
 
-export type ClassroomRoomId =
-  | '3a_principal'
-  | '1f_left'
-  | '1f_right'
-  | '2f_left'
-  | '2f_right';
-
-export type ClassroomSnackItemId = 'melonpan' | 'cereais' | 'chocolate';
-
-export interface ClassroomRoomDef {
-  id: ClassroomRoomId;
-  label: string;
-  returnScene: '3b_corredor_1f' | '3b_corredor_2f' | null;
-  returnSide: 'left' | 'right' | null;
-  snacks: readonly [
-    { deskId: string; itemId: ClassroomSnackItemId; standSpot: Vec2 },
-    { deskId: string; itemId: ClassroomSnackItemId; standSpot: Vec2 },
-  ];
-}
-
-export const CLASSROOM_REUSABLE_EXIT_DOOR = {
-  minX: 590,
-  maxX: 748,
-  minY: 196,
-  maxY: 256,
-  clickRect: { minX: 575, maxX: 758, minY: 36, maxY: 266 },
-  /** Arrival spawn strictly outside the exit trigger box so entering never bounces back out */
-  spawn: { x: 668, y: 306 },
-  signPos: { x: 668, y: 184 },
+export const CLASSROOM_3A_SEATED_DESK_IDS = {
+  bunny: 'desk_empty_stella',
+  stella: 'desk_r2c2',
 } as const;
 
-export const CLASSROOM_SNACK_INTERACT_RADIUS = 104;
+export const CLASSROOM_3A_SEATED_STUDENT_HEIGHT = 180;
+export const CLASSROOM_3A_EMPTY_DESK_HEIGHT = 60;
 
-export const CLASSROOM_ROOMS: Record<ClassroomRoomId, ClassroomRoomDef> = {
-  '3a_principal': {
-    id: '3a_principal',
-    label: 'Sala de Aula 3A',
-    returnScene: null,
-    returnSide: null,
-    snacks: [
-      { deskId: 'desk_empty_stella', itemId: 'melonpan', standSpot: { x: 352, y: 448 } },
-      { deskId: 'desk_r2c2', itemId: 'cereais', standSpot: { x: 557, y: 514 } },
-    ],
-  },
-  '1f_left': {
-    id: '1f_left',
-    label: 'Sala 1A (1º Andar)',
-    returnScene: '3b_corredor_1f',
-    returnSide: 'left',
-    snacks: [
-      { deskId: 'desk_empty_stella', itemId: 'melonpan', standSpot: { x: 352, y: 448 } },
-      { deskId: 'desk_r2c2', itemId: 'cereais', standSpot: { x: 557, y: 514 } },
-    ],
-  },
-  '1f_right': {
-    id: '1f_right',
-    label: 'Sala 1B (1º Andar)',
-    returnScene: '3b_corredor_1f',
-    returnSide: 'right',
-    snacks: [
-      { deskId: 'desk_empty_stella', itemId: 'chocolate', standSpot: { x: 352, y: 448 } },
-      { deskId: 'desk_r2c2', itemId: 'melonpan', standSpot: { x: 557, y: 514 } },
-    ],
-  },
-  '2f_left': {
-    id: '2f_left',
-    label: 'Sala 2A (2º Andar)',
-    returnScene: '3b_corredor_2f',
-    returnSide: 'left',
-    snacks: [
-      { deskId: 'desk_empty_stella', itemId: 'cereais', standSpot: { x: 352, y: 448 } },
-      { deskId: 'desk_r2c2', itemId: 'chocolate', standSpot: { x: 557, y: 514 } },
-    ],
-  },
-  '2f_right': {
-    id: '2f_right',
-    label: 'Sala 2B (2º Andar)',
-    returnScene: '3b_corredor_2f',
-    returnSide: 'right',
-    snacks: [
-      { deskId: 'desk_empty_stella', itemId: 'melonpan', standSpot: { x: 352, y: 448 } },
-      { deskId: 'desk_r2c2', itemId: 'chocolate', standSpot: { x: 557, y: 514 } },
-    ],
-  },
-};
-
-export function makeClassroomSnackKey(roomId: ClassroomRoomId, deskId: string): string {
-  return `${roomId}:${deskId}`;
-}
-
-export function getClassroomDeskById(deskId: string): ClassroomDeskDef | undefined {
-  return CLASSROOM_3A_DESKS.find((d) => d.id === deskId);
-}
-
-export interface ClassroomDeskSnackEntry {
-  key: string;
-  roomId: ClassroomRoomId;
-  desk: ClassroomDeskDef;
-  itemId: ClassroomSnackItemId;
-  standSpot: Vec2;
-}
-
-export function getClassroomRoomSnacks(roomId: ClassroomRoomId): ClassroomDeskSnackEntry[] {
-  const def = CLASSROOM_ROOMS[roomId] ?? CLASSROOM_ROOMS['3a_principal'];
-  const entries: ClassroomDeskSnackEntry[] = [];
-  for (const s of def.snacks) {
-    const desk = getClassroomDeskById(s.deskId);
-    if (!desk) continue;
-    entries.push({
-      key: makeClassroomSnackKey(def.id, s.deskId),
-      roomId: def.id,
-      desk,
-      itemId: s.itemId,
-      standSpot: s.standSpot,
-    });
-  }
-  return entries;
-}
-
-export function pickNearestAvailableClassroomSnack(
-  fx: number,
-  fy: number,
-  roomId: ClassroomRoomId,
-  collectedKeys: ReadonlySet<string> | readonly string[],
-  radius = CLASSROOM_SNACK_INTERACT_RADIUS
-): ClassroomDeskSnackEntry | null {
-  const hasKey = (k: string) =>
-    collectedKeys instanceof Set ? collectedKeys.has(k) : (collectedKeys as readonly string[]).includes(k);
-  let best: { entry: ClassroomDeskSnackEntry; dist: number } | null = null;
-  for (const entry of getClassroomRoomSnacks(roomId)) {
-    if (hasKey(entry.key)) continue;
-    const dist = Math.hypot(fx - entry.desk.x, fy - entry.desk.y);
-    if (dist <= radius && (!best || dist < best.dist)) {
-      best = { entry, dist };
-    }
-  }
-  return best ? best.entry : null;
-}
-
-export function getCorridorDoorRoomId(
-  scene: '3b_corredor_1f' | '3b_corredor_2f',
-  side: 'left' | 'right'
-): ClassroomRoomId {
-  if (scene === '3b_corredor_1f') {
-    return side === 'left' ? '1f_left' : '1f_right';
-  }
-  return side === 'left' ? '2f_left' : '2f_right';
+export function computeClassroom3ASeatPlacement(desk: ClassroomDeskDef): {
+  seatX: number;
+  seatFeetY: number;
+  headTopY: number;
+  clipBottomY: number;
+  scale: number;
+  direction: 'right';
+} {
+  const scale = Math.max(0.76, Math.min(1.18, 0.72 + (desk.y - 340) / 800));
+  const seatX = desk.x - 18 * scale;
+  const headTopY = desk.y - CLASSROOM_3A_SEATED_STUDENT_HEIGHT * scale;
+  const clipBottomY = desk.y - 34 * scale;
+  const seatFeetY = desk.y - 14 * scale;
+  return {
+    seatX,
+    seatFeetY,
+    headTopY,
+    clipBottomY,
+    scale,
+    direction: 'right',
+  };
 }
 
 export const ZENITH_4B_COORDS = {
@@ -1448,10 +1256,28 @@ export const SCHOOL_CH3_TRIGGERS = {
     courtyardDoorClick: { minX: 56, maxX: 334, minY: 65, maxY: 268 },
     stairsUp1F: { minX: 1035, maxX: 1272, minY: 195, maxY: 398, spawn: { x: 985, y: 326 } },
     stairsUp1FClick: { minX: 1035, maxX: 1272, minY: 65, maxY: 405 },
-    frontExit: { minX: 86, maxX: 302, minY: 622, maxY: 718, signPos: { x: 194, y: 654 } },
-    frontExitClick: { minX: 70, maxX: 345, minY: 605, maxY: 720 },
+    classLeftDoor: {
+      minX: 105,
+      maxX: 282,
+      minY: 636,
+      maxY: 720,
+      clickRect: { minX: 86, maxX: 300, minY: 608, maxY: 720 },
+      signPos: { x: 194, y: 646 },
+      spawn: { x: 194, y: 584 },
+    },
+    classRightDoor: {
+      minX: 970,
+      maxX: 1146,
+      minY: 636,
+      maxY: 720,
+      clickRect: { minX: 952, maxX: 1166, minY: 608, maxY: 720 },
+      signPos: { x: 1058, y: 646 },
+      spawn: { x: 1058, y: 584 },
+    },
+    frontExit: { minX: 500, maxX: 780, minY: 636, maxY: 720, signPos: { x: 640, y: 646 } },
+    frontExitClick: { minX: 460, maxX: 820, minY: 608, maxY: 720 },
     classLeft: { x: 194, y: 668 },
-    classRight: { x: 1062, y: 668 },
+    classRight: { x: 1058, y: 668 },
     darkPortalPos: { x: 642, y: 425 },
   },
   corridor: {
@@ -1459,26 +1285,42 @@ export const SCHOOL_CH3_TRIGGERS = {
     stairsDownClick: { minX: 20, maxX: 268, minY: 85, maxY: 288 },
     stairsUp: { minX: 1012, maxX: 1265, minY: 175, maxY: 280, spawn: { x: 1085, y: 325 } },
     stairsUpClick: { minX: 1012, maxX: 1265, minY: 85, maxY: 288 },
-    /** Left wooden classroom doorway along bottom corridor edge (image_9062c27b.jpg) */
+    classLeftDoor: {
+      minX: 105,
+      maxX: 282,
+      minY: 636,
+      maxY: 720,
+      clickRect: { minX: 86, maxX: 300, minY: 608, maxY: 720 },
+      signPos: { x: 194, y: 646 },
+      spawn: { x: 194, y: 584 },
+    },
+    classRightDoor: {
+      minX: 970,
+      maxX: 1146,
+      minY: 636,
+      maxY: 720,
+      clickRect: { minX: 952, maxX: 1166, minY: 608, maxY: 720 },
+      signPos: { x: 1058, y: 646 },
+      spawn: { x: 1058, y: 584 },
+    },
     leftClassDoor: {
-      minX: 164,
-      maxX: 320,
-      minY: 626,
-      maxY: 702,
-      spawn: { x: 242, y: 580 },
-      signPos: { x: 242, y: 636 },
+      minX: 105,
+      maxX: 282,
+      minY: 636,
+      maxY: 720,
+      signPos: { x: 194, y: 646 },
+      spawn: { x: 194, y: 584 },
     },
-    leftClassDoorClick: { minX: 150, maxX: 334, minY: 604, maxY: 720 },
-    /** Right wooden classroom doorway along bottom corridor edge (image_9062c27b.jpg) */
     rightClassDoor: {
-      minX: 964,
-      maxX: 1120,
-      minY: 626,
-      maxY: 702,
-      spawn: { x: 1042, y: 580 },
-      signPos: { x: 1042, y: 636 },
+      minX: 970,
+      maxX: 1146,
+      minY: 636,
+      maxY: 720,
+      signPos: { x: 1058, y: 646 },
+      spawn: { x: 1058, y: 584 },
     },
-    rightClassDoorClick: { minX: 950, maxX: 1134, minY: 604, maxY: 720 },
+    leftClassDoorClick: { minX: 86, maxX: 300, minY: 608, maxY: 720 },
+    rightClassDoorClick: { minX: 952, maxX: 1166, minY: 608, maxY: 720 },
     darkPortalPos: { x: 642, y: 425 },
   },
   courtyard: {
@@ -1490,12 +1332,427 @@ export const SCHOOL_CH3_TRIGGERS = {
     darkPortalPos: { x: 640, y: 392 },
   },
   rooftop: {
-    stairsDoor: { minX: 232, maxX: 374, minY: 162, maxY: 238, spawn: { x: 304, y: 292 } },
-    stairsDoorClick: { minX: 220, maxX: 390, minY: 96, maxY: 248 },
+    stairsDoor: { minX: 208, maxX: 400, minY: 156, maxY: 248, spawn: { x: 304, y: 292 } },
+    stairsDoorClick: { minX: 208, maxX: 400, minY: 80, maxY: 256 },
     centerSpot: { x: 640, y: 382 },
     darkPortalPos: { x: 880, y: 378 },
   },
+  reusableRoom: {
+    leftDoorExit: {
+      minX: 344,
+      maxX: 452,
+      minY: 205,
+      maxY: 274,
+      clickRect: { minX: 318, maxX: 468, minY: 90, maxY: 280 },
+      spawn: { x: 398, y: 314 },
+      signPos: { x: 398, y: 208 },
+    },
+    rightDoorExit: {
+      minX: 828,
+      maxX: 936,
+      minY: 205,
+      maxY: 274,
+      clickRect: { minX: 812, maxX: 962, minY: 90, maxY: 280 },
+      spawn: { x: 882, y: 314 },
+      signPos: { x: 882, y: 208 },
+    },
+    teacherSpot: { x: 560, y: 274, interactRadius: 96 },
+    desks: [
+      { id: 'r1c1', x: 480, y: 372, minX: 438, maxX: 522, minY: 348, maxY: 394 },
+      { id: 'r1c2', x: 640, y: 372, minX: 598, maxX: 682, minY: 348, maxY: 394 },
+      { id: 'r1c3', x: 800, y: 372, minX: 758, maxX: 842, minY: 348, maxY: 394 },
+      { id: 'r2c1', x: 464, y: 462, minX: 418, maxX: 510, minY: 438, maxY: 486 },
+      { id: 'r2c2', x: 640, y: 462, minX: 594, maxX: 686, minY: 438, maxY: 486 },
+      { id: 'r2c3', x: 816, y: 462, minX: 770, maxX: 862, minY: 438, maxY: 486 },
+      { id: 'r3c1', x: 448, y: 562, minX: 398, maxX: 498, minY: 536, maxY: 586 },
+      { id: 'r3c2', x: 640, y: 562, minX: 590, maxX: 690, minY: 536, maxY: 586 },
+      { id: 'r3c3', x: 832, y: 562, minX: 782, maxX: 882, minY: 536, maxY: 586 },
+    ],
+  },
 } as const;
+
+export type ClassroomFloorId = '3b_hall' | '3b_corredor_1f' | '3b_corredor_2f';
+export type ClassroomDoorSide = 'left' | 'right';
+
+export interface ClassroomSnackDef {
+  snackId: string;
+  deskId: string;
+  x: number;
+  y: number;
+  item: {
+    id: string;
+    name: string;
+    healHp: number;
+    healMp: number;
+    price: number;
+    iconKey: 'melonpan' | 'cereais' | 'chocolate';
+    description: string;
+  };
+}
+
+export interface ClassroomRoomDef {
+  roomKey: string;
+  label: string;
+  teacherLine: string;
+  students: Array<{
+    deskId: string;
+    x: number;
+    y: number;
+    variant: 0 | 1 | 2;
+  }>;
+  snacks: ClassroomSnackDef[];
+}
+
+export const REUSABLE_CLASSROOM_ROOMS: Record<string, ClassroomRoomDef> = {
+  '3b_hall_left': {
+    roomKey: '3b_hall_left',
+    label: 'Sala Térreo A',
+    teacherLine: 'Atenção, turma! Hoje revisaremos história antiga e astronomia básica. Anotem do quadro!',
+    students: [
+      { deskId: 'r1c1', x: 480, y: 396, variant: 1 },
+      { deskId: 'r2c3', x: 816, y: 488, variant: 0 },
+      { deskId: 'r3c1', x: 448, y: 588, variant: 2 },
+    ],
+    snacks: [
+      {
+        snackId: 'snack_0a_melonpan',
+        deskId: 'r1c3',
+        x: 800,
+        y: 356,
+        item: {
+          id: 'melonpan',
+          name: 'Pão (Melonpan)',
+          healHp: 50,
+          healMp: 0,
+          price: 30,
+          iconKey: 'melonpan',
+          description: 'Restaura +50 HP de um aliado.',
+        },
+      },
+      {
+        snackId: 'snack_0a_pao',
+        deskId: 'r3c2',
+        x: 640,
+        y: 546,
+        item: {
+          id: 'pao_torrado',
+          name: 'Pão Torrado',
+          healHp: 40,
+          healMp: 0,
+          price: 25,
+          iconKey: 'melonpan',
+          description: 'Restaura +40 HP de um aliado.',
+        },
+      },
+    ],
+  },
+  '3b_hall_right': {
+    roomKey: '3b_hall_right',
+    label: 'Sala Térreo B',
+    teacherLine: 'Quem terminar o exercício de geometria pode revisar o capítulo sobre prismas!',
+    students: [
+      { deskId: 'r1c2', x: 640, y: 396, variant: 0 },
+      { deskId: 'r2c1', x: 464, y: 488, variant: 2 },
+    ],
+    snacks: [
+      {
+        snackId: 'snack_0b_cereais',
+        deskId: 'r2c3',
+        x: 816,
+        y: 446,
+        item: {
+          id: 'cereais',
+          name: 'Cereais',
+          healHp: 30,
+          healMp: 15,
+          price: 45,
+          iconKey: 'cereais',
+          description: 'Restaura +30 HP e +15 MP de um aliado.',
+        },
+      },
+    ],
+  },
+  '3b_corredor_1f_left': {
+    roomKey: '3b_corredor_1f_left',
+    label: 'Sala 1-A',
+    teacherLine: 'Silêncio no corredor, pessoal! Vamos resolver essas equações no quadro verde.',
+    students: [
+      { deskId: 'r1c3', x: 800, y: 396, variant: 1 },
+      { deskId: 'r2c2', x: 640, y: 488, variant: 0 },
+      { deskId: 'r3c3', x: 832, y: 588, variant: 2 },
+    ],
+    snacks: [
+      {
+        snackId: 'snack_1a_choco',
+        deskId: 'r1c1',
+        x: 480,
+        y: 356,
+        item: {
+          id: 'chocolate',
+          name: 'Barra de Chocolate',
+          healHp: 0,
+          healMp: 40,
+          price: 60,
+          iconKey: 'chocolate',
+          description: 'Restaura +40 MP de um aliado.',
+        },
+      },
+      {
+        snackId: 'snack_1a_pao',
+        deskId: 'r3c1',
+        x: 448,
+        y: 546,
+        item: {
+          id: 'pao_torrado',
+          name: 'Pão Torrado',
+          healHp: 40,
+          healMp: 0,
+          price: 25,
+          iconKey: 'melonpan',
+          description: 'Restaura +40 HP de um aliado.',
+        },
+      },
+    ],
+  },
+  '3b_corredor_1f_right': {
+    roomKey: '3b_corredor_1f_right',
+    label: 'Sala 1-B',
+    teacherLine: 'A prova de ciências vai cair sobre constelações e fases da Lua. Estudem bastante!',
+    students: [
+      { deskId: 'r1c1', x: 480, y: 396, variant: 0 },
+      { deskId: 'r3c2', x: 640, y: 588, variant: 1 },
+    ],
+    snacks: [
+      {
+        snackId: 'snack_1b_melonpan',
+        deskId: 'r2c2',
+        x: 640,
+        y: 446,
+        item: {
+          id: 'melonpan',
+          name: 'Pão (Melonpan)',
+          healHp: 50,
+          healMp: 0,
+          price: 30,
+          iconKey: 'melonpan',
+          description: 'Restaura +50 HP de um aliado.',
+        },
+      },
+    ],
+  },
+  '3b_corredor_2f_left': {
+    roomKey: '3b_corredor_2f_left',
+    label: 'Sala 2-A',
+    teacherLine: 'Lembrando: literatura japonesa moderna na página 42. Não esqueçam os resumos!',
+    students: [
+      { deskId: 'r1c2', x: 640, y: 396, variant: 2 },
+      { deskId: 'r2c1', x: 464, y: 488, variant: 1 },
+      { deskId: 'r3c3', x: 832, y: 588, variant: 0 },
+    ],
+    snacks: [
+      {
+        snackId: 'snack_2a_cereais',
+        deskId: 'r1c3',
+        x: 800,
+        y: 356,
+        item: {
+          id: 'cereais',
+          name: 'Cereais',
+          healHp: 30,
+          healMp: 15,
+          price: 45,
+          iconKey: 'cereais',
+          description: 'Restaura +30 HP e +15 MP de um aliado.',
+        },
+      },
+    ],
+  },
+  '3b_corredor_2f_right': {
+    roomKey: '3b_corredor_2f_right',
+    label: 'Sala 2-B',
+    teacherLine: 'Se alguém esquecer o lanche na carteira, lembre-se de guardar depois da aula!',
+    students: [
+      { deskId: 'r1c1', x: 480, y: 396, variant: 1 },
+      { deskId: 'r2c3', x: 816, y: 488, variant: 2 },
+    ],
+    snacks: [
+      {
+        snackId: 'snack_2b_choco',
+        deskId: 'r2c1',
+        x: 464,
+        y: 446,
+        item: {
+          id: 'chocolate',
+          name: 'Barra de Chocolate',
+          healHp: 0,
+          healMp: 40,
+          price: 60,
+          iconKey: 'chocolate',
+          description: 'Restaura +40 MP de um aliado.',
+        },
+      },
+      {
+        snackId: 'snack_2b_melonpan',
+        deskId: 'r3c2',
+        x: 640,
+        y: 546,
+        item: {
+          id: 'melonpan',
+          name: 'Pão (Melonpan)',
+          healHp: 50,
+          healMp: 0,
+          price: 30,
+          iconKey: 'melonpan',
+          description: 'Restaura +50 HP de um aliado.',
+        },
+      },
+    ],
+  },
+};
+
+export function getReusableClassroomRoom(
+  floorId: ClassroomFloorId = '3b_hall',
+  doorSide: ClassroomDoorSide = 'left'
+): ClassroomRoomDef {
+  return (
+    REUSABLE_CLASSROOM_ROOMS[`${floorId}_${doorSide}`] ??
+    REUSABLE_CLASSROOM_ROOMS['3b_hall_left']
+  );
+}
+
+export type ClassroomRoomId =
+  | '3a_principal'
+  | '1f_left'
+  | '1f_right'
+  | '2f_left'
+  | '2f_right';
+
+export interface ClassroomRoomMeta {
+  id: ClassroomRoomId;
+  label: string;
+  returnScene?: '3b_corredor_1f' | '3b_corredor_2f';
+  returnSide?: 'left' | 'right';
+  snackItems: [
+    { itemId: 'melonpan' | 'cereais' | 'chocolate'; deskId: string; standSpot: Vec2 },
+    { itemId: 'melonpan' | 'cereais' | 'chocolate'; deskId: string; standSpot: Vec2 }
+  ];
+}
+
+export interface ClassroomRoomSnackPlacement {
+  key: string;
+  roomId: ClassroomRoomId;
+  itemId: 'melonpan' | 'cereais' | 'chocolate';
+  desk: ClassroomDeskDef;
+  standSpot: Vec2;
+}
+
+export const CLASSROOM_REUSABLE_EXIT_DOOR = {
+  minX: 604,
+  maxX: 742,
+  minY: 212,
+  maxY: 274,
+  clickRect: { minX: 590, maxX: 760, minY: 130, maxY: 286 },
+  spawn: { x: 668, y: 306 },
+} as const;
+
+export const CLASSROOM_ROOMS: Record<ClassroomRoomId, ClassroomRoomMeta> = {
+  '3a_principal': {
+    id: '3a_principal',
+    label: 'Cena 3A · Sala de Aula',
+    snackItems: [
+      { itemId: 'melonpan', deskId: 'desk_empty_stella', standSpot: { x: 352, y: 448 } },
+      { itemId: 'cereais', deskId: 'desk_r2c2', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '1f_left': {
+    id: '1f_left',
+    label: 'Sala 1A · 1º Andar',
+    returnScene: '3b_corredor_1f',
+    returnSide: 'left',
+    snackItems: [
+      { itemId: 'melonpan', deskId: 'desk_empty_stella', standSpot: { x: 352, y: 448 } },
+      { itemId: 'chocolate', deskId: 'desk_r2c2', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '1f_right': {
+    id: '1f_right',
+    label: 'Sala 1B · 1º Andar',
+    returnScene: '3b_corredor_1f',
+    returnSide: 'right',
+    snackItems: [
+      { itemId: 'cereais', deskId: 'desk_empty_stella', standSpot: { x: 352, y: 448 } },
+      { itemId: 'melonpan', deskId: 'desk_r2c2', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '2f_left': {
+    id: '2f_left',
+    label: 'Sala 2A · 2º Andar',
+    returnScene: '3b_corredor_2f',
+    returnSide: 'left',
+    snackItems: [
+      { itemId: 'chocolate', deskId: 'desk_empty_stella', standSpot: { x: 352, y: 448 } },
+      { itemId: 'cereais', deskId: 'desk_r2c2', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+  '2f_right': {
+    id: '2f_right',
+    label: 'Sala 2B · 2º Andar',
+    returnScene: '3b_corredor_2f',
+    returnSide: 'right',
+    snackItems: [
+      { itemId: 'melonpan', deskId: 'desk_empty_stella', standSpot: { x: 352, y: 448 } },
+      { itemId: 'chocolate', deskId: 'desk_r2c2', standSpot: { x: 557, y: 514 } },
+    ],
+  },
+};
+
+export function getCorridorDoorRoomId(
+  scene: '3b_corredor_1f' | '3b_corredor_2f',
+  side: 'left' | 'right'
+): ClassroomRoomId {
+  if (scene === '3b_corredor_1f') {
+    return side === 'left' ? '1f_left' : '1f_right';
+  }
+  return side === 'left' ? '2f_left' : '2f_right';
+}
+
+export function getClassroomRoomSnacks(roomId: ClassroomRoomId): ClassroomRoomSnackPlacement[] {
+  const def = CLASSROOM_ROOMS[roomId];
+  return def.snackItems.map((entry) => {
+    const desk =
+      CLASSROOM_3A_DESKS.find((d) => d.id === entry.deskId) ?? CLASSROOM_3A_DESKS[3];
+    return {
+      key: `${roomId}:${desk.id}`,
+      roomId,
+      itemId: entry.itemId,
+      desk,
+      standSpot: entry.standSpot,
+    };
+  });
+}
+
+export function pickNearestAvailableClassroomSnack(
+  x: number,
+  y: number,
+  roomId: ClassroomRoomId,
+  collected: Iterable<string>,
+  maxDist = 112
+): ClassroomRoomSnackPlacement | null {
+  const collectedSet = collected instanceof Set ? collected : new Set(collected);
+  let best: ClassroomRoomSnackPlacement | null = null;
+  let bestDist = Infinity;
+  for (const snack of getClassroomRoomSnacks(roomId)) {
+    if (collectedSet.has(snack.key)) continue;
+    const dist = Math.hypot(x - snack.standSpot.x, y - snack.standSpot.y);
+    const deskDist = Math.hypot(x - snack.desk.x, y - snack.desk.y);
+    const d = Math.min(dist, deskDist);
+    if (d <= maxDist && d < bestDist) {
+      bestDist = d;
+      best = snack;
+    }
+  }
+  return best;
+}
 
 export const SCHOOL_CH3_STUDENT_DEFS = {
   hall: [
@@ -1657,8 +1914,8 @@ export const SCENE_3B_CORRIDOR_25D: Scene25DConfig = {
       points: [
         { x: 24, y: 226 },
         { x: 1256, y: 226 },
-        { x: 1256, y: 692 },
-        { x: 24, y: 692 },
+        { x: 1256, y: 668 },
+        { x: 24, y: 668 },
       ],
     },
     {
@@ -1757,23 +2014,83 @@ export const SCENE_3D_ROOFTOP_25D: Scene25DConfig = {
     {
       id: 'rooftop_deck',
       points: [
-        { x: 162, y: 212 },
-        { x: 1110, y: 212 },
-        { x: 1212, y: 556 },
-        { x: 64, y: 556 },
+        { x: 112, y: 205 },
+        { x: 1175, y: 205 },
+        { x: 1210, y: 548 },
+        { x: 76, y: 548 },
       ],
     },
     {
       id: 'rooftop_stair_door',
       points: [
-        { x: 238, y: 162 },
-        { x: 372, y: 162 },
-        { x: 372, y: 224 },
-        { x: 238, y: 224 },
+        { x: 210, y: 150 },
+        { x: 396, y: 150 },
+        { x: 396, y: 235 },
+        { x: 210, y: 235 },
       ],
     },
   ],
   solidPolygons: [],
+};
+
+/**
+ * Reusable Juuban Classroom (3e_sala_aula) accessed from both lower doorframes
+ * of Hall Térreo, 1º Andar, and 2º Andar. South border is a closed wall.
+ */
+export const SCENE_3E_CLASSROOM_25D: Scene25DConfig = {
+  id: '3e_sala_aula',
+  cameraBounds: { minX: 0, maxX: 1280, minY: 0, maxY: 720 },
+  cameraZoom: 1,
+  navCellPx: 22,
+  walkablePolygons: [
+    {
+      id: 'classroom_main_floor',
+      points: [
+        { x: 240, y: 258 },
+        { x: 1020, y: 258 },
+        { x: 1140, y: 636 },
+        { x: 120, y: 636 },
+      ],
+    },
+    {
+      id: 'classroom_left_door',
+      points: [
+        { x: 344, y: 198 },
+        { x: 452, y: 198 },
+        { x: 452, y: 274 },
+        { x: 344, y: 274 },
+      ],
+    },
+    {
+      id: 'classroom_right_door',
+      points: [
+        { x: 828, y: 198 },
+        { x: 936, y: 198 },
+        { x: 936, y: 274 },
+        { x: 828, y: 274 },
+      ],
+    },
+  ],
+  solidPolygons: [
+    {
+      id: 'teacher_desk_solid',
+      points: [
+        { x: 598, y: 280 },
+        { x: 682, y: 280 },
+        { x: 682, y: 326 },
+        { x: 598, y: 326 },
+      ],
+    },
+    ...SCHOOL_CH3_TRIGGERS.reusableRoom.desks.map((d) => ({
+      id: `desk_${d.id}`,
+      points: [
+        { x: d.minX, y: d.minY },
+        { x: d.maxX, y: d.minY },
+        { x: d.maxX, y: d.maxY },
+        { x: d.minX, y: d.maxY },
+      ],
+    })),
+  ],
 };
 
 export const CENTRO_5A_TRIGGERS = {
@@ -1954,13 +2271,13 @@ export const SCENE_5B_CROWN_25D: Scene25DConfig = {
 };
 
 export const BASE_5C_TRIGGERS = {
-  fromCrownSpawn: { x: 460, y: 512 },
+  fromCrownSpawn: { x: 460, y: 486 },
   toCrownExit: {
     minX: 170,
-    maxX: 310,
-    minY: 465,
-    maxY: 565,
-    signPos: { x: 240, y: 515 },
+    maxX: 345,
+    minY: 455,
+    maxY: 575,
+    signPos: { x: 245, y: 518 },
   },
   tecnaPos: { x: 545, y: 322, interactRadius: 96 },
   amiPos: { x: 765, y: 322, interactRadius: 96 },
@@ -2010,6 +2327,7 @@ export function getScene25DConfig(
   if (scene === '3b_corredor_1f' || scene === '3b_corredor_2f') return SCENE_3B_CORRIDOR_25D;
   if (scene === '3c_patio') return SCENE_3C_COURTYARD_25D;
   if (scene === '3d_telhado') return SCENE_3D_ROOFTOP_25D;
+  if (scene === '3e_sala_aula') return SCENE_3E_CLASSROOM_25D;
   if (scene === '5a_centro') return SCENE_5A_CENTRO_25D;
   if (scene === '5b_crown') return SCENE_5B_CROWN_25D;
   if (scene === '5c_base') return SCENE_5C_BASE_25D;
@@ -2032,6 +2350,7 @@ export function getFootHitbox25D(
     scene === '3b_corredor_2f' ||
     scene === '3c_patio' ||
     scene === '3d_telhado' ||
+    scene === '3e_sala_aula' ||
     scene === '5a_centro' ||
     scene === '5b_crown' ||
     scene === '5c_base'

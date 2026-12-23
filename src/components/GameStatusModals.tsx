@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  FastForward,
   Home,
   Play,
   RotateCcw,
@@ -24,6 +25,11 @@ import { PortraitAvatar } from './PortraitAvatar';
 
 interface PauseModalProps {
   restartLabel?: string;
+  subtitle?: string;
+  showDangerZone?: boolean;
+  onToggleDangerZone?: () => void;
+  enemySpeed?: 1 | 2;
+  onToggleEnemySpeed?: () => void;
   onResume: () => void;
   onRestart: () => void;
   onOpenSettings: () => void;
@@ -32,6 +38,11 @@ interface PauseModalProps {
 
 export const PauseModal: React.FC<PauseModalProps> = ({
   restartLabel = 'Reiniciar Prólogo',
+  subtitle = 'Seu progresso tático é salvo automaticamente a cada turno.',
+  showDangerZone = false,
+  onToggleDangerZone,
+  enemySpeed = 1,
+  onToggleEnemySpeed,
   onResume,
   onRestart,
   onOpenSettings,
@@ -60,8 +71,43 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             Batalha Pausada
           </h2>
           <p className="text-[13px] sm:text-sm text-slate-200 leading-snug">
-            Seu progresso tático é salvo automaticamente a cada turno.
+            {subtitle}
           </p>
+
+          {(onToggleDangerZone || onToggleEnemySpeed) && (
+            <div className="flex items-center justify-center gap-2 pt-0.5">
+              {onToggleDangerZone && (
+                <button
+                  type="button"
+                  onClick={onToggleDangerZone}
+                  aria-pressed={showDangerZone}
+                  className={`flex-1 min-h-[36px] px-2.5 rounded-xl border text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    showDangerZone
+                      ? 'bg-rose-600/85 border-rose-300 text-white'
+                      : 'bg-[#13193B] hover:bg-[#1B2352] border-[#E5C97B]/40 text-rose-200'
+                  }`}
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                  <span>{showDangerZone ? 'Perigo: ON' : 'Perigo: OFF'}</span>
+                </button>
+              )}
+              {onToggleEnemySpeed && (
+                <button
+                  type="button"
+                  onClick={onToggleEnemySpeed}
+                  aria-label={`Velocidade inimiga: ${enemySpeed}x`}
+                  className={`flex-1 min-h-[36px] px-2.5 rounded-xl border text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors font-mono-nums ${
+                    enemySpeed === 2
+                      ? 'bg-amber-400/95 border-amber-200 text-[#090B1A]'
+                      : 'bg-[#13193B] hover:bg-[#1B2352] border-[#E5C97B]/40 text-amber-100'
+                  }`}
+                >
+                  <FastForward className="w-3.5 h-3.5 shrink-0" />
+                  <span>Inimigos {enemySpeed}×</span>
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5 sm:gap-2 pt-0.5">
             <button

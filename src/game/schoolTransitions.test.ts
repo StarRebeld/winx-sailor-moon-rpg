@@ -24,6 +24,11 @@ import {
 import { JUUBAN_TELHADO_MAP } from './scenarios.ts';
 import { SHOP_CATALOG } from './economy.ts';
 import { findNearestWalkableSpot25D, normalizeSavedGameState } from './saveAndNpc.ts';
+import {
+  resolveJuubanTeacherCutsceneDone,
+  resolveSchoolGateDestination,
+  shouldPlayJuubanTeacherCutscene,
+} from './schoolTransitions.ts';
 
 test('Juuban School transition spawns are walkable and strictly outside their trigger boxes', () => {
   // Hall Térreo
@@ -188,13 +193,13 @@ test('Player can pathfind from Rooftop down through Corridors and Hall Térreo t
   const hallExit = findPath25D(
     SCHOOL_CH3_TRIGGERS.hall.startSpot.x,
     SCHOOL_CH3_TRIGGERS.hall.startSpot.y,
-    194,
+    640,
     676,
     hitbox,
     SCENE_3B_HALL_25D
   );
   assert.ok(hallExit.length > 0, 'Hall path to bottom frontExit should exist');
-  assert.equal(pointInRect(194, 676, SCHOOL_CH3_TRIGGERS.hall.frontExit), true);
+  assert.equal(pointInRect(640, 676, SCHOOL_CH3_TRIGGERS.hall.frontExit), true);
 });
 
 test('Rua das Cerejeiras return spawn from Hall Térreo is walkable and outside schoolBridge', () => {
@@ -409,4 +414,64 @@ test('Rooftop exploration blocks fence edges/walls and clamps legacy out-of-boun
   assert.equal(isFootBlocked25D(clamped.x, clamped.y, hb, SCENE_3D_ROOFTOP_25D), false);
   assert.ok(clamped.y <= 556, `Expected clamped legacy point inside fence, got y=${clamped.y}`);
 });
+
+test('Exiting Juuban School after Zênite (Scene 4B) and re-entering never replays the teacher cutscene', () => {
+  // Fresh Chapter 1 arrival before Zênite plays the teacher cutscene once
+  assert.equal(shouldPlayJuubanTeacherCutscene({ scene: '2e_escola' }), true);
+  assert.equal(resolveSchoolGateDestination({ scene: '2e_escola' }), '3a_sala');
+
+  // Once the teacher cutscene ran, re-entering routes directly to free-roam hall
+  assert.equal(shouldPlayJuubanTeacherCutscene({ juubanTeacherCutsceneDone: true }), false);
+  assert.equal(resolveSchoolGateDestination({ juubanTeacherCutsceneDone: true }), '3b_hall');
+
+  // Post-Zênite legacy save without explicit flag auto-migrates juubanTeacherCutsceneDone = true
+  const legacyZenithSave = normalizeSavedGameState({
+    units: [{ id: 'u1', templateId: 'sailor_mercury' }],
+    isZenithBattle: true,
+    mapId: 'plataforma_zenite_battle',
+    exploration: {
+      scene: '4b_zenite',
+      bunnyOutfit: 'uniform',
+      bunnyPos: { x: 400, y: 360, dir: 'right' },
+      toastPickedUp: true,
+      talkedToMom: true,
+    },
+  });
+  assert.equal(legacyZenithSave?.juubanTeacherCutsceneDone, true);
+  assert.equal(legacyZenithSave?.exploration?.juubanTeacherCutsceneDone, true);
+
+  // Post-Zênite Chapter 3 school save (exiting from 3b_hall to 2e_escola and re-entering)
+  const schoolReentryState = normalizeSavedGameState({
+    units: [{ id: 'u1', templateId: 'bunny_civil' }],
+    exploration: {
+      scene: '3b_hall',
+      bunnyOutfit: 'uniform',
+      bunnyPos: { x: 225, y: 582, dir: 'up' },
+      toastPickedUp: true,
+      talkedToMom: true,
+      classroomCompleted: false,
+      rooftopCompleted: false,
+    },
+  });
+  assert.equal(schoolReentryState?.juubanTeacherCutsceneDone, true);
+  assert.equal(
+    shouldPlayJuubanTeacherCutscene({
+      juubanTeacherCutsceneDone: schoolReentryState?.juubanTeacherCutsceneDone,
+      scene: '2e_escola',
+    }),
+    false
+  );
+  assert.equal(
+    resolveSchoolGateDestination({
+      juubanTeacherCutsceneDone: schoolReentryState?.juubanTeacherCutsceneDone,
+      scene: '2e_escola',
+    }),
+    '3b_hall'
+  );
+
+  // Chapter 4+ saves also auto-migrate juubanTeacherCutsceneDone = true
+  assert.equal(resolveJuubanTeacherCutsceneDone({ scene: '4_1_telhado_noturno' }), true);
+  assert.equal(resolveJuubanTeacherCutsceneDone({ ch4Scene1Completed: true }), true);
+});
+
 

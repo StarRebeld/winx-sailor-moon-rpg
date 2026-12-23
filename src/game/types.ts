@@ -55,7 +55,10 @@ export type SkillIconKey =
 
 export type StatusEffectId =
   | 'cosmic_shield'
+  | 'cosmic_aegis'
+  | 'cosmic_slow'
   | 'frozen_slow'
+  | 'freeze'
   | 'armor_break'
   | 'bubble_mist'
   | 'water_barrier'
@@ -64,13 +67,14 @@ export type StatusEffectId =
   | 'blind'
   | 'overcharged'
   | 'paralyzed'
-  | 'cosmic_slow'
-  | 'cosmic_aegis'
   | 'hypnosis'
-  | 'freeze'
   | 'mirror_evasion'
   | 'crystal_armor'
-  | 'storm_charge';
+  | 'storm_charge'
+  | 'fire_shield'
+  | 'root'
+  | 'regen'
+  | 'love_chain';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -116,6 +120,7 @@ export interface Skill {
   ignoreResPct?: number;
   castPose?: 'cast' | 'shield' | 'dash' | 'melee';
   cleanseDebuffs?: boolean;
+  lifestealPct?: number;
   statusEffect?: SkillStatusEffectConfig;
 }
 
@@ -161,8 +166,6 @@ export interface Unit {
   skills: Skill[];
   hitFlashTimer: number;
   isBoss?: boolean;
-  visualScale?: number;
-  visualAlpha?: number;
   barrierHp?: number;
   stunned?: boolean;
   statusEffects?: ActiveStatusEffect[];
@@ -170,6 +173,7 @@ export interface Unit {
   xp?: number;
   basicAttackName?: string;
   basicAttackCritBonusPct?: number;
+  aiProfile?: 'melee_rusher' | 'balanced';
   lore: string;
 }
 
@@ -216,8 +220,8 @@ export interface TransformationOverlayState {
     | 'bunny_civil'
     | 'stella_civil'
     | 'ami_civil'
-    | 'tecna_civil'
-    | 'makoto_civil';
+    | 'makoto_civil'
+    | 'tecna_civil';
   sheetId:
     | 'sailor_moon_transform'
     | 'stella_winx_transform'
@@ -258,6 +262,7 @@ export type BattlePhase =
   | 'chapter2_4b'
   | 'chapter3_school'
   | 'chapter4_crown'
+  | 'chapter4_scene1'
   | 'player'
   | 'animating'
   | 'enemy'
@@ -274,12 +279,6 @@ export type ActionMode =
 export type TokyoNpcId = 'naru' | 'vendor' | 'student' | 'citizen';
 
 export type ClassroomNpcId = 'haruna' | 'naru' | 'umino' | 'stella';
-export type ClassroomRoomId =
-  | '3a_principal'
-  | '1f_left'
-  | '1f_right'
-  | '2f_left'
-  | '2f_right';
 
 export type HarunaPose = 'idle' | 'explaining' | 'angry';
 
@@ -399,22 +398,25 @@ export interface ExplorationRenderState {
   activeClassroomNpcId?: ClassroomNpcId | null;
   classroomTalkedIds?: ClassroomNpcId[];
   classroomBellRung?: boolean;
-  classroomRoomId?: ClassroomRoomId;
-  collectedClassroomSnacks?: string[];
-  bunnySeated3A?: boolean;
-  stellaSeated3A?: boolean;
   amiPose?: AmiCivilPose;
   zenithInspectedIds?: Array<'turret' | 'tecna' | 'portal'>;
   schoolFloor?: 0 | 1 | 2;
-  classroomCompleted?: boolean;
   courtyardBentoDone?: boolean;
   darkPortalActive?: boolean;
   darkPortalPos?: { x: number; y: number } | null;
-  rooftopCompleted?: boolean;
   postRooftopActive?: boolean;
   crownMamoruMet?: boolean;
   crownSecretDoorOpen?: boolean;
   baseScanned?: boolean;
+  classroomCompleted?: boolean;
+  rooftopCompleted?: boolean;
+  classroomRoomId?: '3a_principal' | '1f_left' | '1f_right' | '2f_left' | '2f_right';
+  collectedClassroomSnacks?: string[];
+  bunnySeated3A?: boolean;
+  stellaSeated3A?: boolean;
+  classroomFloorId?: '3b_hall' | '3b_corredor_1f' | '3b_corredor_2f';
+  classroomDoorSide?: 'left' | 'right';
+  collectedClassroomSnackIds?: string[];
   bunnyBlushActive?: boolean;
   nearbyPrompt: string | null;
 }
@@ -620,8 +622,8 @@ export interface BattleMetrics {
   enemiesDefeated: number;
   coinsEarned?: number;
   xpEarned?: number;
-  levelUpsByHero?: Partial<Record<HeroId, number>>;
   partyHeroIds?: HeroId[];
+  levelUpsByHero?: Partial<Record<HeroId, number>>;
 }
 
 export type ExplorationSceneId =
@@ -638,9 +640,11 @@ export type ExplorationSceneId =
   | '3b_corredor_2f'
   | '3c_patio'
   | '3d_telhado'
+  | '3e_sala_aula'
   | '5a_centro'
   | '5b_crown'
-  | '5c_base';
+  | '5c_base'
+  | '4_1_telhado_noturno';
 
 export interface PlazaMonsterPatrol {
   id: string;
@@ -676,16 +680,21 @@ export interface SavedExplorationSnapshot {
   bedMade?: boolean;
   cutsceneDone2A?: boolean;
   defeatedPlazaMonsterIds?: string[];
-  classroomCompleted?: boolean;
   courtyardBentoDone?: boolean;
   darkPortalActive?: boolean;
-  rooftopCompleted?: boolean;
   postRooftopActive?: boolean;
   crownMamoruMet?: boolean;
   crownSecretDoorOpen?: boolean;
   baseScanned?: boolean;
-  classroomRoomId?: ClassroomRoomId;
+  classroomCompleted?: boolean;
+  rooftopCompleted?: boolean;
+  classroomRoomId?: '3a_principal' | '1f_left' | '1f_right' | '2f_left' | '2f_right';
   collectedClassroomSnacks?: string[];
+  classroomFloorId?: '3b_hall' | '3b_corredor_1f' | '3b_corredor_2f';
+  classroomDoorSide?: 'left' | 'right';
+  collectedClassroomSnackIds?: string[];
+  ch4Act1Done?: boolean;
+  juubanTeacherCutsceneDone?: boolean;
 }
 
 export interface SavedGameState {
@@ -699,12 +708,18 @@ export interface SavedGameState {
   isPlazaBattle?: boolean;
   isZenithBattle?: boolean;
   isRooftopBattle?: boolean;
+  isCh4Scene1Battle?: boolean;
+  ch4Scene1Completed?: boolean;
+  ch4Scene2Completed?: boolean;
+  sailorVenusAwakened?: boolean;
+  juubanTeacherCutsceneDone?: boolean;
   mapId?:
     | 'salao_dourado'
     | 'rua_toquio_battle'
     | 'praca_comercial_battle'
     | 'plataforma_zenite_battle'
-    | 'escola_telhado_battle';
+    | 'escola_telhado_battle'
+    | 'telhado_noturno_ch4';
   coins?: number;
   inventory?: InventoryItem[];
   heroProgress?: HeroProgressMap;

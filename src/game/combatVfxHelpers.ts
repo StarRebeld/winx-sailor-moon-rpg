@@ -688,3 +688,88 @@ export function isOuterDiaryMagentaPixel(
   return distBg <= 125 || (r >= 185 && b >= 185 && g <= 90);
 }
 
+/**
+ * Clears ONLY enclosed pure-white islands (R > 245, G > 245, B > 245) bounded by
+ * dark outline pixels ((r+g+b)/3 < 135) with connected area >= minArea.
+ * Designed exclusively for Stella Magic Winx's battle sprite sheet so gaps between
+ * arms, hair, legs, and scepter turn transparent while tiny eye sparkles and warm
+ * scepter highlights remain completely intact.
+ */
+export function removeStellaEnclosedWhiteIslandsRgba(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  minArea = 45
+): number {
+  const total = width * height;
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let clearedCount = 0;
+
+  for (let start = 0; start < total; start++) {
+    if (visited[start]) continue;
+    const sp = start * 4;
+    if (data[sp + 3] < 10) continue;
+    const sr = data[sp];
+    const sg = data[sp + 1];
+    const sb = data[sp + 2];
+    const sMax = Math.max(sr, sg, sb);
+    const sMin = Math.min(sr, sg, sb);
+    if (sr <= 245 || sg <= 245 || sb <= 245 || sMax - sMin > 10) {
+      continue;
+    }
+
+    let head = 0;
+    let tail = 0;
+    visited[start] = 1;
+    queue[tail++] = start;
+    let touchesDark = false;
+    let touchesEdge = false;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % width;
+      const cy = (cur - cx) / width;
+      if (cx === 0 || cx === width - 1 || cy === 0 || cy === height - 1) {
+        touchesEdge = true;
+      }
+
+      const neighbors = [
+        cx > 0 ? cur - 1 : -1,
+        cx < width - 1 ? cur + 1 : -1,
+        cy > 0 ? cur - width : -1,
+        cy < height - 1 ? cur + width : -1,
+      ];
+
+      for (const n of neighbors) {
+        if (n < 0) continue;
+        const np = n * 4;
+        if (data[np + 3] < 10) continue;
+        const nr = data[np];
+        const ng = data[np + 1];
+        const nb = data[np + 2];
+        const nMax = Math.max(nr, ng, nb);
+        const nMin = Math.min(nr, ng, nb);
+        if (nr > 245 && ng > 245 && nb > 245 && nMax - nMin <= 10) {
+          if (!visited[n]) {
+            visited[n] = 1;
+            queue[tail++] = n;
+          }
+        } else if ((nr + ng + nb) / 3 < 135) {
+          touchesDark = true;
+        }
+      }
+    }
+
+    if (tail >= minArea && touchesDark && !touchesEdge) {
+      for (let i = 0; i < tail; i++) {
+        data[queue[i] * 4 + 3] = 0;
+      }
+      clearedCount += tail;
+    }
+  }
+
+  return clearedCount;
+}
+
+

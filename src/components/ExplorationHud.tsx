@@ -30,6 +30,7 @@ import {
 import { shouldPlayDialogueBlip } from '../audio/audioProfiles';
 import { synthAudio } from '../audio/synthAudio';
 import { PortraitAvatar } from './PortraitAvatar';
+import { FullscreenToggleButton } from './FullscreenToggleButton';
 import { TvNewsBroadcastModal } from './TvNewsBroadcastModal';
 import { HudMedallionButton } from './HudMedallionButton';
 
@@ -651,6 +652,11 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               <VolumeX className="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)] text-slate-400" />
             )}
           </button>
+
+          <FullscreenToggleButton
+            className="mt-1 w-[clamp(30px,5.4cqh,38px)] h-[clamp(30px,5.4cqh,38px)] rounded-lg bg-[#0B0F26]/80 hover:bg-[#171F4A] border border-purple-300/40 text-amber-200 flex items-center justify-center shadow-lg cursor-pointer shrink-0 transition-colors"
+            iconClassName="w-[clamp(15px,2.4cqh,18px)] h-[clamp(15px,2.4cqh,18px)] shrink-0"
+          />
 
           {/* Medalhões HD do HUD de Exploração Livre */}
           {exploration.stage === 'free_roam' && onOpenJournal && (
