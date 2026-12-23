@@ -82,6 +82,17 @@ export function getEffectiveStats(unit: Unit) {
       res += 6;
     } else if (eff.id === 'root' || eff.id === 'love_chain') {
       mov = 0;
+    } else if (eff.id === 'seal_mag') {
+      mag = Math.max(4, Math.round(mag * 0.75));
+    } else if (eff.id === 'fragile_resonance') {
+      def = Math.max(0, Math.round(def * 0.8));
+      res = Math.max(0, Math.round(res * 0.8));
+    } else if (eff.id === 'melody_harmony') {
+      atk = Math.round(atk * 1.2);
+      mag = Math.round(mag * 1.2);
+      mov += 1;
+    } else if (eff.id === 'magic_silence') {
+      spd = Math.max(1, spd - 3);
     }
   }
 

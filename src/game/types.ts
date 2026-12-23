@@ -74,7 +74,13 @@ export type StatusEffectId =
   | 'fire_shield'
   | 'root'
   | 'regen'
-  | 'love_chain';
+  | 'love_chain'
+  | 'seal_mag'
+  | 'burn'
+  | 'passion_crit'
+  | 'fragile_resonance'
+  | 'melody_harmony'
+  | 'magic_silence';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -100,7 +106,7 @@ export interface Skill {
   minRange: number;
   maxRange: number;
   aoeRadius?: number;
-  aoeShape?: 'square' | 'line' | 'cross' | 'cone';
+  aoeShape?: 'square' | 'line' | 'cross' | 'cone' | 'ring';
   aoeLength?: number;
   aoeTargetAllies?: boolean;
   power: number;
@@ -121,6 +127,9 @@ export interface Skill {
   castPose?: 'cast' | 'shield' | 'dash' | 'melee';
   cleanseDebuffs?: boolean;
   lifestealPct?: number;
+  unlockLevel?: number;
+  bonusVsDarkPct?: number;
+  mpRestoreAllies?: number;
   statusEffect?: SkillStatusEffectConfig;
 }
 

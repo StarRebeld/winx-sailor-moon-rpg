@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Users, X } from 'lucide-react';
 import {
+  CH4_SCENE1_ASSETS,
   CHARACTER_ASSETS,
   CLASSROOM_3A_SHEET_URL,
   GALAXY_SPHERE_GALLERY_SHEET_URL,
@@ -13,7 +14,9 @@ import {
 } from '../config/assetRegistry';
 import {
   createBloomWinxUnit,
+  createDarkSpecterUnit,
   createFloraWinxUnit,
+  createKnutUnit,
   createSailorVUnit,
 } from '../game/ch4Scene1';
 import {
@@ -370,6 +373,22 @@ const GALLERY_DOSSIERS: Record<string, GalleryDossier> = {
     description:
       'Fera colossal trazida pela fenda dimensional e fortalecida pela energia violeta da Semente das Trevas.',
   },
+  knut: {
+    name: 'Knut',
+    title: 'Ogro das Trix',
+    affiliation: 'Torre Nebulosa / As Trix',
+    combatStyle: 'Tanque Corpo a Corpo · Clava Pesada & Impacto Sísmico',
+    description:
+      'Ogro grandalhão e atrapalhado a serviço das Trix que sempre avança para bloquear a linha de frente com sua clava, absorvendo golpes e desferindo impactos devastadores.',
+  },
+  dark_specter: {
+    name: 'Youmas (Espectros Sombrios)',
+    title: 'Flanqueadores da Fenda Dimensional',
+    affiliation: 'Reino das Trevas / Fenda de Magix',
+    combatStyle: 'Ataques Sombrios à Distância · Priorizam Alvos Feridos',
+    description:
+      'Sombras encapuzadas invocadas pelas forças sombrias de Beryl e das Trix. Patrulham o Parque, a Floresta Negra e os arredores da Torre Nebulosa em busca de heroínas vulneráveis.',
+  },
 };
 
 const PREVIEW_MOODS: Array<{ mood: PortraitMood; label: string }> = [
@@ -464,6 +483,35 @@ const SpritePreview: React.FC<{
             ? 3
             : 0;
         const f = frames?.[row * 4 + col];
+        if (f) {
+          const ratio = f.width / Math.max(1, f.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            f,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
+
+      if (templateId === 'knut' || templateId === 'dark_specter') {
+        const frames = getProcessedCh4GridFrames(
+          templateId === 'knut' ? 'ch4_knut_battle' : 'ch4_specter_battle',
+          templateId === 'knut'
+            ? CH4_SCENE1_ASSETS.knutBattleUrl
+            : CH4_SCENE1_ASSETS.darkSpecterBattleUrl,
+          templateId === 'knut' ? 3 : 2,
+          templateId === 'knut' ? 3 : 2
+        );
+        const f = frames?.[animState === 'melee' || animState === 'cast' ? Math.min(frames.length - 1, 1) : 0];
         if (f) {
           const ratio = f.width / Math.max(1, f.height);
           const maxH = canvas.height - 8;
@@ -667,6 +715,8 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createZenithRobotUnit(1, 8, 2),
     createJadeiteBossUnit(),
     createMinotauroBossUnit(),
+    createKnutUnit(),
+    createDarkSpecterUnit('gallery_dark_specter', 0, 0),
   ];
 
   const [activeTab, setActiveTab] = useState<'characters' | 'artifacts'>('characters');

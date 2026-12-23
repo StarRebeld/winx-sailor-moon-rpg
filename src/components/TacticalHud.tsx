@@ -782,7 +782,13 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
 
                 <div className="flex flex-col gap-1">
                   {selectedUnit.skills.slice(0, 4).map((skill, idx) => {
-                    const affordable = selectedUnit.mp >= skill.mpCost;
+                    const unitLevel = selectedUnit.level ?? 99;
+                    const locked =
+                      typeof skill.unlockLevel === 'number' && unitLevel < skill.unlockLevel;
+                    const silenced = Boolean(
+                      selectedUnit.statusEffects?.some((st) => st.id === 'magic_silence')
+                    );
+                    const affordable = selectedUnit.mp >= skill.mpCost && !locked && !silenced;
                     const isActive = false;
                     const isSupreme = idx === 3;
 
@@ -792,12 +798,18 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                         type="button"
                         disabled={!affordable}
                         onClick={() => onSelectMode('skill', skill)}
-                        title={skill.description}
+                        title={
+                          locked
+                            ? `Desbloqueia no Nv. ${skill.unlockLevel}`
+                            : silenced
+                            ? 'Bloqueada por Silêncio Mágico'
+                            : skill.description
+                        }
                         className={`w-full px-2.5 py-2 rounded border text-left transition-all flex items-start gap-2 ${
                           !affordable
                             ? isSupreme
-                              ? 'bg-[#14122A]/90 border-amber-300/45 text-slate-400 cursor-not-allowed'
-                              : 'bg-[#0C1026]/90 border-slate-700/60 text-slate-400 cursor-not-allowed'
+                              ? 'bg-[#14122A]/90 border-amber-300/35 text-slate-400 cursor-not-allowed opacity-75'
+                              : 'bg-[#0C1026]/90 border-slate-700/60 text-slate-400 cursor-not-allowed opacity-75'
                             : isSupreme
                             ? 'bg-[#1F1838]/95 hover:bg-[#2B2050] border-amber-300 text-amber-50 shadow-[0_0_10px_rgba(250,204,21,0.32)] cursor-pointer'
                             : 'bg-[#121B42]/94 hover:bg-[#1E2E68] border-purple-400/45 text-slate-50 cursor-pointer'
@@ -811,11 +823,15 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                             <span className="text-[clamp(13.5px,2.2cqh,15.5px)] font-bold truncate">
                               {skill.name}
                             </span>
-                            {isSupreme && (
+                            {locked ? (
+                              <span className="text-[clamp(10px,1.55cqh,11.5px)] font-extrabold tracking-wide px-1.5 py-[1px] rounded shrink-0 leading-none bg-slate-800 text-amber-200/90 border border-slate-600">
+                                🔒 Nv.{skill.unlockLevel}
+                              </span>
+                            ) : isSupreme ? (
                               <span className="text-[clamp(10.5px,1.6cqh,12px)] font-extrabold tracking-wide px-1.5 py-[1px] rounded shrink-0 leading-none bg-amber-400/25 text-amber-300 border border-amber-300/65">
                                 SUPREMA
                               </span>
-                            )}
+                            ) : null}
                           </div>
                           <div className="text-[clamp(12px,1.85cqh,13.5px)] font-mono-nums font-semibold text-sky-200 mt-0.5">
                             {skill.mpCost} MP · Alc{' '}

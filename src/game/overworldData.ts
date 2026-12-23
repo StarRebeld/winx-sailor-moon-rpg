@@ -173,7 +173,23 @@ export type OverworldInteractKind =
   | 'chest'
   | 'seal'
   | 'crown_arcade'
-  | 'training';
+  | 'training'
+  | 'shop'
+  | 'red_fountain_mission';
+
+export interface OverworldNpcPlacement {
+  id: string;
+  name: string;
+  sheet: 'alfea_staff' | 'specialists';
+  row: number;
+  idleCol: number;
+  talkCol: number;
+  x: number;
+  y: number;
+  displayHeight: number;
+  flipX?: boolean;
+  labelColor: string;
+}
 
 export interface OverworldInteractable {
   id: string;
@@ -192,13 +208,15 @@ export interface OverworldMonsterSpawn {
   id: string;
   kind: 'dark_specter' | 'minotauro_magix' | 'jadeite';
   label: string;
-  encounterTier: 'forest' | 'cloud_tower';
+  encounterTier: 'park' | 'forest' | 'cloud_tower';
   baseX: number;
   baseY: number;
   patrolRadiusX: number;
   patrolRadiusY: number;
   speed: number;
   phaseOffset: number;
+  sightRadius?: number;
+  chaseSpeed?: number;
 }
 
 export interface OverworldMapDef {
@@ -212,6 +230,7 @@ export interface OverworldMapDef {
   collisions: OverworldRect[];
   warps: OverworldWarpZone[];
   interactables: OverworldInteractable[];
+  npcs?: OverworldNpcPlacement[];
   monsters: OverworldMonsterSpawn[];
   /** Optional glowing purple barrier visual for Cloud Tower gates */
   sealedBarrier?: OverworldRect;
@@ -318,13 +337,23 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     interactables: [
       {
         id: 'hikawa_altar_rest',
-        label: 'Altar de Marte',
+        label: 'Chama Sagrada',
         x: 640,
         y: 332,
-        radius: 68,
+        radius: 82,
         kind: 'rest',
-        speakerName: 'Santuário Hikawa',
-        text: 'A chama sagrada de Marte envolve as 10 guardiãs com paz. Todo o HP e MP foram completamente restaurados!',
+        speakerName: 'Chama Sagrada · Templo Hikawa',
+        text: 'A Chama Sagrada de Marte envolve todo o grupo com uma luz purificadora! HP e MP foram restaurados gratuitamente para 100%.',
+      },
+      {
+        id: 'hikawa_brazier_flame',
+        label: 'Chama Sagrada',
+        x: 752,
+        y: 318,
+        radius: 76,
+        kind: 'rest',
+        speakerName: 'Chama Sagrada · Braseiro de Marte',
+        text: 'A chama espiritual crepita com serenidade e dissolve o cansaço das batalhas. Todo o HP e MP foram restaurados para 100%!',
       },
     ],
     monsters: [],
@@ -386,7 +415,22 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         text: 'As pedras rúnicas pulsam em azul e violeta, mantendo estável a ponte dimensional entre Tóquio e a Praça Central de Magix!',
       },
     ],
-    monsters: [],
+    monsters: [
+      {
+        id: 'park_patrol_1',
+        kind: 'dark_specter',
+        label: 'Youma do Portal',
+        encounterTier: 'park',
+        baseX: 745,
+        baseY: 455,
+        patrolRadiusX: 48,
+        patrolRadiusY: 55,
+        speed: 1.15,
+        phaseOffset: 0.8,
+        sightRadius: 190,
+        chaseSpeed: 108,
+      },
+    ],
     miniPos: { x: 34, y: 52 },
   },
 
@@ -470,6 +514,16 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         speakerName: 'Fonte de Cristal de Magix',
         text: 'As águas cintilantes de Magix recarregam a energia mágica das heroínas. HP e MP totalmente restaurados!',
       },
+      {
+        id: 'magix_magic_shop',
+        label: 'Loja Mágica',
+        x: 345,
+        y: 268,
+        radius: 82,
+        kind: 'shop',
+        speakerName: 'Loja de Itens Mágicos de Magix',
+        text: 'Bem-vindas ao Empório Arcano! Escolha poções, éteres e amuletos para fortalecer sua expedição.',
+      },
     ],
     monsters: [],
     miniPos: { x: 54, y: 52 },
@@ -507,14 +561,50 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     ],
     interactables: [
       {
-        id: 'alfea_main_doors',
-        label: 'Portas de Alfea',
-        x: 640,
-        y: 238,
-        radius: 76,
+        id: 'alfea_faragonda',
+        label: 'Diretora Faragonda',
+        x: 585,
+        y: 248,
+        radius: 78,
         kind: 'rest',
-        speakerName: 'Colégio de Alfea',
-        text: 'As fadas recebem o grupo no jardim dourado! Após um chá revigorante na sala de Faragonda, todo o HP e MP foram restaurados.',
+        speakerName: 'Diretora Faragonda',
+        text: 'Minhas queridas alunas e Guardiãs! Recuperei 100% do HP e MP de todo o grupo gratuitamente. Para quebrar a barreira roxa da Torre Nebulosa, vocês precisarão investigar os 3 Selos das Trevas espalhados entre Tóquio, a Floresta Negra e a Fonte Rubra. Conversem com os Especialistas e preparem seus itens em Magix!',
+      },
+      {
+        id: 'alfea_griselda',
+        label: 'Inspetora Griselda',
+        x: 695,
+        y: 248,
+        radius: 72,
+        kind: 'dialogue',
+        speakerName: 'Inspetora Griselda',
+        text: 'Mantenham a disciplina, jovens! Antes de enfrentarem os perigos da Torre Nebulosa, passem na Loja Mágica de Magix para abastecer seu inventário e completem o treino na Arena da Fonte Rubra.',
+      },
+    ],
+    npcs: [
+      {
+        id: 'npc_faragonda_alfea',
+        name: 'Faragonda',
+        sheet: 'alfea_staff',
+        row: 0,
+        idleCol: 0,
+        talkCol: 2,
+        x: 585,
+        y: 244,
+        displayHeight: 92,
+        labelColor: '#FDE68A',
+      },
+      {
+        id: 'npc_griselda_alfea',
+        name: 'Griselda',
+        sheet: 'alfea_staff',
+        row: 1,
+        idleCol: 0,
+        talkCol: 2,
+        x: 695,
+        y: 244,
+        displayHeight: 92,
+        labelColor: '#5EEAD4',
       },
     ],
     monsters: [],
@@ -550,14 +640,14 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     ],
     interactables: [
       {
-        id: 'fonte_arena',
-        label: 'Arena de Treino',
+        id: 'fonte_arena_mission',
+        label: 'Arena dos Especialistas',
         x: 640,
-        y: 405,
-        radius: 82,
-        kind: 'training',
-        speakerName: 'Arena dos Especialistas',
-        text: 'Dica Tática: na Floresta Negra há patrulhas sombrias e um baú escondido a noroeste. Use ataques em área (3×3 e linha) para vencer rápido!',
+        y: 410,
+        radius: 105,
+        kind: 'red_fountain_mission',
+        speakerName: 'Sky · Arena da Fonte Rubra',
+        text: 'Conclua os 3 treinos de sincronia contra os Especialistas para desbloquear Sky, Brandon, Timmy e Riven como aliados permanentes!',
       },
       {
         id: 'fonte_ship',
@@ -566,8 +656,60 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         y: 375,
         radius: 74,
         kind: 'dialogue',
-        speakerName: 'Nave dos Especialistas',
-        text: 'Os sistemas de radar detectaram intensa energia violeta emanando dos arredores da Torre Nebulosa, além da ponte da Floresta Negra.',
+        speakerName: 'Timmy · Nave dos Especialistas',
+        text: 'Os sensores de radar confirmam que a energia da Torre Nebulosa cresce a cada minuto. Complete nosso treino na arena para embarcaremos juntos nessa missão!',
+      },
+    ],
+    npcs: [
+      {
+        id: 'npc_sky_rf',
+        name: 'Sky',
+        sheet: 'specialists',
+        row: 0,
+        idleCol: 0,
+        talkCol: 2,
+        x: 560,
+        y: 382,
+        displayHeight: 88,
+        labelColor: '#7DD3FC',
+      },
+      {
+        id: 'npc_brandon_rf',
+        name: 'Brandon',
+        sheet: 'specialists',
+        row: 1,
+        idleCol: 0,
+        talkCol: 2,
+        x: 722,
+        y: 382,
+        displayHeight: 88,
+        flipX: true,
+        labelColor: '#6EE7B7',
+      },
+      {
+        id: 'npc_timmy_rf',
+        name: 'Timmy',
+        sheet: 'specialists',
+        row: 2,
+        idleCol: 0,
+        talkCol: 2,
+        x: 842,
+        y: 368,
+        displayHeight: 86,
+        flipX: true,
+        labelColor: '#93C5FD',
+      },
+      {
+        id: 'npc_riven_rf',
+        name: 'Riven',
+        sheet: 'specialists',
+        row: 3,
+        idleCol: 0,
+        talkCol: 2,
+        x: 472,
+        y: 445,
+        displayHeight: 88,
+        labelColor: '#F0ABFC',
       },
     ],
     monsters: [],
@@ -834,42 +976,73 @@ export function computePatrolPosition(
 }
 
 /**
- * Monta um encontro tático 10×6 equilibrado para a Floresta Negra ou Torre Nebulosa.
+ * Monta um encontro tático 10×6 equilibrado para o Parque, Floresta Negra ou Torre Nebulosa.
+ * Usa `squadIds` (até 5 heroínas selecionadas na tela pré-batalha) e respeita o progresso salvo (Nv. 5 inicial).
  */
 export function createOverworldEncounterUnits(
-  tier: 'forest' | 'cloud_tower'
+  tier: 'park' | 'forest' | 'cloud_tower',
+  allyUnitsOverride?: Unit[]
 ): Unit[] {
-  const moonBase = createSailorMoonUnit(1, 1);
-  const sailorMoon: Unit = {
-    ...moonBase,
-    id: `ow_moon_${tier}`,
-    x: 1,
-    y: 1,
-    renderX: 1,
-    renderY: 1,
-    hp: Math.max(moonBase.hp, 102),
-    maxHp: Math.max(moonBase.maxHp, 102),
-    mp: Math.max(moonBase.mp, 80),
-    maxMp: Math.max(moonBase.maxMp, 80),
-    direction: 'right',
-    hasMoved: false,
-    hasActed: false,
-  };
-  const bloomBase = createBloomWinxUnit(2, 2);
-  const bloom: Unit = {
-    ...bloomBase,
-    id: `ow_bloom_${tier}`,
-    name: 'Bloom (Magic Winx)',
-    x: 2,
-    y: 2,
-    renderX: 2,
-    renderY: 2,
-    direction: 'right',
-    hasMoved: false,
-    hasActed: false,
-  };
-  const mars = { ...createSailorMarsUnit(1, 3), id: `ow_mars_${tier}` };
-  const musa = { ...createMusaWinxUnit(2, 4), id: `ow_musa_${tier}` };
+  let allies: Unit[];
+  if (allyUnitsOverride && allyUnitsOverride.length > 0) {
+    allies = allyUnitsOverride.map((u, idx) => ({
+      ...u,
+      x: idx % 2 === 0 ? 1 : 2,
+      y: Math.min(5, idx + (allyUnitsOverride.length <= 4 ? 1 : 0)),
+      renderX: idx % 2 === 0 ? 1 : 2,
+      renderY: Math.min(5, idx + (allyUnitsOverride.length <= 4 ? 1 : 0)),
+      direction: 'right' as const,
+      hasMoved: false,
+      hasActed: false,
+    }));
+  } else {
+    const moonBase = createSailorMoonUnit(1, 1);
+    const sailorMoon: Unit = {
+      ...moonBase,
+      id: `ow_moon_${tier}`,
+      x: 1,
+      y: 1,
+      renderX: 1,
+      renderY: 1,
+      level: 5,
+      hp: Math.max(moonBase.hp, 102),
+      maxHp: Math.max(moonBase.maxHp, 102),
+      mp: Math.max(moonBase.mp, 80),
+      maxMp: Math.max(moonBase.maxMp, 80),
+      direction: 'right',
+      hasMoved: false,
+      hasActed: false,
+    };
+    const bloomBase = createBloomWinxUnit(2, 2);
+    const bloom: Unit = {
+      ...bloomBase,
+      id: `ow_bloom_${tier}`,
+      name: 'Bloom (Magic Winx)',
+      x: 2,
+      y: 2,
+      renderX: 2,
+      renderY: 2,
+      level: 5,
+      direction: 'right',
+      hasMoved: false,
+      hasActed: false,
+    };
+    const mars = { ...createSailorMarsUnit(1, 3), id: `ow_mars_${tier}`, level: 5 };
+    const musa = { ...createMusaWinxUnit(2, 4), id: `ow_musa_${tier}`, level: 5 };
+    allies = [sailorMoon, bloom, mars, musa];
+  }
+
+  if (tier === 'park') {
+    const spec1 = createDarkSpecterUnit('ow_pk_spec_1', 7, 1);
+    const spec2 = createDarkSpecterUnit('ow_pk_spec_2', 6, 3);
+    const spec3 = createDarkSpecterUnit('ow_pk_spec_3', 8, 4);
+    return [
+      ...allies,
+      { ...spec1, hp: 50, maxHp: 50, mag: 12 },
+      { ...spec2, hp: 50, maxHp: 50, mag: 12 },
+      { ...spec3, hp: 54, maxHp: 54, mag: 13 },
+    ];
+  }
 
   if (tier === 'cloud_tower') {
     const jadeite = createJadeiteBossUnit(8, 1);
@@ -877,10 +1050,7 @@ export function createOverworldEncounterUnits(
     const spec1 = createDarkSpecterUnit('ow_ct_spec_1', 6, 2);
     const spec2 = createDarkSpecterUnit('ow_ct_spec_2', 8, 3);
     return [
-      sailorMoon,
-      bloom,
-      mars,
-      musa,
+      ...allies,
       { ...jadeite, id: 'ow_ct_jadeite', hp: 142, maxHp: 142, mag: 26, atk: 21 },
       { ...mino, id: 'ow_ct_mino', hp: 158, maxHp: 158, atk: 26 },
       { ...spec1, hp: 72, maxHp: 72, mag: 19 },
@@ -892,10 +1062,7 @@ export function createOverworldEncounterUnits(
   const spec1 = createDarkSpecterUnit('ow_fr_spec_1', 6, 1);
   const spec2 = createDarkSpecterUnit('ow_fr_spec_2', 8, 4);
   return [
-    sailorMoon,
-    bloom,
-    mars,
-    musa,
+    ...allies,
     { ...mino, id: 'ow_fr_mino', hp: 112, maxHp: 112 },
     { ...spec1, hp: 58, maxHp: 58 },
     { ...spec2, hp: 58, maxHp: 58 },

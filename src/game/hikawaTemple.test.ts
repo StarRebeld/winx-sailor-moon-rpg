@@ -136,11 +136,11 @@ test('Hikawa 10x6 battle spawns exact 4 allies and 4 enemies with required Mars 
 
   assert.deepEqual(
     SAILOR_MARS_SKILLS.map((s) => s.name),
-    ['Akuryo Taisan', 'Mandalas Ardentes', 'Serpente de Fogo', 'Chama Sagrada do Templo']
+    ['Akuryo Taisan', 'Mandalas Ardentes', 'Chama da Paixão', 'Serpente de Fogo de Marte']
   );
   assert.deepEqual(
     MUSA_WINX_SKILLS.map((s) => s.name),
-    ['Onda Sonora', 'Esfera Sônica', 'Crescendo Harmônico', 'Eco da Melodia']
+    ['Onda Sonora Cortante', 'Harmonia de Melody', 'Dissonância Ensurdecedora', 'Crescendo Sinfônico']
   );
 });
 

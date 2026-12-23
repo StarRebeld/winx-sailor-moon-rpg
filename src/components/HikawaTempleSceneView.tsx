@@ -47,6 +47,10 @@ import {
   type HikawaReactionIcon,
 } from '../game/hikawaTemple';
 import { computeProjectedTurnOrder } from '../game/tacticalCombat';
+import {
+  getHeroVfx4x4Meta,
+  getOverworldAoeTiles,
+} from '../game/overworldTacticalSystem';
 import type {
   ActionMode,
   BattlePhase,
@@ -99,6 +103,7 @@ interface SpellBurst {
   life: number;
   maxLife: number;
   isArea: boolean;
+  vfxSkillId?: string;
 }
 
 interface HikawaTempleSceneViewProps {
@@ -800,20 +805,24 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
       to: { x: number; y: number },
       color: string,
       glow: string,
-      isArea = false
+      isArea = false,
+      vfxSkillId?: string
     ) => {
       const s = gridToScreen(from.x, from.y);
       const t = gridToScreen(to.x, to.y);
+      const meta = getHeroVfx4x4Meta(vfxSkillId);
+      const dur = meta ? meta.duration : 0.42;
       burstsRef.current.push({
         sx: s.x,
         sy: s.y - 28,
         tx: t.x,
         ty: t.y - 28,
-        color,
-        glow,
-        life: 0.42,
-        maxLife: 0.42,
+        color: meta?.glowColor ?? color,
+        glow: meta?.glowColor ?? glow,
+        life: dur,
+        maxLife: dur,
         isArea,
+        vfxSkillId,
       });
     },
     []
@@ -846,7 +855,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     (actor: Unit, targetX: number, targetY: number, skill: Skill | null) => {
       const snapshot = unitsRef.current.map((u) => ({ ...u }));
       const aoeTiles = skill
-        ? getAoeTiles(actor.x, actor.y, targetX, targetY, skill)
+        ? getOverworldAoeTiles(actor.x, actor.y, targetX, targetY, skill, HIKAWA_GRID_COLS, HIKAWA_GRID_ROWS)
         : [{ x: targetX, y: targetY }];
 
       if (skill?.type === 'heal') {
@@ -854,10 +863,33 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           (u) => u.faction === 'ally' && u.hp > 0 && u.x === targetX && u.y === targetY
         );
         if (!allyTarget) return;
-        const healAmt = skill.flatHeal ?? 26;
-        allyTarget.hp = Math.min(allyTarget.maxHp, allyTarget.hp + healAmt);
-        spawnBurst(actor, allyTarget, '#4ADE80', '#BBF7D0', true);
-        spawnFloat(allyTarget.x, allyTarget.y, `+${healAmt} PV`, '#4ADE80');
+        const healAmt = skill.flatHeal ?? 24;
+        if (skill.id === 'musa_harmonia_melody') {
+          for (const a of snapshot) {
+            if (a.faction === 'ally' && a.hp > 0 && aoeTiles.some((t) => t.x === a.x && t.y === a.y)) {
+              a.statusEffects = [
+                ...(a.statusEffects ?? []).filter((st) => st.id !== 'melody_harmony'),
+                { id: 'melody_harmony', label: 'Harmonia', kind: 'buff', turnsRemaining: 2 },
+              ];
+              spawnFloat(a.x, a.y, 'HARMONIA!', '#34D399');
+            }
+          }
+          spawnBurst(actor, actor, '#34D399', '#67E8F9', true, skill.id);
+        } else if (skill.id === 'mars_chama_da_paixao') {
+          for (const a of [snapshot.find((u) => u.id === actor.id), allyTarget]) {
+            if (!a) continue;
+            a.statusEffects = [
+              ...(a.statusEffects ?? []).filter((st) => st.id !== 'passion_crit'),
+              { id: 'passion_crit', label: 'Chama da Paixão', kind: 'buff', turnsRemaining: 2 },
+            ];
+            spawnFloat(a.x, a.y, '+30% CRÍT', '#FACC15');
+          }
+          spawnBurst(actor, allyTarget, '#EF4444', '#FACC15', true, skill.id);
+        } else {
+          allyTarget.hp = Math.min(allyTarget.maxHp, allyTarget.hp + healAmt);
+          spawnBurst(actor, allyTarget, '#4ADE80', '#BBF7D0', true, skill.id);
+          spawnFloat(allyTarget.x, allyTarget.y, `+${healAmt} PV`, '#4ADE80');
+        }
         synthAudio.playSfx('heal');
       } else {
         const targets = snapshot.filter(
@@ -877,14 +909,31 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             ? '#F97316'
             : '#FACC15';
 
+        if (skill?.id && getHeroVfx4x4Meta(skill.id)) {
+          spawnBurst(actor, { x: targetX, y: targetY }, color, '#FEF08A', Boolean(skill.aoeShape), skill.id);
+        }
+
         for (const tgt of targets) {
-          const dmg = skill
+          let dmg = skill
             ? Math.max(8, Math.round(skill.power + actor.mag * 0.72 - tgt.res * 0.48))
             : Math.max(10, Math.round(actor.atk * 1.15 - tgt.def * 0.45));
+          if (skill?.bonusVsDarkPct && (tgt.series === 'Sombra' || tgt.templateId === 'jadeite' || tgt.templateId === 'dark_specter')) {
+            dmg = Math.round(dmg * (1 + skill.bonusVsDarkPct / 100));
+          }
           tgt.hp = Math.max(0, tgt.hp - dmg);
           tgt.hitFlashTimer = 0.28;
-          spawnBurst(actor, tgt, color, '#FEF08A', Boolean(skill?.aoeShape));
+          if (!skill?.id || !getHeroVfx4x4Meta(skill.id)) {
+            spawnBurst(actor, tgt, color, '#FEF08A', Boolean(skill?.aoeShape), skill?.id);
+          }
           spawnFloat(tgt.x, tgt.y, `-${dmg}`, skill?.isSupreme ? '#FACC15' : '#FFFFFF');
+        }
+        if (skill?.mpRestoreAllies) {
+          for (const a of snapshot) {
+            if (a.faction === 'ally' && a.hp > 0) {
+              a.mp = Math.min(a.maxMp, a.mp + skill.mpRestoreAllies);
+              spawnFloat(a.x, a.y, `+${skill.mpRestoreAllies} MP`, '#38BDF8');
+            }
+          }
         }
         synthAudio.playSfx(skill?.isSupreme ? 'flash' : 'hit');
       }
@@ -1659,7 +1708,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           ctx.fillRect(bx, by, bw * ratio, 4);
         }
 
-        // Spell bursts & beams
+        // Spell bursts, beams & sliced 4×4 green-screen VFX (Sailor Mars & Musa)
         for (let i = burstsRef.current.length - 1; i >= 0; i--) {
           const b = burstsRef.current[i];
           b.life -= dt;
@@ -1668,6 +1717,37 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             continue;
           }
           const p = 1 - b.life / b.maxLife;
+          const vfxMeta = getHeroVfx4x4Meta(b.vfxSkillId);
+          if (vfxMeta) {
+            const sheet = getProcessedGreenScreenGridFrames(vfxMeta.cacheKey, vfxMeta.url, 4, 4, true);
+            const col = Math.min(3, Math.floor(p * 4));
+            const frame = sheet?.[vfxMeta.row * 4 + col];
+            if (frame) {
+              const vx =
+                vfxMeta.mode === 'projectile'
+                  ? b.sx + (b.tx - b.sx) * p
+                  : vfxMeta.mode === 'beam_line'
+                  ? (b.sx + b.tx) / 2
+                  : b.tx;
+              const vy =
+                vfxMeta.mode === 'projectile'
+                  ? b.sy + (b.ty - b.sy) * p
+                  : vfxMeta.mode === 'beam_line'
+                  ? (b.sy + b.ty) / 2
+                  : b.ty;
+              const dw = vfxMeta.size * (vfxMeta.mode === 'beam_line' ? 1.7 : 1);
+              const dh = dw * (frame.height / Math.max(1, frame.width));
+              ctx.save();
+              ctx.globalAlpha = p > 0.85 ? (1 - p) / 0.15 : 1;
+              ctx.translate(vx, vy);
+              if (vfxMeta.mode === 'beam_line') {
+                ctx.rotate(Math.atan2(b.ty - b.sy, b.tx - b.sx));
+              }
+              ctx.drawImage(frame, -dw / 2, -dh / 2, dw, dh);
+              ctx.restore();
+              continue;
+            }
+          }
           const cx = b.sx + (b.tx - b.sx) * p;
           const cy = b.sy + (b.ty - b.sy) * p;
           ctx.save();

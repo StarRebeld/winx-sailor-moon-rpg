@@ -15,6 +15,7 @@ import {
 import {
   CH4_SCENE1_ASSETS,
   CHARACTER_ASSETS,
+  HERO_VFX_4X4_GREEN_ASSETS,
   HIKAWA_TEMPLE_ASSETS,
 } from '../config/assetRegistry';
 import {
@@ -50,7 +51,23 @@ import {
   type OverworldMapId,
   type OverworldMonsterSpawn,
 } from '../game/overworldData';
+import {
+  OVERWORLD_MAX_SQUAD,
+  OVERWORLD_SQUAD_STORAGE_KEY,
+  buildOverworldHeroUnit,
+  computeOverworldEnemyDecision,
+  getHeroVfx4x4Meta,
+  getOverworldAoeTiles,
+  grantOverworldSquadXp,
+  isSkillUnlockedForLevel,
+  isSpiritOrPossessed,
+  loadOverworldProgress,
+  overworldTemplateToHeroId,
+  saveOverworldProgress,
+  type OverworldProgressMap,
+} from '../game/overworldTacticalSystem';
 import { computeProjectedTurnOrder } from '../game/tacticalCombat';
+import { getEffectiveStats } from '../game/tacticalLogic';
 import type {
   ActionMode,
   BattlePhase,
@@ -85,6 +102,15 @@ interface SpellBurst {
   color: string;
   life: number;
   maxLife: number;
+  vfxSkillId?: string;
+}
+
+interface LiveMonsterState {
+  x: number;
+  y: number;
+  dir: 'left' | 'right';
+  alerted: boolean;
+  alertTimer: number;
 }
 
 interface OverworldExplorerViewProps {
@@ -127,38 +153,7 @@ function getAoeTiles(
   targetY: number,
   skill: Skill
 ): Array<{ x: number; y: number }> {
-  const tiles: Array<{ x: number; y: number }> = [];
-  const push = (x: number, y: number) => {
-    if (x >= 0 && x < HIKAWA_GRID_COLS && y >= 0 && y < HIKAWA_GRID_ROWS) {
-      tiles.push({ x, y });
-    }
-  };
-  if (skill.aoeShape === 'square') {
-    const r = skill.aoeRadius ?? 1;
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) push(targetX + dx, targetY + dy);
-    }
-    return tiles;
-  }
-  if (skill.aoeShape === 'cross') {
-    push(targetX, targetY);
-    push(targetX - 1, targetY);
-    push(targetX + 1, targetY);
-    push(targetX, targetY - 1);
-    push(targetX, targetY + 1);
-    return tiles;
-  }
-  if (skill.aoeShape === 'line') {
-    const len = skill.aoeLength ?? 3;
-    const dxRaw = targetX - originX;
-    const dyRaw = targetY - originY;
-    const stepX = Math.abs(dxRaw) >= Math.abs(dyRaw) ? Math.sign(dxRaw || 1) : 0;
-    const stepY = stepX === 0 ? Math.sign(dyRaw || 1) : 0;
-    for (let i = 1; i <= len; i++) push(originX + stepX * i, originY + stepY * i);
-    return tiles;
-  }
-  push(targetX, targetY);
-  return tiles;
+  return getOverworldAoeTiles(originX, originY, targetX, targetY, skill, HIKAWA_GRID_COLS, HIKAWA_GRID_ROWS);
 }
 
 const MINI_CONNECTIONS: Array<[OverworldMapId, OverworldMapId]> = [
@@ -250,6 +245,34 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const [enemySpeed, setEnemySpeed] = useState<1 | 2>(1);
   const [showDangerZone, setShowDangerZone] = useState(false);
 
+  // Level-5 standardized progression for ALL 10 heroines + Pre-battle Squad Select
+  const [owProgress, setOwProgress] = useState<OverworldProgressMap>(() => loadOverworldProgress());
+  const [squadIds, setSquadIds] = useState<OverworldHeroId[]>(() => {
+    try {
+      const raw = localStorage.getItem(OVERWORLD_SQUAD_STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw) as unknown;
+        if (Array.isArray(arr)) {
+          const valid = arr.filter((x): x is OverworldHeroId =>
+            OVERWORLD_HEROES.some((h) => h.id === x)
+          );
+          if (valid.length >= 1) return valid.slice(0, OVERWORLD_MAX_SQUAD);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return ['bunny', 'bloom', 'rei', 'musa'];
+  });
+  const [pendingEncounter, setPendingEncounter] = useState<OverworldMonsterSpawn | null>(null);
+  const monsterStatesRef = useRef<Map<string, LiveMonsterState>>(new Map());
+  const pendingEncounterRef = useRef<OverworldMonsterSpawn | null>(null);
+  pendingEncounterRef.current = pendingEncounter;
+  const owProgressRef = useRef(owProgress);
+  owProgressRef.current = owProgress;
+  const squadIdsRef = useRef(squadIds);
+  squadIdsRef.current = squadIds;
+
   const playerRef = useRef<{ x: number; y: number; dir: Direction; moving: boolean }>({
     x: OVERWORLD_MAPS[mapId].defaultSpawn.x,
     y: OVERWORLD_MAPS[mapId].defaultSpawn.y,
@@ -327,12 +350,16 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     getProcessedGreenScreenGridFrames('cb_sheet2', CROWN_BASEMENT_ASSETS.sheet2Url, 4, 4);
     getProcessedGreenScreenGridFrames('hikawa_heroes', HIKAWA_TEMPLE_ASSETS.heroesSheetUrl, 4, 4, true);
     getProcessedGreenScreenGridFrames('hikawa_bosses', HIKAWA_TEMPLE_ASSETS.bossesSheetUrl, 2, 4, true);
+    getProcessedGreenScreenGridFrames('hero_vfx_mars_4x4', HERO_VFX_4X4_GREEN_ASSETS.marsVfxUrl, 4, 4, true);
+    getProcessedGreenScreenGridFrames('hero_vfx_musa_4x4', HERO_VFX_4X4_GREEN_ASSETS.musaVfxUrl, 4, 4, true);
     getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3);
+    getProcessedCh4GridFrames('ch4_flora_winx_battle', CH4_SCENE1_ASSETS.floraWinxBattleUrl, 3, 3);
+    getProcessedCh4GridFrames('ch4_sailor_v_battle', CH4_SCENE1_ASSETS.sailorVBattleUrl, 3, 3);
     getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2);
 
-    const moonSlot = CHARACTER_ASSETS.sailor_moon;
-    if (moonSlot?.spriteBundle) {
-      getProcessedCharacterAssets('sailor_moon', moonSlot.spriteBundle);
+    for (const tid of ['sailor_moon', 'sailor_mercury', 'sailor_jupiter', 'stella_winx', 'tecna_winx']) {
+      const slot = CHARACTER_ASSETS[tid];
+      if (slot?.spriteBundle) getProcessedCharacterAssets(tid, slot.spriteBundle);
     }
 
     synthAudio.setBgmMode('crown_arcade');
@@ -351,6 +378,9 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
       window.setTimeout(() => {
         playerRef.current = { x: spawnX, y: spawnY, dir: spawnDir, moving: false };
+        // Respawn all patrolling monsters whenever switching maps
+        setDefeatedMonsterIds([]);
+        monsterStatesRef.current.clear();
         setMapId(targetMap);
         try {
           localStorage.setItem(OVERWORLD_LAST_MAP_STORAGE_KEY, targetMap);
@@ -408,25 +438,41 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     [grantCoins]
   );
 
-  const startEncounter = useCallback((monster: OverworldMonsterSpawn) => {
+  const openSquadSelectForEncounter = useCallback((monster: OverworldMonsterSpawn) => {
     keysRef.current.clear();
     setActiveDialog(null);
     setShowLeaderPicker(false);
     setShowMiniMap(false);
     synthAudio.playSfx('cutin');
-    synthAudio.setBgmMode('battle');
+    setPendingEncounter(monster);
+  }, []);
 
-    const freshUnits = createOverworldEncounterUnits(monster.encounterTier);
-    setUnits(freshUnits);
-    setTurnNumber(1);
-    setPhase('player');
-    setSelectedUnitId(freshUnits[0]?.id ?? null);
-    setActionMode('move');
-    setActiveSkill(null);
-    setUndoMove(null);
-    setActiveEncounter(monster);
-    showToast(`Emboscada! ${monster.label}`);
-  }, [showToast]);
+  const startEncounter = useCallback(
+    (monster: OverworldMonsterSpawn, chosenSquad: OverworldHeroId[]) => {
+      keysRef.current.clear();
+      setActiveDialog(null);
+      setShowLeaderPicker(false);
+      setShowMiniMap(false);
+      setPendingEncounter(null);
+      synthAudio.setBgmMode('battle');
+
+      const prog = owProgressRef.current;
+      const allies = chosenSquad.map((hid, idx) =>
+        buildOverworldHeroUnit(hid, idx % 2 === 0 ? 1 : 2, Math.min(5, idx + (chosenSquad.length <= 4 ? 1 : 0)), prog)
+      );
+      const freshUnits = createOverworldEncounterUnits(monster.encounterTier, allies);
+      setUnits(freshUnits);
+      setTurnNumber(1);
+      setPhase('player');
+      setSelectedUnitId(freshUnits[0]?.id ?? null);
+      setActionMode('move');
+      setActiveSkill(null);
+      setUndoMove(null);
+      setActiveEncounter(monster);
+      showToast(`Batalha Iniciada! ${monster.label}`);
+    },
+    [showToast]
+  );
 
   // Keyboard controls for exploration + interact
   useEffect(() => {
@@ -489,11 +535,21 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       const aliveAllies = nextUnits.filter((u) => u.faction === 'ally' && u.hp > 0);
       if (aliveEnemies.length === 0) {
         const enc = encounterRef.current;
-        const reward = enc?.encounterTier === 'cloud_tower' ? 140 : 80;
+        const reward =
+          enc?.encounterTier === 'cloud_tower' ? 140 : enc?.encounterTier === 'forest' ? 80 : 50;
         grantCoins(reward);
         if (enc) {
           setDefeatedMonsterIds((prev) => (prev.includes(enc.id) ? prev : [...prev, enc.id]));
         }
+        const defeatedEnemies = nextUnits.filter((u) => u.faction === 'enemy');
+        const activeHeroIds = nextUnits
+          .filter((u) => u.faction === 'ally')
+          .map((u) => overworldTemplateToHeroId(u.templateId))
+          .filter((id): id is OverworldHeroId => id !== null);
+        const xpRes = grantOverworldSquadXp(owProgressRef.current, activeHeroIds, defeatedEnemies);
+        setOwProgress(xpRes.progress);
+        saveOverworldProgress(xpRes.progress);
+
         const totalHp = aliveAllies.reduce((s, u) => s + u.hp, 0);
         const totalMaxHp = Math.max(1, aliveAllies.reduce((s, u) => s + u.maxHp, 0));
         const totalMp = aliveAllies.reduce((s, u) => s + u.mp, 0);
@@ -503,7 +559,16 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         battleGraceRef.current = performance.now() + 1800;
         synthAudio.playSfx('victory');
         setActiveEncounter(null);
-        showToast(`Vitória! +${reward} Moedas Estelares`);
+        if (xpRes.levelUps.length > 0) {
+          const unlocked = xpRes.levelUps.flatMap((lu) => lu.unlockedSkills);
+          showToast(
+            unlocked.length > 0
+              ? `Vitória! +${xpRes.xpPerHero} XP · Nova magia: ${unlocked[0]}!`
+              : `Vitória! +${xpRes.xpPerHero} XP · Subiu para Nv. ${xpRes.levelUps[0].newLevel}!`
+          );
+        } else {
+          showToast(`Vitória! +${reward} 🪙 · +${xpRes.xpPerHero} XP`);
+        }
         return true;
       }
       if (aliveAllies.length === 0) {
@@ -528,77 +593,77 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     setUndoMove(null);
 
     const delayMs = enemySpeed === 2 ? 220 : 420;
-    let working = unitsRef.current.map((u) => ({ ...u }));
+    let working = unitsRef.current.map((u) => ({
+      ...u,
+      statusEffects: u.statusEffects ? u.statusEffects.map((s) => ({ ...s })) : undefined,
+    }));
+
+    // Tick Burn DoT on enemies at start of enemy turn
+    for (const u of working) {
+      if (u.faction === 'enemy' && u.hp > 0 && u.statusEffects?.some((s) => s.id === 'burn')) {
+        const burnDmg = Math.max(8, Math.round(u.maxHp * 0.1));
+        u.hp = Math.max(0, u.hp - burnDmg);
+        const bp = gridToScreen(u.x, u.y);
+        pushFloat(bp.x, bp.y - 52, `-${burnDmg} QUEIM`, '#FB923C');
+      }
+    }
+    setUnits(working.map((u) => ({ ...u })));
+    if (checkBattleEnd(working)) {
+      enemyTurnRunningRef.current = false;
+      return;
+    }
 
     const enemyIds = working.filter((u) => u.faction === 'enemy' && u.hp > 0).map((u) => u.id);
     for (const eid of enemyIds) {
       if (!encounterRef.current) break;
       const enemy = working.find((u) => u.id === eid && u.hp > 0);
       if (!enemy) continue;
-      const allies = working.filter((u) => u.faction === 'ally' && u.hp > 0);
-      if (allies.length === 0) break;
 
-      let nearest = allies[0];
-      let bestDist = manhattan(enemy.x, enemy.y, nearest.x, nearest.y);
-      for (const a of allies) {
-        const d = manhattan(enemy.x, enemy.y, a.x, a.y);
-        if (d < bestDist) {
-          bestDist = d;
-          nearest = a;
-        }
-      }
-
-      if (bestDist > 1) {
-        let bestX = enemy.x;
-        let bestY = enemy.y;
-        let minAfter = bestDist;
-        for (let gy = 0; gy < HIKAWA_GRID_ROWS; gy++) {
-          for (let gx = 0; gx < HIKAWA_GRID_COLS; gx++) {
-            const stepDist = manhattan(enemy.x, enemy.y, gx, gy);
-            if (stepDist > enemy.mov) continue;
-            if (working.some((u) => u.hp > 0 && u.id !== eid && u.x === gx && u.y === gy)) continue;
-            const after = manhattan(gx, gy, nearest.x, nearest.y);
-            if (after < minAfter) {
-              minAfter = after;
-              bestX = gx;
-              bestY = gy;
-            }
-          }
-        }
-        enemy.x = bestX;
-        enemy.y = bestY;
-        enemy.renderX = bestX;
-        enemy.renderY = bestY;
+      const decision = computeOverworldEnemyDecision(enemy, working, HIKAWA_GRID_COLS, HIKAWA_GRID_ROWS);
+      if (decision.moveX !== enemy.x || decision.moveY !== enemy.y) {
+        enemy.direction = decision.moveX < enemy.x ? 'left' : decision.moveX > enemy.x ? 'right' : enemy.direction;
+        enemy.x = decision.moveX;
+        enemy.y = decision.moveY;
+        enemy.renderX = decision.moveX;
+        enemy.renderY = decision.moveY;
         setUnits(working.map((u) => ({ ...u })));
         await new Promise((r) => setTimeout(r, delayMs));
       }
 
-      const distNow = manhattan(enemy.x, enemy.y, nearest.x, nearest.y);
-      const useSkill =
-        enemy.skills.find((s) => enemy.mp >= s.mpCost && distNow >= s.minRange && distNow <= s.maxRange) ??
-        null;
-      if (useSkill || distNow <= 2) {
-        const dmg = Math.max(
-          8,
-          useSkill
-            ? Math.min(22, Math.round(useSkill.power + enemy.mag * 0.4 - nearest.res * 0.45))
-            : Math.round(enemy.atk * 0.9 - nearest.def * 0.35)
+      const tgt = decision.targetId ? working.find((u) => u.id === decision.targetId && u.hp > 0) : null;
+      if (tgt) {
+        const useSkill = decision.skill;
+        const aoeTiles = useSkill
+          ? getAoeTiles(enemy.x, enemy.y, tgt.x, tgt.y, useSkill)
+          : [{ x: tgt.x, y: tgt.y }];
+        const hitAllies = working.filter(
+          (u) => u.faction === 'ally' && u.hp > 0 && aoeTiles.some((t) => t.x === u.x && t.y === u.y)
         );
+        const effAtk = getEffectiveStats(enemy);
+        for (const a of hitAllies) {
+          const effDef = getEffectiveStats(a);
+          const dmg = Math.max(
+            7,
+            useSkill
+              ? Math.min(24, Math.round(useSkill.power + effAtk.mag * 0.42 - effDef.res * 0.45))
+              : Math.round(effAtk.atk * 0.92 - effDef.def * 0.38)
+          );
+          a.hp = Math.max(0, a.hp - dmg);
+          a.hitFlashTimer = 0.24;
+          const sp = gridToScreen(enemy.x, enemy.y);
+          const tp = gridToScreen(a.x, a.y);
+          burstsRef.current.push({
+            sx: sp.x,
+            sy: sp.y - 30,
+            tx: tp.x,
+            ty: tp.y - 30,
+            color: '#C084FC',
+            life: 0,
+            maxLife: 0.34,
+          });
+          pushFloat(tp.x, tp.y - 54, `-${dmg}`, '#FB7185');
+        }
         if (useSkill) enemy.mp = Math.max(0, enemy.mp - useSkill.mpCost);
-        nearest.hp = Math.max(0, nearest.hp - dmg);
-        nearest.hitFlashTimer = 0.24;
-        const sp = gridToScreen(enemy.x, enemy.y);
-        const tp = gridToScreen(nearest.x, nearest.y);
-        burstsRef.current.push({
-          sx: sp.x,
-          sy: sp.y - 30,
-          tx: tp.x,
-          ty: tp.y - 30,
-          color: '#C084FC',
-          life: 0,
-          maxLife: 0.34,
-        });
-        pushFloat(tp.x, tp.y - 54, `-${dmg}`, '#FB7185');
         synthAudio.playSfx('hit');
         setUnits(working.map((u) => ({ ...u })));
         await new Promise((r) => setTimeout(r, delayMs));
@@ -606,11 +671,26 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     }
 
     if (!checkBattleEnd(working)) {
-      working = working.map((u) =>
-        u.faction === 'ally' && u.hp > 0
-          ? { ...u, hasMoved: false, hasActed: false, mp: Math.min(u.maxMp, u.mp + 8) }
-          : { ...u, hasMoved: false, hasActed: false }
-      );
+      working = working.map((u) => {
+        if (u.hp <= 0) return u;
+        const tickedStatuses = u.statusEffects
+          ?.map((s) => ({ ...s, turnsRemaining: s.turnsRemaining - 1 }))
+          .filter((s) => s.turnsRemaining > 0);
+        return u.faction === 'ally'
+          ? {
+              ...u,
+              hasMoved: false,
+              hasActed: false,
+              mp: Math.min(u.maxMp, u.mp + 8),
+              statusEffects: tickedStatuses,
+            }
+          : {
+              ...u,
+              hasMoved: false,
+              hasActed: false,
+              statusEffects: tickedStatuses,
+            };
+      });
       setUnits(working);
       setTurnNumber((n) => n + 1);
       setPhase('player');
@@ -623,56 +703,166 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
   const executeSkillOrAttack = useCallback(
     (actor: Unit, targetX: number, targetY: number, skill: Skill | null) => {
-      const next = units.map((u) => ({ ...u }));
+      const next = units.map((u) => ({
+        ...u,
+        statusEffects: u.statusEffects ? u.statusEffects.map((s) => ({ ...s })) : undefined,
+      }));
       const liveActor = next.find((u) => u.id === actor.id && u.hp > 0);
       if (!liveActor) return;
-      if (skill && liveActor.mp < skill.mpCost) return;
+      if (skill && (!isSkillUnlockedForLevel(skill, liveActor.level ?? 99) || liveActor.mp < skill.mpCost)) {
+        return;
+      }
 
       const sp = gridToScreen(liveActor.x, liveActor.y);
+      const aoeTiles = skill
+        ? getAoeTiles(liveActor.x, liveActor.y, targetX, targetY, skill)
+        : [{ x: targetX, y: targetY }];
 
       if (skill?.type === 'heal') {
         const tgt = next.find((u) => u.faction === 'ally' && u.hp > 0 && u.x === targetX && u.y === targetY);
         if (!tgt) return;
-        const heal = skill.flatHeal ?? 28;
-        tgt.hp = Math.min(tgt.maxHp, tgt.hp + heal);
-        const tp = gridToScreen(tgt.x, tgt.y);
-        pushFloat(tp.x, tp.y - 52, `+${heal}`, '#4ADE80');
-        burstsRef.current.push({
-          sx: sp.x,
-          sy: sp.y - 30,
-          tx: tp.x,
-          ty: tp.y - 30,
-          color: '#4ADE80',
-          life: 0,
-          maxLife: 0.36,
-        });
-        synthAudio.playSfx('heal');
-      } else {
-        const tiles = skill ? getAoeTiles(liveActor.x, liveActor.y, targetX, targetY, skill) : [{ x: targetX, y: targetY }];
-        const hitEnemies = next.filter(
-          (u) => u.faction === 'enemy' && u.hp > 0 && tiles.some((tile) => tile.x === u.x && tile.y === u.y)
-        );
-        if (hitEnemies.length === 0) return;
-        for (const tgt of hitEnemies) {
-          const dmg = Math.max(
-            12,
-            skill
-              ? Math.round(skill.power + liveActor.mag * 0.72 - tgt.res * 0.42)
-              : Math.round(liveActor.atk + 10 - tgt.def * 0.35)
-          );
-          tgt.hp = Math.max(0, tgt.hp - dmg);
-          tgt.hitFlashTimer = 0.25;
+        if (skill.id === 'musa_harmonia_melody') {
+          for (const a of next) {
+            if (a.faction === 'ally' && a.hp > 0 && aoeTiles.some((t) => t.x === a.x && t.y === a.y)) {
+              a.statusEffects = [
+                ...(a.statusEffects ?? []).filter((s) => s.id !== 'melody_harmony'),
+                { id: 'melody_harmony', label: 'Harmonia', kind: 'buff', turnsRemaining: 2 },
+              ];
+              const tp = gridToScreen(a.x, a.y);
+              pushFloat(tp.x, tp.y - 54, '+20% ATQ +1 MOV', '#34D399');
+            }
+          }
+          burstsRef.current.push({
+            sx: sp.x,
+            sy: sp.y - 30,
+            tx: sp.x,
+            ty: sp.y - 30,
+            color: '#34D399',
+            life: 0,
+            maxLife: getHeroVfx4x4Meta(skill.id)?.duration ?? 0.65,
+            vfxSkillId: skill.id,
+          });
+        } else if (skill.id === 'mars_chama_da_paixao') {
+          for (const a of [liveActor, tgt]) {
+            a.statusEffects = [
+              ...(a.statusEffects ?? []).filter((s) => s.id !== 'passion_crit'),
+              { id: 'passion_crit', label: 'Chama da Paixão', kind: 'buff', turnsRemaining: 2 },
+            ];
+            const tp = gridToScreen(a.x, a.y);
+            pushFloat(tp.x, tp.y - 56, '+30% CRÍT +20%', '#FACC15');
+          }
           const tp = gridToScreen(tgt.x, tgt.y);
-          pushFloat(tp.x, tp.y - 56, `-${dmg}`, skill?.isSupreme ? '#FACC15' : '#FDE68A');
           burstsRef.current.push({
             sx: sp.x,
             sy: sp.y - 30,
             tx: tp.x,
             ty: tp.y - 30,
-            color: liveActor.templateId === 'sailor_mars' ? '#FB923C' : '#F472B6',
+            color: '#EF4444',
             life: 0,
-            maxLife: 0.38,
+            maxLife: getHeroVfx4x4Meta(skill.id)?.duration ?? 0.65,
+            vfxSkillId: skill.id,
           });
+        } else {
+          const heal = skill.flatHeal ?? 28;
+          tgt.hp = Math.min(tgt.maxHp, tgt.hp + heal);
+          const tp = gridToScreen(tgt.x, tgt.y);
+          pushFloat(tp.x, tp.y - 52, `+${heal}`, '#4ADE80');
+          burstsRef.current.push({
+            sx: sp.x,
+            sy: sp.y - 30,
+            tx: tp.x,
+            ty: tp.y - 30,
+            color: '#4ADE80',
+            life: 0,
+            maxLife: 0.36,
+          });
+        }
+        synthAudio.playSfx('heal');
+      } else {
+        const hitEnemies = next.filter(
+          (u) => u.faction === 'enemy' && u.hp > 0 && aoeTiles.some((tile) => tile.x === u.x && tile.y === u.y)
+        );
+        if (hitEnemies.length === 0) return;
+
+        const vfxMeta = getHeroVfx4x4Meta(skill?.id);
+        const effActor = getEffectiveStats(liveActor);
+        const hasPassion = Boolean(liveActor.statusEffects?.some((s) => s.id === 'passion_crit'));
+
+        if (vfxMeta && skill) {
+          const tCenter = gridToScreen(targetX, targetY);
+          burstsRef.current.push({
+            sx: sp.x,
+            sy: sp.y - 30,
+            tx: tCenter.x,
+            ty: tCenter.y - 30,
+            color: vfxMeta.glowColor,
+            life: 0,
+            maxLife: vfxMeta.duration,
+            vfxSkillId: skill.id,
+          });
+        }
+
+        for (const tgt of hitEnemies) {
+          const effTgt = getEffectiveStats(tgt);
+          let resUsed = effTgt.res;
+          if (skill?.id === 'mars_mandalas_ardentes') {
+            resUsed = Math.round(resUsed * 0.8);
+          }
+          let dmg = Math.max(
+            12,
+            skill
+              ? Math.round(skill.power + effActor.mag * 0.72 - resUsed * 0.42)
+              : Math.round(effActor.atk + 10 - effTgt.def * 0.35)
+          );
+          if (skill?.bonusVsDarkPct && isSpiritOrPossessed(tgt)) {
+            dmg = Math.round(dmg * (1 + skill.bonusVsDarkPct / 100));
+          }
+          if (hasPassion && (!skill || skill.iconKey === 'flame' || skill.iconKey === 'sun')) {
+            dmg = Math.round(dmg * 1.2);
+          }
+          const isCrit = Math.random() < (hasPassion ? 0.42 : 0.12);
+          if (isCrit) dmg = Math.round(dmg * 1.35);
+
+          tgt.hp = Math.max(0, tgt.hp - dmg);
+          tgt.hitFlashTimer = 0.25;
+          if (skill?.statusEffect && tgt.hp > 0) {
+            tgt.statusEffects = [
+              ...(tgt.statusEffects ?? []).filter((s) => s.id !== skill.statusEffect!.id),
+              {
+                id: skill.statusEffect.id,
+                label: skill.statusEffect.label,
+                kind: skill.statusEffect.kind,
+                turnsRemaining: skill.statusEffect.turns,
+              },
+            ];
+          }
+          const tp = gridToScreen(tgt.x, tgt.y);
+          pushFloat(
+            tp.x,
+            tp.y - 56,
+            isCrit ? `CRÍT -${dmg}!` : `-${dmg}`,
+            isCrit || skill?.isSupreme ? '#FACC15' : '#FDE68A'
+          );
+          if (!vfxMeta) {
+            burstsRef.current.push({
+              sx: sp.x,
+              sy: sp.y - 30,
+              tx: tp.x,
+              ty: tp.y - 30,
+              color: liveActor.templateId === 'sailor_mars' ? '#FB923C' : '#F472B6',
+              life: 0,
+              maxLife: 0.38,
+            });
+          }
+        }
+        if (skill?.mpRestoreAllies) {
+          for (const a of next) {
+            if (a.faction === 'ally' && a.hp > 0) {
+              a.mp = Math.min(a.maxMp, a.mp + skill.mpRestoreAllies);
+              const ap = gridToScreen(a.x, a.y);
+              pushFloat(ap.x, ap.y - 44, `+${skill.mpRestoreAllies} MP`, '#22D3EE');
+            }
+          }
         }
         synthAudio.playSfx(skill?.isSupreme ? 'victory' : 'hit');
       }
@@ -818,6 +1008,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       const hikawaHeroes = getProcessedGreenScreenGridFrames('hikawa_heroes', HIKAWA_TEMPLE_ASSETS.heroesSheetUrl, 4, 4, true);
       const hikawaBosses = getProcessedGreenScreenGridFrames('hikawa_bosses', HIKAWA_TEMPLE_ASSETS.bossesSheetUrl, 2, 4, true);
       const bloomWinxFrames = getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3);
+      const floraWinxFrames = getProcessedCh4GridFrames('ch4_flora_winx_battle', CH4_SCENE1_ASSETS.floraWinxBattleUrl, 3, 3);
+      const sailorVFrames = getProcessedCh4GridFrames('ch4_sailor_v_battle', CH4_SCENE1_ASSETS.sailorVBattleUrl, 3, 3);
       const specterFrames = getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2);
 
       const drawSpriteAt = (
@@ -952,7 +1144,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
         // Update player movement unless modal/dialog open
         const p = playerRef.current;
-        const canMove = !activeDialogRef.current && !showLeaderRef.current && !showMiniMapRef.current;
+        const canMove =
+          !activeDialogRef.current &&
+          !showLeaderRef.current &&
+          !showMiniMapRef.current &&
+          !pendingEncounterRef.current;
         if (canMove) {
           const keys = keysRef.current;
           let vx = 0;
@@ -1017,10 +1213,50 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           draw: () => drawSpriteAt(leaderFrame, p.x, p.y, 76, leaderFlip, `${hero.accentColor}88`, leaderBob),
         });
 
-        // Patrolling monsters (Dark Forest & Cloud Tower)
+        // Patrolling monsters with vision radius, "!" alert badge, active chase AI, and contact Squad Select
         for (const m of map.monsters) {
           if (defeatedRef.current.includes(m.id)) continue;
-          const mp = computePatrolPosition(m, t);
+          const patrolPos = computePatrolPosition(m, t);
+          let st = monsterStatesRef.current.get(m.id);
+          if (!st) {
+            st = { x: patrolPos.x, y: patrolPos.y, dir: patrolPos.dir, alerted: false, alertTimer: 0 };
+            monsterStatesRef.current.set(m.id, st);
+          }
+
+          const sight = m.sightRadius ?? 195;
+          const distToLeader = Math.hypot(p.x - st.x, p.y - st.y);
+          if (canMove && now > battleGraceRef.current && distToLeader <= sight) {
+            if (!st.alerted) {
+              st.alerted = true;
+              st.alertTimer = 0.85;
+            }
+            const dx = p.x - st.x;
+            const dy = p.y - st.y;
+            const d = Math.max(1, Math.hypot(dx, dy));
+            const chaseSpd = m.chaseSpeed ?? 112;
+            const slid = clampAndSlideMovement(
+              map,
+              st.x,
+              st.y,
+              (dx / d) * chaseSpd * dt,
+              (dy / d) * chaseSpd * dt
+            );
+            st.x = slid.x;
+            st.y = slid.y;
+            st.dir = dx < 0 ? 'left' : 'right';
+          } else {
+            st.alerted = false;
+            st.x += (patrolPos.x - st.x) * Math.min(1, dt * 4);
+            st.y += (patrolPos.y - st.y) * Math.min(1, dt * 4);
+            st.dir = patrolPos.dir;
+          }
+          if (st.alertTimer > 0) st.alertTimer = Math.max(0, st.alertTimer - dt);
+
+          const drawX = st.x;
+          const drawY = st.y;
+          const drawDir = st.dir;
+          const isAlerted = st.alerted;
+
           let mFrame: HTMLCanvasElement | null | undefined = null;
           let mh = 72;
           if (m.kind === 'dark_specter') {
@@ -1034,22 +1270,50 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             mh = 82;
           }
           drawList.push({
-            y: mp.y,
-            draw: () =>
+            y: drawY,
+            draw: () => {
+              // Subtle danger vision ring when leader approaches
+              if (isAlerted) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(244, 63, 94, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(drawX, drawY, 44, 15, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
               drawSpriteAt(
                 mFrame,
-                mp.x,
-                mp.y,
+                drawX,
+                drawY,
                 mh,
-                mp.dir === 'left',
-                'rgba(168, 85, 247, 0.65)',
-                Math.sin(t * 4 + m.phaseOffset) * 2
-              ),
+                drawDir === 'left',
+                isAlerted ? 'rgba(244, 63, 94, 0.85)' : 'rgba(168, 85, 247, 0.65)',
+                Math.sin(t * (isAlerted ? 8 : 4) + m.phaseOffset) * 2
+              );
+              if (isAlerted) {
+                ctx.save();
+                const popY = drawY - mh - 14 - Math.abs(Math.sin(t * 10)) * 5;
+                ctx.fillStyle = '#EF4444';
+                ctx.beginPath();
+                ctx.arc(drawX, popY, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#FEF08A';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = '900 16px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('!', drawX, popY + 1);
+                ctx.restore();
+              }
+            },
           });
 
-          // Contact triggers 10×6 tactical battle!
-          if (canMove && now > battleGraceRef.current && Math.hypot(p.x - mp.x, p.y - mp.y) < 42) {
-            startEncounter(m);
+          // Contact opens pre-battle Squad Select screen!
+          if (canMove && now > battleGraceRef.current && Math.hypot(p.x - drawX, p.y - drawY) < 42) {
+            openSquadSelectForEncounter(m);
           }
         }
 
@@ -1141,9 +1405,21 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           } else if (u.templateId === 'bloom_winx') {
             frame = bloomWinxFrames?.[u.animTimer > 0 ? 5 : 0];
             flip = u.direction === 'left';
-          } else if (u.templateId === 'sailor_moon') {
-            const slot = CHARACTER_ASSETS.sailor_moon;
-            const proc = slot?.spriteBundle ? getProcessedCharacterAssets('sailor_moon', slot.spriteBundle) : null;
+          } else if (u.templateId === 'flora_winx') {
+            frame = floraWinxFrames?.[u.animTimer > 0 ? 5 : 0];
+            flip = u.direction === 'left';
+          } else if (u.templateId === 'sailor_v' || u.templateId === 'sailor_venus') {
+            frame = sailorVFrames?.[u.animTimer > 0 ? 5 : 0];
+            flip = u.direction === 'left';
+          } else if (
+            u.templateId === 'sailor_moon' ||
+            u.templateId === 'sailor_mercury' ||
+            u.templateId === 'sailor_jupiter' ||
+            u.templateId === 'stella_winx' ||
+            u.templateId === 'tecna_winx'
+          ) {
+            const slot = CHARACTER_ASSETS[u.templateId];
+            const proc = slot?.spriteBundle ? getProcessedCharacterAssets(u.templateId, slot.spriteBundle) : null;
             if (proc) {
               const r = resolveCharacterFrame(proc, u.animTimer > 0 ? 'cast' : 'idle', u.direction, t);
               frame = r.canvas;
@@ -1175,11 +1451,42 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp))), 4);
         }
 
-        // Spell bursts & floating damage numbers
+        // Spell bursts & sliced 4×4 green-screen VFX (Sailor Mars & Musa Magic Winx)
         burstsRef.current = burstsRef.current.filter((b) => {
           b.life += dt;
           if (b.life >= b.maxLife) return false;
           const p = b.life / b.maxLife;
+          const vfxMeta = getHeroVfx4x4Meta(b.vfxSkillId);
+          if (vfxMeta) {
+            const sheet = getProcessedGreenScreenGridFrames(vfxMeta.cacheKey, vfxMeta.url, 4, 4, true);
+            const col = Math.min(3, Math.floor(p * 4));
+            const frame = sheet?.[vfxMeta.row * 4 + col];
+            if (frame) {
+              const vx =
+                vfxMeta.mode === 'projectile'
+                  ? b.sx + (b.tx - b.sx) * p
+                  : vfxMeta.mode === 'beam_line'
+                  ? (b.sx + b.tx) / 2
+                  : b.tx;
+              const vy =
+                vfxMeta.mode === 'projectile'
+                  ? b.sy + (b.ty - b.sy) * p
+                  : vfxMeta.mode === 'beam_line'
+                  ? (b.sy + b.ty) / 2
+                  : b.ty;
+              const dw = vfxMeta.size * (vfxMeta.mode === 'beam_line' ? 1.7 : 1);
+              const dh = dw * (frame.height / Math.max(1, frame.width));
+              ctx.save();
+              ctx.globalAlpha = p > 0.85 ? (1 - p) / 0.15 : 1;
+              ctx.translate(vx, vy);
+              if (vfxMeta.mode === 'beam_line') {
+                ctx.rotate(Math.atan2(b.ty - b.sy, b.tx - b.sx));
+              }
+              ctx.drawImage(frame, -dw / 2, -dh / 2, dw, dh);
+              ctx.restore();
+              return true;
+            }
+          }
           const cx = b.sx + (b.tx - b.sx) * p;
           const cy = b.sy + (b.ty - b.sy) * p;
           ctx.save();
@@ -1218,7 +1525,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [assetTick, startEncounter, warpToMap]);
+  }, [assetTick, openSquadSelectForEncounter, warpToMap]);
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#050816] select-none">
@@ -1565,7 +1872,121 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         </div>
       )}
 
-      {/* Standard shared TacticalHud for Forest / Cloud Tower 10×6 encounters */}
+      {/* Pre-Battle Squad Select Modal (choose up to 5 of the 10 heroines) */}
+      {pendingEncounter && !activeEncounter && (
+        <div className="absolute inset-0 z-40 bg-[#050816]/85 backdrop-blur-sm flex items-center justify-center p-3">
+          <div className="w-full max-w-[780px] max-h-[90vh] flex flex-col rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B] p-4 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
+              <div>
+                <div className="text-[11px] font-black uppercase tracking-widest text-rose-300">
+                  Encontro: {pendingEncounter.label}
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-amber-100">
+                  Selecione sua Equipe ({squadIds.length}/{OVERWORLD_MAX_SQUAD} Heroínas)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  battleGraceRef.current = performance.now() + 1800;
+                  setPendingEncounter(null);
+                }}
+                className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+              >
+                Recuar
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {OVERWORLD_HEROES.map((h) => {
+                const selected = squadIds.includes(h.id);
+                const prog = owProgress[h.id];
+                const previewUnit = buildOverworldHeroUnit(h.id, 0, 0, owProgress, 'sq');
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => {
+                      setSquadIds((prev) => {
+                        let next: OverworldHeroId[];
+                        if (prev.includes(h.id)) {
+                          next = prev.length > 1 ? prev.filter((id) => id !== h.id) : prev;
+                        } else if (prev.length < OVERWORLD_MAX_SQUAD) {
+                          next = [...prev, h.id];
+                        } else {
+                          showToast(`Máximo de ${OVERWORLD_MAX_SQUAD} heroínas por batalha!`);
+                          return prev;
+                        }
+                        try {
+                          localStorage.setItem(OVERWORLD_SQUAD_STORAGE_KEY, JSON.stringify(next));
+                        } catch {
+                          // ignore
+                        }
+                        synthAudio.playSfx('select');
+                        return next;
+                      });
+                    }}
+                    className={`rounded-xl border-2 p-2.5 text-left transition cursor-pointer ${
+                      selected
+                        ? 'bg-[#1D2B63] border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.3)]'
+                        : 'bg-[#101634] border-slate-700/70 hover:border-purple-300/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-3 h-3 rounded-full shrink-0"
+                          style={{ backgroundColor: h.accentColor }}
+                        />
+                        <span className="text-xs sm:text-sm font-black text-white truncate">
+                          {previewUnit.name}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-black px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-300/50 shrink-0">
+                        Nv. {prog.level}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-3 text-[11px] font-bold text-slate-200">
+                      <span className="text-emerald-300">HP {previewUnit.maxHp}</span>
+                      <span className="text-sky-300">MP {previewUnit.maxMp}</span>
+                      <span className="text-purple-200">XP {prog.xp}/100</span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {previewUnit.skills.slice(0, 4).map((s) => {
+                        const ok = isSkillUnlockedForLevel(s, prog.level);
+                        return (
+                          <span
+                            key={s.id}
+                            className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                              ok
+                                ? 'bg-purple-900/60 border-purple-400/60 text-purple-100 font-semibold'
+                                : 'bg-slate-900/80 border-slate-700 text-slate-400'
+                            }`}
+                          >
+                            {ok ? s.name : `🔒 Nv.${s.unlockLevel}`}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-slate-700/70 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => startEncounter(pendingEncounter, squadIds)}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs sm:text-sm font-black shadow-xl cursor-pointer"
+              >
+                Iniciar Batalha 10×6 ▸
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Standard shared TacticalHud for Park / Forest / Cloud Tower 10×6 encounters */}
       {activeEncounter && (
         <TacticalHud
           turnNumber={turnNumber}

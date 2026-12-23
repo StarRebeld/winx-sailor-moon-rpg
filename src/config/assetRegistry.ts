@@ -427,6 +427,16 @@ export const HIKAWA_TEMPLE_ASSETS = {
 } as const;
 
 /**
+ * Folhas oficiais 4×4 de efeitos visuais (VFX) em fundo verde (#00FF00):
+ * - marsVfxUrl: R0 Akuryo Taisan, R1 Mandalas Ardentes, R2 Chama da Paixão, R3 Serpente de Fogo de Marte
+ * - musaVfxUrl: R0 Onda Sonora Cortante, R1 Harmonia de Melody, R2 Dissonância Ensurdecedora, R3 Crescendo Sinfônico
+ */
+export const HERO_VFX_4X4_GREEN_ASSETS = {
+  marsVfxUrl: './assets/aistudio/image_d37da456.png',
+  musaVfxUrl: './assets/aistudio/image_4dd96f70.png',
+} as const;
+
+/**
  * Os 8 cenários oficiais em 16:9 (perspectiva ortogonal reta) do Overworld conectado:
  * Hub de Tóquio ↔ Parque/Portal ↔ Praça de Magix ↔ Alfea / Fonte Rubra / Floresta Negra ↔ Torre Nebulosa.
  */
@@ -439,6 +449,16 @@ export const OVERWORLD_MAP_ASSETS = {
   bg_floresta_negra: './assets/aistudio/image__11__08f610d1.jpg',
   bg_torre_nebulosa: './assets/aistudio/image__12__22f35091.jpg',
   bg_templo_hikawa: HIKAWA_TEMPLE_ASSETS.bgUrl,
+} as const;
+
+/**
+ * Folhas oficiais em fundo verde (#00FF00) de Alfea e Fonte Rubra:
+ * - alfeaStaffSheetUrl (2×4): R0 Diretora Faragonda, R1 Inspetora Griselda
+ * - specialistsSheetUrl (4×3): R0 Sky, R1 Brandon, R2 Timmy, R3 Riven
+ */
+export const ALFEA_SPECIALISTS_ASSETS = {
+  alfeaStaffSheetUrl: './assets/aistudio/image_20641557-ae5d-418f-8369-2030f62f4186_980fc53a.jpg',
+  specialistsSheetUrl: './assets/aistudio/image_f7d7739c-f88b-482f-808f-fe5caff4b5fb_aa5c4813.jpg',
 } as const;
 
 /**
@@ -1414,6 +1434,102 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       accent: '#E879F9',
     },
     archetype: 'boss',
+  },
+  faragonda: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#4F46E5',
+      secondary: '#C4B5FD',
+      hair: '#BAE6FD',
+      skin: '#FDE4D2',
+      aura: '#FDE047',
+      accent: '#A78BFA',
+    },
+    archetype: 'fairy',
+  },
+  griselda: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#0F766E',
+      secondary: '#115E59',
+      hair: '#5C4033',
+      skin: '#FDE4D2',
+      aura: '#2DD4BF',
+      accent: '#5EEAD4',
+    },
+    archetype: 'guardian',
+  },
+  sky: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#2563EB',
+      secondary: '#38BDF8',
+      hair: '#FACC15',
+      skin: '#FDE4D2',
+      aura: '#7DD3FC',
+      accent: '#E0F2FE',
+    },
+    archetype: 'guardian',
+  },
+  brandon: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#0F766E',
+      secondary: '#1E3A8A',
+      hair: '#78350F',
+      skin: '#F5CBA7',
+      aura: '#34D399',
+      accent: '#6EE7B7',
+    },
+    archetype: 'guardian',
+  },
+  timmy: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#0284C7',
+      secondary: '#1E293B',
+      hair: '#EA580C',
+      skin: '#FDE4D2',
+      aura: '#38BDF8',
+      accent: '#FACC15',
+    },
+    archetype: 'sentinel',
+  },
+  riven: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#9333EA',
+      secondary: '#3B0764',
+      hair: '#86198F',
+      skin: '#FDE4D2',
+      aura: '#E879F9',
+      accent: '#C084FC',
+    },
+    archetype: 'guardian',
   },
   mamoru_civil: {
     portraitUrl: null,
