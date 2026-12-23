@@ -1,3 +1,26 @@
+import {
+  DEFAULT_DIFFICULTY,
+  DIFFICULTY_META,
+  ENEMY_MP_REGEN_PER_TURN,
+  classifyEnemyAiClass,
+  computeMageFlyerSpacingBonus,
+  computeMageTargetPriorityBonus,
+  computeTankInterceptBonus,
+  getTargetFocusPenalty,
+  isBossAiUnit,
+  isSquareOrCrossAoe,
+  isTargetAllowedUnderAntiFocus,
+  normalizeDifficulty,
+  shouldBossCastAoe,
+  shouldBossUseSupreme,
+  type EnemyTurnContext,
+} from './enemyAi';
+import {
+  getArtifactCritBonusPct,
+  getArtifactHealMultiplier,
+  getArtifactMagDmgMultiplier,
+  getArtifactMpRegenBonus,
+} from './artifacts';
 import type {
   Faction,
   GridPoint,
@@ -7,7 +30,7 @@ import type {
   Unit,
 } from './types';
 
-export const MP_REGEN_PER_TURN = 10;
+export const MP_REGEN_PER_TURN = ENEMY_MP_REGEN_PER_TURN;
 
 export function manhattanDistance(a: GridPoint, b: GridPoint): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -550,8 +573,9 @@ export function calculateMeleeDamage(
   const variance = useRng ? 0.88 + roll() * 0.26 : 1;
   const raw = Math.max(4, Math.round(baseRaw * variance));
   const critBonus = Math.max(0, (attacker.basicAttackCritBonusPct ?? 0) / 100);
+  const artCrit = getArtifactCritBonusPct(attacker.equippedArtifactId) / 100;
   const isCrit = useRng
-    ? roll() < Math.min(0.75, 0.12 + Math.max(0, aStats.spd - dStats.spd) * 0.035 + critBonus)
+    ? roll() < Math.min(0.85, 0.12 + Math.max(0, aStats.spd - dStats.spd) * 0.035 + critBonus + artCrit)
     : aStats.spd - dStats.spd >= 6;
   const critDamage = isCrit ? Math.round(raw * 1.4) : raw;
   const mitigated = hasFirewallHex(defender)
@@ -572,11 +596,14 @@ export function calculateSkillDamage(
 ): { amount: number; isCrit: boolean } {
   const cStats = getEffectiveStats(caster);
   if (skill.type === 'heal') {
-    const healAmount =
+    const rawHeal =
       skill.flatHeal !== undefined
         ? skill.flatHeal
         : Math.round(cStats.mag * 0.8 + skill.power);
-    return { amount: healAmount, isCrit: false };
+    return {
+      amount: Math.round(rawHeal * getArtifactHealMultiplier(caster.equippedArtifactId)),
+      isCrit: false,
+    };
   }
 
   const tStats = getEffectiveStats(target);
@@ -590,16 +617,21 @@ export function calculateSkillDamage(
   const offenseStat = skill.hybridScale
     ? Math.round((cStats.atk + cStats.mag) * 0.65)
     : cStats.mag;
-  const baseRaw = Math.max(6, offenseStat + skill.power - (effectiveDef + terrainBonus));
+  const magMult = getArtifactMagDmgMultiplier(caster.equippedArtifactId);
+  const baseRaw = Math.max(
+    6,
+    Math.round((offenseStat + skill.power - (effectiveDef + terrainBonus)) * magMult)
+  );
   const useRng = Boolean(options?.useRng);
   const roll = options?.rng ?? Math.random;
   const variance = useRng ? 0.9 + roll() * 0.24 : 1;
   const raw = Math.max(6, Math.round(baseRaw * variance));
   const critBonus = Math.max(0, (skill.critBonusPct ?? 0) / 100);
+  const artCrit = getArtifactCritBonusPct(caster.equippedArtifactId) / 100;
   const isCrit =
     skill.isSupreme ||
     (useRng
-      ? roll() < Math.min(0.75, 0.14 + Math.max(0, cStats.spd - tStats.spd) * 0.035 + critBonus)
+      ? roll() < Math.min(0.85, 0.14 + Math.max(0, cStats.spd - tStats.spd) * 0.035 + critBonus + artCrit)
       : cStats.spd - tStats.spd >= 5);
   const afterCrit = isCrit && !skill.isSupreme ? Math.round(raw * 1.35) : raw;
   const mitigated = hasFirewallHex(target)
@@ -628,7 +660,8 @@ export function startFactionTurn(
     }
 
     const prevMp = u.mp;
-    const nextMp = Math.min(u.maxMp, u.mp + MP_REGEN_PER_TURN);
+    const mpGain = MP_REGEN_PER_TURN + getArtifactMpRegenBonus(u.equippedArtifactId);
+    const nextMp = Math.min(u.maxMp, u.mp + mpGain);
     const gained = nextMp - prevMp;
     if (gained > 0) {
       regenEvents.push({ unitId: u.id, x: u.x, y: u.y, amount: gained });
@@ -660,45 +693,75 @@ export interface EnemyDecision {
 }
 
 /**
- * IA Tática para Fase do Inimigo:
- * - Usa habilidades de cura quando um aliado (ou o próprio inimigo) está ferido (< 60% HP)
- * - Avalia dano total de magias AoE contra múltiplos heróis na área
- * - Respeita escudos/barreiras, debuffs de defesa/resistência e chance de status
- * - Valoriza terrenos defensivos (Runa Estelar / Esfera Galáxia) e espaçamento à distância
+ * IA Tática Equilibrada para Fase do Inimigo:
+ * - Tanques (Troll, Minotauro, Knut): avançam interceptando aliadas e protegendo aliados à distância.
+ * - Magos e Voadores (Jadeite, Nephrite, Zoisite, Kunzite, Gárgulas, Espectros): mantêm Alc 3–4,
+ *   recuam se cercados corpo a corpo e priorizam alvos com menor RES ou HP < 50%.
+ * - Chefes (Trix, Rainha Beryl, Galática e generais): só disparam AoE 3×3/Cruz quando atingem
+ *   2+ heroínas simultaneamente e reservam Supremas para HP < 60% ou MP cheio.
+ * - Regra Anti-Foco (No Gang-Up): no máximo 2 inimigos focam a mesma heroína no mesmo turno.
  */
 export function chooseEnemyAction(
   enemy: Unit,
   units: Unit[],
-  map: MapConfig
+  map: MapConfig,
+  ctx?: EnemyTurnContext
 ): EnemyDecision {
+  const difficulty = normalizeDifficulty(ctx?.difficulty ?? DEFAULT_DIFFICULTY);
+  const diffMeta = DIFFICULTY_META[difficulty];
+  const focusCounts = ctx?.targetFocusCounts;
+  const aiClass = classifyEnemyAiClass(enemy);
+  const isBoss = isBossAiUnit(enemy);
+
   const allies = units.filter((u) => u.faction === 'ally' && u.hp > 0);
   const enemyAllies = units.filter((u) => u.faction === 'enemy' && u.hp > 0);
+  const friendlyRanged = enemyAllies.filter(
+    (u) => u.id !== enemy.id && classifyEnemyAiClass(u) !== 'tank'
+  );
   if (allies.length === 0) {
     return { enemyId: enemy.id, moveTo: { x: enemy.x, y: enemy.y }, action: 'wait' };
   }
 
   const reachable = computeReachableTiles(enemy, units, map);
   const candidatePositions: GridPoint[] = [{ x: enemy.x, y: enemy.y }, ...reachable];
+  const silenced = Boolean(enemy.statusEffects?.some((st) => st.id === 'magic_silence'));
 
   const evaluateTargetDamage = (target: Unit, rawDamage: number): number => {
     const effective = hasFirewallHex(target) ? Math.round(rawDamage * 0.7) : rawDamage;
-    const shieldPenalty = (target.barrierHp ?? 0) > 0 ? Math.min(effective * 0.3, target.barrierHp! * 0.45) : 0;
+    const shieldPenalty =
+      (target.barrierHp ?? 0) > 0 ? Math.min(effective * 0.3, target.barrierHp! * 0.45) : 0;
     const debuffBonus =
       target.statusEffects?.some((e) => e.id === 'armor_break' || e.id === 'system_overload')
-        ? 10
+        ? 10 + (difficulty === 'veteran' ? 12 : 0)
         : 0;
     const killBonus = effective >= target.hp + (target.barrierHp ?? 0) ? 140 : 0;
-    return Math.max(0, effective - shieldPenalty) + debuffBonus + killBonus + (100 - target.hp) * 0.2;
+    const magePriority =
+      aiClass === 'mage_flyer' ? computeMageTargetPriorityBonus(target) : (100 - target.hp) * 0.2;
+    const spreadPenalty = getTargetFocusPenalty(target.id, focusCounts, difficulty);
+    return (
+      Math.max(0, effective - shieldPenalty) +
+      debuffBonus +
+      killBonus +
+      magePriority -
+      spreadPenalty
+    );
   };
 
-  const isMeleeRusher = enemy.aiProfile === 'melee_rusher';
-  const evaluatePositionScore = (pos: GridPoint, minAllyDist: number, isRangedSkill: boolean): number => {
+  const evaluatePositionScore = (
+    pos: GridPoint,
+    minAllyDist: number,
+    isRangedSkill: boolean
+  ): number => {
     const terrainScore = getTerrainDefenseBonus(map.terrain[pos.y]?.[pos.x]) * 4.5;
-    if (isMeleeRusher) {
-      // Knut e flanqueadores agressivos sempre avançam para colar nas aliadas!
-      return terrainScore + (minAllyDist === 1 ? 26 : Math.max(0, 14 - minAllyDist * 3));
+    if (aiClass === 'tank') {
+      return (
+        terrainScore + computeTankInterceptBonus(pos, allies, friendlyRanged, minAllyDist)
+      );
     }
-    const spacingScore = isRangedSkill && minAllyDist >= 2 ? 4 : 0;
+    if (aiClass === 'mage_flyer' || (isBoss && isRangedSkill)) {
+      return terrainScore + computeMageFlyerSpacingBonus(pos, allies, minAllyDist);
+    }
+    const spacingScore = isRangedSkill && minAllyDist >= 2 ? 6 : 0;
     return terrainScore + spacingScore;
   };
 
@@ -709,27 +772,55 @@ export function chooseEnemyAction(
     const minAllyDist = Math.min(...allies.map((a) => manhattanDistance(pos, a)));
 
     // 1. Avaliar habilidades de cura e buffs/escudos de suporte (alcance 0-2)
-    for (const skill of enemy.skills) {
-      if (skill.type !== 'heal' || enemy.mp < skill.mpCost) continue;
-      const isPureSupportBuff =
-        (skill.flatHeal === 0 || (skill.flatHeal === undefined && skill.power === 0)) &&
-        (Boolean(skill.barrierAmount) || skill.statusEffect?.kind === 'buff');
-      for (const mate of enemyAllies) {
-        const dist = mate.id === enemy.id ? 0 : manhattanDistance(pos, mate);
-        if (dist < skill.minRange || dist > skill.maxRange) continue;
+    if (!silenced) {
+      for (const skill of enemy.skills) {
+        if (skill.type !== 'heal' || enemy.mp < skill.mpCost) continue;
+        const isPureSupportBuff =
+          (skill.flatHeal === 0 || (skill.flatHeal === undefined && skill.power === 0)) &&
+          (Boolean(skill.barrierAmount) || skill.statusEffect?.kind === 'buff');
+        for (const mate of enemyAllies) {
+          const dist = mate.id === enemy.id ? 0 : manhattanDistance(pos, mate);
+          if (dist < skill.minRange || dist > skill.maxRange) continue;
 
-        if (isPureSupportBuff) {
-          const alreadyActive =
-            skill.statusEffect &&
-            mate.statusEffects?.some((st) => st.id === skill.statusEffect!.id);
-          if (alreadyActive) continue;
-          const urgency = mate.id === enemy.id || mate.isBoss ? 1.2 : 1.0;
+          if (isPureSupportBuff) {
+            const alreadyActive =
+              skill.statusEffect &&
+              mate.statusEffects?.some((st) => st.id === skill.statusEffect!.id);
+            if (alreadyActive) continue;
+            const urgency = mate.id === enemy.id || mate.isBoss ? 1.2 : 1.0;
+            const hpRatio = mate.hp / Math.max(1, mate.maxHp);
+            const supportValue =
+              (skill.barrierAmount ? skill.barrierAmount * 0.9 : 14) +
+              (hpRatio < 0.75 ? 10 : 0);
+            const score =
+              supportValue * urgency +
+              evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
+            if (score > bestScore) {
+              bestScore = score;
+              bestDecision = {
+                enemyId: enemy.id,
+                moveTo: pos,
+                action: 'skill',
+                skill,
+                targetId: mate.id,
+              };
+            }
+            continue;
+          }
+
           const hpRatio = mate.hp / Math.max(1, mate.maxHp);
-          const supportValue =
-            (skill.barrierAmount ? skill.barrierAmount * 0.9 : 14) +
-            (hpRatio < 0.75 ? 10 : 0);
+          if (hpRatio >= 0.6) continue;
+          const healEstimate = Math.max(
+            skill.flatHeal ?? 0,
+            Math.round(getEffectiveStats(enemy).mag + skill.power)
+          );
+          const missingHp = Math.max(0, mate.maxHp - mate.hp);
+          const effectiveHeal = Math.min(missingHp, healEstimate);
+          const urgency = mate.id === enemy.id || mate.isBoss ? 1.35 : 1.1;
+          const criticalBonus = hpRatio < 0.3 ? 55 : 0;
           const score =
-            supportValue * urgency +
+            effectiveHeal * 1.45 * urgency +
+            criticalBonus +
             evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
           if (score > bestScore) {
             bestScore = score;
@@ -741,40 +832,21 @@ export function chooseEnemyAction(
               targetId: mate.id,
             };
           }
-          continue;
-        }
-
-        const hpRatio = mate.hp / Math.max(1, mate.maxHp);
-        if (hpRatio >= 0.6) continue;
-        const healEstimate = Math.max(
-          skill.flatHeal ?? 0,
-          Math.round(getEffectiveStats(enemy).mag + skill.power)
-        );
-        const missingHp = Math.max(0, mate.maxHp - mate.hp);
-        const effectiveHeal = Math.min(missingHp, healEstimate);
-        const urgency = mate.id === enemy.id || mate.isBoss ? 1.35 : 1.1;
-        const criticalBonus = hpRatio < 0.3 ? 55 : 0;
-        const score =
-          effectiveHeal * 1.45 * urgency +
-          criticalBonus +
-          evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
-        if (score > bestScore) {
-          bestScore = score;
-          bestDecision = {
-            enemyId: enemy.id,
-            moveTo: pos,
-            action: 'skill',
-            skill,
-            targetId: mate.id,
-          };
         }
       }
     }
 
     // 2. Avaliar ataques físicos e magias ofensivas (single e AoE)
     for (const target of allies) {
+      const targetAllowed = isTargetAllowedUnderAntiFocus(
+        target.id,
+        allies,
+        focusCounts,
+        difficulty
+      );
       const dist = manhattanDistance(pos, target);
-      if (dist === 1) {
+
+      if (dist === 1 && targetAllowed) {
         const { damage } = calculateMeleeDamage(enemy, target, map);
         const score =
           evaluateTargetDamage(target, damage) + evaluatePositionScore(pos, minAllyDist, false);
@@ -789,12 +861,21 @@ export function chooseEnemyAction(
         }
       }
 
+      if (silenced) continue;
+
       for (const skill of enemy.skills) {
         if (skill.type === 'heal' || enemy.mp < skill.mpCost) continue;
         if (dist < skill.minRange || dist > skill.maxRange) continue;
 
+        // Trava estratégica de Suprema para chefes: apenas se HP < 60% ou MP cheio (>= 95%)
+        if (isBoss && skill.isSupreme && !shouldBossUseSupreme(enemy)) {
+          continue;
+        }
+
         let totalScore = 0;
         let hitCount = 0;
+        let allowedHitCount = 0;
+
         if (skill.type === 'aoe') {
           const aoeTiles = computeSkillAoeTiles(pos, target, skill, map);
           for (const ally of allies) {
@@ -802,11 +883,20 @@ export function chooseEnemyAction(
             const { amount } = calculateSkillDamage(enemy, ally, skill, map);
             totalScore += evaluateTargetDamage(ally, amount) * 1.05;
             hitCount += 1;
+            if (isTargetAllowedUnderAntiFocus(ally.id, allies, focusCounts, difficulty)) {
+              allowedHitCount += 1;
+            }
           }
+          // Chefes só disparam AoE 3x3 ou Cruz (+) quando atingem 2+ heroínas simultaneamente
+          if (isBoss && isSquareOrCrossAoe(skill) && !shouldBossCastAoe(hitCount)) {
+            continue;
+          }
+          if (allowedHitCount === 0) continue;
           if (hitCount > 1) {
-            totalScore += (hitCount - 1) * 18;
+            totalScore += (hitCount - 1) * 20;
           }
         } else {
+          if (!targetAllowed) continue;
           const { amount } = calculateSkillDamage(enemy, target, skill, map);
           totalScore = evaluateTargetDamage(target, amount) * 1.12;
           hitCount = 1;
@@ -816,13 +906,15 @@ export function chooseEnemyAction(
 
         const debuffUtility =
           skill.statusEffect && skill.statusEffect.kind === 'debuff'
-            ? skill.statusEffect.chance * 14
+            ? skill.statusEffect.chance * diffMeta.debuffBonus
             : 0;
-        const stunUtility = skill.stunChance ? skill.stunChance * 20 : 0;
+        const stunUtility = skill.stunChance ? skill.stunChance * (diffMeta.debuffBonus + 6) : 0;
+        const supremeBonus = isBoss && skill.isSupreme && shouldBossUseSupreme(enemy) ? 24 : 0;
         const score =
           totalScore +
           debuffUtility +
           stunUtility +
+          supremeBonus +
           evaluatePositionScore(pos, minAllyDist, skill.maxRange >= 2);
 
         if (score > bestScore) {
@@ -841,14 +933,24 @@ export function chooseEnemyAction(
 
   if (bestDecision) return bestDecision;
 
-  // Sem alvo ao alcance: avançar para a casa alcançável mais próxima (valorizando terreno defensivo no empate)
+  // Sem alvo ao alcance: posicionar conforme arquétipo (Tanques avançam; Magos/Voadores buscam Alc 3–4)
   let closestPos: GridPoint = { x: enemy.x, y: enemy.y };
   let bestAdvanceScore = -Infinity;
 
+  const focusAllies = allies.filter((a) =>
+    isTargetAllowedUnderAntiFocus(a.id, allies, focusCounts, difficulty)
+  );
+  const chasePool = focusAllies.length > 0 ? focusAllies : allies;
+
   for (const pos of candidatePositions) {
-    const minDist = Math.min(...allies.map((ally) => manhattanDistance(pos, ally)));
+    const minDist = Math.min(...chasePool.map((ally) => manhattanDistance(pos, ally)));
     const terrainScore = getTerrainDefenseBonus(map.terrain[pos.y]?.[pos.x]) * 0.6;
-    const advanceScore = -minDist * 10 + terrainScore;
+    const advanceScore =
+      aiClass === 'tank'
+        ? -minDist * 10 + computeTankInterceptBonus(pos, chasePool, friendlyRanged, minDist) * 0.25 + terrainScore
+        : aiClass === 'mage_flyer'
+        ? -Math.abs(minDist - 3.5) * 8 + computeMageFlyerSpacingBonus(pos, allies, minDist) * 0.35 + terrainScore
+        : -minDist * 10 + terrainScore;
     if (advanceScore > bestAdvanceScore) {
       bestAdvanceScore = advanceScore;
       closestPos = pos;

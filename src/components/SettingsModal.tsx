@@ -164,6 +164,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
 
+          {/* Dificuldade da IA */}
+          <div className="space-y-1.5 rounded-xl bg-slate-900/65 border border-amber-300/25 p-2.5 sm:p-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100 leading-tight">
+                  Dificuldade da IA
+                </div>
+                <div className="text-[12px] sm:text-[12.5px] text-amber-200/85 leading-snug">
+                  {(settings.difficulty ?? 'normal') === 'story'
+                    ? 'Inimigos causam -20% de dano e variam mais os alvos'
+                    : (settings.difficulty ?? 'normal') === 'veteran'
+                    ? 'IA agressiva que otimiza debuffs e foco tático'
+                    : 'IA tática equilibrada completa (padrão)'}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(
+                  [
+                    { id: 'story', label: 'História' },
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'veteran', label: 'Veterano' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (settings.difficulty ?? 'normal') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChange({ ...settings, difficulty: opt.id })}
+                      className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-xl border text-[12.5px] sm:text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? opt.id === 'veteran'
+                            ? 'bg-rose-600 border-amber-300 text-white'
+                            : opt.id === 'story'
+                            ? 'bg-emerald-600 border-amber-200 text-white'
+                            : 'bg-purple-600 border-amber-300 text-white'
+                          : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           {/* Velocidade de Diálogo */}
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">

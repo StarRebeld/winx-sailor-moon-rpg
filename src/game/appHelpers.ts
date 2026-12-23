@@ -4,6 +4,7 @@ import {
   INVENTORY_STORAGE_KEY,
   getDefaultInventory,
 } from './economy';
+import { DEFAULT_DIFFICULTY, normalizeDifficulty } from './enemyAi';
 import { getTacticalGridProjection, gridCenterToWorld } from './gridProjection';
 import { createDefaultHeroProgress } from './progression';
 import { normalizeSavedGameState } from './saveAndNpc';
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cameraZoomEnabled: true,
   dialogueSpeed: 'normal',
   enemySpeed: 1,
+  difficulty: DEFAULT_DIFFICULTY,
 };
 
 export const DEFAULT_PROLOGUE_VISUALS: PrologueVisualState = {
@@ -198,7 +200,13 @@ export function loadSavedCoins(): number {
 export function loadSavedSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) {
+      const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      return {
+        ...merged,
+        difficulty: normalizeDifficulty(merged.difficulty),
+      };
+    }
   } catch {
     // ignore storage failure
   }

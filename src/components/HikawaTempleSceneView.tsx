@@ -22,6 +22,7 @@ import {
   resolveCharacterFrame,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
+import { OVERWORLD_AMBIENT_VFX, drawFlameSparks } from '../game/ambientVfx';
 import {
   CROWN_BASEMENT_ASSETS,
   EXPLORE_4X4_CIVIL_ROSTER,
@@ -46,25 +47,51 @@ import {
   type HikawaBeat,
   type HikawaReactionIcon,
 } from '../game/hikawaTemple';
+import { loadSavedSettings } from '../game/appHelpers';
+import {
+  ENEMY_MP_REGEN_PER_TURN,
+  recordEnemyTargetFocus,
+  scaleEnemyDamageByDifficulty,
+} from '../game/enemyAi';
 import { computeProjectedTurnOrder } from '../game/tacticalCombat';
 import {
+  computeOverworldEnemyDecision,
   getHeroVfx4x4Meta,
   getOverworldAoeTiles,
 } from '../game/overworldTacticalSystem';
+import {
+  buildCombatForecast,
+  computeCritChancePct,
+} from '../game/tacticalCombat';
+import { drawUnitStatusBadgesCanvas } from '../game/statusBadgeMeta';
 import type {
   ActionMode,
   BattlePhase,
   Direction,
   InventoryItem,
+  MapConfig,
+  PendingCombatAction,
   PrologueBeat,
   Skill,
   Unit,
 } from '../game/types';
 import { synthAudio } from '../audio/synthAudio';
+import { CombatForecastModal } from './CombatForecastModal';
 import { DialogueBox } from './DialogueBox';
 import { FullscreenToggleButton } from './FullscreenToggleButton';
 import { TacticalHud } from './TacticalHud';
 import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
+
+const HIKAWA_BATTLE_MAP_CONFIG: MapConfig = {
+  id: 'hikawa_10x6',
+  name: 'Templo Hikawa',
+  subtitle: 'Grade 10×6',
+  cols: HIKAWA_GRID_COLS,
+  rows: HIKAWA_GRID_ROWS,
+  terrain: Array.from({ length: HIKAWA_GRID_ROWS }, () =>
+    Array.from({ length: HIKAWA_GRID_COLS }, () => 'floor' as const)
+  ),
+};
 
 const LOGICAL_W = 1280;
 const LOGICAL_H = 720;
@@ -568,6 +595,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
   const bgImgRef = useRef<HTMLImageElement | null>(null);
   const floatsRef = useRef<FloatingText[]>([]);
   const burstsRef = useRef<SpellBurst[]>([]);
+  const shakeRef = useRef<number>(0);
   const stageStartRef = useRef<number>(performance.now());
   const beatStartRef = useRef<number>(performance.now());
   const completionSavedRef = useRef(alreadyCompleted);
@@ -590,6 +618,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
   const [undoMove, setUndoMove] = useState<{ unitId: string; x: number; y: number } | null>(null);
   const [enemySpeed, setEnemySpeed] = useState<1 | 2>(1);
   const [showDangerZone, setShowDangerZone] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingCombatAction | null>(null);
   const [transformPreviewQueue, setTransformPreviewQueue] = useState<DetailedTransformHeroId[] | null>(
     null
   );
@@ -641,6 +670,20 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
       ),
     [units, phase]
   );
+
+  const combatForecast = useMemo(
+    () =>
+      pendingAction
+        ? buildCombatForecast(pendingAction, units, HIKAWA_BATTLE_MAP_CONFIG)
+        : null,
+    [pendingAction, units]
+  );
+
+  useEffect(() => {
+    if (stage !== 'battle' || phase !== 'player') {
+      setPendingAction(null);
+    }
+  }, [stage, phase]);
 
   const activeBeat: HikawaBeat | null =
     stage === 'intro'
@@ -696,9 +739,21 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     if (moonSlot?.spriteBundle) {
       getProcessedCharacterAssets('sailor_moon', moonSlot.spriteBundle);
     }
-    synthAudio.setBgmMode('battle');
+    synthAudio.setBgmMode('hikawa_temple');
     return unsub;
   }, []);
+
+  // Switch between mystical Hikawa Temple BGM and boss battle music by stage
+  useEffect(() => {
+    if (stage === 'battle') {
+      synthAudio.setBgmMode('tactical_boss');
+    } else if (stage === 'transform') {
+      synthAudio.setBgmMode('hikawa_temple');
+      synthAudio.playSfx('transformation_fanfare');
+    } else {
+      synthAudio.setBgmMode('hikawa_temple');
+    }
+  }, [stage]);
 
   // Keyboard listener for free-roam 4-direction exploration mode
   useEffect(() => {
@@ -920,12 +975,25 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           if (skill?.bonusVsDarkPct && (tgt.series === 'Sombra' || tgt.templateId === 'jadeite' || tgt.templateId === 'dark_specter')) {
             dmg = Math.round(dmg * (1 + skill.bonusVsDarkPct / 100));
           }
+          const critChance = computeCritChancePct(actor, tgt, skill ? 'skill' : 'melee', skill ?? undefined) / 100;
+          const isCrit = Math.random() < critChance;
+          if (isCrit) dmg = Math.round(dmg * 1.35);
           tgt.hp = Math.max(0, tgt.hp - dmg);
           tgt.hitFlashTimer = 0.28;
+          if (isCrit || skill?.isSupreme) {
+            shakeRef.current = Math.max(shakeRef.current, skill?.isSupreme ? 1.15 : 0.85);
+          } else {
+            shakeRef.current = Math.max(shakeRef.current, 0.3);
+          }
           if (!skill?.id || !getHeroVfx4x4Meta(skill.id)) {
             spawnBurst(actor, tgt, color, '#FEF08A', Boolean(skill?.aoeShape), skill?.id);
           }
-          spawnFloat(tgt.x, tgt.y, `-${dmg}`, skill?.isSupreme ? '#FACC15' : '#FFFFFF');
+          spawnFloat(
+            tgt.x,
+            tgt.y,
+            isCrit ? `CRÍTICO -${dmg}!` : `-${dmg}`,
+            isCrit || skill?.isSupreme ? '#FACC15' : '#F87171'
+          );
         }
         if (skill?.mpRestoreAllies) {
           for (const a of snapshot) {
@@ -935,7 +1003,10 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             }
           }
         }
-        synthAudio.playSfx(skill?.isSupreme ? 'flash' : 'hit');
+        synthAudio.playElementalSkillSfx(skill, actor.templateId);
+        if (skill?.isSupreme) {
+          window.setTimeout(() => synthAudio.playSfx('flash'), 120);
+        }
       }
 
       const actorIdx = snapshot.findIndex((u) => u.id === actor.id);
@@ -975,91 +1046,83 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
     let working = unitsRef.current.map((u) => ({ ...u }));
-    const enemies = working.filter((u) => u.faction === 'enemy' && u.hp > 0);
+    const difficulty = loadSavedSettings().difficulty ?? 'normal';
+    const targetFocusCounts: Record<string, number> = {};
+    const enemyIds = working.filter((u) => u.faction === 'enemy' && u.hp > 0).map((u) => u.id);
 
-    for (const enemyInfo of enemies) {
+    for (const enemyId of enemyIds) {
       if (stageRef.current !== 'battle') break;
-      const eIdx = working.findIndex((u) => u.id === enemyInfo.id && u.hp > 0);
+      const eIdx = working.findIndex((u) => u.id === enemyId && u.hp > 0);
       if (eIdx < 0) continue;
       const allies = working.filter((u) => u.faction === 'ally' && u.hp > 0);
       if (allies.length === 0) break;
 
       const enemy = working[eIdx];
-      // Choose nearest living ally
-      const nearest = [...allies].sort(
-        (a, b) => manhattan(enemy.x, enemy.y, a.x, a.y) - manhattan(enemy.x, enemy.y, b.x, b.y)
-      )[0];
+      const decision = computeOverworldEnemyDecision(
+        enemy,
+        working,
+        HIKAWA_GRID_COLS,
+        HIKAWA_GRID_ROWS,
+        { difficulty, targetFocusCounts }
+      );
 
-      // Move closer if not yet in attack range
-      const bestSkill =
-        enemy.skills.find((s) => s.mpCost <= enemy.mp) ?? null;
-      const atkRange = bestSkill ? bestSkill.maxRange : 1;
-
-      if (manhattan(enemy.x, enemy.y, nearest.x, nearest.y) > atkRange) {
-        let bestX = enemy.x;
-        let bestY = enemy.y;
-        let bestDist = manhattan(enemy.x, enemy.y, nearest.x, nearest.y);
-        for (let y = 0; y < HIKAWA_GRID_ROWS; y++) {
-          for (let x = 0; x < HIKAWA_GRID_COLS; x++) {
-            if (manhattan(enemy.x, enemy.y, x, y) > enemy.mov) continue;
-            const occupied = working.some((u) => u.hp > 0 && u.id !== enemy.id && u.x === x && u.y === y);
-            if (occupied) continue;
-            const d = manhattan(x, y, nearest.x, nearest.y);
-            if (d < bestDist) {
-              bestDist = d;
-              bestX = x;
-              bestY = y;
-            }
-          }
-        }
+      if (decision.moveX !== enemy.x || decision.moveY !== enemy.y) {
         working[eIdx] = {
           ...enemy,
-          x: bestX,
-          y: bestY,
-          renderX: bestX,
-          renderY: bestY,
-          direction: nearest.x < bestX ? 'left' : 'right',
+          x: decision.moveX,
+          y: decision.moveY,
+          renderX: decision.moveX,
+          renderY: decision.moveY,
+          direction: decision.moveX < enemy.x ? 'left' : decision.moveX > enemy.x ? 'right' : enemy.direction,
         };
         setUnits([...working]);
         await wait(delayMs);
       }
 
       const updatedEnemy = working[eIdx];
-      const distAfter = manhattan(updatedEnemy.x, updatedEnemy.y, nearest.x, nearest.y);
-      if (distAfter <= atkRange) {
-        const useSkill =
-          updatedEnemy.skills.find(
-            (s) => s.mpCost <= updatedEnemy.mp && distAfter <= s.maxRange
-          ) ?? null;
-        const dmg = useSkill
-          ? Math.max(
-              7,
-              Math.min(20, Math.round(useSkill.power + updatedEnemy.mag * 0.45 - nearest.res * 0.5))
-            )
-          : Math.max(6, Math.round(updatedEnemy.atk * 0.9 - nearest.def * 0.55));
-        const aIdx = working.findIndex((u) => u.id === nearest.id);
-        if (aIdx >= 0) {
+      const tgt = decision.targetId
+        ? working.find((u) => u.id === decision.targetId && u.hp > 0)
+        : null;
+      if (tgt) {
+        recordEnemyTargetFocus(targetFocusCounts, tgt.id);
+        const useSkill = decision.skill;
+        const aoeTiles = useSkill
+          ? getOverworldAoeTiles(updatedEnemy.x, updatedEnemy.y, tgt.x, tgt.y, useSkill, HIKAWA_GRID_COLS, HIKAWA_GRID_ROWS)
+          : [{ x: tgt.x, y: tgt.y }];
+        const hitAllies = working.filter(
+          (u) => u.faction === 'ally' && u.hp > 0 && aoeTiles.some((t) => t.x === u.x && t.y === u.y)
+        );
+        for (const a of hitAllies) {
+          const aIdx = working.findIndex((u) => u.id === a.id);
+          if (aIdx < 0) continue;
+          const rawDmg = useSkill
+            ? Math.max(
+                7,
+                Math.min(20, Math.round(useSkill.power + updatedEnemy.mag * 0.45 - a.res * 0.5))
+              )
+            : Math.max(6, Math.round(updatedEnemy.atk * 0.9 - a.def * 0.55));
+          const dmg = scaleEnemyDamageByDifficulty(rawDmg, difficulty, 4);
           working[aIdx] = {
             ...working[aIdx],
             hp: Math.max(0, working[aIdx].hp - dmg),
             hitFlashTimer: 0.28,
           };
-          working[eIdx] = {
-            ...updatedEnemy,
-            mp: Math.max(0, updatedEnemy.mp - (useSkill?.mpCost ?? 0)),
-            animState: useSkill ? 'cast' : 'melee',
-            animTimer: 0.38,
-          };
-          spawnBurst(updatedEnemy, nearest, '#A855F7', '#E879F9', Boolean(useSkill?.aoeShape));
-          spawnFloat(nearest.x, nearest.y, `-${dmg}`, '#F472B6');
-          synthAudio.playSfx('hit');
-          setUnits([...working]);
-          await wait(delayMs);
+          spawnBurst(updatedEnemy, a, '#A855F7', '#E879F9', Boolean(useSkill?.aoeShape));
+          spawnFloat(a.x, a.y, `-${dmg}`, '#F472B6');
         }
+        working[eIdx] = {
+          ...updatedEnemy,
+          mp: Math.max(0, updatedEnemy.mp - (useSkill?.mpCost ?? 0)),
+          animState: useSkill ? 'cast' : 'melee',
+          animTimer: 0.38,
+        };
+        synthAudio.playElementalSkillSfx(useSkill, updatedEnemy.templateId);
+        setUnits([...working]);
+        await wait(delayMs);
       }
     }
 
-    // Start next player turn with gentle +10 MP regen
+    // Start next player turn with +10 MP regen for BOTH allies and enemies
     working = working.map((u) => {
       if (u.hp <= 0) return u;
       return {
@@ -1068,7 +1131,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         hasActed: false,
         animState: 'idle',
         animTimer: 0,
-        mp: u.faction === 'ally' ? Math.min(u.maxMp, u.mp + 10) : u.mp,
+        mp: Math.min(u.maxMp, u.mp + ENEMY_MP_REGEN_PER_TURN),
       };
     });
 
@@ -1094,25 +1157,58 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
 
       const clickedUnit = units.find((u) => u.hp > 0 && u.x === tile.x && u.y === tile.y);
 
-      // Casting an active skill (heal or attack/aoe)
+      // Casting an active skill (heal or attack/aoe) — open Combat Forecast preview first
       if (selectedUnit && actionMode === 'skill' && activeSkill) {
         const dist = manhattan(selectedUnit.x, selectedUnit.y, tile.x, tile.y);
         if (dist >= activeSkill.minRange && dist <= activeSkill.maxRange) {
           if (activeSkill.type === 'heal' && clickedUnit?.faction === 'ally') {
-            executeSkillOrAttack(selectedUnit, tile.x, tile.y, activeSkill);
+            const nextPending: PendingCombatAction = {
+              attackerId: selectedUnit.id,
+              targetId: clickedUnit.id,
+              kind: 'skill',
+              skill: activeSkill,
+            };
+            if (buildCombatForecast(nextPending, units, HIKAWA_BATTLE_MAP_CONFIG)) {
+              synthAudio.playSfx('select');
+              setPendingAction(nextPending);
+            } else {
+              executeSkillOrAttack(selectedUnit, tile.x, tile.y, activeSkill);
+            }
             return;
           }
           if (activeSkill.type !== 'heal') {
-            executeSkillOrAttack(selectedUnit, tile.x, tile.y, activeSkill);
+            const nextPending: PendingCombatAction = {
+              attackerId: selectedUnit.id,
+              targetId: clickedUnit?.faction === 'enemy' ? clickedUnit.id : '',
+              kind: 'skill',
+              skill: activeSkill,
+              targetTileOverride: activeSkill.type === 'aoe' ? { x: tile.x, y: tile.y } : undefined,
+            };
+            if (buildCombatForecast(nextPending, units, HIKAWA_BATTLE_MAP_CONFIG)) {
+              synthAudio.playSfx('select');
+              setPendingAction(nextPending);
+            } else if (clickedUnit?.faction === 'enemy' || activeSkill.type === 'aoe') {
+              executeSkillOrAttack(selectedUnit, tile.x, tile.y, activeSkill);
+            }
             return;
           }
         }
       }
 
-      // Direct melee attack
+      // Direct melee attack — preview before confirming
       if (selectedUnit && actionMode === 'melee' && clickedUnit?.faction === 'enemy') {
         if (manhattan(selectedUnit.x, selectedUnit.y, clickedUnit.x, clickedUnit.y) <= 2) {
-          executeSkillOrAttack(selectedUnit, clickedUnit.x, clickedUnit.y, null);
+          const nextPending: PendingCombatAction = {
+            attackerId: selectedUnit.id,
+            targetId: clickedUnit.id,
+            kind: 'melee',
+          };
+          if (buildCombatForecast(nextPending, units, HIKAWA_BATTLE_MAP_CONFIG)) {
+            synthAudio.playSfx('select');
+            setPendingAction(nextPending);
+          } else {
+            executeSkillOrAttack(selectedUnit, clickedUnit.x, clickedUnit.y, null);
+          }
           return;
         }
       }
@@ -1120,13 +1216,14 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
       // Clicking another ally selects them
       if (clickedUnit && clickedUnit.faction === 'ally') {
         synthAudio.playSfx('select');
+        setPendingAction(null);
         setSelectedUnitId(clickedUnit.id);
         setActiveSkill(null);
         setActionMode(!clickedUnit.hasMoved ? 'move' : 'melee');
         return;
       }
 
-      // Clicking an enemy directly while an ally can act runs quick attack if in range
+      // Clicking an enemy directly while an ally can act opens preview if in range
       if (
         clickedUnit &&
         clickedUnit.faction === 'enemy' &&
@@ -1134,7 +1231,17 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         !selectedUnit.hasActed &&
         manhattan(selectedUnit.x, selectedUnit.y, clickedUnit.x, clickedUnit.y) <= 2
       ) {
-        executeSkillOrAttack(selectedUnit, clickedUnit.x, clickedUnit.y, null);
+        const nextPending: PendingCombatAction = {
+          attackerId: selectedUnit.id,
+          targetId: clickedUnit.id,
+          kind: 'melee',
+        };
+        if (buildCombatForecast(nextPending, units, HIKAWA_BATTLE_MAP_CONFIG)) {
+          synthAudio.playSfx('select');
+          setPendingAction(nextPending);
+        } else {
+          executeSkillOrAttack(selectedUnit, clickedUnit.x, clickedUnit.y, null);
+        }
         return;
       }
 
@@ -1278,7 +1385,14 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           ? 0.35
           : 0;
 
+      shakeRef.current = Math.max(0, shakeRef.current - dt * 2.8);
+      const shakeMag = shakeRef.current * 8;
+      const shakeX = shakeMag > 0.1 ? (Math.random() * 2 - 1) * shakeMag : 0;
+      const shakeY = shakeMag > 0.1 ? (Math.random() * 2 - 1) * shakeMag : 0;
+
       ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      ctx.save();
+      if (shakeMag > 0.1) ctx.translate(shakeX, shakeY);
       const bgImg = bgImgRef.current;
       if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
         // Render official orthogonal 16:9 bg_templo_hikawa courtyard art
@@ -1294,6 +1408,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         ctx.beginPath();
         ctx.arc(796, 190, 74, 0, Math.PI * 2);
         ctx.fill();
+        drawFlameSparks(ctx, OVERWORLD_AMBIENT_VFX.templo_hikawa.flames[0], t, 0);
 
         // Atmospheric Dark Seed violet mist during villain scenes/battle
         if (mistAmount > 0) {
@@ -1706,6 +1821,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
           ctx.fillStyle = u.faction === 'ally' ? '#4ADE80' : '#F43F5E';
           ctx.fillRect(bx, by, bw * ratio, 4);
+          drawUnitStatusBadgesCanvas(ctx, pos.x, pos.y - h - 16, u.statusEffects, u.stunned);
         }
 
         // Spell bursts, beams & sliced 4×4 green-screen VFX (Sailor Mars & Musa)
@@ -1784,12 +1900,13 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             floatsRef.current.splice(i, 1);
             continue;
           }
+          const isBig = f.color === '#FACC15' || f.text.includes('CRÍT');
           ctx.save();
           ctx.globalAlpha = Math.min(1, f.life / 0.4);
-          ctx.font = '900 22px system-ui, sans-serif';
+          ctx.font = isBig ? '900 25px system-ui, sans-serif' : '900 21px system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.strokeStyle = '#020617';
-          ctx.lineWidth = 5;
+          ctx.lineWidth = isBig ? 6 : 5;
           ctx.strokeText(f.text, f.x, f.y);
           ctx.fillStyle = f.color;
           ctx.fillText(f.text, f.x, f.y);
@@ -1805,6 +1922,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           }));
         }
       }
+      ctx.restore();
 
       rafId = requestAnimationFrame(draw);
     };
@@ -1966,6 +2084,36 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           }}
           showDangerZone={showDangerZone}
           onToggleDangerZone={() => setShowDangerZone((v) => !v)}
+        />
+      )}
+
+      {/* Painel compacto de Previsão de Combate (Dano, Acerto %, Crítico %, Físico vs. Mágico) */}
+      {stage === 'battle' && combatForecast && phase === 'player' && (
+        <CombatForecastModal
+          forecast={combatForecast}
+          onConfirm={() => {
+            const act = pendingAction;
+            setPendingAction(null);
+            if (!act) return;
+            const attacker = units.find((u) => u.id === act.attackerId && u.hp > 0);
+            if (!attacker) return;
+            if (act.targetTileOverride) {
+              executeSkillOrAttack(
+                attacker,
+                act.targetTileOverride.x,
+                act.targetTileOverride.y,
+                act.skill ?? null
+              );
+              return;
+            }
+            const tgt = units.find((u) => u.id === act.targetId && u.hp > 0);
+            if (!tgt) return;
+            executeSkillOrAttack(attacker, tgt.x, tgt.y, act.skill ?? null);
+          }}
+          onCancel={() => {
+            synthAudio.playSfx('select');
+            setPendingAction(null);
+          }}
         />
       )}
 

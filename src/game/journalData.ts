@@ -1,7 +1,7 @@
 import type { ExplorationRenderState, StatusEffectId } from './types';
 import { getClassroomRoomSnacks } from './house25d';
 
-export type JournalTabId = 'missions' | 'characters' | 'bestiary' | 'guide';
+export type JournalTabId = 'missions' | 'characters' | 'bestiary' | 'guide' | 'achievements';
 
 export type BestiaryCategory = 'all' | 'monster' | 'boss';
 

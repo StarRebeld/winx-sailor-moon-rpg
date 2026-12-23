@@ -511,6 +511,20 @@ export const MAGIX_NPC_ASSETS = {
 } as const;
 
 /**
+ * Folha oficial 4×4 em fundo verde (#00FF00) dos NPCs ambientais vivos:
+ * - Linha 0: Estudantes Fadas de Alfea (Col 0-1 A ruiva, Col 2-3 B cabelo azul / vestido verde-menta)
+ * - Linha 1: Bruxas Aprendizes da Torre Nebulosa (Col 0-1 A maria-chiquinha, Col 2-3 B capa índigo)
+ * - Linha 2: Cadete da Fonte Rubra (Col 0-1) e Cidadão de Magix (Col 2-3)
+ * - Linha 3: Estudante de Juuban (Col 0-1) e Visitante/Civil de Tóquio (Col 2-3)
+ */
+export const AMBIENT_NPC_ASSETS = {
+  sheetUrl:
+    './assets/aistudio/9d0792fa5694b93af93a4300f94ad66f33e1e5177a65b936e1a7385955e602de_1a0defc7.png',
+  rows: 4,
+  cols: 4,
+} as const;
+
+/**
  * Folha oficial 3×4 em fundo verde (#00FF00) dos 3 monstros da Floresta Negra e Torre Nebulosa:
  * - Linha 0: Troll do Pântano Negro (Idle, Walk, Cast/Rugido, Ataque Sísmico)
  * - Linha 1: Gárgula da Torre Nebulosa (Idle, Voo, Olhar Arcano, Garra)

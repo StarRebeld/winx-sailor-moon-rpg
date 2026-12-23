@@ -7,6 +7,13 @@ import {
   hasFirewallHex,
   manhattanDistance,
 } from './tacticalLogic';
+import {
+  getArtifactAccuracyBonusPct,
+  getArtifactCritBonusPct,
+  getArtifactEvasionBonusPct,
+  getArtifactHealMultiplier,
+  getArtifactMagDmgMultiplier,
+} from './artifacts';
 import { getEnemyCoinReward } from './economy';
 import { getEnemyXpReward } from './progression';
 import type {
@@ -53,15 +60,17 @@ function hasMirrorEvasion(unit?: Pick<Unit, 'statusEffects'>): boolean {
 }
 
 export function getHitChancePct(
-  attacker: Pick<Unit, 'statusEffects'>,
+  attacker: Pick<Unit, 'statusEffects' | 'equippedArtifactId'>,
   kind: 'melee' | 'skill',
   skill?: Skill,
-  target?: Pick<Unit, 'statusEffects'>
+  target?: Pick<Unit, 'statusEffects' | 'equippedArtifactId'>
 ): number {
   if (kind === 'skill' && skill?.guaranteedHit) return 100;
   let chance = 100;
   if (hasAccuracyPenaltyStatus(attacker)) chance -= 30;
+  chance += getArtifactAccuracyBonusPct(attacker.equippedArtifactId);
   if (hasMirrorEvasion(target)) chance -= 25;
+  chance -= getArtifactEvasionBonusPct(target?.equippedArtifactId);
   return Math.max(5, Math.min(100, chance));
 }
 
@@ -155,10 +164,11 @@ export function computeCritChancePct(
     kind === 'melee'
       ? Math.max(0, (attacker.basicAttackCritBonusPct ?? 0) / 100)
       : Math.max(0, (skill?.critBonusPct ?? 0) / 100);
+  const artCrit = getArtifactCritBonusPct(attacker.equippedArtifactId) / 100;
   const raw =
     kind === 'melee'
-      ? Math.min(0.75, 0.12 + spdDiff * 0.035 + critBonus)
-      : Math.min(0.75, 0.14 + spdDiff * 0.035 + critBonus);
+      ? Math.min(0.85, 0.12 + spdDiff * 0.035 + critBonus + artCrit)
+      : Math.min(0.85, 0.14 + spdDiff * 0.035 + critBonus + artCrit);
   return Math.round(raw * 100);
 }
 
@@ -188,10 +198,11 @@ function buildTargetPreview(
       ? Math.round((aStats.atk + aStats.mag) * 0.65)
       : aStats.mag;
 
+  const magMult = kind === 'skill' ? getArtifactMagDmgMultiplier(attacker.equippedArtifactId) : 1;
   const baseRaw =
     kind === 'melee'
       ? Math.max(4, aStats.atk - (dStats.def + terrainBonus))
-      : Math.max(6, offenseStat + (skill?.power ?? 0) - (effectiveDef + terrainBonus));
+      : Math.max(6, Math.round((offenseStat + (skill?.power ?? 0) - (effectiveDef + terrainBonus)) * magMult));
 
   const minMult = kind === 'melee' ? 0.88 : 0.9;
   const maxMult = kind === 'melee' ? 1.14 : 1.14;
@@ -227,6 +238,28 @@ function buildTargetPreview(
       ? skill.statusEffect
       : undefined;
 
+  const damageAxis: 'physical' | 'magic' | 'hybrid' =
+    kind === 'melee'
+      ? 'physical'
+      : skill?.hybridScale
+      ? 'hybrid'
+      : 'magic';
+  const defDiff = dStats.res - dStats.def;
+  const defenseAdvantage: 'strong' | 'neutral' | 'weak' =
+    damageAxis === 'physical'
+      ? defDiff >= 2
+        ? 'strong'
+        : defDiff <= -2
+        ? 'weak'
+        : 'neutral'
+      : damageAxis === 'magic'
+      ? -defDiff >= 2
+        ? 'strong'
+        : -defDiff <= -2
+        ? 'weak'
+        : 'neutral'
+      : 'neutral';
+
   return {
     unitId: target.id,
     templateId: target.templateId,
@@ -255,6 +288,8 @@ function buildTargetPreview(
     hitChancePct: getHitChancePct(attacker, kind, skill, target),
     ignoreResPct: kind === 'skill' ? skill?.ignoreResPct : undefined,
     damageReductionPct: hasFw ? 30 : undefined,
+    damageAxis,
+    defenseAdvantage,
   };
 }
 
@@ -275,10 +310,11 @@ export function buildCombatForecast(
     const target = units.find((u) => u.id === pending.targetId && u.hp > 0);
     if (!target) return null;
     const cStats = getEffectiveStats(attacker);
-    const healAmount =
+    const rawHealAmount =
       skill.flatHeal !== undefined
         ? skill.flatHeal
         : Math.round(cStats.mag * 0.8 + skill.power);
+    const healAmount = Math.round(rawHealAmount * getArtifactHealMultiplier(attacker.equippedArtifactId));
     return {
       pending,
       attackerName: attacker.name,
@@ -528,6 +564,8 @@ export interface CombatResolutionResult {
 
 export interface CombatResolutionOptions {
   disableRewards?: boolean;
+  /** Multiplier applied only when attacker.faction === 'enemy' (e.g. 0.8 on Story difficulty). */
+  enemyDamageMultiplier?: number;
 }
 
 export function resolveAoeStrike(
@@ -574,13 +612,24 @@ export function resolveAoeStrike(
       popups.push({
         x: enemy.x,
         y: enemy.y,
-        text: hasMirrorEvasion(enemy) ? 'EVADIU!' : 'ERROU!',
+        text:
+          hasMirrorEvasion(enemy) || getArtifactEvasionBonusPct(enemy.equippedArtifactId) > 0
+            ? 'EVADIU!'
+            : 'ERROU!',
         kind: 'system',
       });
       continue;
     }
 
-    const s = calculateSkillDamage(attacker, enemy, skill, map, { useRng: true, rng });
+    const rawSkill = calculateSkillDamage(attacker, enemy, skill, map, { useRng: true, rng });
+    const diffMult =
+      attacker.faction === 'enemy' && options.enemyDamageMultiplier !== undefined
+        ? options.enemyDamageMultiplier
+        : 1;
+    const s = {
+      ...rawSkill,
+      amount: diffMult === 1 ? rawSkill.amount : Math.max(2, Math.round(rawSkill.amount * diffMult)),
+    };
     const curBarrier = enemy.barrierHp ?? 0;
     const absorbed = Math.min(curBarrier, s.amount);
     const hpDamage = s.amount - absorbed;
@@ -991,7 +1040,10 @@ export function resolveSingleTargetStrike(
         {
           x: target.x,
           y: target.y,
-          text: hasMirrorEvasion(target) ? 'EVADIU!' : 'ERROU!',
+          text:
+            hasMirrorEvasion(target) || getArtifactEvasionBonusPct(target.equippedArtifactId) > 0
+              ? 'EVADIU!'
+              : 'ERROU!',
           kind: 'system',
         },
       ],
@@ -1025,7 +1077,13 @@ export function resolveSingleTargetStrike(
   const comboAlly = findComboAlly(attacker, target, units);
   const comboBonus = comboAlly?.bonusDamage ?? 0;
 
-  const baseDamage = guarded ? Math.max(2, Math.round(res.damage * 0.78)) : res.damage;
+  const baseDamageRaw = guarded ? Math.max(2, Math.round(res.damage * 0.78)) : res.damage;
+  const diffMult =
+    attacker.faction === 'enemy' && options.enemyDamageMultiplier !== undefined
+      ? options.enemyDamageMultiplier
+      : 1;
+  const baseDamage =
+    diffMult === 1 ? baseDamageRaw : Math.max(2, Math.round(baseDamageRaw * diffMult));
   const finalDamage = baseDamage + comboBonus;
   const curBarrier = target.barrierHp ?? 0;
   const absorbed = Math.min(curBarrier, finalDamage);

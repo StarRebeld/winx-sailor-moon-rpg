@@ -252,9 +252,14 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                     <div className="text-[clamp(14.5px,2.3cqh,16.5px)] font-extrabold text-rose-300">
                       -{dmgLabel}
                     </div>
-                    <div className="text-[clamp(12px,1.9cqh,13.5px)] text-amber-200 flex items-center justify-end gap-0.5 font-semibold">
-                      <Zap className="w-3 h-3" />
-                      Crít. {t.critChancePct}%
+                    <div className="flex items-center justify-end gap-2 text-[clamp(11px,1.75cqh,12.5px)] font-semibold">
+                      <span className={t.hitChancePct !== undefined && t.hitChancePct < 100 ? 'text-pink-300' : 'text-sky-200'}>
+                        Acerto {t.hitChancePct ?? 100}%
+                      </span>
+                      <span className="text-amber-200 flex items-center gap-0.5">
+                        <Zap className="w-3 h-3" />
+                        Crít {t.critChancePct}%
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -278,7 +283,8 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                   />
                 </div>
 
-                {(t.terrainBonus > 0 ||
+                {(t.damageAxis ||
+                  t.terrainBonus > 0 ||
                   t.guarded ||
                   t.stunChancePct ||
                   t.statusLabel ||
@@ -287,7 +293,34 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                   (t.hitChancePct !== undefined && t.hitChancePct < 100) ||
                   t.ignoreResPct ||
                   t.damageReductionPct) && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[clamp(12px,1.85cqh,13.5px)] text-slate-100">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[clamp(11.5px,1.8cqh,13px)] text-slate-100">
+                    {t.damageAxis && (() => {
+                      const axisLabel =
+                        t.damageAxis === 'physical'
+                          ? 'Físico'
+                          : t.damageAxis === 'hybrid'
+                          ? 'Híbrido'
+                          : 'Mágico';
+                      if (t.defenseAdvantage === 'strong') {
+                        return (
+                          <span className="px-1.5 py-[1px] rounded bg-emerald-500/25 border border-emerald-300/70 text-emerald-200 font-bold">
+                            ▲ Vantagem ({axisLabel})
+                          </span>
+                        );
+                      }
+                      if (t.defenseAdvantage === 'weak') {
+                        return (
+                          <span className="px-1.5 py-[1px] rounded bg-rose-500/25 border border-rose-300/70 text-rose-200 font-bold">
+                            ▼ Resistido ({axisLabel})
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="px-1.5 py-[1px] rounded bg-slate-700/60 border border-slate-400/50 text-slate-200 font-semibold">
+                          • {axisLabel}
+                        </span>
+                      );
+                    })()}
                     {t.terrainBonus > 0 && (
                       <span className="text-sky-200 font-semibold">
                         Terreno +{t.terrainBonus} DEF/RES
@@ -300,12 +333,7 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
                       </span>
                     ) : null}
                     {t.guaranteedHit && (
-                      <span className="text-emerald-300 font-bold">100% Acerto</span>
-                    )}
-                    {!t.guaranteedHit && t.hitChancePct !== undefined && t.hitChancePct < 100 && (
-                      <span className="text-pink-300 font-bold">
-                        {t.hitChancePct}% Acerto (Cegueira)
-                      </span>
+                      <span className="text-emerald-300 font-bold">Acerto Garantido</span>
                     )}
                     {t.ignoreResPct ? (
                       <span className="text-violet-200 font-bold">

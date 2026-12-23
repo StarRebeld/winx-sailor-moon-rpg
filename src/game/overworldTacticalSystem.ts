@@ -9,6 +9,11 @@ import {
   type SpecialistId,
 } from './alfeaSpecialists';
 import {
+  applyArtifactStatBonuses,
+  loadEquippedArtifacts,
+  type EquippedArtifactsMap,
+} from './artifacts';
+import {
   createBloomWinxUnit,
   createFloraWinxUnit,
   createSailorVUnit,
@@ -32,6 +37,22 @@ import {
   createSailorMoonUnit,
   createTecnaWinxUnit,
 } from './scenarios';
+import {
+  DEFAULT_DIFFICULTY,
+  DIFFICULTY_META,
+  classifyEnemyAiClass,
+  computeMageFlyerSpacingBonus,
+  computeMageTargetPriorityBonus,
+  computeTankInterceptBonus,
+  getTargetFocusPenalty,
+  isBossAiUnit,
+  isSquareOrCrossAoe,
+  isTargetAllowedUnderAntiFocus,
+  normalizeDifficulty,
+  shouldBossCastAoe,
+  shouldBossUseSupreme,
+  type EnemyTurnContext,
+} from './enemyAi';
 import type { Skill, Unit } from './types';
 
 export const OVERWORLD_PROGRESS_STORAGE_KEY = 'winx_sm_overworld_progress_v1';
@@ -484,7 +505,8 @@ export function buildOverworldHeroUnit(
   x: number,
   y: number,
   progress: OverworldProgressMap,
-  idPrefix = 'ow'
+  idPrefix = 'ow',
+  equippedOverride?: EquippedArtifactsMap
 ): Unit {
   let raw: Unit;
   if (heroId === 'tuxedo_mask') {
@@ -529,8 +551,21 @@ export function buildOverworldHeroUnit(
   }
 
   const entry = progress[heroId] ?? createBaseOverworldProgressEntry();
-  const maxHp = Math.max(82, raw.maxHp + entry.bonusMaxHp);
-  const maxMp = Math.max(66, raw.maxMp + entry.bonusMaxMp);
+  const baseMaxHp = Math.max(82, raw.maxHp + entry.bonusMaxHp);
+  const baseMaxMp = Math.max(66, raw.maxMp + entry.bonusMaxMp);
+  const equippedMap = equippedOverride ?? loadEquippedArtifacts();
+  const equippedArtifactId = equippedMap[heroId] ?? null;
+  const boosted = applyArtifactStatBonuses(
+    {
+      maxHp: baseMaxHp,
+      maxMp: baseMaxMp,
+      atk: raw.atk + entry.bonusPower,
+      def: raw.def + entry.bonusDef,
+      res: raw.res + entry.bonusRes,
+      mov: raw.mov,
+    },
+    equippedArtifactId
+  );
 
   return {
     ...raw,
@@ -544,15 +579,17 @@ export function buildOverworldHeroUnit(
     hasActed: false,
     level: entry.level,
     xp: entry.xp,
-    hp: maxHp,
-    maxHp,
-    mp: maxMp,
-    maxMp,
-    atk: raw.atk + entry.bonusPower,
+    hp: boosted.maxHp,
+    maxHp: boosted.maxHp,
+    mp: boosted.maxMp,
+    maxMp: boosted.maxMp,
+    atk: boosted.atk,
     mag: raw.mag + entry.bonusPower,
-    def: raw.def + entry.bonusDef,
-    res: raw.res + entry.bonusRes,
+    def: boosted.def,
+    res: boosted.res,
+    mov: boosted.mov,
     spd: raw.spd + entry.bonusSpd,
+    equippedArtifactId,
     skills: applySkillUnlockLevels(raw.skills.slice(0, 4)),
   };
 }
@@ -783,19 +820,36 @@ function manhattan(ax: number, ay: number, bx: number, by: number): number {
 }
 
 /**
- * IA Tática Inteligente no Grid 10×6:
- * - Tanques (Minotauro / Knut): avançam bloqueando a linha de frente perto das aliadas.
- * - Magos / Espectros: mantêm distância preferencial e priorizam aliadas feridas (menor % HP).
- * - Chefes (Jadeite / Morga): buscam skills em área atingindo 2+ aliadas; se silenciados, usam ataque básico.
+ * IA Tática Inteligente no Grid 10×6 (Overworld & Templo Hikawa):
+ * - Tanques (Minotauro / Knut / Troll): avançam bloqueando a linha de frente e protegendo aliados à distância.
+ * - Magos / Voadores (Jadeite / Nephrite / Zoisite / Kunzite / Gárgulas / Espectros): mantêm Alc 3–4,
+ *   recuam se cercados corpo a corpo e priorizam aliadas com menor RES ou HP < 50%.
+ * - Chefes: só disparam magias AoE (3×3 / Cruz +) atingindo 2+ aliadas simultaneamente e reservam Supremas
+ *   para HP < 60% ou MP cheio; se silenciados ou sem MP, usam ataque básico.
+ * - Anti-Foco (No Gang-Up): no máximo 2 inimigos focam a mesma heroína no mesmo turno.
  */
 export function computeOverworldEnemyDecision(
   enemy: Unit,
   allUnits: Unit[],
   cols = 10,
-  rows = 6
+  rows = 6,
+  ctx?: EnemyTurnContext
 ): EnemyTurnDecision {
+  const difficulty = normalizeDifficulty(ctx?.difficulty ?? DEFAULT_DIFFICULTY);
+  const diffMeta = DIFFICULTY_META[difficulty];
+  const focusCounts = ctx?.targetFocusCounts;
   const role = classifyEnemyRole(enemy);
+  const aiClass = classifyEnemyAiClass(enemy);
+  const isBoss = isBossAiUnit(enemy);
+
   const allies = allUnits.filter((u) => u.faction === 'ally' && u.hp > 0);
+  const friendlyRanged = allUnits.filter(
+    (u) =>
+      u.faction === 'enemy' &&
+      u.hp > 0 &&
+      u.id !== enemy.id &&
+      classifyEnemyAiClass(u) !== 'tank'
+  );
   if (allies.length === 0) {
     return { moveX: enemy.x, moveY: enemy.y, targetId: null, skill: null, role };
   }
@@ -805,19 +859,26 @@ export function computeOverworldEnemyDecision(
     ? []
     : enemy.skills.filter((s) => enemy.mp >= s.mpCost);
 
-  // Target selection priority
-  const sortedTargets = [...allies].sort((a, b) => {
-    const hpRatioA = a.hp / Math.max(1, a.maxHp);
-    const hpRatioB = b.hp / Math.max(1, b.maxHp);
+  // Target selection priority (respecting anti-focus cap when alternatives exist)
+  const allowedAllies = allies.filter((a) =>
+    isTargetAllowedUnderAntiFocus(a.id, allies, focusCounts, difficulty)
+  );
+  const targetPool = allowedAllies.length > 0 ? allowedAllies : allies;
+
+  const sortedTargets = [...targetPool].sort((a, b) => {
     const dA = manhattan(enemy.x, enemy.y, a.x, a.y);
     const dB = manhattan(enemy.x, enemy.y, b.x, b.y);
-    if (role === 'tank') {
-      return dA - dB;
+    if (aiClass === 'tank') {
+      const penA = getTargetFocusPenalty(a.id, focusCounts, difficulty) * 0.1;
+      const penB = getTargetFocusPenalty(b.id, focusCounts, difficulty) * 0.1;
+      return dA + penA - (dB + penB);
     }
-    // Mages/specters/bosses strongly prioritize wounded allies
-    const scoreA = hpRatioA * 3.8 + dA * 0.35;
-    const scoreB = hpRatioB * 3.8 + dB * 0.35;
-    return scoreA - scoreB;
+    // Mages/flyers/bosses prioritize lower RES and HP < 50%
+    const prioA =
+      computeMageTargetPriorityBonus(a) - getTargetFocusPenalty(a.id, focusCounts, difficulty);
+    const prioB =
+      computeMageTargetPriorityBonus(b) - getTargetFocusPenalty(b.id, focusCounts, difficulty);
+    return prioB - prioA + (dA - dB) * 0.35;
   });
   const primary = sortedTargets[0];
 
@@ -836,21 +897,17 @@ export function computeOverworldEnemyDecision(
       if ((gx !== enemy.x || gy !== enemy.y) && occupiedByOther(gx, gy)) continue;
 
       const distPrimary = manhattan(gx, gy, primary.x, primary.y);
+      const minAllyDist = Math.min(...allies.map((a) => manhattan(gx, gy, a.x, a.y)));
 
       // Base positioning score by archetype
       let posScore = 0;
-      if (role === 'tank') {
-        posScore = -distPrimary * 5;
-        // Encourage standing on the front edge guarding ranged allies
-        const frontBonus = allies.some((a) => manhattan(gx, gy, a.x, a.y) === 1) ? 14 : 0;
-        posScore += frontBonus;
-      } else if (role === 'mage_flanker') {
-        // Prefer staying around range 2–3 while avoiding point-blank melee
-        const idealDist = distPrimary >= 2 && distPrimary <= 3 ? 16 : -Math.abs(distPrimary - 2.5) * 4;
-        posScore = idealDist;
+      if (aiClass === 'tank') {
+        posScore = computeTankInterceptBonus({ x: gx, y: gy }, allies, friendlyRanged, minAllyDist);
+        posScore -= distPrimary * 3.2;
+      } else if (aiClass === 'mage_flyer') {
+        posScore = computeMageFlyerSpacingBonus({ x: gx, y: gy }, allies, minAllyDist);
       } else {
-        // Boss wants range 2–3 with sightlines for AoE
-        posScore = distPrimary >= 1 && distPrimary <= 3 ? 12 : -distPrimary * 3;
+        posScore = distPrimary >= 2 && distPrimary <= 4 ? 14 : -Math.abs(distPrimary - 3) * 4;
       }
 
       // Check best skill or melee from (gx, gy)
@@ -859,22 +916,56 @@ export function computeOverworldEnemyDecision(
       let tileTarget: Unit | null = null;
 
       for (const sk of usableSkills) {
-        for (const tgt of sortedTargets) {
+        // Boss Supreme strategic gate (HP < 60% or MP full)
+        if (isBoss && sk.isSupreme && !shouldBossUseSupreme(enemy)) {
+          continue;
+        }
+
+        for (const tgt of allies) {
           const d = manhattan(gx, gy, tgt.x, tgt.y);
           if (d < sk.minRange || d > sk.maxRange) continue;
           const aoeTiles = getOverworldAoeTiles(gx, gy, tgt.x, tgt.y, sk, cols, rows);
           const hitAllies = allies.filter((a) =>
             aoeTiles.some((t) => t.x === a.x && t.y === a.y)
           );
-          const woundBonus = hitAllies.reduce(
-            (s, a) => s + (1 - a.hp / Math.max(1, a.maxHp)) * 22,
+          if (hitAllies.length === 0) continue;
+
+          // Boss AoE gate: only fire 3x3 / Cross (+) when hitting >= 2 heroines
+          if (isBoss && isSquareOrCrossAoe(sk) && !shouldBossCastAoe(hitAllies.length)) {
+            continue;
+          }
+
+          const hasAllowedTarget = hitAllies.some((a) =>
+            isTargetAllowedUnderAntiFocus(a.id, allies, focusCounts, difficulty)
+          );
+          if (!hasAllowedTarget) continue;
+
+          const woundResBonus = hitAllies.reduce(
+            (s, a) =>
+              s +
+              (aiClass === 'mage_flyer'
+                ? computeMageTargetPriorityBonus(a)
+                : (1 - a.hp / Math.max(1, a.maxHp)) * 22) -
+              getTargetFocusPenalty(a.id, focusCounts, difficulty),
             0
           );
+          const debuffBonus =
+            sk.statusEffect && sk.statusEffect.kind === 'debuff'
+              ? sk.statusEffect.chance * diffMeta.debuffBonus
+              : 0;
           const aoeMultiBonus =
-            role === 'boss_aoe' || sk.aoeShape
-              ? hitAllies.length * 26 + (hitAllies.length >= 2 ? 28 : 0)
+            isBoss || sk.aoeShape
+              ? hitAllies.length * 24 + (hitAllies.length >= 2 ? 28 : 0)
               : hitAllies.length * 14;
-          const candidateScore = posScore + 18 + sk.power * 0.4 + aoeMultiBonus + woundBonus;
+          const supremeBonus = isBoss && sk.isSupreme && shouldBossUseSupreme(enemy) ? 24 : 0;
+          const candidateScore =
+            posScore +
+            18 +
+            sk.power * 0.4 +
+            aoeMultiBonus +
+            woundResBonus +
+            debuffBonus +
+            supremeBonus;
           if (candidateScore > tileActionScore) {
             tileActionScore = candidateScore;
             tileSkill = sk;
@@ -883,12 +974,16 @@ export function computeOverworldEnemyDecision(
         }
       }
 
-      // Basic melee fallback (range 1–2 for tanks/specters)
-      for (const tgt of sortedTargets) {
+      // Basic melee fallback (range 1 for tanks, 1–2 for specters/ranged when out of MP)
+      for (const tgt of targetPool) {
         const d = manhattan(gx, gy, tgt.x, tgt.y);
-        if (d > (role === 'tank' ? 1 : 2)) continue;
-        const woundBonus = (1 - tgt.hp / Math.max(1, tgt.maxHp)) * 18;
-        const candidateScore = posScore + 12 + woundBonus;
+        if (d > (aiClass === 'tank' ? 1 : 2)) continue;
+        const prioBonus =
+          aiClass === 'mage_flyer'
+            ? computeMageTargetPriorityBonus(tgt) * 0.6
+            : (1 - tgt.hp / Math.max(1, tgt.maxHp)) * 18;
+        const spreadPenalty = getTargetFocusPenalty(tgt.id, focusCounts, difficulty);
+        const candidateScore = posScore + 12 + prioBonus - spreadPenalty;
         if (candidateScore > tileActionScore) {
           tileActionScore = candidateScore;
           tileSkill = null;

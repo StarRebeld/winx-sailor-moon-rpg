@@ -5,6 +5,10 @@ export type BgmMode =
   | 'exploration'
   | 'juuban_school'
   | 'crown_arcade'
+  | 'hikawa_temple'
+  | 'alfea_magix'
+  | 'red_fountain'
+  | 'dark_tower'
   | 'battle'
   | 'rooftop_crisis'
   | 'tactical_boss';
@@ -51,6 +55,15 @@ export type SfxKind =
   | 'terminal_scan'
   | 'tactical_turn_ally'
   | 'tactical_turn_enemy'
+  | 'journal_page'
+  | 'chest_open'
+  | 'monster_alert'
+  | 'skill_fire_light'
+  | 'skill_water_ice'
+  | 'skill_thunder_tech'
+  | 'skill_music_nature'
+  | 'skill_shadow'
+  | 'skill_physical'
   | 'victory'
   | 'defeat';
 
@@ -144,6 +157,41 @@ export function resolveBgmMode(params: {
     return 'battle';
   }
   return 'title_prologue';
+}
+
+export function resolveOverworldBgmMode(
+  mapId: string,
+  inBattle = false,
+  isBossBattle = false
+): BgmMode {
+  if (inBattle) {
+    return isBossBattle ? 'tactical_boss' : 'battle';
+  }
+  switch (mapId) {
+    case 'templo_hikawa':
+      return 'hikawa_temple';
+    case 'patio_alfea':
+    case 'salao_alfea':
+    case 'escritorio_faragonda':
+    case 'dormitorio_winx':
+    case 'sala_pocoes_alfea':
+    case 'praca_magix':
+    case 'loja_magix':
+      return 'alfea_magix';
+    case 'fonte_rubra':
+    case 'interior_fonte_rubra':
+      return 'red_fountain';
+    case 'floresta_negra':
+    case 'torre_nebulosa':
+    case 'corredor_torre_nebulosa':
+    case 'coracao_torre_nebulosa':
+    case 'laboratorio_torre_nebulosa':
+      return 'dark_tower';
+    case 'ruas_juuban':
+    case 'parque_portal_tokyo':
+    default:
+      return 'exploration';
+  }
 }
 
 export function getSpeakerVoiceProfile(speakerId?: string): SpeakerVoiceProfile {
@@ -261,6 +309,115 @@ export function getSkillSpecificSfx(
   return getSkillCastSfx(attackerTemplateId);
 }
 
+/**
+ * Maps any tactical skill (or basic physical attack) to one of the 6 core
+ * 16-bit SNES elemental SFX families requested for grid 10x6 combat.
+ */
+export function getElementalSkillSfx(
+  skill: { id?: string; iconKey?: string; name?: string; type?: string } | null | undefined,
+  attackerTemplateId?: string
+): SfxKind {
+  if (!skill) return 'skill_physical';
+  if (skill.type === 'heal') return 'heal';
+
+  const id = (skill.id ?? '').toLowerCase();
+  const icon = (skill.iconKey ?? '').toLowerCase();
+  const name = (skill.name ?? '').toLowerCase();
+  const tpl = (attackerTemplateId ?? '').toLowerCase();
+
+  // Música / Natureza (Musa, Flora, Mirta)
+  if (
+    tpl === 'musa_winx' ||
+    tpl === 'flora_winx' ||
+    tpl === 'mirta' ||
+    id.startsWith('musa_') ||
+    id.startsWith('flora_') ||
+    icon === 'music' ||
+    icon === 'nature' ||
+    icon === 'leaf' ||
+    /melod|sonor|sinfon|hera|pétal|petal|brisa|flor|natura|víneo|vine/.test(name)
+  ) {
+    return 'skill_music_nature';
+  }
+
+  // Fogo / Luz (Bloom, Stella, Sailor Mars, Sailor V, Sailor Moon)
+  if (
+    tpl === 'bloom_winx' ||
+    tpl === 'stella_winx' ||
+    tpl === 'sailor_mars' ||
+    tpl === 'sailor_v' ||
+    tpl === 'sailor_venus' ||
+    tpl === 'sailor_moon' ||
+    id.startsWith('bloom_') ||
+    id.startsWith('stella_') ||
+    id.startsWith('mars_') ||
+    id.startsWith('sv_') ||
+    icon === 'fire' ||
+    icon === 'sun' ||
+    icon === 'moon' ||
+    icon === 'star' ||
+    /fogo|chama|dragão|solar|sol |luz|lua|prisma|estrela|mandala|serpente|amor|vênus/.test(name)
+  ) {
+    return 'skill_fire_light';
+  }
+
+  // Trovão / Tecnologia (Jupiter, Stormy, Tecna, Timmy, Drones)
+  if (
+    tpl === 'sailor_jupiter' ||
+    tpl === 'stormy' ||
+    tpl === 'tecna_winx' ||
+    tpl === 'timmy' ||
+    tpl === 'zenith_drone' ||
+    id.startsWith('jupiter_') ||
+    id.startsWith('tecna_') ||
+    id.startsWith('timmy_') ||
+    icon === 'lightning' ||
+    icon === 'storm' ||
+    icon === 'tech' ||
+    icon === 'thunder' ||
+    /trov|raio|elétr|eletr|laser|plasma|pem|dados|scanner|firewall|tempestade|ciclone/.test(name)
+  ) {
+    return 'skill_thunder_tech';
+  }
+
+  // Água / Gelo (Mercury, Icy)
+  if (
+    tpl === 'sailor_mercury' ||
+    tpl === 'icy' ||
+    id.startsWith('mercury_') ||
+    id.startsWith('icy_') ||
+    icon === 'water' ||
+    icon === 'ice' ||
+    /água|agua|aquát|bolha|gelo|glacial|nevasc|onda|cristal de gelo/.test(name)
+  ) {
+    return 'skill_water_ice';
+  }
+
+  // Sombras (Trix/Darcy, Jadeite, Nephrite, Zoisite, Kunzite, Morga, Beryl, Espectros, Gárgulas)
+  if (
+    tpl === 'darcy' ||
+    tpl === 'jadeite' ||
+    tpl === 'nephrite' ||
+    tpl === 'zoisite' ||
+    tpl === 'kunzite' ||
+    tpl === 'morga' ||
+    tpl === 'beryl' ||
+    tpl === 'mega_trix' ||
+    tpl === 'dark_specter' ||
+    tpl === 'shadow_fiend' ||
+    tpl === 'gargula_torre' ||
+    tpl === 'guardiao_pantano' ||
+    icon === 'shadow' ||
+    icon === 'dark' ||
+    /sombr|trevas|eclipse|abismo|vazio|dren|constelação maldita|youma|hipn/.test(name)
+  ) {
+    return 'skill_shadow';
+  }
+
+  // Golpes Físicos (espada, bengala, clava, lança, Especialistas, Tuxedo, Knut, Troll, Minotauro)
+  return 'skill_physical';
+}
+
 // Note frequency helpers (A4 = 440 Hz equal temperament)
 const NOTE_HZ = {
   G2: 98.0,
@@ -280,6 +437,7 @@ const NOTE_HZ = {
   Bb3: 233.08,
   B3: 246.94,
   C4: 261.63,
+  Cs4: 277.18,
   D4: 293.66,
   Eb4: 311.13,
   E4: 329.63,
@@ -535,6 +693,134 @@ export const BGM_TRACKS: Record<BgmMode, BgmTrackScore> = {
     pulse: [
       2, 0, 1, 2, 0, 1, 2, 1,
       2, 1, 1, 2, 1, 1, 2, 0,
+    ],
+  },
+
+  // Atmosfera mística de templo japonês (Escala pentatônica: flauta + sinos suaves)
+  hikawa_temple: {
+    id: 'hikawa_temple',
+    stepMs: 340,
+    melody: [
+      NOTE_HZ.E5, N, NOTE_HZ.Fs5, N, NOTE_HZ.A5, N, NOTE_HZ.B5, N,
+      NOTE_HZ.A5, N, NOTE_HZ.Fs5, NOTE_HZ.E5, NOTE_HZ.D5, N, N, N,
+      NOTE_HZ.B4, N, NOTE_HZ.D5, N, NOTE_HZ.E5, N, NOTE_HZ.Fs5, N,
+      NOTE_HZ.E5, N, NOTE_HZ.D5, NOTE_HZ.B4, NOTE_HZ.A4, N, N, N,
+      NOTE_HZ.A5, N, NOTE_HZ.B5, NOTE_HZ.D6, NOTE_HZ.B5, N, NOTE_HZ.A5, N,
+      NOTE_HZ.Fs5, N, NOTE_HZ.E5, NOTE_HZ.D5, NOTE_HZ.E5, N, N, N,
+      NOTE_HZ.D5, N, NOTE_HZ.E5, NOTE_HZ.Fs5, NOTE_HZ.A5, N, NOTE_HZ.Fs5, N,
+      NOTE_HZ.E5, N, NOTE_HZ.B4, NOTE_HZ.D5, NOTE_HZ.E5, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.E4, N, N, NOTE_HZ.B4, N, N, NOTE_HZ.A4, N,
+      NOTE_HZ.Fs4, N, N, NOTE_HZ.D4, N, N, NOTE_HZ.E4, N,
+      NOTE_HZ.B3, N, N, NOTE_HZ.Fs4, N, N, NOTE_HZ.E4, N,
+      NOTE_HZ.D4, N, N, NOTE_HZ.A3, N, N, NOTE_HZ.B3, N,
+    ],
+    bass: [
+      NOTE_HZ.E3, N, N, N, N, N, N, N,
+      NOTE_HZ.D3, N, N, N, N, N, N, N,
+      NOTE_HZ.B2, N, N, N, N, N, N, N,
+      NOTE_HZ.A2, N, N, N, NOTE_HZ.B2, N, N, N,
+    ],
+    pulse: [
+      0, 0, 0, 0, 1, 0, 0, 0,
+      0, 0, 0, 0, 1, 0, 0, 0,
+    ],
+  },
+
+  // Melodia mágica brilhante de Alfea & Magix (Lá maior: sinos de cristal e harpas)
+  alfea_magix: {
+    id: 'alfea_magix',
+    stepMs: 255,
+    melody: [
+      NOTE_HZ.C5, NOTE_HZ.E5, NOTE_HZ.G5, N, NOTE_HZ.C6, N, NOTE_HZ.B5, NOTE_HZ.G5,
+      NOTE_HZ.A5, N, NOTE_HZ.G5, NOTE_HZ.F5, NOTE_HZ.E5, N, N, N,
+      NOTE_HZ.F5, NOTE_HZ.A5, NOTE_HZ.C6, N, NOTE_HZ.D6, N, NOTE_HZ.C6, NOTE_HZ.A5,
+      NOTE_HZ.G5, N, NOTE_HZ.E5, NOTE_HZ.F5, NOTE_HZ.G5, N, N, N,
+      NOTE_HZ.E6, N, NOTE_HZ.D6, NOTE_HZ.C6, NOTE_HZ.B5, N, NOTE_HZ.G5, NOTE_HZ.A5,
+      NOTE_HZ.B5, N, NOTE_HZ.C6, NOTE_HZ.D6, NOTE_HZ.E6, N, N, N,
+      NOTE_HZ.F6, N, NOTE_HZ.E6, NOTE_HZ.D6, NOTE_HZ.C6, N, NOTE_HZ.A5, NOTE_HZ.G5,
+      NOTE_HZ.A5, N, NOTE_HZ.G5, NOTE_HZ.E5, NOTE_HZ.C5, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.C4, NOTE_HZ.E4, NOTE_HZ.G4, NOTE_HZ.C5, NOTE_HZ.G4, NOTE_HZ.E4, NOTE_HZ.G4, NOTE_HZ.C5,
+      NOTE_HZ.F4, NOTE_HZ.A4, NOTE_HZ.C5, NOTE_HZ.F5, NOTE_HZ.C5, NOTE_HZ.A4, NOTE_HZ.C5, NOTE_HZ.A4,
+      NOTE_HZ.G4, NOTE_HZ.B4, NOTE_HZ.D5, NOTE_HZ.G5, NOTE_HZ.D5, NOTE_HZ.B4, NOTE_HZ.D5, NOTE_HZ.B4,
+      NOTE_HZ.A4, NOTE_HZ.C5, NOTE_HZ.E5, NOTE_HZ.G5, NOTE_HZ.E5, NOTE_HZ.C5, NOTE_HZ.E5, NOTE_HZ.G4,
+    ],
+    bass: [
+      NOTE_HZ.C3, N, N, N, NOTE_HZ.G3, N, N, N,
+      NOTE_HZ.F3, N, N, N, NOTE_HZ.C3, N, N, N,
+      NOTE_HZ.G3, N, N, N, NOTE_HZ.D3, N, N, N,
+      NOTE_HZ.A2, N, N, N, NOTE_HZ.G2, N, N, N,
+    ],
+    pulse: [
+      0, 0, 1, 0, 0, 0, 1, 0,
+      0, 0, 1, 0, 0, 1, 1, 0,
+    ],
+  },
+
+  // Tema heróico e tecnológico enérgico da Fonte Rubra (Sol maior / Mi menor)
+  red_fountain: {
+    id: 'red_fountain',
+    stepMs: 205,
+    melody: [
+      NOTE_HZ.G4, N, NOTE_HZ.B4, NOTE_HZ.D5, NOTE_HZ.G5, N, NOTE_HZ.Fs5, NOTE_HZ.D5,
+      NOTE_HZ.E5, N, NOTE_HZ.G5, NOTE_HZ.B5, NOTE_HZ.A5, N, NOTE_HZ.G5, N,
+      NOTE_HZ.D5, N, NOTE_HZ.Fs5, NOTE_HZ.A5, NOTE_HZ.D6, N, NOTE_HZ.B5, NOTE_HZ.A5,
+      NOTE_HZ.G5, N, NOTE_HZ.Fs5, NOTE_HZ.E5, NOTE_HZ.Fs5, N, N, N,
+      NOTE_HZ.E5, N, NOTE_HZ.G5, NOTE_HZ.B5, NOTE_HZ.E6, N, NOTE_HZ.D6, NOTE_HZ.B5,
+      NOTE_HZ.C6, N, NOTE_HZ.B5, NOTE_HZ.A5, NOTE_HZ.G5, N, NOTE_HZ.E5, N,
+      NOTE_HZ.A5, N, NOTE_HZ.B5, NOTE_HZ.C6, NOTE_HZ.D6, N, NOTE_HZ.A5, N,
+      NOTE_HZ.B5, N, NOTE_HZ.A5, NOTE_HZ.Fs5, NOTE_HZ.G5, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.G3, NOTE_HZ.D4, NOTE_HZ.B3, NOTE_HZ.D4, NOTE_HZ.G3, NOTE_HZ.D4, NOTE_HZ.B3, NOTE_HZ.D4,
+      NOTE_HZ.E3, NOTE_HZ.B3, NOTE_HZ.G3, NOTE_HZ.B3, NOTE_HZ.E3, NOTE_HZ.B3, NOTE_HZ.G3, NOTE_HZ.B3,
+      NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.Fs3, NOTE_HZ.A3, NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.Fs3, NOTE_HZ.A3,
+      NOTE_HZ.C3, NOTE_HZ.G3, NOTE_HZ.E3, NOTE_HZ.G3, NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.Fs3, NOTE_HZ.A3,
+    ],
+    bass: [
+      NOTE_HZ.G3, N, NOTE_HZ.G3, N, NOTE_HZ.D3, N, NOTE_HZ.G3, N,
+      NOTE_HZ.E3, N, NOTE_HZ.E3, N, NOTE_HZ.B2, N, NOTE_HZ.E3, N,
+      NOTE_HZ.D3, N, NOTE_HZ.D3, N, NOTE_HZ.A2, N, NOTE_HZ.D3, N,
+      NOTE_HZ.C3, N, NOTE_HZ.C3, N, NOTE_HZ.D3, N, NOTE_HZ.Fs3, N,
+    ],
+    pulse: [
+      2, 0, 1, 0, 2, 0, 1, 0,
+      2, 0, 1, 0, 2, 1, 1, 0,
+    ],
+  },
+
+  // Trilha sombria com órgão gótico e graves de suspense (Floresta Negra & Torre Nebulosa)
+  dark_tower: {
+    id: 'dark_tower',
+    stepMs: 295,
+    melody: [
+      NOTE_HZ.D4, N, NOTE_HZ.F4, NOTE_HZ.G4, NOTE_HZ.Ab4, N, NOTE_HZ.G4, NOTE_HZ.F4,
+      NOTE_HZ.E4, N, NOTE_HZ.G4, NOTE_HZ.Bb4, NOTE_HZ.A4, N, N, N,
+      NOTE_HZ.D5, N, NOTE_HZ.C5, NOTE_HZ.Bb4, NOTE_HZ.Ab4, N, NOTE_HZ.G4, NOTE_HZ.F4,
+      NOTE_HZ.E4, N, NOTE_HZ.F4, NOTE_HZ.D4, NOTE_HZ.Cs4, N, N, N,
+      NOTE_HZ.F4, N, NOTE_HZ.Ab4, NOTE_HZ.C5, NOTE_HZ.B4, N, NOTE_HZ.Ab4, NOTE_HZ.G4,
+      NOTE_HZ.A4, N, NOTE_HZ.G4, NOTE_HZ.F4, NOTE_HZ.E4, N, N, N,
+      NOTE_HZ.D5, N, NOTE_HZ.Bb4, NOTE_HZ.G4, NOTE_HZ.Ab4, N, NOTE_HZ.F4, NOTE_HZ.E4,
+      NOTE_HZ.D4, N, NOTE_HZ.A3, NOTE_HZ.C4, NOTE_HZ.D4, N, N, N,
+    ],
+    harmony: [
+      NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.F3, NOTE_HZ.A3, NOTE_HZ.D3, NOTE_HZ.A3, NOTE_HZ.Ab3, NOTE_HZ.F3,
+      NOTE_HZ.Bb2, NOTE_HZ.F3, NOTE_HZ.D3, NOTE_HZ.F3, NOTE_HZ.A2, NOTE_HZ.E3, NOTE_HZ.C3, NOTE_HZ.E3,
+      NOTE_HZ.F3, NOTE_HZ.C4, NOTE_HZ.Ab3, NOTE_HZ.C4, NOTE_HZ.G3, NOTE_HZ.D4, NOTE_HZ.B3, NOTE_HZ.D4,
+      NOTE_HZ.A2, NOTE_HZ.E3, NOTE_HZ.Bb2, NOTE_HZ.E3, NOTE_HZ.A2, NOTE_HZ.E3, NOTE_HZ.C3, NOTE_HZ.E3,
+    ],
+    bass: [
+      NOTE_HZ.D3, N, N, N, NOTE_HZ.Ab2, N, N, N,
+      NOTE_HZ.G2, N, N, N, NOTE_HZ.A2, N, N, N,
+      NOTE_HZ.F3, N, N, N, NOTE_HZ.G2, N, N, N,
+      NOTE_HZ.Bb2, N, N, N, NOTE_HZ.A2, N, N, N,
+    ],
+    pulse: [
+      2, 0, 0, 0, 0, 0, 1, 0,
+      2, 0, 0, 0, 0, 0, 1, 0,
     ],
   },
 };

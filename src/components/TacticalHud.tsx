@@ -10,9 +10,11 @@ import {
   Flame,
   Footprints,
   Heart,
+  Lock,
   Moon,
   Pause,
   Search,
+  Sprout,
   Shield,
   ShieldAlert,
   ShieldOff,
@@ -49,6 +51,7 @@ import { AnimatedStatBar } from './AnimatedStatBar';
 import { EconomyIcon } from './EconomyIcon';
 import { FullscreenToggleButton } from './FullscreenToggleButton';
 import { PortraitAvatar } from './PortraitAvatar';
+import { TurnOrderStrip } from './TurnOrderStrip';
 import { UnitInspectCard } from './UnitInspectCard';
 
 type FftMenuView = 'main' | 'act' | 'magic' | 'item';
@@ -133,8 +136,11 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   hideMove = false,
   canUndoMove = false,
   onUndoMove,
+  turnOrderEntries,
   enemySpeed = 1,
+  onSelectUnitFromStrip,
   onToggleEnemySpeed,
+  hideTurnStrip = false,
   heroProgress,
   levelUpBanner = null,
   isTutorialBattle = false,
@@ -265,9 +271,9 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
         </div>
       )}
 
-      {/* Faixa discreta e fina no topo central indicando apenas a fase atual */}
+      {/* Faixa discreta e fina no topo central + Barra de Ordem de Turnos (SPD) */}
       {!isTargeting && !isInspecting && (
-        <div className="pointer-events-none flex absolute top-[clamp(44px,13.8cqh,54px)] @[860px]:top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20 justify-center">
+        <div className="pointer-events-none flex flex-col items-center gap-1 absolute top-[clamp(44px,13.8cqh,54px)] @[860px]:top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20">
           <div
             aria-live="polite"
             className={`px-[clamp(9px,1.1cqw,14px)] py-[clamp(2px,0.45cqh,4px)] rounded-full border backdrop-blur-sm shadow-md font-display text-[clamp(9.5px,1.6cqh,12.5px)] font-bold uppercase tracking-[0.12em] @[860px]:tracking-[0.18em] leading-none whitespace-nowrap transition-colors ${
@@ -278,6 +284,21 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
           >
             {phase === 'enemy' ? 'TURNO INIMIGO' : 'TURNO DAS ALIADAS'}
           </div>
+          {!hideTurnStrip &&
+            turnOrderEntries &&
+            turnOrderEntries.length > 0 &&
+            onSelectUnitFromStrip &&
+            onToggleEnemySpeed && (
+              <div className="hidden @[640px]:flex">
+                <TurnOrderStrip
+                  entries={turnOrderEntries}
+                  selectedUnitId={selectedUnit?.id ?? null}
+                  enemySpeed={enemySpeed}
+                  onSelectUnit={onSelectUnitFromStrip}
+                  onToggleEnemySpeed={onToggleEnemySpeed}
+                />
+              </div>
+            )}
         </div>
       )}
 
@@ -399,9 +420,17 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                     title={`${st.label} (${st.turnsRemaining}t)`}
                     aria-label={`${st.label}: ${st.turnsRemaining} ${st.turnsRemaining === 1 ? 'turno' : 'turnos'}`}
                     className={`inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono-nums font-bold shadow backdrop-blur-sm ${
-                      st.id === 'cosmic_shield'
+                      st.id === 'burn'
+                        ? 'bg-[rgba(69,18,11,0.88)] border-orange-400/80 text-orange-200'
+                        : st.id === 'magic_silence'
+                        ? 'bg-[rgba(46,16,66,0.88)] border-purple-400/80 text-purple-200'
+                        : st.id === 'seal_mag'
+                        ? 'bg-[rgba(59,21,56,0.88)] border-pink-400/80 text-pink-200'
+                        : st.id === 'root'
+                        ? 'bg-[rgba(11,46,28,0.88)] border-emerald-400/80 text-emerald-200'
+                        : st.id === 'cosmic_shield'
                         ? 'bg-[rgba(43,34,11,0.86)] border-amber-300/75 text-amber-200'
-                        : st.id === 'frozen_slow'
+                        : st.id === 'frozen_slow' || st.id === 'freeze'
                         ? 'bg-[rgba(9,35,53,0.86)] border-cyan-300/75 text-cyan-200'
                         : st.id === 'overcharged'
                         ? 'bg-[rgba(26,46,5,0.86)] border-lime-300/75 text-lime-200'
@@ -414,9 +443,17 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                         : 'bg-[rgba(45,13,32,0.86)] border-rose-400/75 text-rose-200'
                     }`}
                   >
-                    {st.id === 'cosmic_shield' ? (
+                    {st.id === 'burn' ? (
+                      <Flame className="w-3 h-3 text-orange-300 shrink-0" />
+                    ) : st.id === 'magic_silence' ? (
+                      <VolumeX className="w-3 h-3 text-purple-300 shrink-0" />
+                    ) : st.id === 'seal_mag' ? (
+                      <Lock className="w-3 h-3 text-pink-300 shrink-0" />
+                    ) : st.id === 'root' ? (
+                      <Sprout className="w-3 h-3 text-emerald-300 shrink-0" />
+                    ) : st.id === 'cosmic_shield' ? (
                       <Shield className="w-3 h-3 text-amber-300 shrink-0" />
-                    ) : st.id === 'frozen_slow' ? (
+                    ) : st.id === 'frozen_slow' || st.id === 'freeze' ? (
                       <Snowflake className="w-3 h-3 text-cyan-300 shrink-0" />
                     ) : st.id === 'overcharged' ? (
                       <Zap className="w-3 h-3 text-lime-300 shrink-0" />

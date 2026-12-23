@@ -309,6 +309,7 @@ export interface OverworldInteractable {
   chestCoins?: number;
   chestItemName?: string;
   chestItems?: InventoryItem[];
+  chestArtifactId?: string;
 }
 
 export interface OverworldMonsterSpawn {
@@ -330,6 +331,8 @@ export interface OverworldMonsterSpawn {
   phaseOffset: number;
   sightRadius?: number;
   chaseSpeed?: number;
+  /** Maximum distance from patrol baseX/baseY before dropping aggro and returning. */
+  leashRadius?: number;
 }
 
 export interface OverworldMapDef {
@@ -550,8 +553,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         patrolRadiusY: 55,
         speed: 1.15,
         phaseOffset: 0.8,
-        sightRadius: 190,
-        chaseSpeed: 108,
+        sightRadius: 175,
+        chaseSpeed: 132,
+        leashRadius: 270,
       },
     ],
     miniPos: { x: 34, y: 52 },
@@ -1065,9 +1069,10 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 82,
         kind: 'chest',
         speakerName: 'Baú do Escritório',
-        text: 'Você encontrou 150 moedas e 1 Elixir Completo no baú reservado da diretoria!',
+        text: 'Você encontrou 150 moedas, 1 Elixir Completo e o artefato Amuleto Guardião (+15% DEF Física e +15% RES Mágica)!',
         chestCoins: 150,
-        chestItemName: 'Elixir Completo',
+        chestItemName: 'Elixir Completo + Amuleto Guardião',
+        chestArtifactId: 'amuleto_guardiao',
         chestItems: [
           {
             id: 'elixir_completo',
@@ -1164,9 +1169,10 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 82,
         kind: 'chest',
         speakerName: 'Baú do Dormitório das Winx',
-        text: 'Você encontrou 120 moedas e 1 Éter de Magix guardado no canto do dormitório!',
+        text: 'Você encontrou 120 moedas, 1 Éter de Magix e o artefato Cristal de Mana (+10 MP Máximo e +3 MP/turno)!',
         chestCoins: 120,
-        chestItemName: 'Éter de Magix',
+        chestItemName: 'Éter de Magix + Cristal de Mana',
+        chestArtifactId: 'cristal_mana',
         chestItems: [
           {
             id: 'eter_magix',
@@ -1547,9 +1553,10 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 82,
         kind: 'chest',
         speakerName: 'Baú da Sala dos Armários',
-        text: 'Você encontrou 120 moedas, 1 Amuleto Purificador e 1 Poção de Vida guardados nos armários da Fonte Rubra!',
+        text: 'Você encontrou 120 moedas, Amuleto Purificador, Poção de Vida e o artefato Manopla da Fonte Rubra (+15% ATQ e +10% Precisão)!',
         chestCoins: 120,
-        chestItemName: 'Amuleto Purificador + Poção de Vida',
+        chestItemName: 'Amuleto Purificador + Manopla da Fonte Rubra',
+        chestArtifactId: 'manopla_fonte_rubra',
         chestItems: [
           {
             id: 'amuleto_purificador',
@@ -1658,9 +1665,10 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 72,
         kind: 'chest',
         speakerName: 'Baú da Floresta Negra',
-        text: 'Você encontrou um baú antigo escondido entre os cogumelos luminosos! Recebeu +120 Moedas Estelares!',
+        text: 'Você encontrou +120 Moedas Estelares e o artefato Botas Aladas de Magix (+1 MOV e +10% Evasão)!',
         chestCoins: 120,
-        chestItemName: 'Poção Estelar',
+        chestItemName: 'Botas Aladas de Magix',
+        chestArtifactId: 'botas_aladas_magix',
       },
     ],
     monsters: [
@@ -1675,6 +1683,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         patrolRadiusY: 28,
         speed: 1.05,
         phaseOffset: 0,
+        sightRadius: 170,
+        chaseSpeed: 124,
+        leashRadius: 265,
       },
       {
         id: 'floresta_patrol_2',
@@ -1687,6 +1698,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         patrolRadiusY: 30,
         speed: 0.9,
         phaseOffset: 2.2,
+        sightRadius: 170,
+        chaseSpeed: 124,
+        leashRadius: 265,
       },
       {
         id: 'floresta_boss_guardiao',
@@ -1699,8 +1713,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         patrolRadiusY: 10,
         speed: 0.55,
         phaseOffset: 0.6,
-        sightRadius: 215,
-        chaseSpeed: 88,
+        sightRadius: 195,
+        chaseSpeed: 108,
+        leashRadius: 290,
       },
     ],
     miniPos: { x: 74, y: 52 },
@@ -1772,6 +1787,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         patrolRadiusY: 36,
         speed: 1.25,
         phaseOffset: 0.4,
+        sightRadius: 185,
+        chaseSpeed: 146,
+        leashRadius: 295,
       },
       {
         id: 'torre_patrol_2',
@@ -1784,6 +1802,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         patrolRadiusY: 45,
         speed: 1.15,
         phaseOffset: 2.6,
+        sightRadius: 185,
+        chaseSpeed: 146,
+        leashRadius: 295,
       },
     ],
     sealedBarrier: { x: 678, y: 196, w: 146, h: 78 },
@@ -2209,9 +2230,9 @@ export function createOverworldEncounterUnits(
     const spec3 = createDarkSpecterUnit('ow_pk_spec_3', 8, 4);
     return [
       ...allies,
-      { ...spec1, hp: 50, maxHp: 50, mag: 12 },
-      { ...spec2, hp: 50, maxHp: 50, mag: 12 },
-      { ...spec3, hp: 54, maxHp: 54, mag: 13 },
+      { ...spec1, level: 5, hp: 58, maxHp: 58, mag: 13 },
+      { ...spec2, level: 5, hp: 58, maxHp: 58, mag: 13 },
+      { ...spec3, level: 5, hp: 62, maxHp: 62, mag: 14 },
     ];
   }
 
@@ -2222,8 +2243,8 @@ export function createOverworldEncounterUnits(
     const garg2 = createGargulaTorreUnit('ow_ct_gargula_2', 8, 3, 7);
     return [
       ...allies,
-      { ...jadeite, id: 'ow_ct_jadeite', hp: 142, maxHp: 142, mag: 26, atk: 21 },
-      { ...mino, id: 'ow_ct_mino', hp: 158, maxHp: 158, atk: 26 },
+      { ...jadeite, id: 'ow_ct_jadeite', level: 8, hp: 164, maxHp: 164, mag: 27, atk: 22 },
+      { ...mino, id: 'ow_ct_mino', level: 7, hp: 152, maxHp: 152, atk: 25 },
       garg1,
       garg2,
     ];
@@ -2241,8 +2262,8 @@ export function createOverworldEncounterUnits(
   const spec2 = createDarkSpecterUnit('ow_fr_spec_2', 8, 4);
   return [
     ...allies,
-    { ...mino, id: 'ow_fr_mino', hp: 112, maxHp: 112 },
+    { ...mino, id: 'ow_fr_mino', level: 6, hp: 124, maxHp: 124 },
     troll,
-    { ...spec2, hp: 58, maxHp: 58 },
+    { ...spec2, level: 5, hp: 64, maxHp: 64 },
   ];
 }

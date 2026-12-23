@@ -141,6 +141,10 @@ import {
   sleep,
   tileToWorld,
 } from './game/appHelpers';
+import {
+  getDifficultyDamageMultiplier,
+  recordEnemyTargetFocus,
+} from './game/enemyAi';
 import { getTacticalGridProjection, worldToGrid } from './game/gridProjection';
 import {
   buildCombatForecast,
@@ -152,6 +156,8 @@ import {
   resolveSingleTargetStrike,
   scaleEnemyDelay,
 } from './game/tacticalCombat';
+import type { AchievementDef } from './game/achievements';
+import { AchievementToast } from './components/AchievementToast';
 import { JournalModal } from './components/JournalModal';
 import { SceneLoadingBanner } from './components/SceneLoadingBanner';
 import {
@@ -456,6 +462,12 @@ export default function App() {
   const [showShopModal, setShowShopModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [showJournalModal, setShowJournalModal] = useState(false);
+  const [globalAchToast, setGlobalAchToast] = useState<AchievementDef | null>(null);
+  useEffect(() => {
+    if (!globalAchToast) return;
+    const t = window.setTimeout(() => setGlobalAchToast(null), 3600);
+    return () => window.clearTimeout(t);
+  }, [globalAchToast]);
   const [showCh4Scene1, setShowCh4Scene1] = useState(false);
   const [showCrownBasement, setShowCrownBasement] = useState(false);
   const [showHikawaTemple, setShowHikawaTemple] = useState(false);
@@ -12953,6 +12965,9 @@ export default function App() {
         unitsRef.current.find((u) => u.id === attackerId) ?? attacker;
 
       const tutorialNoRewards = isPrologueBattleRef.current;
+      const enemyDamageMultiplier = getDifficultyDamageMultiplier(
+        settingsRef.current.difficulty ?? 'normal'
+      );
       let result = null;
       if (kind === 'skill' && skill && skill.type === 'aoe') {
         const aoeSpec = PROJECTILE_ASSETS[skill.projectileId];
@@ -12964,7 +12979,7 @@ export default function App() {
           activeMap,
           aoeSpec?.color ?? '#FACC15',
           Math.random,
-          { disableRewards: tutorialNoRewards }
+          { disableRewards: tutorialNoRewards, enemyDamageMultiplier }
         );
         synthAudio.playSfx(result.defeatedCount > 0 ? 'enemy_defeat' : 'hit');
       } else if (kind === 'skill' && skill && skill.type === 'heal' && target) {
@@ -12981,7 +12996,7 @@ export default function App() {
           activeMap,
           skill,
           Math.random,
-          { disableRewards: tutorialNoRewards }
+          { disableRewards: tutorialNoRewards, enemyDamageMultiplier }
         );
         synthAudio.playSfx(result.defeatedCount > 0 ? 'enemy_defeat' : 'hit');
       }
@@ -13223,6 +13238,9 @@ export default function App() {
       ? TOKYO_BATTLE_MAP
       : GOLDEN_HALL_MAP;
 
+    const targetFocusCounts: Record<string, number> = {};
+    const currentDifficulty = settingsRef.current.difficulty ?? 'normal';
+
     for (const enemyId of enemyIds) {
       if (activeRunIdRef.current !== runId || battlePhaseRef.current !== 'enemy') return;
       const enemy = unitsRef.current.find((u) => u.id === enemyId);
@@ -13271,7 +13289,8 @@ export default function App() {
       const decision = chooseEnemyAction(
         enemy,
         unitsRef.current,
-        activeMap
+        activeMap,
+        { difficulty: currentDifficulty, targetFocusCounts }
       );
 
       if (decision.moveTo.x !== enemy.x || decision.moveTo.y !== enemy.y) {
@@ -13287,6 +13306,9 @@ export default function App() {
       }
 
       if (decision.action !== 'wait' && decision.targetId) {
+        if (decision.skill?.type !== 'heal') {
+          recordEnemyTargetFocus(targetFocusCounts, decision.targetId);
+        }
         await executeCombatAction(
           enemy.id,
           decision.targetId,
@@ -15376,11 +15398,17 @@ export default function App() {
                 ? ch4JournalTemplateIds
                 : units.map((u) => u.templateId),
           }}
+          onAchievementUnlocked={(ach) => {
+            setCoins((prev) => prev + ach.rewardCoins);
+            synthAudio.playSfx('level_up');
+            setGlobalAchToast(ach);
+          }}
           onClose={() => {
             synthAudio.playSfx('select');
             setShowJournalModal(false);
           }}
         />
+        <AchievementToast achievement={globalAchToast} />
 
         {showSettings && (
           <SettingsModal

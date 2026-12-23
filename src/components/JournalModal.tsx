@@ -10,6 +10,7 @@ import {
   Shield,
   Skull,
   Sparkles,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
@@ -30,12 +31,35 @@ import {
   type JournalCampaignProgressInput,
   type JournalTabId,
 } from '../game/journalData';
+import {
+  equipArtifactOnHero,
+  loadEquippedArtifacts,
+  loadOwnedArtifacts,
+  resolveEquippableHeroId,
+  type ArtifactId,
+  type EquippedArtifactsMap,
+  type OwnedArtifactsMap,
+} from '../game/artifacts';
+import {
+  ACHIEVEMENTS_CATALOG,
+  countDistinctHeroesWithArtifact,
+  countUnlockedAchievements,
+  loadUnlockedAchievements,
+  unlockAchievement,
+  type AchievementDef,
+  type UnlockedAchievementsMap,
+} from '../game/achievements';
+import { OVERWORLD_CHEST_STORAGE_KEY } from '../game/overworldData';
+import { synthAudio } from '../audio/synthAudio';
+import { ArtifactSlotPicker } from './ArtifactSlotPicker';
+import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
 
 interface JournalModalProps {
   open: boolean;
   progress: JournalCampaignProgressInput;
   initialTab?: JournalTabId;
+  onAchievementUnlocked?: (achievement: AchievementDef) => void;
   onClose: () => void;
 }
 
@@ -43,12 +67,21 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   open,
   progress,
   initialTab = 'missions',
+  onAchievementUnlocked,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<JournalTabId>(initialTab);
   const [selectedCharId, setSelectedCharId] = useState<string>('sailor_moon');
   const [bestiaryFilter, setBestiaryFilter] = useState<BestiaryCategory>('all');
   const [selectedBestiaryId, setSelectedBestiaryId] = useState<string>('darcy');
+  const [ownedArtifacts, setOwnedArtifacts] = useState<OwnedArtifactsMap>(() => loadOwnedArtifacts());
+  const [equippedArtifacts, setEquippedArtifacts] = useState<EquippedArtifactsMap>(() =>
+    loadEquippedArtifacts()
+  );
+  const [unlockedAchievements, setUnlockedAchievements] = useState<UnlockedAchievementsMap>(() =>
+    loadUnlockedAchievements()
+  );
+  const [openedChestsCount, setOpenedChestsCount] = useState<number>(0);
   const [, setVersion] = useState(0);
 
   useEffect(() => {
@@ -58,8 +91,31 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+      setOwnedArtifacts(loadOwnedArtifacts());
+      setEquippedArtifacts(loadEquippedArtifacts());
+      setUnlockedAchievements(loadUnlockedAchievements());
+      try {
+        const raw = localStorage.getItem(OVERWORLD_CHEST_STORAGE_KEY);
+        const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+        setOpenedChestsCount(Array.isArray(parsed) ? parsed.length : 0);
+      } catch {
+        setOpenedChestsCount(0);
+      }
+      synthAudio.playSfx('journal_page');
     }
   }, [open, initialTab]);
+
+  const handleEquipArtifact = (heroId: string, artifactId: ArtifactId | null) => {
+    const res = equipArtifactOnHero(heroId, artifactId);
+    setEquippedArtifacts(res.equipped);
+    if (countDistinctHeroesWithArtifact(res.equipped) >= 4) {
+      const achRes = unlockAchievement('colecionador_arcano');
+      if (achRes.unlocked) {
+        setUnlockedAchievements(achRes.nextMap);
+        onAchievementUnlocked?.(achRes.def);
+      }
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +152,9 @@ export const JournalModal: React.FC<JournalModalProps> = ({
     JOURNAL_BESTIARY[0];
   const isActiveBestiaryUnlocked = unlockedBestiaryIds.has(activeBestiary.id);
 
+  const unlockedAchievementsCount = countUnlockedAchievements(unlockedAchievements);
+  const equippedHeroesCount = countDistinctHeroesWithArtifact(equippedArtifacts);
+
   const tabs: Array<{ id: JournalTabId; label: string; icon: React.ReactNode }> = [
     { id: 'missions', label: 'Missões', icon: <Compass className="w-4 h-4 shrink-0" /> },
     {
@@ -107,6 +166,11 @@ export const JournalModal: React.FC<JournalModalProps> = ({
       id: 'bestiary',
       label: `Bestiário (${unlockedBestiaryCount}/${JOURNAL_BESTIARY.length})`,
       icon: <Skull className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'achievements',
+      label: `Conquistas (${unlockedAchievementsCount}/${ACHIEVEMENTS_CATALOG.length})`,
+      icon: <Trophy className="w-4 h-4 shrink-0" />,
     },
     { id: 'guide', label: 'Guia Tático', icon: <Shield className="w-4 h-4 shrink-0" /> },
   ];
@@ -188,7 +252,10 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    if (tab.id !== activeTab) synthAudio.playSfx('journal_page');
+                    setActiveTab(tab.id);
+                  }}
                   className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13.5px] sm:text-[15px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     isActive
                       ? 'bg-[#E5C97B] text-[#0B0F26] shadow'
@@ -354,6 +421,20 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           </p>
                         </div>
                       </div>
+
+                      {activeChar.faction !== 'enemy' && (() => {
+                        const eqId =
+                          resolveEquippableHeroId(activeChar.templateId) ??
+                          resolveEquippableHeroId(activeChar.id);
+                        return eqId ? (
+                          <ArtifactSlotPicker
+                            heroId={eqId}
+                            owned={ownedArtifacts}
+                            equipped={equippedArtifacts}
+                            onChange={handleEquipArtifact}
+                          />
+                        ) : null;
+                      })()}
 
                       <div className="border-t border-[#E5C97B]/20 pt-2.5 space-y-2">
                         <div>
@@ -722,6 +803,114 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     ))}
                   </div>
                 </section>
+              </div>
+            )}
+
+            {/* ABA 5: CONQUISTAS & TROFÉUS */}
+            {activeTab === 'achievements' && (
+              <div className="space-y-3 pt-1">
+                <div className="rounded-xl bg-[#11193D]/90 border border-[#E5C97B]/45 px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-5 h-5 text-[#FACC15]" />
+                    <div>
+                      <div className="text-[13px] sm:text-sm font-black text-amber-100 leading-tight">
+                        Conquistas & Troféus
+                      </div>
+                      <div className="text-[11.5px] text-slate-300">
+                        Desbloqueie troféus explorando e vencendo batalhas para ganhar moedas extras.
+                      </div>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#070B1E] border border-amber-300/60 text-xs font-black text-[#FACC15]">
+                    {unlockedAchievementsCount}/{ACHIEVEMENTS_CATALOG.length} Desbloqueadas
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {ACHIEVEMENTS_CATALOG.map((ach) => {
+                    const isUnlocked = Boolean(unlockedAchievements[ach.id]);
+                    const rawProg =
+                      ach.id === 'cacador_tesouros'
+                        ? openedChestsCount
+                        : ach.id === 'colecionador_arcano'
+                        ? equippedHeroesCount
+                        : null;
+                    const maxProg = ach.progressMax ?? null;
+                    const clampedProg =
+                      rawProg !== null && maxProg !== null
+                        ? Math.min(maxProg, rawProg)
+                        : null;
+
+                    return (
+                      <div
+                        key={ach.id}
+                        className={`rounded-xl border p-3 flex items-start gap-3 transition ${
+                          isUnlocked
+                            ? 'bg-gradient-to-br from-[#2B2008]/90 via-[#171B3D]/92 to-[#1D180A]/90 border-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.16)]'
+                            : 'bg-[#0E1431]/85 border-slate-600/45 opacity-80'
+                        }`}
+                      >
+                        <div
+                          className={`w-11 h-11 rounded-xl border-2 flex items-center justify-center shrink-0 text-xl ${
+                            isUnlocked
+                              ? 'bg-[#FACC15]/20 border-[#FACC15]/85'
+                              : 'bg-[#070B1E] border-slate-600/60 grayscale'
+                          }`}
+                        >
+                          {ach.iconGlyph}
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3
+                              className={`text-[13.5px] sm:text-[14.5px] font-black leading-snug ${
+                                isUnlocked ? 'text-amber-100' : 'text-slate-200'
+                              }`}
+                            >
+                              {ach.title}
+                            </h3>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md border flex items-center gap-0.5 text-[11px] font-black shrink-0 ${
+                                isUnlocked
+                                  ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                                  : 'bg-[#070B1E]/90 border-amber-300/40 text-amber-200'
+                              }`}
+                            >
+                              {isUnlocked ? (
+                                <CheckCircle2 className="w-3 h-3" />
+                              ) : (
+                                <>
+                                  +{ach.rewardCoins}
+                                  <EconomyIcon id="coin" className="w-3 h-3" alt="Moedas" />
+                                </>
+                              )}
+                            </span>
+                          </div>
+                          <p className="text-[12.5px] text-slate-300 leading-snug">
+                            {ach.description}
+                          </p>
+                          {maxProg !== null && clampedProg !== null && (
+                            <div className="pt-0.5 space-y-1">
+                              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
+                                <span>Progresso</span>
+                                <span className={isUnlocked ? 'text-amber-300' : 'text-cyan-200'}>
+                                  {clampedProg}/{maxProg}
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-[#070B1E] overflow-hidden border border-slate-700/70">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    isUnlocked ? 'bg-[#FACC15]' : 'bg-cyan-400'
+                                  }`}
+                                  style={{ width: `${Math.round((clampedProg / maxProg) * 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

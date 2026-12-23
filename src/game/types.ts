@@ -190,6 +190,7 @@ export interface Unit {
   basicAttackName?: string;
   basicAttackCritBonusPct?: number;
   aiProfile?: 'melee_rusher' | 'balanced';
+  equippedArtifactId?: string | null;
   lore: string;
 }
 
@@ -540,6 +541,7 @@ export interface GameSettings {
   cameraZoomEnabled: boolean;
   dialogueSpeed: 'normal' | 'fast';
   enemySpeed?: 1 | 2;
+  difficulty?: 'story' | 'normal' | 'veteran';
 }
 
 export interface UndoMoveSnapshot {
@@ -596,6 +598,8 @@ export interface ForecastTargetPreview {
   ignoreResPct?: number;
   damageReductionPct?: number;
   hitChancePct?: number;
+  damageAxis?: 'physical' | 'magic' | 'hybrid';
+  defenseAdvantage?: 'strong' | 'neutral' | 'weak';
 }
 
 export interface ForecastHealPreview {

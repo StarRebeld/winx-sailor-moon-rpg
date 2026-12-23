@@ -4,6 +4,7 @@ import {
   type BgmMode,
   type LegacyBgmMode,
   type SfxKind,
+  getElementalSkillSfx,
   getSpeakerVoiceProfile,
   normalizeBgmMode,
 } from './audioProfiles';
@@ -13,6 +14,10 @@ const ALL_BGM_MODES: ReadonlyArray<BgmMode> = [
   'exploration',
   'juuban_school',
   'crown_arcade',
+  'hikawa_temple',
+  'alfea_magix',
+  'red_fountain',
+  'dark_tower',
   'battle',
   'rooftop_crisis',
   'tactical_boss',
@@ -42,6 +47,7 @@ class SynthAudioEngine {
   private isBgmRequested = false;
   private lastBlipAtMs = 0;
   private duckTimeout: number | null = null;
+  private autoUnlockInstalled = false;
 
   private settings: GameSettings = {
     bgmEnabled: true,
@@ -53,6 +59,45 @@ class SynthAudioEngine {
     dialogueSpeed: 'normal',
     enemySpeed: 1,
   };
+
+  constructor() {
+    this.installAutoUnlock();
+  }
+
+  /**
+   * Automatically unlocks Web Audio on the very first touch, click, or keypress
+   * so mobile Android/iOS browsers start playing seamlessly.
+   */
+  public installAutoUnlock() {
+    if (this.autoUnlockInstalled || typeof window === 'undefined') return;
+    this.autoUnlockInstalled = true;
+    const handleGesture = () => {
+      this.unlock();
+      if (this.ctx && this.ctx.state === 'running') {
+        window.removeEventListener('pointerdown', handleGesture);
+        window.removeEventListener('touchstart', handleGesture);
+        window.removeEventListener('keydown', handleGesture);
+      }
+    };
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    window.addEventListener('touchstart', handleGesture, { passive: true });
+    window.addEventListener('keydown', handleGesture, { passive: true });
+  }
+
+  public isMuted(): boolean {
+    return !this.settings.bgmEnabled && !this.settings.sfxEnabled;
+  }
+
+  public getCurrentMode(): BgmMode {
+    return this.currentMode;
+  }
+
+  public playElementalSkillSfx(
+    skill: { id?: string; iconKey?: string; name?: string; type?: string } | null | undefined,
+    attackerTemplateId?: string
+  ) {
+    this.playSfx(getElementalSkillSfx(skill, attackerTemplateId));
+  }
 
   private ensureGraph(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -250,15 +295,79 @@ class SynthAudioEngine {
     const pul = score.pulse[idx % score.pulse.length];
 
     if (mode === 'title_prologue') {
-      // Celestial music box / space harp with silky echo tail
+      // Sailor Moon celestial star harp + vibrant Winx 16-bit synth shimmer
       if (mel) {
         this.playMusicBoxNote(channel.gain, mel, time, 0.92, 0.16, 0.42);
+        if (idx % 4 === 0) {
+          this.playHeroicLeadNote(channel.gain, mel * 0.5, time, stepSec * 2.1, 0.055, 0.3);
+        }
       }
       if (har) {
-        this.playHarpPluck(channel.gain, har, time, 0.65, 0.085, 0.36);
+        this.playHarpPluck(channel.gain, har, time, 0.65, 0.088, 0.38);
       }
       if (bas) {
         this.playWarmPad(channel.gain, bas, time, stepSec * 7.6, 0.11);
+      }
+    } else if (mode === 'hikawa_temple') {
+      // Mystical Japanese shrine: pentatonic flute + soft temple bells
+      if (mel) {
+        this.playFluteLeadNote(channel.gain, mel, time, stepSec * 2.2, 0.145, 0.4);
+      }
+      if (har) {
+        this.playMusicBoxNote(channel.gain, har, time, stepSec * 2.6, 0.085, 0.48);
+      }
+      if (bas) {
+        this.playWarmPad(channel.gain, bas, time, stepSec * 7.2, 0.095);
+      }
+      if (pul === 1) {
+        this.playSoftShaker(channel.gain, time, 0.015);
+      }
+    } else if (mode === 'alfea_magix') {
+      // Sparkling fairy school & magic plaza: crystal bells + bright harp arpeggios
+      if (mel) {
+        this.playMusicBoxNote(channel.gain, mel, time, stepSec * 2.2, 0.14, 0.44);
+      }
+      if (har) {
+        this.playHarpPluck(channel.gain, har, time, stepSec * 1.7, 0.082, 0.36);
+      }
+      if (bas) {
+        this.playWarmPad(channel.gain, bas, time, stepSec * 3.8, 0.09);
+      }
+      if (pul === 1) {
+        this.playSoftShaker(channel.gain, time, 0.018);
+      }
+    } else if (mode === 'red_fountain') {
+      // Heroic high-tech academy: energetic 16-bit brass/synth lead + driving bass
+      if (mel) {
+        this.playBrassHornNote(channel.gain, mel, time, stepSec * 1.85, 0.105, 0.24);
+        this.playHeroicLeadNote(channel.gain, mel, time, stepSec * 1.65, 0.075, 0.26);
+      }
+      if (har) {
+        this.playElectricPianoNote(channel.gain, har, time, stepSec * 0.9, 0.062, 0.2);
+      }
+      if (bas) {
+        this.playBattleBass(channel.gain, bas, time, stepSec * 0.92, 0.145);
+      }
+      if (pul === 2) {
+        this.playSoftKick(channel.gain, time, 0.145);
+      } else if (pul === 1) {
+        this.playSnareTick(channel.gain, time, 0.042);
+      }
+    } else if (mode === 'dark_tower') {
+      // Dark Forest & Cloud Tower: gothic pipe organ + ominous low suspense bass
+      if (mel) {
+        this.playOrganLeadNote(channel.gain, mel, time, stepSec * 2.3, 0.125, 0.38);
+      }
+      if (har) {
+        this.playStringEnsembleNote(channel.gain, har, time, stepSec * 1.6, 0.058, 0.28);
+      }
+      if (bas) {
+        this.playWarmBass(channel.gain, bas, time, stepSec * 3.6, 0.145);
+      }
+      if (pul === 2) {
+        this.playTimpaniHit(channel.gain, bas ?? 73.42, time, 0.14);
+      } else if (pul === 1) {
+        this.playSoftShaker(channel.gain, time, 0.02);
       }
     } else if (mode === 'exploration') {
       // Light, joyful morning electric-piano / marimba
@@ -1344,6 +1453,68 @@ class SynthAudioEngine {
         playTone(1567.98, 1567.98, 0.56, 'sine', 0.37, 0.36, 0.44);
         break;
       }
+      case 'journal_page':
+        // Soft paper rustle + crisp fairy chime when opening/turning Journal pages
+        playNoiseBurst(0.11, 'bandpass', 2400, 1100, 0, 0.36, 0.14);
+        playTone(698.46, 932.33, 0.09, 'sine', 0.025, 0.28, 0.22);
+        break;
+      case 'chest_open':
+        // Classic 16-bit SNES treasure chest creak + sparkling golden reward arpeggio
+        this.duckBgm(0.45, 950);
+        playTone(220.0, 311.13, 0.14, 'triangle', 0, 0.36, 0.16);
+        [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, idx) => {
+          playTone(f, f, 0.2, idx % 2 === 0 ? 'triangle' : 'sine', 0.11 + idx * 0.055, 0.48, 0.38);
+        });
+        break;
+      case 'monster_alert':
+        // Classic crisp JRPG "!" enemy detection alert chime
+        playTone(987.77, 1318.51, 0.085, 'square', 0, 0.28, 0.2);
+        playTone(1567.98, 1760.0, 0.14, 'triangle', 0.07, 0.48, 0.24);
+        break;
+      case 'skill_fire_light':
+        // Fogo / Luz: solar burst + fiery beam crackle + golden harmonic tail
+        playNoiseBurst(0.32, 'bandpass', 2200, 480, 0.02, 0.68, 0.26);
+        playTone(293.66, 659.25, 0.24, 'sawtooth', 0, 0.36, 0.24);
+        [523.25, 783.99, 1046.5, 1318.51].forEach((f, idx) => {
+          playTone(f, f * 1.06, 0.3, 'triangle', 0.04 + idx * 0.035, 0.42, 0.34);
+        });
+        break;
+      case 'skill_water_ice':
+        // Água / Gelo: sparkling ice crystals + cool wave sweep
+        playNoiseBurst(0.38, 'bandpass', 900, 2800, 0, 0.48, 0.34);
+        [659.25, 880.0, 1174.66, 1479.98, 1760.0, 2093.0].forEach((f, idx) => {
+          playTone(f * 0.94, f * 1.06, 0.22, 'sine', idx * 0.042, 0.42, 0.44);
+        });
+        break;
+      case 'skill_thunder_tech':
+        // Trovão / Tecnologia: electric lightning bolt + crisp digital laser pulse
+        playNoiseBurst(0.34, 'bandpass', 3400, 440, 0, 0.68, 0.3);
+        playTone(1567.98, 420, 0.22, 'sawtooth', 0.02, 0.38, 0.24);
+        [1318.51, 1760.0, 1174.66, 2093.0].forEach((f, idx) => {
+          playTone(f, f * 0.85, 0.1, 'square', idx * 0.038, 0.24, 0.3);
+        });
+        playTone(130.81, 55.0, 0.34, 'sawtooth', 0.04, 0.46, 0.2);
+        break;
+      case 'skill_music_nature':
+        // Música / Natureza: warm harmonic chord + airy petal breeze
+        playNoiseBurst(0.32, 'bandpass', 1800, 3200, 0, 0.26, 0.38);
+        [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, idx) => {
+          playTone(f, f * 1.01, 0.36, idx % 2 === 0 ? 'sine' : 'triangle', idx * 0.048, 0.42, 0.42);
+        });
+        break;
+      case 'skill_shadow':
+        // Sombras: deep resonant dark wave + ominous tritone shimmer
+        playNoiseBurst(0.42, 'lowpass', 1200, 220, 0, 0.6, 0.32);
+        playTone(146.83, 69.3, 0.44, 'sawtooth', 0, 0.52, 0.3);
+        playTone(311.13, 185.0, 0.42, 'triangle', 0.05, 0.4, 0.38);
+        playTone(233.08, 130.81, 0.48, 'sine', 0.08, 0.38, 0.42);
+        break;
+      case 'skill_physical':
+        // Golpes Físicos: crisp sword/cane slash + punchy physical impact
+        playNoiseBurst(0.12, 'bandpass', 2600, 520, 0, 0.74, 0.1);
+        playTone(580, 140, 0.14, 'sawtooth', 0, 0.54, 0.08);
+        playTone(190, 62, 0.16, 'triangle', 0.04, 0.7, 0.06);
+        break;
       case 'defeat':
         this.duckBgm(0.2, 1600);
         [392.0, 349.23, 311.13, 261.63].forEach((f, idx) =>
@@ -1355,3 +1526,4 @@ class SynthAudioEngine {
 }
 
 export const synthAudio = new SynthAudioEngine();
+export const AudioManager = synthAudio;

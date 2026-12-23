@@ -39,7 +39,12 @@ import {
   type Ch4DialogueLine,
   type Ch4VfxSheetKey,
 } from '../game/ch4Scene1';
+import { loadSavedSettings } from '../game/appHelpers';
 import { applyItemToUnit, formatActualHealText } from '../game/economy';
+import {
+  getDifficultyDamageMultiplier,
+  recordEnemyTargetFocus,
+} from '../game/enemyAi';
 import type { DetailedTransformHeroId } from '../game/crownBasement';
 import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
 import {
@@ -1130,6 +1135,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
 
       if (!skill) {
         unitPoseOverrideRef.current.set(attacker.id, { pose: 2, until: now + 450 });
+        synthAudio.playElementalSkillSfx(null, attacker.templateId);
         const meleeVfxId =
           attacker.faction === 'enemy'
             ? attacker.templateId === 'knut'
@@ -1149,6 +1155,10 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         pose: poseIdx,
         until: now + (skill.isSupreme ? 950 : 760),
       });
+      synthAudio.playElementalSkillSfx(skill, attacker.templateId);
+      if (skill.isSupreme) {
+        window.setTimeout(() => synthAudio.playSfx('flash'), 120);
+      }
       spawnVfx(
         skill.projectileId,
         from.x,
@@ -1187,6 +1197,10 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       .filter((u) => u.faction === 'enemy' && u.hp > 0)
       .sort((a, b) => b.spd - a.spd);
 
+    const difficulty = loadSavedSettings().difficulty ?? 'normal';
+    const enemyDamageMultiplier = getDifficultyDamageMultiplier(difficulty);
+    const targetFocusCounts: Record<string, number> = {};
+
     for (const enemySnap of order) {
       const liveEnemy = unitsRef.current.find((u) => u.id === enemySnap.id && u.hp > 0);
       if (!liveEnemy) continue;
@@ -1197,7 +1211,11 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         continue;
       }
 
-      const decision = chooseEnemyAction(liveEnemy, unitsRef.current, MAP);
+      const decision = chooseEnemyAction(liveEnemy, unitsRef.current, MAP, {
+        difficulty,
+        targetFocusCounts,
+        turnNumber,
+      });
       if (decision.moveTo.x !== liveEnemy.x || decision.moveTo.y !== liveEnemy.y) {
         const movedUnits = unitsRef.current.map((u) =>
           u.id === liveEnemy.id
@@ -1231,6 +1249,9 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       if (decision.action === 'skill' && decision.skill) {
         const sk = decision.skill;
         const aim = target ?? actingEnemy;
+        if (sk.type !== 'heal') {
+          recordEnemyTargetFocus(targetFocusCounts, decision.targetId);
+        }
         showBanner(`${actingEnemy.name}: ${sk.name}!`, 1050);
         runSkillVfx(actingEnemy, aim.x, aim.y, sk);
         await sleep(360);
@@ -1247,7 +1268,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
             MAP,
             '#C084FC',
             Math.random,
-            { disableRewards: true }
+            { disableRewards: true, enemyDamageMultiplier }
           );
         } else {
           res = resolveSingleTargetStrike(
@@ -1258,7 +1279,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
             MAP,
             sk,
             Math.random,
-            { disableRewards: true }
+            { disableRewards: true, enemyDamageMultiplier }
           );
         }
         const status = applyCombatResult(res.nextUnits, res.popups, res.bursts, res.shakeTrauma);
@@ -1269,6 +1290,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         }
         await sleep(620);
       } else if (decision.action === 'melee' && target) {
+        recordEnemyTargetFocus(targetFocusCounts, target.id);
         runSkillVfx(actingEnemy, target.x, target.y, null);
         await sleep(280);
         const res = resolveSingleTargetStrike(
@@ -1279,7 +1301,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           MAP,
           undefined,
           Math.random,
-          { disableRewards: true }
+          { disableRewards: true, enemyDamageMultiplier }
         );
         const status = applyCombatResult(res.nextUnits, res.popups, res.bursts, res.shakeTrauma);
         if (status !== 'ongoing') {
