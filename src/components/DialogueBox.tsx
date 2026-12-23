@@ -17,6 +17,7 @@ interface DialogueBoxProps {
   onAdvance: () => void;
   onSkip: () => void;
   skipLabel?: string;
+  sceneLabel?: string;
 }
 
 export const DialogueBox: React.FC<DialogueBoxProps> = ({
@@ -31,6 +32,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   onAdvance,
   onSkip,
   skipLabel = 'Pular Prólogo',
+  sceneLabel: customSceneLabel,
 }) => {
   const [visibleChars, setVisibleChars] = useState(0);
   const fullText = beat.text;
@@ -79,9 +81,10 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   const isEnemy = beat.faction === 'enemy';
   const hasDualPortraits = Boolean(beat.reactionPortrait);
   const sceneLabel =
-    beat.sceneId === 'castelo_beryl'
+    customSceneLabel ??
+    (beat.sceneId === 'castelo_beryl'
       ? 'Cena 2 · Castelo da Rainha Beryl'
-      : 'Cena 1 · Salão Dourado da Galática';
+      : 'Cena 1 · Salão Dourado da Galática');
 
   const leftPortraitSizeClass = hasDualPortraits
     ? 'w-[clamp(56px,17cqh,96px)] h-[clamp(56px,17cqh,96px)]'

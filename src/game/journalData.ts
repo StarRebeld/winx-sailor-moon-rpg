@@ -98,6 +98,8 @@ export interface JournalCampaignProgressInput {
   ch4Scene1Completed?: boolean;
   ch4Scene2Completed?: boolean;
   sailorVenusAwakened?: boolean;
+  hikawaCompleted?: boolean;
+  overworldUnlocked?: boolean;
   /** Optional list of template IDs currently present in battle (unlocks them in the codex). */
   battleTemplateIds?: string[];
 }
@@ -318,6 +320,30 @@ export const JOURNAL_CHARACTERS: JournalCharacterEntry[] = [
     bio: 'Mãe carinhosa da Naru, melhor amiga da Bunny em Tóquio. Atraiu uma Semente do Mal no telhado noturno e foi brevemente transformada na Youma Morga até ser libertada pela rosa vermelha de Tuxedo Mask.',
     unlockHint: 'Encontrada no Capítulo 4 · Telhado Noturno',
     silhouetteLabel: 'Civil de Tóquio',
+  },
+  {
+    id: 'sailor_mars',
+    templateId: 'sailor_mars',
+    name: 'Sailor Mars (Rei)',
+    role: 'Guardiã do Fogo e da Paixão',
+    faction: 'ally',
+    element: 'Fogo · Amuleto Ofuda',
+    strengths: 'Akuryo Taisan, Mandalas Ardentes em cruz, Serpente de Fogo e Chama Sagrada do Templo (3×3).',
+    bio: 'Sacerdotisa do Templo Hikawa que sentiu a energia sombria queimar seus amuletos ofuda. Ao receber a caneta vermelha de Marte das mãos de Luna, desperta como Sailor Mars para proteger o templo.',
+    unlockHint: 'Despertada no Capítulo 4 · Templo Hikawa',
+    silhouetteLabel: 'Guardiã de Marte',
+  },
+  {
+    id: 'musa_winx',
+    templateId: 'musa_winx',
+    name: 'Musa (Magic Winx)',
+    role: 'Fada da Música · Melody',
+    faction: 'ally',
+    element: 'Som · Melodia',
+    strengths: 'Onda Sonora em linha, Esfera Sônica com desarmonia, Crescendo Harmônico (cura) e Eco da Melodia (3×3).',
+    bio: 'Fada expressiva do reino musical de Melody que atravessou a fenda dimensional seguindo uma vibração maligna até o Templo Hikawa, completando a união das dez guardiãs.',
+    unlockHint: 'Encontrada no Capítulo 4 · Templo Hikawa',
+    silhouetteLabel: 'Fada da Música',
   },
 ];
 
@@ -801,6 +827,90 @@ export const JOURNAL_BESTIARY: JournalBestiaryEntry[] = [
     unlockHint: 'Encontrado no Capítulo 4 · Telhado Noturno',
     silhouetteLabel: 'Ogro Brutamontes',
   },
+  {
+    id: 'jadeite',
+    templateId: 'jadeite',
+    name: 'Jadeite (Semente)',
+    title: 'Quatro Reis Celestiais',
+    tier: 'boss',
+    factionLabel: 'Reino das Trevas',
+    element: 'Trevas · Relâmpago Violeta',
+    habitat: 'Templo Hikawa (Noite)',
+    threatLevel: 5,
+    rewards: { xp: 140, coins: 90 },
+    stats: {
+      hp: 118,
+      mp: 70,
+      atk: 18,
+      mag: 22,
+      def: 11,
+      res: 11,
+      mov: 4,
+      spd: 13,
+    },
+    weakness: 'Fogo Sagrado & Ondas Harmônicas',
+    strategy: 'Concentre ataques de Sailor Mars e Musa para purificar rapidamente a Semente das Trevas em seu peito.',
+    lore: 'Um dos Quatro Reis Celestiais do Reino das Trevas. Com uma Semente das Trevas implantada no peito, lidera o cerco ao Templo Hikawa.',
+    skills: [
+      {
+        name: 'Raio da Semente',
+        mpCost: 10,
+        range: '1–4',
+        summary: 'Feixe violeta de longa distância canalizado pela semente.',
+      },
+      {
+        name: 'Tempestade das Trevas',
+        mpCost: 18,
+        range: '1–3 (Cruz)',
+        summary: 'Explosão sombria em cruz sobre o pátio do templo.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 4 · Templo Hikawa',
+    silhouetteLabel: 'General das Trevas',
+  },
+  {
+    id: 'minotauro_magix',
+    templateId: 'minotauro_magix',
+    name: 'Minotauro de Magix',
+    title: 'Fera Corrompida',
+    tier: 'boss',
+    factionLabel: 'Fenda de Magix · Semente das Trevas',
+    element: 'Força Bruta · Energia Sombria',
+    habitat: 'Templo Hikawa (Noite)',
+    threatLevel: 4,
+    rewards: { xp: 120, coins: 75 },
+    stats: {
+      hp: 132,
+      mp: 50,
+      atk: 23,
+      mag: 14,
+      def: 13,
+      res: 9,
+      mov: 3,
+      spd: 10,
+    },
+    weakness: 'Magia Elemental & Desarmonia',
+    strategy: 'Mantenha distância com ataques mágicos e use Crescendo Harmônico para absorver sua investida pesada.',
+    lore: 'Fera colossal que atravessou a fenda de Magix e recebeu uma Semente das Trevas no peito para destruir o Templo Hikawa.',
+    skills: [
+      {
+        name: 'Investida Sombria',
+        mpCost: 8,
+        range: '1–2',
+        summary: 'Avanço brutal envolto em raios roxos.',
+      },
+      {
+        name: 'Esmagamento Sísmico',
+        mpCost: 14,
+        range: '1 (Cruz)',
+        summary: 'Impacto duplo que sacode o chão em cruz.',
+        isSupreme: true,
+      },
+    ],
+    unlockHint: 'Encontrado no Capítulo 4 · Templo Hikawa',
+    silhouetteLabel: 'Fera de Magix',
+  },
 ];
 
 export const JOURNAL_STATUS_GUIDE: JournalStatusGuideEntry[] = [
@@ -962,6 +1072,11 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
   if (stage >= 10 || input.ch4Scene2Completed || input.sailorVenusAwakened) {
     unlocked.add('sailor_venus');
   }
+  // Chapter 4 Templo Hikawa awakens Sailor Mars & Musa Magic Winx
+  if (input.hikawaCompleted || input.overworldUnlocked) {
+    unlocked.add('sailor_mars');
+    unlocked.add('musa_winx');
+  }
 
   // Always unlock any unit currently seen in an active tactical battle
   const battleIds = input.battleTemplateIds ?? [];
@@ -988,6 +1103,8 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
     if (tid === 'flora_winx' || tid === 'flora_civil') unlocked.add('flora_winx');
     if (tid === 'tuxedo_mask') unlocked.add('tuxedo_mask');
     if (tid === 'mayumi_osaka') unlocked.add('mayumi_osaka');
+    if (tid === 'sailor_mars' || tid === 'rei_civil') unlocked.add('sailor_mars');
+    if (tid === 'musa_winx' || tid === 'musa_civil') unlocked.add('musa_winx');
   }
 
   return unlocked;
@@ -1009,6 +1126,10 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     unlocked.add('morga');
     unlocked.add('knut');
   }
+  if (input.hikawaCompleted || input.overworldUnlocked) {
+    unlocked.add('jadeite');
+    unlocked.add('minotauro_magix');
+  }
 
   const battleIds = input.battleTemplateIds ?? [];
   for (const tid of battleIds) {
@@ -1023,6 +1144,8 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     if (tid === 'dark_specter') unlocked.add('dark_specter');
     if (tid === 'morga') unlocked.add('morga');
     if (tid === 'knut') unlocked.add('knut');
+    if (tid === 'jadeite') unlocked.add('jadeite');
+    if (tid === 'minotauro_magix') unlocked.add('minotauro_magix');
   }
 
   return unlocked;

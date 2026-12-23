@@ -1,0 +1,1631 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Compass,
+  Home,
+  Images,
+  Map as MapIcon,
+  ShieldAlert,
+  Sparkles,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  CH4_SCENE1_ASSETS,
+  CHARACTER_ASSETS,
+  HIKAWA_TEMPLE_ASSETS,
+} from '../config/assetRegistry';
+import {
+  getProcessedCh4GridFrames,
+  getProcessedCharacterAssets,
+  getProcessedGreenScreenGridFrames,
+  resolveCharacterFrame,
+  subscribeProcessedAssets,
+} from '../canvas/spriteProcessor';
+import {
+  CROWN_BASEMENT_ASSETS,
+  EXPLORE_4X4_CIVIL_ROSTER,
+  getExplore4x4FrameIndex,
+  resolveExploreDirection,
+} from '../game/crownBasement';
+import { HIKAWA_GRID_COLS, HIKAWA_GRID_ROWS } from '../game/hikawaTemple';
+import {
+  OVERWORLD_CHEST_STORAGE_KEY,
+  OVERWORLD_HEROES,
+  OVERWORLD_LAST_MAP_STORAGE_KEY,
+  OVERWORLD_LEADER_STORAGE_KEY,
+  OVERWORLD_LOGICAL_H,
+  OVERWORLD_LOGICAL_W,
+  OVERWORLD_MAPS,
+  OVERWORLD_MAP_LIST,
+  clampAndSlideMovement,
+  computePatrolPosition,
+  createOverworldEncounterUnits,
+  findNearbyInteractable,
+  findTriggeredWarp,
+  type OverworldHeroId,
+  type OverworldInteractable,
+  type OverworldMapId,
+  type OverworldMonsterSpawn,
+} from '../game/overworldData';
+import { computeProjectedTurnOrder } from '../game/tacticalCombat';
+import type {
+  ActionMode,
+  BattlePhase,
+  Direction,
+  InventoryItem,
+  Skill,
+  Unit,
+} from '../game/types';
+import { synthAudio } from '../audio/synthAudio';
+import { FullscreenToggleButton } from './FullscreenToggleButton';
+import { TacticalHud } from './TacticalHud';
+
+const GRID_OFFSET_X = 190;
+const GRID_OFFSET_Y = 236;
+const TILE_W = 90;
+const TILE_H = 56;
+
+interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface SpellBurst {
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface OverworldExplorerViewProps {
+  bgmEnabled: boolean;
+  coins: number;
+  inventory: InventoryItem[];
+  initialMapId?: OverworldMapId;
+  onAddCoins?: (amount: number) => void;
+  onToggleAudio: () => void;
+  onOpenJournal: () => void;
+  onOpenGallery: () => void;
+  onEnterCrownArcade?: () => void;
+  onExitToTitle: () => void;
+}
+
+function manhattan(ax: number, ay: number, bx: number, by: number): number {
+  return Math.abs(ax - bx) + Math.abs(ay - by);
+}
+
+function gridToScreen(gx: number, gy: number): { x: number; y: number } {
+  return {
+    x: GRID_OFFSET_X + (gx + 0.5) * TILE_W,
+    y: GRID_OFFSET_Y + (gy + 0.72) * TILE_H,
+  };
+}
+
+function screenToGrid(px: number, py: number): { x: number; y: number } | null {
+  const gx = Math.floor((px - GRID_OFFSET_X) / TILE_W);
+  const gy = Math.floor((py - GRID_OFFSET_Y) / TILE_H);
+  if (gx < 0 || gx >= HIKAWA_GRID_COLS || gy < 0 || gy >= HIKAWA_GRID_ROWS) {
+    return null;
+  }
+  return { x: gx, y: gy };
+}
+
+function getAoeTiles(
+  originX: number,
+  originY: number,
+  targetX: number,
+  targetY: number,
+  skill: Skill
+): Array<{ x: number; y: number }> {
+  const tiles: Array<{ x: number; y: number }> = [];
+  const push = (x: number, y: number) => {
+    if (x >= 0 && x < HIKAWA_GRID_COLS && y >= 0 && y < HIKAWA_GRID_ROWS) {
+      tiles.push({ x, y });
+    }
+  };
+  if (skill.aoeShape === 'square') {
+    const r = skill.aoeRadius ?? 1;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) push(targetX + dx, targetY + dy);
+    }
+    return tiles;
+  }
+  if (skill.aoeShape === 'cross') {
+    push(targetX, targetY);
+    push(targetX - 1, targetY);
+    push(targetX + 1, targetY);
+    push(targetX, targetY - 1);
+    push(targetX, targetY + 1);
+    return tiles;
+  }
+  if (skill.aoeShape === 'line') {
+    const len = skill.aoeLength ?? 3;
+    const dxRaw = targetX - originX;
+    const dyRaw = targetY - originY;
+    const stepX = Math.abs(dxRaw) >= Math.abs(dyRaw) ? Math.sign(dxRaw || 1) : 0;
+    const stepY = stepX === 0 ? Math.sign(dyRaw || 1) : 0;
+    for (let i = 1; i <= len; i++) push(originX + stepX * i, originY + stepY * i);
+    return tiles;
+  }
+  push(targetX, targetY);
+  return tiles;
+}
+
+const MINI_CONNECTIONS: Array<[OverworldMapId, OverworldMapId]> = [
+  ['templo_hikawa', 'ruas_juuban'],
+  ['ruas_juuban', 'parque_portal_tokyo'],
+  ['parque_portal_tokyo', 'praca_magix'],
+  ['praca_magix', 'patio_alfea'],
+  ['praca_magix', 'fonte_rubra'],
+  ['praca_magix', 'floresta_negra'],
+  ['floresta_negra', 'torre_nebulosa'],
+];
+
+export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
+  bgmEnabled,
+  coins,
+  inventory,
+  initialMapId,
+  onAddCoins,
+  onToggleAudio,
+  onOpenJournal,
+  onOpenGallery,
+  onEnterCrownArcade,
+  onExitToTitle,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bgCacheRef = useRef<Map<OverworldMapId, HTMLImageElement>>(new Map());
+  const keysRef = useRef<Set<string>>(new Set());
+  const floatsRef = useRef<FloatingText[]>([]);
+  const burstsRef = useRef<SpellBurst[]>([]);
+  const warpCooldownRef = useRef<number>(0);
+  const battleGraceRef = useRef<number>(0);
+  const enemyTurnRunningRef = useRef(false);
+
+  const [assetTick, setAssetTick] = useState(0);
+  const [mapId, setMapId] = useState<OverworldMapId>(() => {
+    if (initialMapId) return initialMapId;
+    try {
+      const saved = localStorage.getItem(OVERWORLD_LAST_MAP_STORAGE_KEY) as OverworldMapId | null;
+      if (saved && saved in OVERWORLD_MAPS) return saved;
+    } catch {
+      // ignore
+    }
+    return 'ruas_juuban';
+  });
+
+  const [leaderId, setLeaderId] = useState<OverworldHeroId>(() => {
+    try {
+      const saved = localStorage.getItem(OVERWORLD_LEADER_STORAGE_KEY) as OverworldHeroId | null;
+      if (saved && OVERWORLD_HEROES.some((h) => h.id === saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 'bunny';
+  });
+
+  const [openedChests, setOpenedChests] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(OVERWORLD_CHEST_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [localCoins, setLocalCoins] = useState(coins);
+  useEffect(() => setLocalCoins(coins), [coins]);
+
+  const [showLeaderPicker, setShowLeaderPicker] = useState(false);
+  const [showMiniMap, setShowMiniMap] = useState(false);
+  const [fadeAlpha, setFadeAlpha] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const [activeDialog, setActiveDialog] = useState<OverworldInteractable | null>(null);
+  const [nearbyInteract, setNearbyInteract] = useState<OverworldInteractable | null>(null);
+  const [defeatedMonsterIds, setDefeatedMonsterIds] = useState<string[]>([]);
+  const [partyHpPct, setPartyHpPct] = useState(100);
+  const [partyMpPct, setPartyMpPct] = useState(100);
+
+  // Active 10×6 tactical battle state
+  const [activeEncounter, setActiveEncounter] = useState<OverworldMonsterSpawn | null>(null);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [turnNumber, setTurnNumber] = useState(1);
+  const [phase, setPhase] = useState<BattlePhase>('player');
+  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
+  const [actionMode, setActionMode] = useState<ActionMode>('move');
+  const [activeSkill, setActiveSkill] = useState<Skill | null>(null);
+  const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
+  const [undoMove, setUndoMove] = useState<{ unitId: string; x: number; y: number } | null>(null);
+  const [enemySpeed, setEnemySpeed] = useState<1 | 2>(1);
+  const [showDangerZone, setShowDangerZone] = useState(false);
+
+  const playerRef = useRef<{ x: number; y: number; dir: Direction; moving: boolean }>({
+    x: OVERWORLD_MAPS[mapId].defaultSpawn.x,
+    y: OVERWORLD_MAPS[mapId].defaultSpawn.y,
+    dir: OVERWORLD_MAPS[mapId].defaultSpawn.dir,
+    moving: false,
+  });
+
+  // Refs for 60fps render loop
+  const mapIdRef = useRef(mapId);
+  mapIdRef.current = mapId;
+  const leaderIdRef = useRef(leaderId);
+  leaderIdRef.current = leaderId;
+  const openedChestsRef = useRef(openedChests);
+  openedChestsRef.current = openedChests;
+  const defeatedRef = useRef(defeatedMonsterIds);
+  defeatedRef.current = defeatedMonsterIds;
+  const activeDialogRef = useRef(activeDialog);
+  activeDialogRef.current = activeDialog;
+  const encounterRef = useRef(activeEncounter);
+  encounterRef.current = activeEncounter;
+  const unitsRef = useRef(units);
+  unitsRef.current = units;
+  const selectedIdRef = useRef(selectedUnitId);
+  selectedIdRef.current = selectedUnitId;
+  const actionModeRef = useRef(actionMode);
+  actionModeRef.current = actionMode;
+  const activeSkillRef = useRef(activeSkill);
+  activeSkillRef.current = activeSkill;
+  const hoverTileRef = useRef(hoverTile);
+  hoverTileRef.current = hoverTile;
+  const dangerRef = useRef(showDangerZone);
+  dangerRef.current = showDangerZone;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const showLeaderRef = useRef(showLeaderPicker);
+  showLeaderRef.current = showLeaderPicker;
+  const showMiniMapRef = useRef(showMiniMap);
+  showMiniMapRef.current = showMiniMap;
+
+  const activeMap = OVERWORLD_MAPS[mapId];
+  const activeLeader = OVERWORLD_HEROES.find((h) => h.id === leaderId) ?? OVERWORLD_HEROES[0];
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2600);
+  }, []);
+
+  const grantCoins = useCallback(
+    (amount: number) => {
+      setLocalCoins((c) => c + amount);
+      onAddCoins?.(amount);
+    },
+    [onAddCoins]
+  );
+
+  // Preload ALL 8 official 16:9 maps + ALL sprite sheets once
+  useEffect(() => {
+    const unsub = subscribeProcessedAssets(() => setAssetTick((t) => t + 1));
+
+    for (const def of OVERWORLD_MAP_LIST) {
+      const img = new Image();
+      img.src = def.bgUrl;
+      img.onload = () => {
+        bgCacheRef.current.set(def.id, img);
+        setAssetTick((t) => t + 1);
+      };
+    }
+
+    for (const entry of EXPLORE_4X4_CIVIL_ROSTER) {
+      getProcessedGreenScreenGridFrames(entry.cacheKey, entry.sheetUrl, 4, 4);
+    }
+    getProcessedGreenScreenGridFrames('cb_sheet1', CROWN_BASEMENT_ASSETS.sheet1Url, 4, 4);
+    getProcessedGreenScreenGridFrames('cb_sheet2', CROWN_BASEMENT_ASSETS.sheet2Url, 4, 4);
+    getProcessedGreenScreenGridFrames('hikawa_heroes', HIKAWA_TEMPLE_ASSETS.heroesSheetUrl, 4, 4, true);
+    getProcessedGreenScreenGridFrames('hikawa_bosses', HIKAWA_TEMPLE_ASSETS.bossesSheetUrl, 2, 4, true);
+    getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3);
+    getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2);
+
+    const moonSlot = CHARACTER_ASSETS.sailor_moon;
+    if (moonSlot?.spriteBundle) {
+      getProcessedCharacterAssets('sailor_moon', moonSlot.spriteBundle);
+    }
+
+    synthAudio.setBgmMode('crown_arcade');
+    return unsub;
+  }, []);
+
+  const warpToMap = useCallback(
+    (targetMap: OverworldMapId, spawnX: number, spawnY: number, spawnDir: Direction) => {
+      if (warpCooldownRef.current > performance.now()) return;
+      warpCooldownRef.current = performance.now() + 550;
+      keysRef.current.clear();
+      setActiveDialog(null);
+      setNearbyInteract(null);
+      setFadeAlpha(1);
+      synthAudio.playSfx('move');
+
+      window.setTimeout(() => {
+        playerRef.current = { x: spawnX, y: spawnY, dir: spawnDir, moving: false };
+        setMapId(targetMap);
+        try {
+          localStorage.setItem(OVERWORLD_LAST_MAP_STORAGE_KEY, targetMap);
+        } catch {
+          // ignore
+        }
+        battleGraceRef.current = performance.now() + 1000;
+        const targetDef = OVERWORLD_MAPS[targetMap];
+        synthAudio.setBgmMode(
+          targetDef.ambient === 'dark_forest' || targetDef.ambient === 'cloud_tower'
+            ? 'battle'
+            : 'crown_arcade'
+        );
+        setFadeAlpha(0);
+      }, 170);
+    },
+    []
+  );
+
+  const triggerInteractable = useCallback(
+    (it: OverworldInteractable) => {
+      keysRef.current.clear();
+      if (it.kind === 'rest') {
+        setPartyHpPct(100);
+        setPartyMpPct(100);
+        synthAudio.playSfx('heal');
+      } else if (it.kind === 'chest') {
+        if (openedChestsRef.current.includes(it.id)) {
+          setActiveDialog({
+            ...it,
+            text: 'Este baú já foi aberto. O brilho mágico das moedas ainda ecoa no ar.',
+          });
+          synthAudio.playSfx('select');
+          return;
+        }
+        const next = [...openedChestsRef.current, it.id];
+        setOpenedChests(next);
+        try {
+          localStorage.setItem(OVERWORLD_CHEST_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        grantCoins(it.chestCoins ?? 120);
+        synthAudio.playSfx('victory');
+      } else if (it.kind === 'training') {
+        grantCoins(20);
+        synthAudio.playSfx('pair');
+      } else if (it.kind === 'seal') {
+        synthAudio.playSfx('guard_shield');
+      } else {
+        synthAudio.playSfx('select');
+      }
+      setActiveDialog(it);
+    },
+    [grantCoins]
+  );
+
+  const startEncounter = useCallback((monster: OverworldMonsterSpawn) => {
+    keysRef.current.clear();
+    setActiveDialog(null);
+    setShowLeaderPicker(false);
+    setShowMiniMap(false);
+    synthAudio.playSfx('cutin');
+    synthAudio.setBgmMode('battle');
+
+    const freshUnits = createOverworldEncounterUnits(monster.encounterTier);
+    setUnits(freshUnits);
+    setTurnNumber(1);
+    setPhase('player');
+    setSelectedUnitId(freshUnits[0]?.id ?? null);
+    setActionMode('move');
+    setActiveSkill(null);
+    setUndoMove(null);
+    setActiveEncounter(monster);
+    showToast(`Emboscada! ${monster.label}`);
+  }, [showToast]);
+
+  // Keyboard controls for exploration + interact
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (encounterRef.current) return;
+      const k = e.key.toLowerCase();
+      if (k === 'e' || k === ' ' || k === 'enter') {
+        if (activeDialogRef.current) {
+          e.preventDefault();
+          setActiveDialog(null);
+          return;
+        }
+        const map = OVERWORLD_MAPS[mapIdRef.current];
+        const near = findNearbyInteractable(map, playerRef.current.x, playerRef.current.y);
+        if (near) {
+          e.preventDefault();
+          triggerInteractable(near);
+        }
+        return;
+      }
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
+        e.preventDefault();
+        keysRef.current.add(k);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [triggerInteractable]);
+
+  // ===== TACTICAL 10×6 BATTLE ACTIONS =====
+  const selectedUnit = useMemo(
+    () => units.find((u) => u.id === selectedUnitId && u.hp > 0) ?? null,
+    [units, selectedUnitId]
+  );
+
+  const turnOrderEntries = useMemo(
+    () =>
+      computeProjectedTurnOrder(
+        units.filter((u) => u.hp > 0),
+        phase === 'enemy' ? 'enemy' : 'player',
+        6
+      ),
+    [units, phase]
+  );
+
+  const pushFloat = useCallback((x: number, y: number, text: string, color: string) => {
+    floatsRef.current.push({ x, y, text, color, life: 0, maxLife: 1.05 });
+  }, []);
+
+  const checkBattleEnd = useCallback(
+    (nextUnits: Unit[]) => {
+      const aliveEnemies = nextUnits.filter((u) => u.faction === 'enemy' && u.hp > 0);
+      const aliveAllies = nextUnits.filter((u) => u.faction === 'ally' && u.hp > 0);
+      if (aliveEnemies.length === 0) {
+        const enc = encounterRef.current;
+        const reward = enc?.encounterTier === 'cloud_tower' ? 140 : 80;
+        grantCoins(reward);
+        if (enc) {
+          setDefeatedMonsterIds((prev) => (prev.includes(enc.id) ? prev : [...prev, enc.id]));
+        }
+        const totalHp = aliveAllies.reduce((s, u) => s + u.hp, 0);
+        const totalMaxHp = Math.max(1, aliveAllies.reduce((s, u) => s + u.maxHp, 0));
+        const totalMp = aliveAllies.reduce((s, u) => s + u.mp, 0);
+        const totalMaxMp = Math.max(1, aliveAllies.reduce((s, u) => s + u.maxMp, 0));
+        setPartyHpPct(Math.round((totalHp / totalMaxHp) * 100));
+        setPartyMpPct(Math.round((totalMp / totalMaxMp) * 100));
+        battleGraceRef.current = performance.now() + 1800;
+        synthAudio.playSfx('victory');
+        setActiveEncounter(null);
+        showToast(`Vitória! +${reward} Moedas Estelares`);
+        return true;
+      }
+      if (aliveAllies.length === 0) {
+        synthAudio.playSfx('hit');
+        setActiveEncounter(null);
+        setPartyHpPct(100);
+        setPartyMpPct(100);
+        playerRef.current = { x: 640, y: 260, dir: 'down', moving: false };
+        setMapId('patio_alfea');
+        showToast('Grupo derrotado — retornando a Alfea para descanso!');
+        return true;
+      }
+      return false;
+    },
+    [grantCoins, showToast]
+  );
+
+  const runEnemyTurn = useCallback(async () => {
+    if (enemyTurnRunningRef.current || !encounterRef.current) return;
+    enemyTurnRunningRef.current = true;
+    setPhase('enemy');
+    setUndoMove(null);
+
+    const delayMs = enemySpeed === 2 ? 220 : 420;
+    let working = unitsRef.current.map((u) => ({ ...u }));
+
+    const enemyIds = working.filter((u) => u.faction === 'enemy' && u.hp > 0).map((u) => u.id);
+    for (const eid of enemyIds) {
+      if (!encounterRef.current) break;
+      const enemy = working.find((u) => u.id === eid && u.hp > 0);
+      if (!enemy) continue;
+      const allies = working.filter((u) => u.faction === 'ally' && u.hp > 0);
+      if (allies.length === 0) break;
+
+      let nearest = allies[0];
+      let bestDist = manhattan(enemy.x, enemy.y, nearest.x, nearest.y);
+      for (const a of allies) {
+        const d = manhattan(enemy.x, enemy.y, a.x, a.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = a;
+        }
+      }
+
+      if (bestDist > 1) {
+        let bestX = enemy.x;
+        let bestY = enemy.y;
+        let minAfter = bestDist;
+        for (let gy = 0; gy < HIKAWA_GRID_ROWS; gy++) {
+          for (let gx = 0; gx < HIKAWA_GRID_COLS; gx++) {
+            const stepDist = manhattan(enemy.x, enemy.y, gx, gy);
+            if (stepDist > enemy.mov) continue;
+            if (working.some((u) => u.hp > 0 && u.id !== eid && u.x === gx && u.y === gy)) continue;
+            const after = manhattan(gx, gy, nearest.x, nearest.y);
+            if (after < minAfter) {
+              minAfter = after;
+              bestX = gx;
+              bestY = gy;
+            }
+          }
+        }
+        enemy.x = bestX;
+        enemy.y = bestY;
+        enemy.renderX = bestX;
+        enemy.renderY = bestY;
+        setUnits(working.map((u) => ({ ...u })));
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+
+      const distNow = manhattan(enemy.x, enemy.y, nearest.x, nearest.y);
+      const useSkill =
+        enemy.skills.find((s) => enemy.mp >= s.mpCost && distNow >= s.minRange && distNow <= s.maxRange) ??
+        null;
+      if (useSkill || distNow <= 2) {
+        const dmg = Math.max(
+          8,
+          useSkill
+            ? Math.min(22, Math.round(useSkill.power + enemy.mag * 0.4 - nearest.res * 0.45))
+            : Math.round(enemy.atk * 0.9 - nearest.def * 0.35)
+        );
+        if (useSkill) enemy.mp = Math.max(0, enemy.mp - useSkill.mpCost);
+        nearest.hp = Math.max(0, nearest.hp - dmg);
+        nearest.hitFlashTimer = 0.24;
+        const sp = gridToScreen(enemy.x, enemy.y);
+        const tp = gridToScreen(nearest.x, nearest.y);
+        burstsRef.current.push({
+          sx: sp.x,
+          sy: sp.y - 30,
+          tx: tp.x,
+          ty: tp.y - 30,
+          color: '#C084FC',
+          life: 0,
+          maxLife: 0.34,
+        });
+        pushFloat(tp.x, tp.y - 54, `-${dmg}`, '#FB7185');
+        synthAudio.playSfx('hit');
+        setUnits(working.map((u) => ({ ...u })));
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+    }
+
+    if (!checkBattleEnd(working)) {
+      working = working.map((u) =>
+        u.faction === 'ally' && u.hp > 0
+          ? { ...u, hasMoved: false, hasActed: false, mp: Math.min(u.maxMp, u.mp + 8) }
+          : { ...u, hasMoved: false, hasActed: false }
+      );
+      setUnits(working);
+      setTurnNumber((n) => n + 1);
+      setPhase('player');
+      const first = working.find((u) => u.faction === 'ally' && u.hp > 0);
+      if (first) setSelectedUnitId(first.id);
+      setActionMode('move');
+    }
+    enemyTurnRunningRef.current = false;
+  }, [checkBattleEnd, enemySpeed, pushFloat]);
+
+  const executeSkillOrAttack = useCallback(
+    (actor: Unit, targetX: number, targetY: number, skill: Skill | null) => {
+      const next = units.map((u) => ({ ...u }));
+      const liveActor = next.find((u) => u.id === actor.id && u.hp > 0);
+      if (!liveActor) return;
+      if (skill && liveActor.mp < skill.mpCost) return;
+
+      const sp = gridToScreen(liveActor.x, liveActor.y);
+
+      if (skill?.type === 'heal') {
+        const tgt = next.find((u) => u.faction === 'ally' && u.hp > 0 && u.x === targetX && u.y === targetY);
+        if (!tgt) return;
+        const heal = skill.flatHeal ?? 28;
+        tgt.hp = Math.min(tgt.maxHp, tgt.hp + heal);
+        const tp = gridToScreen(tgt.x, tgt.y);
+        pushFloat(tp.x, tp.y - 52, `+${heal}`, '#4ADE80');
+        burstsRef.current.push({
+          sx: sp.x,
+          sy: sp.y - 30,
+          tx: tp.x,
+          ty: tp.y - 30,
+          color: '#4ADE80',
+          life: 0,
+          maxLife: 0.36,
+        });
+        synthAudio.playSfx('heal');
+      } else {
+        const tiles = skill ? getAoeTiles(liveActor.x, liveActor.y, targetX, targetY, skill) : [{ x: targetX, y: targetY }];
+        const hitEnemies = next.filter(
+          (u) => u.faction === 'enemy' && u.hp > 0 && tiles.some((tile) => tile.x === u.x && tile.y === u.y)
+        );
+        if (hitEnemies.length === 0) return;
+        for (const tgt of hitEnemies) {
+          const dmg = Math.max(
+            12,
+            skill
+              ? Math.round(skill.power + liveActor.mag * 0.72 - tgt.res * 0.42)
+              : Math.round(liveActor.atk + 10 - tgt.def * 0.35)
+          );
+          tgt.hp = Math.max(0, tgt.hp - dmg);
+          tgt.hitFlashTimer = 0.25;
+          const tp = gridToScreen(tgt.x, tgt.y);
+          pushFloat(tp.x, tp.y - 56, `-${dmg}`, skill?.isSupreme ? '#FACC15' : '#FDE68A');
+          burstsRef.current.push({
+            sx: sp.x,
+            sy: sp.y - 30,
+            tx: tp.x,
+            ty: tp.y - 30,
+            color: liveActor.templateId === 'sailor_mars' ? '#FB923C' : '#F472B6',
+            life: 0,
+            maxLife: 0.38,
+          });
+        }
+        synthAudio.playSfx(skill?.isSupreme ? 'victory' : 'hit');
+      }
+
+      if (skill) liveActor.mp = Math.max(0, liveActor.mp - skill.mpCost);
+      liveActor.hasActed = true;
+      liveActor.hasMoved = true;
+      liveActor.animTimer = 0.45;
+      liveActor.animState = skill ? 'cast' : 'melee';
+      setUnits(next);
+      setUndoMove(null);
+      setActiveSkill(null);
+      setActionMode('move');
+
+      if (!checkBattleEnd(next)) {
+        const nextReady = next.find((u) => u.faction === 'ally' && u.hp > 0 && !u.hasActed);
+        if (nextReady) {
+          setSelectedUnitId(nextReady.id);
+        } else {
+          window.setTimeout(() => void runEnemyTurn(), 320);
+        }
+      }
+    },
+    [checkBattleEnd, pushFloat, runEnemyTurn, units]
+  );
+
+  const handleCanvasClick = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (!encounterRef.current || phase !== 'player') return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * OVERWORLD_LOGICAL_W;
+      const py = ((e.clientY - rect.top) / rect.height) * OVERWORLD_LOGICAL_H;
+      const cell = screenToGrid(px, py);
+      if (!cell) return;
+
+      const clickedAlly = units.find(
+        (u) => u.faction === 'ally' && u.hp > 0 && u.x === cell.x && u.y === cell.y
+      );
+      if (actionMode === 'skill' && activeSkill?.type === 'heal' && selectedUnit && clickedAlly) {
+        if (manhattan(selectedUnit.x, selectedUnit.y, cell.x, cell.y) <= activeSkill.maxRange) {
+          executeSkillOrAttack(selectedUnit, cell.x, cell.y, activeSkill);
+          return;
+        }
+      }
+      if (clickedAlly && (actionMode === 'move' || !selectedUnit || clickedAlly.id !== selectedUnit.id)) {
+        if (actionMode !== 'skill') {
+          setSelectedUnitId(clickedAlly.id);
+          setActionMode(!clickedAlly.hasMoved ? 'move' : 'melee');
+          setActiveSkill(null);
+          return;
+        }
+      }
+      if (!selectedUnit || selectedUnit.hasActed) return;
+      const dist = manhattan(selectedUnit.x, selectedUnit.y, cell.x, cell.y);
+      if (actionMode === 'skill' && activeSkill) {
+        if (dist >= activeSkill.minRange && dist <= activeSkill.maxRange) {
+          executeSkillOrAttack(selectedUnit, cell.x, cell.y, activeSkill);
+        }
+        return;
+      }
+      if (actionMode === 'melee' && dist <= 2) {
+        executeSkillOrAttack(selectedUnit, cell.x, cell.y, null);
+        return;
+      }
+      if (
+        actionMode === 'move' &&
+        !selectedUnit.hasMoved &&
+        dist > 0 &&
+        dist <= selectedUnit.mov &&
+        !units.some((u) => u.hp > 0 && u.x === cell.x && u.y === cell.y)
+      ) {
+        setUndoMove({ unitId: selectedUnit.id, x: selectedUnit.x, y: selectedUnit.y });
+        setUnits((prev) =>
+          prev.map((u) =>
+            u.id === selectedUnit.id
+              ? {
+                  ...u,
+                  x: cell.x,
+                  y: cell.y,
+                  renderX: cell.x,
+                  renderY: cell.y,
+                  hasMoved: true,
+                  direction: cell.x < u.x ? 'left' : cell.x > u.x ? 'right' : u.direction,
+                }
+              : u
+          )
+        );
+        synthAudio.playSfx('move');
+        setActionMode('melee');
+      }
+    },
+    [actionMode, activeSkill, executeSkillOrAttack, phase, selectedUnit, units]
+  );
+
+  const handleCanvasMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!encounterRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * OVERWORLD_LOGICAL_W;
+    const py = ((e.clientY - rect.top) / rect.height) * OVERWORLD_LOGICAL_H;
+    setHoverTile(screenToGrid(px, py));
+  }, []);
+
+  // ===== MAIN 60FPS CANVAS LOOP =====
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const draw = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      const t = now / 1000;
+
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+
+      const curMapId = mapIdRef.current;
+      const map = OVERWORLD_MAPS[curMapId];
+      const bgImg = bgCacheRef.current.get(curMapId);
+
+      ctx.clearRect(0, 0, OVERWORLD_LOGICAL_W, OVERWORLD_LOGICAL_H);
+      if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bgImg, 0, 0, OVERWORLD_LOGICAL_W, OVERWORLD_LOGICAL_H);
+      } else {
+        ctx.fillStyle = '#090D24';
+        ctx.fillRect(0, 0, OVERWORLD_LOGICAL_W, OVERWORLD_LOGICAL_H);
+      }
+
+      const cb1 = getProcessedGreenScreenGridFrames('cb_sheet1', CROWN_BASEMENT_ASSETS.sheet1Url, 4, 4);
+      const cb2 = getProcessedGreenScreenGridFrames('cb_sheet2', CROWN_BASEMENT_ASSETS.sheet2Url, 4, 4);
+      const hikawaHeroes = getProcessedGreenScreenGridFrames('hikawa_heroes', HIKAWA_TEMPLE_ASSETS.heroesSheetUrl, 4, 4, true);
+      const hikawaBosses = getProcessedGreenScreenGridFrames('hikawa_bosses', HIKAWA_TEMPLE_ASSETS.bossesSheetUrl, 2, 4, true);
+      const bloomWinxFrames = getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3);
+      const specterFrames = getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2);
+
+      const drawSpriteAt = (
+        frame: HTMLCanvasElement | null | undefined,
+        x: number,
+        y: number,
+        targetH: number,
+        flipX = false,
+        glow?: string,
+        bobY = 0
+      ) => {
+        if (!frame) return;
+        ctx.save();
+        ctx.fillStyle = glow ?? 'rgba(2, 6, 23, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 1, targetH * 0.27, targetH * 0.085, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const aspect = frame.width / Math.max(1, frame.height);
+        const dh = targetH;
+        const dw = dh * aspect;
+        ctx.translate(x, y + bobY);
+        if (flipX) ctx.scale(-1, 1);
+        ctx.imageSmoothingEnabled = false;
+        if (glow) {
+          ctx.shadowColor = glow;
+          ctx.shadowBlur = 14;
+        }
+        ctx.drawImage(frame, -dw / 2, -dh, dw, dh);
+        ctx.restore();
+      };
+
+      if (!encounterRef.current) {
+        // ===== EXPLORAÇÃO LIVRE =====
+        // Ambient fireflies / sparkles
+        if (map.ambient === 'dark_forest' || map.ambient === 'park_portal') {
+          for (let i = 0; i < 16; i++) {
+            const fx = (i * 113 + t * (14 + (i % 4) * 5)) % OVERWORLD_LOGICAL_W;
+            const fy = 120 + ((i * 71 + Math.sin(t * 2 + i) * 35) % 480);
+            ctx.fillStyle =
+              map.ambient === 'dark_forest'
+                ? 'rgba(103, 232, 249, 0.55)'
+                : 'rgba(196, 181, 253, 0.6)';
+            ctx.fillRect(fx, fy, 3, 3);
+          }
+        }
+
+        // Shimmering purple arcane barrier sealing Cloud Tower main gates
+        if (map.sealedBarrier) {
+          const sb = map.sealedBarrier;
+          const pulse = 0.5 + 0.35 * Math.sin(t * 4.5);
+          ctx.save();
+          const grad = ctx.createLinearGradient(sb.x, sb.y, sb.x, sb.y + sb.h);
+          grad.addColorStop(0, `rgba(192, 132, 252, ${pulse * 0.65})`);
+          grad.addColorStop(0.5, `rgba(126, 34, 206, ${pulse * 0.45})`);
+          grad.addColorStop(1, `rgba(192, 132, 252, ${pulse * 0.7})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(sb.x, sb.y, sb.w, sb.h);
+          ctx.strokeStyle = `rgba(233, 213, 255, ${0.7 + pulse * 0.3})`;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(sb.x, sb.y, sb.w, sb.h);
+          // Rune lattice lines
+          for (let rx = sb.x + 22; rx < sb.x + sb.w; rx += 26) {
+            ctx.beginPath();
+            ctx.moveTo(rx, sb.y);
+            ctx.lineTo(rx, sb.y + sb.h);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Subtle glowing exit / warp indicators
+        for (const w of map.warps) {
+          const cx = w.x + w.w / 2;
+          const cy = w.y + w.h / 2;
+          const bob = Math.sin(t * 4.5) * 4;
+          ctx.save();
+          if (w.indicator === 'portal') {
+            ctx.strokeStyle = 'rgba(103, 232, 249, 0.75)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + 10, 44 + Math.sin(t * 4) * 5, 16, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.9)';
+            ctx.shadowColor = '#FACC15';
+            ctx.shadowBlur = 10;
+            const arrow =
+              w.indicator === 'up'
+                ? '▲'
+                : w.indicator === 'down'
+                ? '▼'
+                : w.indicator === 'left'
+                ? '◀'
+                : '▶';
+            ctx.font = 'bold 20px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const ox = w.indicator === 'left' ? -bob : w.indicator === 'right' ? bob : 0;
+            const oy = w.indicator === 'up' ? -bob : w.indicator === 'down' ? bob : 0;
+            ctx.fillText(arrow, cx + ox, cy + oy);
+          }
+          ctx.shadowBlur = 0;
+          ctx.font = 'bold 11px system-ui, sans-serif';
+          ctx.fillStyle = 'rgba(11, 15, 38, 0.85)';
+          const tw = ctx.measureText(w.label).width + 12;
+          ctx.fillRect(cx - tw / 2, cy - 34, tw, 17);
+          ctx.fillStyle = w.indicator === 'portal' ? '#A5F3FC' : '#FDE68A';
+          ctx.fillText(w.label, cx, cy - 25);
+          ctx.restore();
+        }
+
+        // Subtle sparkle ring on interactable points (chests, rest spots, arena, ship)
+        for (const it of map.interactables) {
+          if (it.kind === 'chest' && openedChestsRef.current.includes(it.id)) continue;
+          const glowColor =
+            it.kind === 'chest'
+              ? 'rgba(250, 204, 21, 0.85)'
+              : it.kind === 'rest'
+              ? 'rgba(74, 222, 128, 0.8)'
+              : it.kind === 'seal'
+              ? 'rgba(192, 132, 252, 0.85)'
+              : 'rgba(125, 211, 252, 0.8)';
+          ctx.save();
+          ctx.strokeStyle = glowColor;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(it.x, it.y, 18 + Math.sin(t * 4) * 3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Update player movement unless modal/dialog open
+        const p = playerRef.current;
+        const canMove = !activeDialogRef.current && !showLeaderRef.current && !showMiniMapRef.current;
+        if (canMove) {
+          const keys = keysRef.current;
+          let vx = 0;
+          let vy = 0;
+          if (keys.has('arrowleft') || keys.has('a')) vx -= 1;
+          if (keys.has('arrowright') || keys.has('d')) vx += 1;
+          if (keys.has('arrowup') || keys.has('w')) vy -= 1;
+          if (keys.has('arrowdown') || keys.has('s')) vy += 1;
+          if (vx !== 0 || vy !== 0) {
+            const len = Math.hypot(vx, vy);
+            const speed = 225;
+            const slid = clampAndSlideMovement(
+              map,
+              p.x,
+              p.y,
+              (vx / len) * speed * dt,
+              (vy / len) * speed * dt
+            );
+            p.x = slid.x;
+            p.y = slid.y;
+            p.dir = resolveExploreDirection(vx, vy, p.dir);
+            p.moving = true;
+          } else {
+            p.moving = false;
+          }
+
+          const warp = findTriggeredWarp(map, p.x, p.y);
+          if (warp) {
+            warpToMap(warp.targetMap, warp.spawnX, warp.spawnY, warp.spawnDir);
+          }
+
+          const near = findNearbyInteractable(map, p.x, p.y);
+          setNearbyInteract((prev) => (prev?.id === near?.id ? prev : near));
+        } else {
+          p.moving = false;
+        }
+
+        // Build Y-sorted drawables: leader + patrolling monsters
+        const drawList: Array<{ y: number; draw: () => void }> = [];
+
+        const hero = OVERWORLD_HEROES.find((h) => h.id === leaderIdRef.current) ?? OVERWORLD_HEROES[0];
+        let leaderFrame: HTMLCanvasElement | null | undefined = null;
+        let leaderFlip = false;
+        const heroSource = hero.source;
+        if (heroSource.kind === 'explore4x4') {
+          const rosterEntry = EXPLORE_4X4_CIVIL_ROSTER.find((r) => r.cacheKey === heroSource.cacheKey);
+          const frames = rosterEntry
+            ? getProcessedGreenScreenGridFrames(rosterEntry.cacheKey, rosterEntry.sheetUrl, 4, 4)
+            : null;
+          const step = p.moving ? 1 + Math.floor(t * 8.5) : 0;
+          leaderFrame = frames?.[getExplore4x4FrameIndex(p.dir, step)];
+          leaderFlip = false;
+        } else {
+          const sheet = heroSource.sheet === 1 ? cb1 : cb2;
+          const col = p.moving ? heroSource.walkCols[Math.floor(t * 6) % 2] : heroSource.idleCol;
+          leaderFrame = sheet?.[heroSource.row * 4 + col];
+          leaderFlip = p.dir === 'left';
+        }
+        const leaderBob = p.moving ? -Math.abs(Math.sin(t * 14)) * 4 : Math.sin(t * 2.5) * 1.2;
+        drawList.push({
+          y: p.y,
+          draw: () => drawSpriteAt(leaderFrame, p.x, p.y, 76, leaderFlip, `${hero.accentColor}88`, leaderBob),
+        });
+
+        // Patrolling monsters (Dark Forest & Cloud Tower)
+        for (const m of map.monsters) {
+          if (defeatedRef.current.includes(m.id)) continue;
+          const mp = computePatrolPosition(m, t);
+          let mFrame: HTMLCanvasElement | null | undefined = null;
+          let mh = 72;
+          if (m.kind === 'dark_specter') {
+            mFrame = specterFrames?.[Math.floor(t * 3) % 2];
+            mh = 62;
+          } else if (m.kind === 'minotauro_magix') {
+            mFrame = hikawaBosses?.[1 * 4 + (Math.floor(t * 2.5) % 2)];
+            mh = 86;
+          } else {
+            mFrame = hikawaBosses?.[0 * 4 + 0];
+            mh = 82;
+          }
+          drawList.push({
+            y: mp.y,
+            draw: () =>
+              drawSpriteAt(
+                mFrame,
+                mp.x,
+                mp.y,
+                mh,
+                mp.dir === 'left',
+                'rgba(168, 85, 247, 0.65)',
+                Math.sin(t * 4 + m.phaseOffset) * 2
+              ),
+          });
+
+          // Contact triggers 10×6 tactical battle!
+          if (canMove && now > battleGraceRef.current && Math.hypot(p.x - mp.x, p.y - mp.y) < 42) {
+            startEncounter(m);
+          }
+        }
+
+        drawList.sort((a, b) => a.y - b.y);
+        for (const item of drawList) item.draw();
+      } else {
+        // ===== BATALHA TÁTICA 10×6 SOBRE O CENÁRIO ATUAL =====
+        ctx.fillStyle = 'rgba(7, 11, 30, 0.42)';
+        ctx.fillRect(0, 0, OVERWORLD_LOGICAL_W, OVERWORLD_LOGICAL_H);
+
+        const liveUnits = unitsRef.current;
+        const sel = liveUnits.find((u) => u.id === selectedIdRef.current && u.hp > 0) ?? null;
+        const mode = actionModeRef.current;
+        const sk = activeSkillRef.current;
+        const hov = hoverTileRef.current;
+        const showDanger = dangerRef.current;
+
+        const aoeSet = new Set<string>();
+        if (sel && mode === 'skill' && sk && hov) {
+          for (const at of getAoeTiles(sel.x, sel.y, hov.x, hov.y, sk)) aoeSet.add(`${at.x},${at.y}`);
+        }
+
+        for (let gy = 0; gy < HIKAWA_GRID_ROWS; gy++) {
+          for (let gx = 0; gx < HIKAWA_GRID_COLS; gx++) {
+            const tx = GRID_OFFSET_X + gx * TILE_W;
+            const ty = GRID_OFFSET_Y + gy * TILE_H;
+            ctx.fillStyle = (gx + gy) % 2 === 0 ? 'rgba(226, 232, 240, 0.08)' : 'rgba(15, 23, 42, 0.16)';
+            ctx.fillRect(tx, ty, TILE_W, TILE_H);
+            ctx.strokeStyle = 'rgba(229, 201, 123, 0.34)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(tx + 0.5, ty + 0.5, TILE_W - 1, TILE_H - 1);
+
+            if (
+              showDanger &&
+              liveUnits.some((u) => u.faction === 'enemy' && u.hp > 0 && manhattan(u.x, u.y, gx, gy) <= u.mov + 1)
+            ) {
+              ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+              ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
+            }
+
+            if (sel && phaseRef.current === 'player') {
+              const dist = manhattan(sel.x, sel.y, gx, gy);
+              const occupied = liveUnits.some((u) => u.hp > 0 && u.x === gx && u.y === gy);
+              if (mode === 'move' && !sel.hasMoved && dist > 0 && dist <= sel.mov && !occupied) {
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+                ctx.strokeStyle = '#38BDF8';
+                ctx.strokeRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+              } else if (mode === 'melee' && !sel.hasActed && dist > 0 && dist <= 2) {
+                ctx.fillStyle = 'rgba(251, 113, 133, 0.26)';
+                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+              } else if (mode === 'skill' && sk && dist >= sk.minRange && dist <= sk.maxRange) {
+                ctx.fillStyle = sk.type === 'heal' ? 'rgba(74, 222, 128, 0.26)' : 'rgba(249, 115, 22, 0.26)';
+                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+              }
+            }
+
+            if (aoeSet.has(`${gx},${gy}`)) {
+              ctx.fillStyle = 'rgba(250, 204, 21, 0.36)';
+              ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
+            }
+            if (hov && hov.x === gx && hov.y === gy) {
+              ctx.strokeStyle = '#FACC15';
+              ctx.lineWidth = 2.5;
+              ctx.strokeRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
+            }
+          }
+        }
+
+        const alive = liveUnits.filter((u) => u.hp > 0).sort((a, b) => a.y - b.y);
+        for (const u of alive) {
+          const pos = gridToScreen(u.x, u.y);
+          if (u.id === selectedIdRef.current) {
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(pos.x, pos.y - 1, 30, 10, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          let frame: HTMLCanvasElement | null | undefined = null;
+          let flip = false;
+          let h = 80;
+          if (u.templateId === 'sailor_mars') {
+            frame = hikawaHeroes?.[1 * 4 + (u.animTimer > 0 ? 3 : 0)];
+            flip = u.direction === 'left';
+          } else if (u.templateId === 'musa_winx') {
+            frame = hikawaHeroes?.[3 * 4 + (u.animTimer > 0 ? 3 : 0)];
+            flip = u.direction === 'left';
+          } else if (u.templateId === 'bloom_winx') {
+            frame = bloomWinxFrames?.[u.animTimer > 0 ? 5 : 0];
+            flip = u.direction === 'left';
+          } else if (u.templateId === 'sailor_moon') {
+            const slot = CHARACTER_ASSETS.sailor_moon;
+            const proc = slot?.spriteBundle ? getProcessedCharacterAssets('sailor_moon', slot.spriteBundle) : null;
+            if (proc) {
+              const r = resolveCharacterFrame(proc, u.animTimer > 0 ? 'cast' : 'idle', u.direction, t);
+              frame = r.canvas;
+              flip = r.flipX;
+            }
+          } else if (u.templateId === 'jadeite') {
+            frame = hikawaBosses?.[0 * 4 + (u.animTimer > 0 ? 2 : 0)];
+            flip = true;
+            h = 94;
+          } else if (u.templateId === 'minotauro_magix') {
+            frame = hikawaBosses?.[1 * 4 + (u.animTimer > 0 ? 2 : 0)];
+            flip = true;
+            h = 100;
+          } else if (u.templateId === 'dark_specter') {
+            frame = specterFrames?.[u.animTimer > 0 ? 1 : 0];
+            h = 68;
+          }
+          ctx.save();
+          if (u.hasActed && u.faction === 'ally') ctx.globalAlpha = 0.65;
+          drawSpriteAt(frame, pos.x, pos.y, h, flip, u.hitFlashTimer > 0 ? '#FFFFFF' : undefined, Math.sin(t * 3 + u.x) * 1.5);
+          ctx.restore();
+
+          const bw = 58;
+          const bx = pos.x - bw / 2;
+          const by = pos.y + 3;
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+          ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+          ctx.fillStyle = u.faction === 'ally' ? '#4ADE80' : '#F43F5E';
+          ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp))), 4);
+        }
+
+        // Spell bursts & floating damage numbers
+        burstsRef.current = burstsRef.current.filter((b) => {
+          b.life += dt;
+          if (b.life >= b.maxLife) return false;
+          const p = b.life / b.maxLife;
+          const cx = b.sx + (b.tx - b.sx) * p;
+          const cy = b.sy + (b.ty - b.sy) * p;
+          ctx.save();
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 6 * (1 - p);
+          ctx.beginPath();
+          ctx.moveTo(b.sx, b.sy);
+          ctx.lineTo(cx, cy);
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 10 * (1 - p * 0.4), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          return true;
+        });
+        floatsRef.current = floatsRef.current.filter((f) => {
+          f.life += dt;
+          if (f.life >= f.maxLife) return false;
+          const p = f.life / f.maxLife;
+          ctx.save();
+          ctx.globalAlpha = 1 - p;
+          ctx.font = 'bold 20px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#020617';
+          ctx.fillText(f.text, f.x + 1, f.y - p * 34 + 1);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x, f.y - p * 34);
+          ctx.restore();
+          return true;
+        });
+      }
+
+      rafId = requestAnimationFrame(draw);
+    };
+
+    rafId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(rafId);
+  }, [assetTick, startEncounter, warpToMap]);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-[#050816] select-none">
+      <canvas
+        ref={canvasRef}
+        width={OVERWORLD_LOGICAL_W}
+        height={OVERWORLD_LOGICAL_H}
+        onClick={handleCanvasClick}
+        onMouseMove={handleCanvasMove}
+        className={`w-full h-full block object-cover ${activeEncounter ? 'cursor-pointer' : ''}`}
+      />
+
+      {/* Smooth map transition fade */}
+      <div
+        className="pointer-events-none absolute inset-0 z-40 bg-[#050816] transition-opacity duration-200"
+        style={{ opacity: fadeAlpha }}
+      />
+
+      {/* Top Exploration Bar (hidden during tactical battle so shared TacticalHud owns screen) */}
+      {!activeEncounter && (
+        <div className="pointer-events-none absolute top-2.5 inset-x-3 z-20 flex flex-wrap items-start justify-between gap-2">
+          <div className="pointer-events-auto rounded-xl bg-[#0B0F26]/92 border border-[#E5C97B]/55 px-3 py-1.5 shadow-lg">
+            <div className="text-[10px] font-black tracking-widest uppercase text-[#FACC15] leading-tight">
+              {activeMap.region}
+            </div>
+            <div className="text-xs sm:text-sm font-black text-white leading-tight">
+              {activeMap.name}
+            </div>
+            <div className="mt-1 flex items-center gap-2 text-[10px] font-bold text-slate-200">
+              <span className="text-emerald-300">HP {partyHpPct}%</span>
+              <span className="text-sky-300">MP {partyMpPct}%</span>
+              <span className="text-amber-300">{localCoins} 🪙</span>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                synthAudio.playSfx('select');
+                setShowMiniMap((v) => !v);
+                setShowLeaderPicker(false);
+              }}
+              className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Mapa</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenJournal}
+              className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-[#E5C97B]/50 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Diário</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenGallery}
+              className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/45 text-purple-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Images className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Galeria</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleAudio}
+              aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
+              className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer"
+            >
+              {bgmEnabled ? <Volume2 className="w-4 h-4 text-amber-300" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+            </button>
+            <FullscreenToggleButton
+              className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer"
+              iconClassName="w-4 h-4 text-amber-300 shrink-0"
+            />
+            <button
+              type="button"
+              onClick={onExitToTitle}
+              aria-label="Voltar ao título"
+              className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-slate-500/50 text-slate-100 flex items-center justify-center cursor-pointer"
+            >
+              <Home className="w-4 h-4 text-slate-200" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast notifications */}
+      {toast && (
+        <div className="pointer-events-none absolute top-18 left-1/2 -translate-x-1/2 z-30 rounded-xl bg-[#0B0F26]/95 border border-[#FACC15] px-4 py-1.5 text-xs sm:text-sm font-black text-amber-200 shadow-2xl">
+          {toast}
+        </div>
+      )}
+
+      {/* Bottom Exploration Controls: Quick 10-Heroine Leader Switcher + Interact + D-pad */}
+      {!activeEncounter && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-wrap items-end justify-between gap-2">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                synthAudio.playSfx('select');
+                setShowLeaderPicker((v) => !v);
+                setShowMiniMap(false);
+              }}
+              className="h-10 px-3.5 rounded-xl bg-[#0B0F26]/94 hover:bg-[#17204A] border-2 border-[#E5C97B] text-amber-100 text-xs sm:text-sm font-black flex items-center gap-2 shadow-xl cursor-pointer"
+            >
+              <Users className="w-4 h-4 text-[#FACC15]" />
+              Líder: {activeLeader.shortName}
+            </button>
+
+            {nearbyInteract && !activeDialog && (
+              <button
+                type="button"
+                onClick={() => triggerInteractable(nearbyInteract)}
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                {nearbyInteract.label} (E)
+              </button>
+            )}
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-[#0B0F26]/90 border border-slate-600/70 px-2.5 py-2 shadow-xl">
+            <div className="grid grid-cols-3 gap-1">
+              <div />
+              <button
+                type="button"
+                aria-label="Mover para cima"
+                onPointerDown={() => keysRef.current.add('arrowup')}
+                onPointerUp={() => keysRef.current.delete('arrowup')}
+                onPointerLeave={() => keysRef.current.delete('arrowup')}
+                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+              >
+                ▲
+              </button>
+              <div />
+              <button
+                type="button"
+                aria-label="Mover para esquerda"
+                onPointerDown={() => keysRef.current.add('arrowleft')}
+                onPointerUp={() => keysRef.current.delete('arrowleft')}
+                onPointerLeave={() => keysRef.current.delete('arrowleft')}
+                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                aria-label="Mover para baixo"
+                onPointerDown={() => keysRef.current.add('arrowdown')}
+                onPointerUp={() => keysRef.current.delete('arrowdown')}
+                onPointerLeave={() => keysRef.current.delete('arrowdown')}
+                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+              >
+                ▼
+              </button>
+              <button
+                type="button"
+                aria-label="Mover para direita"
+                onPointerDown={() => keysRef.current.add('arrowright')}
+                onPointerUp={() => keysRef.current.delete('arrowright')}
+                onPointerLeave={() => keysRef.current.delete('arrowright')}
+                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+              >
+                ▶
+              </button>
+            </div>
+            <span className="hidden sm:inline text-[11px] text-slate-300 font-semibold pr-1">
+              WASD / Setas
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Quick 10-Heroine Leader Picker Popover */}
+      {showLeaderPicker && !activeEncounter && (
+        <div className="absolute bottom-16 left-3 z-30 w-[min(420px,92vw)] rounded-2xl bg-[#0B0F26]/96 border-2 border-[#E5C97B] p-3 shadow-2xl">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-black tracking-wider uppercase text-[#FACC15]">
+              Escolher Líder (10 Heroínas)
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowLeaderPicker(false)}
+              className="text-slate-300 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            {OVERWORLD_HEROES.map((h) => {
+              const isSelected = h.id === leaderId;
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => {
+                    setLeaderId(h.id);
+                    try {
+                      localStorage.setItem(OVERWORLD_LEADER_STORAGE_KEY, h.id);
+                    } catch {
+                      // ignore
+                    }
+                    synthAudio.playSfx('select');
+                    setShowLeaderPicker(false);
+                    showToast(`Líder: ${h.name}`);
+                  }}
+                  className={`px-2 py-2 rounded-xl border text-center text-xs font-bold transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#E5C97B] text-[#0B0F26] border-amber-200'
+                      : 'bg-[#17204A] text-slate-100 border-slate-600 hover:border-amber-300/70'
+                  }`}
+                >
+                  <div
+                    className="w-2.5 h-2.5 rounded-full mx-auto mb-1"
+                    style={{ backgroundColor: h.accentColor }}
+                  />
+                  {h.shortName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Connected World Mini-Map Overlay */}
+      {showMiniMap && !activeEncounter && (
+        <div className="absolute inset-0 z-30 bg-[#050816]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-[600px] rounded-2xl bg-[#0B0F26]/98 border-2 border-[#E5C97B] p-4 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[#FACC15] font-black text-sm uppercase tracking-wider">
+                <Compass className="w-4 h-4" />
+                Mapa Conectado — Tóquio & Magix
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMiniMap(false)}
+                className="text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="relative h-64 rounded-xl bg-[#070B1E] border border-slate-700 overflow-hidden">
+              <svg className="absolute inset-0 w-full h-full">
+                {MINI_CONNECTIONS.map(([a, b]) => {
+                  const ma = OVERWORLD_MAPS[a].miniPos;
+                  const mb = OVERWORLD_MAPS[b].miniPos;
+                  return (
+                    <line
+                      key={`${a}-${b}`}
+                      x1={`${ma.x}%`}
+                      y1={`${ma.y}%`}
+                      x2={`${mb.x}%`}
+                      y2={`${mb.y}%`}
+                      stroke={a === 'parque_portal_tokyo' ? '#38BDF8' : '#E5C97B'}
+                      strokeWidth="2.5"
+                      strokeDasharray={a === 'parque_portal_tokyo' ? '5 4' : undefined}
+                      opacity="0.7"
+                    />
+                  );
+                })}
+              </svg>
+              {OVERWORLD_MAP_LIST.map((m) => {
+                const isHere = m.id === mapId;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setShowMiniMap(false);
+                      if (m.id !== mapId) {
+                        warpToMap(m.id, m.defaultSpawn.x, m.defaultSpawn.y, m.defaultSpawn.dir);
+                      }
+                    }}
+                    style={{ left: `${m.miniPos.x}%`, top: `${m.miniPos.y}%` }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-black border shadow-lg cursor-pointer whitespace-nowrap ${
+                      isHere
+                        ? 'bg-[#FACC15] text-[#0B0F26] border-white scale-110'
+                        : m.monsters.length > 0
+                        ? 'bg-purple-950/95 text-purple-100 border-purple-400 hover:bg-purple-800'
+                        : 'bg-[#17204A]/95 text-amber-100 border-[#E5C97B]/60 hover:bg-[#24326E]'
+                    }`}
+                  >
+                    {m.name}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-300 text-center">
+              Caminhe pelos portais e saídas ou clique em um local para viagem rápida.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Interactable Dialogue Card */}
+      {activeDialog && !activeEncounter && (
+        <div className="absolute inset-x-4 bottom-20 z-30 flex justify-center">
+          <div className="w-full max-w-[600px] rounded-2xl bg-[#0B0F26]/96 border-2 border-[#E5C97B] p-4 shadow-2xl space-y-2.5">
+            <div className="flex items-center gap-2 text-[#FACC15] font-black text-xs uppercase tracking-wider">
+              {activeDialog.kind === 'seal' && <ShieldAlert className="w-4 h-4 text-purple-300" />}
+              {activeDialog.speakerName}
+            </div>
+            <p className="text-sm text-slate-100 leading-relaxed">{activeDialog.text}</p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {activeDialog.kind === 'crown_arcade' && onEnterCrownArcade && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveDialog(null);
+                    onEnterCrownArcade();
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-xs font-black border border-purple-300/60 cursor-pointer"
+                >
+                  Entrar no Porão Secreto
+                </button>
+              )}
+              {activeDialog.kind === 'crown_arcade' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPartyHpPct(100);
+                    setPartyMpPct(100);
+                    synthAudio.playSfx('heal');
+                    setActiveDialog(null);
+                    showToast('HP e MP restaurados na base secreta!');
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black cursor-pointer"
+                >
+                  Descansar (HP/MP 100%)
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveDialog(null)}
+                className="px-4 py-1.5 rounded-xl bg-[#E5C97B] hover:brightness-110 text-[#0B0F26] text-xs font-black cursor-pointer"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Standard shared TacticalHud for Forest / Cloud Tower 10×6 encounters */}
+      {activeEncounter && (
+        <TacticalHud
+          turnNumber={turnNumber}
+          phase={phase}
+          selectedUnit={selectedUnit}
+          actionMode={actionMode}
+          activeSkillId={activeSkill?.id ?? null}
+          inventory={inventory}
+          coins={localCoins}
+          hoveredTerrain="floor"
+          bgmEnabled={bgmEnabled}
+          canUndoMove={Boolean(undoMove)}
+          onUndoMove={() => {
+            if (!undoMove) return;
+            setUnits((prev) =>
+              prev.map((u) =>
+                u.id === undoMove.unitId
+                  ? { ...u, x: undoMove.x, y: undoMove.y, renderX: undoMove.x, renderY: undoMove.y, hasMoved: false }
+                  : u
+              )
+            );
+            setUndoMove(null);
+            setActionMode('move');
+          }}
+          onSelectMode={(mode, skill) => {
+            setActionMode(mode);
+            setActiveSkill(skill ?? null);
+          }}
+          onOpenInventory={onOpenJournal}
+          onWaitUnit={() => {
+            if (!selectedUnit) return;
+            setUnits((prev) =>
+              prev.map((u) => (u.id === selectedUnit.id ? { ...u, hasMoved: true, hasActed: true } : u))
+            );
+            setUndoMove(null);
+            setActiveSkill(null);
+            const next = units.find((u) => u.faction === 'ally' && u.hp > 0 && u.id !== selectedUnit.id && !u.hasActed);
+            if (next) setSelectedUnitId(next.id);
+          }}
+          onEndTurn={() => void runEnemyTurn()}
+          onToggleAudio={onToggleAudio}
+          onOpenPause={() => {
+            battleGraceRef.current = performance.now() + 1800;
+            setActiveEncounter(null);
+            showToast('Você recuou para o mapa!');
+          }}
+          turnOrderEntries={turnOrderEntries}
+          enemySpeed={enemySpeed}
+          onToggleEnemySpeed={() => setEnemySpeed((s) => (s === 1 ? 2 : 1))}
+          onSelectUnitFromStrip={(id) => {
+            const u = units.find((it) => it.id === id && it.hp > 0);
+            if (u?.faction === 'ally') {
+              setSelectedUnitId(u.id);
+              setActionMode(!u.hasMoved ? 'move' : 'melee');
+            }
+          }}
+          showDangerZone={showDangerZone}
+          onToggleDangerZone={() => setShowDangerZone((v) => !v)}
+        />
+      )}
+    </div>
+  );
+};

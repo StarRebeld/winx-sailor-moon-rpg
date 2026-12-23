@@ -18,6 +18,8 @@ import {
   JOURNAL_CHARACTERS,
   JOURNAL_STATUS_GUIDE,
 } from './journalData';
+import { createSailorVUnit, SAILOR_V_SKILLS } from './ch4Scene1';
+import { normalizeSavedGameState } from './saveAndNpc';
 import { createGalaxiaUnit, createPrologueBattleEnemies } from './scenarios';
 import { computeProjectedTurnOrder } from './tacticalCombat';
 
@@ -97,8 +99,8 @@ test('computeProjectedTurnOrder projects 6 real SPD turns, responds to buffs/deb
   assert.ok(stormyCount >= 2, `Expected fast Stormy to repeat in 6 slots, got ${stormyCount}`);
 });
 
-test('Journal codex has all 17 Season 1 characters with ZERO Queen Beryl spoilers and 9 tactical status guides', () => {
-  assert.equal(JOURNAL_CHARACTERS.length, 17);
+test('Journal codex has all 20 Season 1 characters with ZERO Queen Beryl spoilers and 9 tactical status guides', () => {
+  assert.equal(JOURNAL_CHARACTERS.length, 20);
   const expectedIds = [
     'galaxia',
     'sailor_moon',
@@ -112,11 +114,14 @@ test('Journal codex has all 17 Season 1 characters with ZERO Queen Beryl spoiler
     'sailor_jupiter',
     'mamoru',
     'sailor_v',
+    'sailor_venus',
     'artemis',
     'bloom_winx',
     'flora_winx',
     'tuxedo_mask',
     'mayumi_osaka',
+    'sailor_mars',
+    'musa_winx',
   ];
   assert.deepEqual(
     JOURNAL_CHARACTERS.map((c) => c.id),
@@ -172,8 +177,10 @@ test('Journal missions and codex unlock progression accurately across Prologue t
     crownSecretDoorOpen: false,
   });
   assert.match(street2C.primary.hint, /Praça Comercial/i);
-  assert.equal(street2C.secondary.length, 3);
-  assert.equal(street2C.secondary[0].progressText?.startsWith('1/'), true);
+  assert.equal(street2C.secondary.length, 4);
+  assert.equal(street2C.secondary[0].id, 'side_venus_awakening');
+  assert.equal(street2C.secondary[0].done, false);
+  assert.equal(street2C.secondary[1].progressText?.startsWith('1/'), true);
 
   const crownOpen = computeJournalMissions({
     mode: 'exploration',
@@ -181,11 +188,31 @@ test('Journal missions and codex unlock progression accurately across Prologue t
     crownSecretDoorOpen: true,
   });
   assert.match(crownOpen.primary.title, /Base Secreta/i);
-  assert.equal(crownOpen.secondary[1].done, true);
+  assert.equal(crownOpen.secondary[2].done, true);
+
+  const ch4Scene2DoneUnlocked = getUnlockedCharacterIds({
+    mode: 'exploration',
+    scene: '4_2_base_secreta',
+    ch4Scene2Completed: true,
+    sailorVenusAwakened: true,
+  });
+  assert.equal(ch4Scene2DoneUnlocked.has('sailor_v'), true);
+  assert.equal(ch4Scene2DoneUnlocked.has('sailor_venus'), true);
+  assert.equal(ch4Scene2DoneUnlocked.has('artemis'), true);
+
+  const ch4Scene2Missions = computeJournalMissions({
+    mode: 'exploration',
+    scene: '4_2_base_secreta',
+    ch4Scene2Completed: true,
+    sailorVenusAwakened: true,
+  });
+  assert.equal(ch4Scene2Missions.primary.done, true);
+  assert.match(ch4Scene2Missions.primary.title, /Templo Hikawa/i);
+  assert.equal(ch4Scene2Missions.secondary[0].done, true);
 });
 
 test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, and progressive unlocks', () => {
-  assert.equal(JOURNAL_BESTIARY.length, 11);
+  assert.equal(JOURNAL_BESTIARY.length, 13);
   const expectedIds = [
     'shadow_fiend',
     'zenith_drone',
@@ -198,6 +225,8 @@ test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, a
     'dark_specter',
     'morga',
     'knut',
+    'jadeite',
+    'minotauro_magix',
   ];
   assert.deepEqual(
     JOURNAL_BESTIARY.map((e) => e.id),
@@ -232,3 +261,29 @@ test('Bestiary catalogs all dark monsters and bosses with valid stats, skills, a
   const ch4Bestiary = getUnlockedBestiaryIds({ mode: 'exploration', scene: '4_1_telhado_noturno', ch4Scene1Completed: true });
   assert.equal(ch4Bestiary.size, 11);
 });
+
+test('Chapter 4 Scene 2 completion hydrates save flags and evolves Sailor V into Sailor Vênus keeping skills', () => {
+  const evolved = createSailorVUnit(2, 2, true);
+  assert.equal(evolved.templateId, 'sailor_venus');
+  assert.equal(evolved.name, 'Sailor Vênus');
+  assert.deepEqual(
+    evolved.skills.map((s) => s.id),
+    SAILOR_V_SKILLS.map((s) => s.id)
+  );
+
+  const hydrated = normalizeSavedGameState({
+    version: 2,
+    savedAt: 1000,
+    turnNumber: 1,
+    phase: 'player',
+    prologueCompleted: true,
+    ch4Scene1Completed: true,
+    ch4Scene2Completed: true,
+    units: [createGalaxiaUnit()],
+    metrics: { turns: 1, damageDealt: 0, skillsCast: 0, enemiesDefeated: 0, coinsEarned: 0 },
+  });
+  assert.ok(hydrated);
+  assert.equal(hydrated.ch4Scene2Completed, true);
+  assert.equal(hydrated.sailorVenusAwakened, true);
+});
+

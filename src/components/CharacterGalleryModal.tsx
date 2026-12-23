@@ -4,6 +4,7 @@ import {
   CHARACTER_ASSETS,
   CLASSROOM_3A_SHEET_URL,
   GALAXY_SPHERE_GALLERY_SHEET_URL,
+  HIKAWA_TEMPLE_ASSETS,
   JUPITER_PEN_GALLERY_SHEET_URL,
   MERCURY_PEN_GALLERY_SHEET_URL,
   MOON_BROOCH_GALLERY_SHEET_URL,
@@ -15,6 +16,12 @@ import {
   createFloraWinxUnit,
   createSailorVUnit,
 } from '../game/ch4Scene1';
+import {
+  createJadeiteBossUnit,
+  createMinotauroBossUnit,
+  createMusaWinxUnit,
+  createSailorMarsUnit,
+} from '../game/hikawaTemple';
 import {
   createAmiCivilUnit,
   createBerylUnit,
@@ -41,6 +48,7 @@ import {
   getProcessedCh4GridFrames,
   getProcessedCharacterAssets,
   getProcessedClassroom3ASheet,
+  getProcessedGreenScreenGridFrames,
   resolveCharacterFrame,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
@@ -338,6 +346,30 @@ const GALLERY_DOSSIERS: Record<string, GalleryDossier> = {
     description:
       'Originária do reino musical de Melodia, Musa converte ritmos e sentimentos em ondas sonoras mágicas que desorientam os oponentes e fortalecem o espírito das aliadas.',
   },
+  sailor_mars: {
+    name: 'Sailor Mars (Rei Hino)',
+    title: 'Guardiã do Fogo e da Paixão',
+    affiliation: 'Templo Hikawa — Guerreiras Sailor',
+    combatStyle: 'Talismãs Ofuda & Chamas Sagradas · Alto Dano e Área 3×3',
+    description:
+      'Sacerdotisa do Templo Hikawa que despertou com a caneta vermelha de Marte entregue por Luna. Combina exorcismo espiritual com chamas intensas para purificar as Sementes das Trevas.',
+  },
+  jadeite: {
+    name: 'Jadeite (Semente Implantada)',
+    title: 'Um dos Quatro Reis Celestiais',
+    affiliation: 'Reino das Trevas',
+    combatStyle: 'Relâmpagos Violeta & Tempestade das Trevas',
+    description:
+      'Comandante sombrio que invadiu o Templo Hikawa usando uma Semente das Trevas implantada no peito e o Minotauro de Magix.',
+  },
+  minotauro_magix: {
+    name: 'Minotauro de Magix',
+    title: 'Fera Corrompida pela Semente',
+    affiliation: 'Fenda Dimensional de Magix',
+    combatStyle: 'Investida Sombria & Esmagamento Sísmico',
+    description:
+      'Fera colossal trazida pela fenda dimensional e fortalecida pela energia violeta da Semente das Trevas.',
+  },
 };
 
 const PREVIEW_MOODS: Array<{ mood: PortraitMood; label: string }> = [
@@ -391,6 +423,56 @@ const SpritePreview: React.FC<{
           const drawW = drawH * ratio;
           ctx.drawImage(
             poseImg,
+            (canvas.width - drawW) / 2,
+            canvas.height - 4 - drawH,
+            drawW,
+            drawH
+          );
+          elapsed += 0.16;
+          return;
+        }
+      }
+
+      if (
+        templateId === 'sailor_mars' ||
+        templateId === 'musa_winx' ||
+        templateId === 'jadeite' ||
+        templateId === 'minotauro_magix'
+      ) {
+        const isBoss = templateId === 'jadeite' || templateId === 'minotauro_magix';
+        const frames = getProcessedGreenScreenGridFrames(
+          isBoss ? 'hikawa_bosses' : 'hikawa_heroes',
+          isBoss ? HIKAWA_TEMPLE_ASSETS.bossesSheetUrl : HIKAWA_TEMPLE_ASSETS.heroesSheetUrl,
+          isBoss ? 2 : 4,
+          4,
+          true
+        );
+        const row =
+          templateId === 'sailor_mars'
+            ? 1
+            : templateId === 'musa_winx'
+            ? 3
+            : templateId === 'jadeite'
+            ? 0
+            : 1;
+        const col =
+          animState === 'walk'
+            ? 1
+            : animState === 'cast'
+            ? 2
+            : animState === 'melee'
+            ? 3
+            : 0;
+        const f = frames?.[row * 4 + col];
+        if (f) {
+          const ratio = f.width / Math.max(1, f.height);
+          const maxH = canvas.height - 8;
+          const maxW = canvas.width - 8;
+          const drawH = Math.min(maxH, maxW / Math.max(0.1, ratio));
+          const drawW = drawH * ratio;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            f,
             (canvas.width - drawW) / 2,
             canvas.height - 4 - drawH,
             drawW,
@@ -539,36 +621,8 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createBloomWinxUnit(),
     createFairyStellaUnit(),
     createFloraWinxUnit(),
-    {
-      id: 'gallery_musa_winx',
-      templateId: 'musa_winx',
-      name: 'Musa',
-      title: 'Fada da Música (Magic Winx)',
-      series: 'Winx',
-      faction: 'ally',
-      x: 0,
-      y: 0,
-      renderX: 0,
-      renderY: 0,
-      hp: 86,
-      maxHp: 86,
-      mp: 72,
-      maxMp: 72,
-      atk: 14,
-      mag: 22,
-      def: 9,
-      res: 13,
-      mov: 4,
-      spd: 16,
-      hasMoved: false,
-      hasActed: false,
-      animState: 'idle',
-      animTimer: 0,
-      direction: 'right',
-      hitFlashTimer: 0,
-      lore: 'Originária do reino musical de Melodia, Musa converte ritmos e sentimentos em ondas sonoras mágicas que desorientam os oponentes e fortalecem o espírito das aliadas.',
-      skills: [],
-    },
+    createSailorMarsUnit(),
+    createMusaWinxUnit(),
     createLunaUnit(),
     createIkukoUnit(),
     {
@@ -611,6 +665,8 @@ export const CharacterGalleryModal: React.FC<CharacterGalleryModalProps> = ({
     createMamoruCivilUnit(),
     createZenithDroneUnit(1, 7, 1),
     createZenithRobotUnit(1, 8, 2),
+    createJadeiteBossUnit(),
+    createMinotauroBossUnit(),
   ];
 
   const [activeTab, setActiveTab] = useState<'characters' | 'artifacts'>('characters');

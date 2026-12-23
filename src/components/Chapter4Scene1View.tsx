@@ -40,6 +40,8 @@ import {
   type Ch4VfxSheetKey,
 } from '../game/ch4Scene1';
 import { applyItemToUnit, formatActualHealText } from '../game/economy';
+import type { DetailedTransformHeroId } from '../game/crownBasement';
+import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
 import {
   EXPLORATION_CHARACTER_SCALE,
   TACTICAL_BATTLE_CHARACTER_SCALE,
@@ -518,6 +520,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   const [dialogueIndex, setDialogueIndex] = useState(0);
   const [purpleFlash, setPurpleFlash] = useState(0);
   const [goldFlash, setGoldFlash] = useState(0);
+  const [transformQueue, setTransformQueue] = useState<DetailedTransformHeroId[] | null>(null);
 
   const sceneAnimRef = useRef(makeFreshSceneAnim());
 
@@ -940,6 +943,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       setDialogueQueue([]);
       setDialogueIndex(0);
       startBattleFresh(false);
+      setTransformQueue(venusAwakened ? ['sailor_venus', 'bloom_winx', 'flora_winx'] : ['bloom_winx', 'flora_winx']);
       return;
     }
     if (stage === 'act5_rescue') {
@@ -2892,7 +2896,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
                 {savedCompleted
                   ? ' Seu progresso e os novos registros do Diário foram salvos!'
                   : ''}
-                {' '}Tecna e Luna trouxeram alertas urgentes — prepare-se para o Capítulo 4 — Cena 2!
+                {' '}As meninas estão te esperando em The Crown Basement antes da missão no Templo Hikawa!
               </p>
               {coinsEarnedReward > 0 && (
                 <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-300/60 font-mono-nums text-sm font-extrabold text-amber-200 shadow-sm">
@@ -2908,7 +2912,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
                     className="flex items-center gap-2 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-sm px-4 py-2.5 rounded-xl cursor-pointer shadow-lg"
                   >
                     <Sparkles className="w-4 h-4" />
-                    Cena 2: Nasce Sailor Vênus! ▸
+                    The Crown Basement ▸
                   </button>
                 )}
                 <button
@@ -2938,6 +2942,13 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {transformQueue && (
+          <Ch4TransformSequenceOverlay
+            queue={transformQueue}
+            onComplete={() => setTransformQueue(null)}
+          />
         )}
       </div>
     </div>

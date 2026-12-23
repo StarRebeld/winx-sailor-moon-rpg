@@ -12,6 +12,10 @@ import {
 } from '../game/combatVfxHelpers';
 import { TOKYO_PROPS_GRID, TOKYO_PROP_CELLS, type TokyoPropKind } from '../game/tokyoStreetProps';
 import {
+  applyGreenScreenChromaKeyRgba,
+  applyGreenScreenTransformChromaKeyRgba,
+} from '../game/crownBasement';
+import {
   sliceTransformGridRects,
   stripOuterMagentaFloodFillRgba,
 } from '../game/transformSequence';
@@ -20,6 +24,7 @@ export interface ProcessedCharacterAssets {
   idle: Record<Direction, HTMLCanvasElement>;
   walk: {
     down: HTMLCanvasElement[];
+    left?: HTMLCanvasElement[];
     right: HTMLCanvasElement[];
     up: HTMLCanvasElement[];
   };
@@ -67,6 +72,7 @@ export interface CharacterSheetBundleConfig {
     | 'zenith_drone_3x3'
     | 'zenith_robot_3x3'
     | 'ch4_explore_3x3'
+    | 'explore_4x4_green'
     | 'ch4_battle_3x3'
     | 'ch4_artemis_2x2_flood'
     | 'ch4_specter_2x2'
@@ -1617,11 +1623,133 @@ async function processHero3x3Sheet(
   notifyAssetListeners();
 }
 
+async function processExplore4x4GreenSheet(
+  templateId: string,
+  bundle: CharacterSheetBundleConfig
+): Promise<void> {
+  const img = await loadRawImage(bundle.sheet1Url);
+  const rows = 4;
+  const cols = 4;
+  const cellW = img.naturalWidth / cols;
+  const cellH = img.naturalHeight / rows;
+  const trimmedCells: HTMLCanvasElement[][] = [];
+
+  for (let r = 0; r < rows; r++) {
+    const rowArr: HTMLCanvasElement[] = [];
+    for (let c = 0; c < cols; c++) {
+      const sx = Math.round(c * cellW);
+      const sy = Math.round(r * cellH);
+      const sw = Math.max(1, Math.round((c + 1) * cellW) - sx);
+      const sh = Math.max(1, Math.round((r + 1) * cellH) - sy);
+
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = sw;
+      rawCanvas.height = sh;
+      const rctx = rawCanvas.getContext('2d', { willReadFrequently: true });
+      if (!rctx) {
+        rowArr.push(rawCanvas);
+        continue;
+      }
+      rctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const imgData = rctx.getImageData(0, 0, sw, sh);
+      applyGreenScreenChromaKeyRgba(imgData.data, sw, sh);
+      rctx.putImageData(imgData, 0, 0);
+
+      let minX = sw;
+      let minY = sh;
+      let maxX = -1;
+      let maxY = -1;
+      const d = imgData.data;
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          if (d[(y * sw + x) * 4 + 3] > 24) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (maxX < minX || maxY < minY) {
+        rowArr.push(rawCanvas);
+        continue;
+      }
+
+      const pad = 2;
+      const bx = Math.max(0, minX - pad);
+      const by = Math.max(0, minY - pad);
+      const bw = Math.min(sw - bx, maxX - minX + 1 + pad * 2);
+      const bh = Math.min(sh - by, maxY - minY + 1 + pad * 2);
+
+      const trimmed = document.createElement('canvas');
+      trimmed.width = bw;
+      trimmed.height = bh;
+      const tctx = trimmed.getContext('2d');
+      if (tctx) {
+        tctx.drawImage(rawCanvas, bx, by, bw, bh, 0, 0, bw, bh);
+      }
+      rowArr.push(trimmed);
+    }
+    trimmedCells.push(rowArr);
+  }
+
+  // Single uniform scale from idle.down so every direction and walk step shares identical height & foot anchor
+  const refHeight = Math.max(1, trimmedCells[0]?.[0]?.height ?? TARGET_REF_HEIGHT);
+  const scale = TARGET_REF_HEIGHT / refHeight;
+  const smooth = bundle.smooth ?? false;
+  const norm = (canvas: HTMLCanvasElement, liftPx = 0) =>
+    normalizeCharacterFrame(canvas, scale, liftPx, { smooth });
+
+  const downIdle = norm(trimmedCells[0][0]);
+  const leftIdle = norm(trimmedCells[1][0]);
+  const rightIdle = norm(trimmedCells[2][0]);
+  const upIdle = norm(trimmedCells[3][0]);
+
+  const downWalk = [norm(trimmedCells[0][1]), norm(trimmedCells[0][2]), norm(trimmedCells[0][3])];
+  const leftWalk = [norm(trimmedCells[1][1]), norm(trimmedCells[1][2]), norm(trimmedCells[1][3])];
+  const rightWalk = [norm(trimmedCells[2][1]), norm(trimmedCells[2][2]), norm(trimmedCells[2][3])];
+  const upWalk = [norm(trimmedCells[3][1]), norm(trimmedCells[3][2]), norm(trimmedCells[3][3])];
+
+  const processed: ProcessedCharacterAssets = {
+    idle: {
+      down: downIdle,
+      left: leftIdle,
+      right: rightIdle,
+      up: upIdle,
+    },
+    walk: {
+      down: downWalk,
+      left: leftWalk,
+      right: rightWalk,
+      up: upWalk,
+    },
+    melee: [rightIdle, rightWalk[0], rightWalk[2]],
+    cast: [downIdle, downWalk[0], downIdle],
+    damage: [norm(trimmedCells[0][0], 3)],
+    guard: [downIdle],
+    defeat: [downIdle],
+    frameWidth: NORM_W,
+    frameHeight: NORM_H,
+    anchorX: NORM_ANCHOR_X,
+    anchorY: NORM_ANCHOR_Y,
+    walkFps: 8,
+    smoothRender: smooth,
+  };
+
+  characterAssetCache.set(templateId, processed);
+  notifyAssetListeners();
+}
+
 async function processCharacterSheets(
   templateId: string,
   bundle: CharacterSheetBundleConfig
 ): Promise<void> {
   try {
+    if (bundle.layout === 'explore_4x4_green') {
+      await processExplore4x4GreenSheet(templateId, bundle);
+      return;
+    }
     if (bundle.layout === 'megatrix_2sheet') {
       await processMegaTrixSheets(templateId, bundle);
       return;
@@ -1825,6 +1953,9 @@ export function resolveCharacterFrame(
   if (animState === 'walk') {
     const fps = assets.walkFps ?? 8;
     if (direction === 'left') {
+      if (assets.walk.left && assets.walk.left.length > 0) {
+        return { canvas: pickLoop(assets.walk.left, fps), flipX: false };
+      }
       return { canvas: pickLoop(assets.walk.right, fps), flipX: true };
     }
     if (direction === 'right') {
@@ -4841,4 +4972,267 @@ export function getProcessedCutscene2x2Frames(
   return getProcessedCh4GridFrames(key, url, 2, 2, { preserveWhiteInterior: true });
 }
 
+const greenScreenGridCache = new Map<string, HTMLCanvasElement[]>();
+const greenScreenGridLoading = new Set<string>();
+const greenScreenGridFailed = new Set<string>();
+const greenScreenPortraitCache = new Map<string, string>();
+
+async function processGreenScreenGridSheet(
+  cacheKey: string,
+  url: string,
+  rows: number,
+  cols: number,
+  wingSafe = false
+): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const cellW = img.naturalWidth / cols;
+    const cellH = img.naturalHeight / rows;
+    const frames: HTMLCanvasElement[] = [];
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const sx = Math.round(c * cellW);
+        const sy = Math.round(r * cellH);
+        const sw = Math.max(1, Math.round((c + 1) * cellW) - sx);
+        const sh = Math.max(1, Math.round((r + 1) * cellH) - sy);
+
+        const rawCanvas = document.createElement('canvas');
+        rawCanvas.width = sw;
+        rawCanvas.height = sh;
+        const rctx = rawCanvas.getContext('2d', { willReadFrequently: true });
+        if (!rctx) {
+          frames.push(rawCanvas);
+          continue;
+        }
+        rctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        const imgData = rctx.getImageData(0, 0, sw, sh);
+        if (wingSafe) {
+          applyGreenScreenTransformChromaKeyRgba(imgData.data, sw, sh);
+        } else {
+          applyGreenScreenChromaKeyRgba(imgData.data, sw, sh);
+        }
+        rctx.putImageData(imgData, 0, 0);
+
+        // Trim tight non-transparent bounding box so every character aligns squarely by feet
+        let minX = sw;
+        let minY = sh;
+        let maxX = -1;
+        let maxY = -1;
+        const d = imgData.data;
+        for (let y = 0; y < sh; y++) {
+          for (let x = 0; x < sw; x++) {
+            if (d[(y * sw + x) * 4 + 3] > 24) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        if (maxX < minX || maxY < minY) {
+          frames.push(rawCanvas);
+          continue;
+        }
+
+        const pad = wingSafe ? 4 : 2;
+        const bx = Math.max(0, minX - pad);
+        const by = Math.max(0, minY - pad);
+        const bw = Math.min(sw - bx, maxX - minX + 1 + pad * 2);
+        const bh = Math.min(sh - by, maxY - minY + 1 + pad * 2);
+
+        const trimmed = document.createElement('canvas');
+        trimmed.width = bw;
+        trimmed.height = bh;
+        const tctx = trimmed.getContext('2d');
+        if (tctx) {
+          tctx.drawImage(rawCanvas, bx, by, bw, bh, 0, 0, bw, bh);
+        }
+        frames.push(trimmed);
+      }
+    }
+
+    greenScreenGridCache.set(cacheKey, frames);
+    greenScreenGridFailed.delete(cacheKey);
+    notifyAssetListeners();
+  } catch (err) {
+    greenScreenGridFailed.add(cacheKey);
+    console.warn(`Falha ao processar folha green-screen ${cacheKey}:`, err);
+  } finally {
+    greenScreenGridLoading.delete(cacheKey);
+  }
+}
+
+/**
+ * Slices a green-screen (#00FF00) grid sprite sheet into tight transparent canvases
+ * preserving green clothing/eyes (and translucent fairy wings when wingSafe=true).
+ */
+export function getProcessedGreenScreenGridFrames(
+  key: string,
+  url: string,
+  rows = 4,
+  cols = 4,
+  wingSafe = false
+): HTMLCanvasElement[] | null {
+  const cacheKey = `${key}:${rows}x${cols}${wingSafe ? ':ws' : ''}`;
+  const cached = greenScreenGridCache.get(cacheKey);
+  if (cached) return cached;
+  if (greenScreenGridFailed.has(cacheKey)) return null;
+  if (!greenScreenGridLoading.has(cacheKey)) {
+    greenScreenGridLoading.add(cacheKey);
+    void processGreenScreenGridSheet(cacheKey, url, rows, cols, wingSafe);
+  }
+  return null;
+}
+
+/**
+ * Memoized bust-up PNG portrait cropped from a processed green-screen sprite cell
+ * (used as a crisp fallback for characters when a dedicated 2x2 portrait sheet isn't present).
+ */
+export function getProcessedGreenScreenPortraitUrl(
+  key: string,
+  url: string,
+  rows: number,
+  cols: number,
+  row: number,
+  col: number,
+  wingSafe = false
+): string | null {
+  const frames = getProcessedGreenScreenGridFrames(key, url, rows, cols, wingSafe);
+  const idx = row * cols + col;
+  const frame = frames?.[idx];
+  if (!frame) return null;
+  const memoKey = `${key}:${rows}x${cols}${wingSafe ? ':ws' : ''}:p:${row}_${col}`;
+  const existing = greenScreenPortraitCache.get(memoKey);
+  if (existing) return existing;
+
+  try {
+    const out = document.createElement('canvas');
+    out.width = 160;
+    out.height = 160;
+    const octx = out.getContext('2d');
+    if (!octx) return null;
+    octx.imageSmoothingEnabled = false;
+    // Focus tightly on head + shoulders (top 54% of trimmed sprite)
+    const cropH = Math.max(1, Math.round(frame.height * 0.56));
+    const side = Math.min(frame.width, cropH * 1.15);
+    const sx = Math.max(0, (frame.width - side) / 2);
+    const sy = 0;
+    octx.drawImage(frame, sx, sy, side, cropH, 8, 8, 144, 144);
+    const dataUrl = out.toDataURL('image/png');
+    greenScreenPortraitCache.set(memoKey, dataUrl);
+    return dataUrl;
+  } catch {
+    return null;
+  }
+}
+
 export { mirrorCanvasHorizontal };
+
+const greenTransformCache = new Map<string, HTMLCanvasElement[]>();
+const greenTransformLoading = new Set<string>();
+const greenTransformFailed = new Set<string>();
+
+async function processGreenScreenTransformRow(
+  cacheKey: string,
+  url: string,
+  rows: number,
+  cols: number,
+  rowIndex: number
+): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const cellW = img.naturalWidth / cols;
+    const cellH = img.naturalHeight / rows;
+    const frames: HTMLCanvasElement[] = [];
+
+    for (let c = 0; c < cols; c++) {
+      const sx = Math.round(c * cellW);
+      const sy = Math.round(rowIndex * cellH);
+      const sw = Math.max(1, Math.round((c + 1) * cellW) - sx);
+      const sh = Math.max(1, Math.round((rowIndex + 1) * cellH) - sy);
+
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = sw;
+      rawCanvas.height = sh;
+      const rctx = rawCanvas.getContext('2d', { willReadFrequently: true });
+      if (!rctx) {
+        frames.push(rawCanvas);
+        continue;
+      }
+      rctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const imgData = rctx.getImageData(0, 0, sw, sh);
+      applyGreenScreenTransformChromaKeyRgba(imgData.data, sw, sh);
+      rctx.putImageData(imgData, 0, 0);
+
+      // Trim tight non-transparent bbox with generous padding so wings & glowing rings never clip
+      let minX = sw;
+      let minY = sh;
+      let maxX = -1;
+      let maxY = -1;
+      const d = imgData.data;
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          if (d[(y * sw + x) * 4 + 3] > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (maxX < minX || maxY < minY) {
+        frames.push(rawCanvas);
+        continue;
+      }
+
+      const pad = 4;
+      const bx = Math.max(0, minX - pad);
+      const by = Math.max(0, minY - pad);
+      const bw = Math.min(sw - bx, maxX - minX + 1 + pad * 2);
+      const bh = Math.min(sh - by, maxY - minY + 1 + pad * 2);
+
+      const trimmed = document.createElement('canvas');
+      trimmed.width = bw;
+      trimmed.height = bh;
+      const tctx = trimmed.getContext('2d');
+      if (tctx) {
+        tctx.drawImage(rawCanvas, bx, by, bw, bh, 0, 0, bw, bh);
+      }
+      frames.push(trimmed);
+    }
+
+    greenTransformCache.set(cacheKey, frames);
+    greenTransformFailed.delete(cacheKey);
+    notifyAssetListeners();
+  } catch (err) {
+    greenTransformFailed.add(cacheKey);
+    console.warn(`Falha ao processar transformação green-screen ${cacheKey}:`, err);
+  } finally {
+    greenTransformLoading.delete(cacheKey);
+  }
+}
+
+/**
+ * Slices a single 6-frame row from a wing-safe green-screen (#00FF00) transformation sheet.
+ * Protects translucent pastel green wings (Flora Magic Winx), leaves, gems, and eyes.
+ */
+export function getProcessedGreenScreenTransformFrames(
+  key: string,
+  url: string,
+  rows: number,
+  cols: number,
+  rowIndex: number
+): HTMLCanvasElement[] | null {
+  const cacheKey = `${key}:${rows}x${cols}:r${rowIndex}`;
+  const cached = greenTransformCache.get(cacheKey);
+  if (cached) return cached;
+  if (greenTransformFailed.has(cacheKey)) return null;
+  if (!greenTransformLoading.has(cacheKey)) {
+    greenTransformLoading.add(cacheKey);
+    void processGreenScreenTransformRow(cacheKey, url, rows, cols, rowIndex);
+  }
+  return null;
+}

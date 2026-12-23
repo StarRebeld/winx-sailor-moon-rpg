@@ -12,11 +12,13 @@ import {
   CH4_SCENE1_ASSETS,
   CH4_SCENE2_ASSETS,
   CHARACTER_ASSETS,
+  EXPLORE_4X4_GREEN_ASSETS,
   GALAXY_SPHERE_GALLERY_SHEET_URL,
 } from '../config/assetRegistry';
 import {
   getProcessedCh4GridFrames,
   getProcessedCharacterAssets,
+  getProcessedGreenScreenGridFrames,
   resolveCharacterFrame,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
@@ -33,6 +35,11 @@ import { synthAudio } from '../audio/synthAudio';
 import { DialogueBox } from './DialogueBox';
 import { FullscreenToggleButton } from './FullscreenToggleButton';
 import { PortraitAvatar } from './PortraitAvatar';
+import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
+import {
+  getExplore4x4FrameIndex,
+  type DetailedTransformHeroId,
+} from '../game/crownBasement';
 
 const LOGICAL_W = 1280;
 const LOGICAL_H = 720;
@@ -130,14 +137,6 @@ const STATIC_CAST: CastSpot[] = [
     y: 406,
     dir: 'left',
     height: 112,
-    ch4Grid: {
-      key: 'ch4_bloom_civil_explore',
-      url: CH4_SCENE1_ASSETS.bloomCivilExploreUrl,
-      rows: 3,
-      cols: 3,
-      frameIndex: 3,
-      flipX: true,
-    },
   },
   {
     id: 'stella',
@@ -156,14 +155,6 @@ const STATIC_CAST: CastSpot[] = [
     y: 492,
     dir: 'left',
     height: 112,
-    ch4Grid: {
-      key: 'ch4_flora_civil_explore',
-      url: CH4_SCENE1_ASSETS.floraCivilExploreUrl,
-      rows: 3,
-      cols: 3,
-      frameIndex: 3,
-      flipX: true,
-    },
   },
 ];
 
@@ -210,6 +201,7 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
   const [showHikawaPreview, setShowHikawaPreview] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
   const [assetTick, setAssetTick] = useState(0);
+  const [transformQueue, setTransformQueue] = useState<DetailedTransformHeroId[] | null>(null);
 
   const beatIndexRef = useRef(stepIndex);
   beatIndexRef.current = stepIndex;
@@ -219,13 +211,16 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
   const dialogueBeat: PrologueBeat = useMemo(
     () => ({
       id: currentBeat.id,
+      triggerNumber: stepIndex + 1,
+      sceneId: 'salao_dourado',
       speakerId: currentBeat.speakerId,
       speakerName: currentBeat.speakerName,
       speakerTitle: currentBeat.speakerTitle,
-      mood: currentBeat.mood,
+      faction: 'ally',
+      portraitMood: currentBeat.mood,
       text: currentBeat.text,
     }),
-    [currentBeat]
+    [currentBeat, stepIndex]
   );
 
   // Trigger audio cues and visual effects on beat changes
@@ -266,6 +261,7 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
     } else if (currentBeat.effect === 'venus_awakened') {
       maskFlashRef.current = Math.max(maskFlashRef.current, 0.55);
       spawnSparkles(515, 440, '#FDE047', 34);
+      setTransformQueue(['sailor_venus']);
     } else if (currentBeat.effect === 'hikawa_alert') {
       spawnSparkles(640, 128, '#F87171', 26);
       synthAudio.playSfx('hit');
@@ -280,11 +276,23 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
       bgImgRef.current = img;
     };
 
-    getProcessedCh4GridFrames(
-      'ch4_minako_civil_explore',
-      CH4_SCENE2_ASSETS.minakoCivilExploreUrl,
-      3,
-      3
+    getProcessedGreenScreenGridFrames(
+      'explore_4x4_minako',
+      EXPLORE_4X4_GREEN_ASSETS.minakoCivilUrl,
+      4,
+      4
+    );
+    getProcessedGreenScreenGridFrames(
+      'explore_4x4_bloom',
+      EXPLORE_4X4_GREEN_ASSETS.bloomCivilUrl,
+      4,
+      4
+    );
+    getProcessedGreenScreenGridFrames(
+      'explore_4x4_flora',
+      EXPLORE_4X4_GREEN_ASSETS.floraCivilUrl,
+      4,
+      4
     );
     getProcessedCh4GridFrames(
       'ch4_sailor_venus_battle',
@@ -304,18 +312,6 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
       2,
       2,
       { preserveWhiteInterior: true }
-    );
-    getProcessedCh4GridFrames(
-      'ch4_bloom_civil_explore',
-      CH4_SCENE1_ASSETS.bloomCivilExploreUrl,
-      3,
-      3
-    );
-    getProcessedCh4GridFrames(
-      'ch4_flora_civil_explore',
-      CH4_SCENE1_ASSETS.floraCivilExploreUrl,
-      3,
-      3
     );
     getProcessedCh4GridFrames(
       'gallery_esfera_galactica',
@@ -633,23 +629,19 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
                 'rgba(250, 204, 21, 0.62)'
               );
             } else {
-              const mFrames = getProcessedCh4GridFrames(
-                'ch4_minako_civil_explore',
-                CH4_SCENE2_ASSETS.minakoCivilExploreUrl,
-                3,
-                3
+              const mFrames = getProcessedGreenScreenGridFrames(
+                'explore_4x4_minako',
+                EXPLORE_4X4_GREEN_ASSETS.minakoCivilUrl,
+                4,
+                4
               );
-              const walkFrame = walking
-                ? Math.floor(t * 7) % 2 === 0
-                  ? 4
-                  : 5
-                : idx >= 9
-                ? 8 // cheerful wave pose during reveal
-                : 3; // right-facing idle
+              const walkStep = walking ? 1 + Math.floor(t * 8) : 0;
+              const minakoDir: Direction = idx >= 9 && !walking ? 'down' : 'right';
+              const frameIdx = getExplore4x4FrameIndex(minakoDir, walkStep);
               drawGridSprite(
                 ctx,
                 mFrames,
-                walkFrame,
+                frameIdx,
                 mx,
                 my + (minakoSpeaking ? Math.sin(t * 9) * 2.5 : 0),
                 118,
@@ -809,6 +801,7 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
             onAdvance={handleAdvance}
             onSkip={finishScene}
             skipLabel="Concluir Cena"
+            sceneLabel="Capítulo 4 · Cena 2 · Sala Secreta"
           />
         )}
 
@@ -901,6 +894,13 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {transformQueue && (
+          <Ch4TransformSequenceOverlay
+            queue={transformQueue}
+            onComplete={() => setTransformQueue(null)}
+          />
         )}
       </div>
     </div>

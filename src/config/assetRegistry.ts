@@ -401,6 +401,47 @@ export const CH4_SCENE2_ASSETS = {
 } as const;
 
 /**
+ * Folhas 4x4 de exploração top-down em fundo verde (#00FF00):
+ * Linha 0 = Baixo (frente), Linha 1 = Esquerda, Linha 2 = Direita, Linha 3 = Cima (costas).
+ * Coluna 0 = Parado (idle), Colunas 1..3 = 3 quadros de caminhada suave.
+ */
+export const EXPLORE_4X4_GREEN_ASSETS = {
+  minakoCivilUrl: './assets/aistudio/image_870a5b2e.png',
+  bloomCivilUrl: './assets/aistudio/image_d121a9f6.png',
+  floraCivilUrl: './assets/aistudio/image_c0dcc45a.png',
+  reiCivilUrl: './assets/aistudio/image_3bcdaddf.png',
+  musaCivilUrl: './assets/aistudio/image_debf7068.png',
+} as const;
+
+/**
+ * Folhas green-screen (#00FF00) do Capítulo 4 — Cena 2 (Templo Hikawa):
+ * - heroesSheetUrl (4x4): Rei (R0), Sailor Mars (R1), Musa civil (R2), Musa Magic Winx (R3)
+ * - transformSheetUrl (2x6): Rei → Sailor Mars (R0), Musa → Magic Winx (R1)
+ * - bossesSheetUrl (2x4): Jadeite Semente Implantada (R0), Minotauro de Magix (R1)
+ */
+export const HIKAWA_TEMPLE_ASSETS = {
+  bgUrl: './assets/aistudio/image_7a722b04.png',
+  heroesSheetUrl: './assets/aistudio/image_15306a2d.png',
+  transformSheetUrl: './assets/aistudio/image_76f886d7.png',
+  bossesSheetUrl: './assets/aistudio/image_e6e20664.png',
+} as const;
+
+/**
+ * Os 8 cenários oficiais em 16:9 (perspectiva ortogonal reta) do Overworld conectado:
+ * Hub de Tóquio ↔ Parque/Portal ↔ Praça de Magix ↔ Alfea / Fonte Rubra / Floresta Negra ↔ Torre Nebulosa.
+ */
+export const OVERWORLD_MAP_ASSETS = {
+  bg_ruas_juuban: './assets/aistudio/image__6__9b07790e.jpg',
+  bg_parque_portal_tokyo: './assets/aistudio/image__7__cf971101.jpg',
+  bg_praca_magix: './assets/aistudio/image__9__67a1b67e.jpg',
+  bg_patio_alfea: './assets/aistudio/image__8__30aaf830.jpg',
+  bg_fonte_rubra: './assets/aistudio/image__10__67570fae.jpg',
+  bg_floresta_negra: './assets/aistudio/image__11__08f610d1.jpg',
+  bg_torre_nebulosa: './assets/aistudio/image__12__22f35091.jpg',
+  bg_templo_hikawa: HIKAWA_TEMPLE_ASSETS.bgUrl,
+} as const;
+
+/**
  * Flags de disponibilidade para as folhas 3×2 de VFX do Capítulo 4 — Cena 1.
  * Todas as 4 folhas estão presentes em public/assets/aistudio/.
  */
@@ -1019,10 +1060,9 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     portraitGridUrl: CH4_SCENE2_ASSETS.minakoCivilPortraitsUrl,
     spriteSheetUrl: null,
     spriteBundle: {
-      layout: 'ch4_explore_3x3',
-      sheet1Url: CH4_SCENE2_ASSETS.minakoCivilExploreUrl,
-      smooth: true,
-      supersample: 2,
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_GREEN_ASSETS.minakoCivilUrl,
+      smooth: false,
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
@@ -1085,10 +1125,9 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     portraitGridUrl: CH4_SCENE1_ASSETS.bloomCivilPortraitsUrl,
     spriteSheetUrl: null,
     spriteBundle: {
-      layout: 'ch4_explore_3x3',
-      sheet1Url: CH4_SCENE1_ASSETS.bloomCivilExploreUrl,
-      smooth: true,
-      supersample: 2,
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_GREEN_ASSETS.bloomCivilUrl,
+      smooth: false,
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
@@ -1129,10 +1168,9 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     portraitGridUrl: CH4_SCENE1_ASSETS.floraCivilPortraitsUrl,
     spriteSheetUrl: null,
     spriteBundle: {
-      layout: 'ch4_explore_3x3',
-      sheet1Url: CH4_SCENE1_ASSETS.floraCivilExploreUrl,
-      smooth: true,
-      supersample: 2,
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_GREEN_ASSETS.floraCivilUrl,
+      smooth: false,
     },
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
@@ -1271,6 +1309,64 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
     },
     archetype: 'guardian',
   },
+  rei_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_GREEN_ASSETS.reiCivilUrl,
+      smooth: false,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#DC2626',
+      secondary: '#FFFFFF',
+      hair: '#1E1B4B',
+      skin: '#FDE4D2',
+      aura: '#F87171',
+      accent: '#FACC15',
+    },
+    archetype: 'guardian',
+  },
+  sailor_mars: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#DC2626',
+      secondary: '#7E22CE',
+      hair: '#1E1B4B',
+      skin: '#FDE4D2',
+      aura: '#FB923C',
+      accent: '#FACC15',
+    },
+    archetype: 'guardian',
+  },
+  musa_civil: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteBundle: {
+      layout: 'explore_4x4_green',
+      sheet1Url: EXPLORE_4X4_GREEN_ASSETS.musaCivilUrl,
+      smooth: false,
+    },
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#E11D48',
+      secondary: '#2563EB',
+      hair: '#1E3A8A',
+      skin: '#FDE4D2',
+      aura: '#F472B6',
+      accent: '#A855F7',
+    },
+    archetype: 'fairy',
+  },
   musa_winx: {
     portraitUrl: null,
     cutInUrl: null,
@@ -1286,6 +1382,38 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
       accent: '#67E8F9',
     },
     archetype: 'fairy',
+  },
+  jadeite: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#64748B',
+      secondary: '#1E293B',
+      hair: '#FACC15',
+      skin: '#F5D6BA',
+      aura: '#A855F7',
+      accent: '#C084FC',
+    },
+    archetype: 'boss',
+  },
+  minotauro_magix: {
+    portraitUrl: null,
+    cutInUrl: null,
+    portraitGridUrl: null,
+    spriteSheetUrl: null,
+    spriteConfig: STANDARD_SPRITE_CONFIG,
+    palette: {
+      primary: '#78350F',
+      secondary: '#334155',
+      hair: '#451A03',
+      skin: '#92400E',
+      aura: '#9333EA',
+      accent: '#E879F9',
+    },
+    archetype: 'boss',
   },
   mamoru_civil: {
     portraitUrl: null,

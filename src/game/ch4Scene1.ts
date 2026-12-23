@@ -477,7 +477,7 @@ export const CH4_ACT2_AMBUSH_DIALOGUES = CH4_ACT3_POSSESSION_DIALOGUES;
 export const CH4_ACT3_POST_BATTLE_DIALOGUES = CH4_ACT5_RESCUE_DIALOGUES;
 
 // ===== Habilidades da Sailor V =====
-const SAILOR_V_SKILLS: Skill[] = [
+export const SAILOR_V_SKILLS: Skill[] = [
   {
     id: 'sv_crescent_beam',
     name: 'Crescent Beam',

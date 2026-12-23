@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   getProcessedCh4PortraitDataUrl,
+  getProcessedGreenScreenPortraitUrl,
   getProcessedPortraitSet,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
-import { CH4_SCENE1_ASSETS, CHARACTER_ASSETS } from '../config/assetRegistry';
+import { CH4_SCENE1_ASSETS, CHARACTER_ASSETS, HIKAWA_TEMPLE_ASSETS } from '../config/assetRegistry';
+import { CROWN_BASEMENT_ASSETS } from '../game/crownBasement';
 import type { PortraitMood } from '../game/types';
 
 interface PortraitAvatarProps {
@@ -137,6 +139,118 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
         className={`${className} object-cover object-top`}
       />
     );
+  }
+
+  // Fallback portrait cropped cleanly from the uploaded green-screen sheet when Minako's 2x2 portrait file isn't present
+  if (templateId === 'minako_civil') {
+    const col = resolvedMood === 'battle' || resolvedMood === 'cutin' ? 3 : 2;
+    const minakoFallbackUrl = getProcessedGreenScreenPortraitUrl(
+      'cb_sheet1',
+      CROWN_BASEMENT_ASSETS.sheet1Url,
+      4,
+      4,
+      0,
+      col
+    );
+    if (minakoFallbackUrl) {
+      return (
+        <div
+          className={`${className} relative overflow-hidden flex items-end justify-center`}
+          style={{
+            background: `radial-gradient(circle at 50% 35%, ${p.aura}55 0%, ${p.primary}CC 70%, #070917 100%)`,
+          }}
+        >
+          <img
+            src={minakoFallbackUrl}
+            alt={name}
+            className="w-full h-full object-cover object-top pixelated"
+          />
+        </div>
+      );
+    }
+  }
+
+  // Fallback portraits cropped cleanly from the Hikawa Temple wing-safe green-screen sheets
+  const hikawaPortraitMap: Record<
+    string,
+    { key: string; url: string; rows: number; cols: number; row: number; col: number }
+  > = {
+    rei_civil: {
+      key: 'hikawa_heroes',
+      url: HIKAWA_TEMPLE_ASSETS.heroesSheetUrl,
+      rows: 4,
+      cols: 4,
+      row: 0,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 3 : 0,
+    },
+    sailor_mars: {
+      key: 'hikawa_heroes',
+      url: HIKAWA_TEMPLE_ASSETS.heroesSheetUrl,
+      rows: 4,
+      cols: 4,
+      row: 1,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
+    musa_civil: {
+      key: 'hikawa_heroes',
+      url: HIKAWA_TEMPLE_ASSETS.heroesSheetUrl,
+      rows: 4,
+      cols: 4,
+      row: 2,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 3 : 0,
+    },
+    musa_winx: {
+      key: 'hikawa_heroes',
+      url: HIKAWA_TEMPLE_ASSETS.heroesSheetUrl,
+      rows: 4,
+      cols: 4,
+      row: 3,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
+    jadeite: {
+      key: 'hikawa_bosses',
+      url: HIKAWA_TEMPLE_ASSETS.bossesSheetUrl,
+      rows: 2,
+      cols: 4,
+      row: 0,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
+    minotauro_magix: {
+      key: 'hikawa_bosses',
+      url: HIKAWA_TEMPLE_ASSETS.bossesSheetUrl,
+      rows: 2,
+      cols: 4,
+      row: 1,
+      col: resolvedMood === 'battle' || resolvedMood === 'cutin' ? 2 : 0,
+    },
+  };
+  const hikawaSpec = hikawaPortraitMap[templateId];
+  if (hikawaSpec) {
+    const portraitUrl = getProcessedGreenScreenPortraitUrl(
+      hikawaSpec.key,
+      hikawaSpec.url,
+      hikawaSpec.rows,
+      hikawaSpec.cols,
+      hikawaSpec.row,
+      hikawaSpec.col,
+      true
+    );
+    if (portraitUrl) {
+      return (
+        <div
+          className={`${className} relative overflow-hidden flex items-end justify-center`}
+          style={{
+            background: `radial-gradient(circle at 50% 35%, ${p.aura}55 0%, ${p.primary}CC 70%, #070917 100%)`,
+          }}
+        >
+          <img
+            src={portraitUrl}
+            alt={name}
+            className="w-full h-full object-cover object-top pixelated"
+          />
+        </div>
+      );
+    }
   }
 
   // Retrato vetorial HD estilizado limpo para personagens sem imagem externa configurada

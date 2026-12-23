@@ -39,6 +39,11 @@ import { TacticalHud } from './components/TacticalHud';
 import { TitleScreen } from './components/TitleScreen';
 import { Chapter4Scene1View } from './components/Chapter4Scene1View';
 import { Chapter4Scene2View } from './components/Chapter4Scene2View';
+import { CrownBasementSceneView } from './components/CrownBasementSceneView';
+import { HikawaTempleSceneView } from './components/HikawaTempleSceneView';
+import { OverworldExplorerView } from './components/OverworldExplorerView';
+import { CH4_BASEMENT_DONE_KEY } from './game/crownBasement';
+import { CH4_HIKAWA_DONE_KEY, OVERWORLD_UNLOCKED_KEY } from './game/hikawaTemple';
 import {
   BERYL_ORB_SHEET_URL,
   BUNNY_SLEEPING_HEAD_URL,
@@ -412,7 +417,31 @@ export default function App() {
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [showCh4Scene1, setShowCh4Scene1] = useState(false);
+  const [showCrownBasement, setShowCrownBasement] = useState(false);
+  const [showHikawaTemple, setShowHikawaTemple] = useState(false);
+  const [showOverworld, setShowOverworld] = useState(false);
   const [showCh4Scene2, setShowCh4Scene2] = useState(false);
+  const [crownBasementCompleted, setCrownBasementCompleted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(CH4_BASEMENT_DONE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [hikawaCompleted, setHikawaCompleted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(CH4_HIKAWA_DONE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [overworldUnlocked, setOverworldUnlocked] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(OVERWORLD_UNLOCKED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [ch4JournalTemplateIds, setCh4JournalTemplateIds] = useState<string[]>([]);
   const [ch4Scene1Completed, setCh4Scene1Completed] = useState<boolean>(() => {
     try {
@@ -14183,7 +14212,123 @@ export default function App() {
         className="game-fullscreen-frame relative w-[min(100vw,calc(100dvh*16/9))] h-[min(100dvh,calc(100vw*9/16))] max-w-full max-h-full aspect-video box-border bg-[#070918] shadow-[0_0_60px_rgba(88,28,135,0.4)] overflow-hidden"
         style={{ containerType: 'size' }}
       >
-        {showCh4Scene2 ? (
+        {showCrownBasement ? (
+          <CrownBasementSceneView
+            bgmEnabled={settings.bgmEnabled}
+            alreadyCompleted={crownBasementCompleted}
+            onToggleAudio={handleToggleAudio}
+            onComplete={() => {
+              setCrownBasementCompleted(true);
+              try {
+                localStorage.setItem(CH4_BASEMENT_DONE_KEY, '1');
+              } catch {
+                // ignore
+              }
+            }}
+            onExitToTitle={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowCrownBasement(false);
+              setScreenState('title');
+            }}
+            onOpenJournal={(tplIds) => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              if (tplIds && tplIds.length > 0) setCh4JournalTemplateIds(tplIds);
+              setShowJournalModal(true);
+            }}
+            onContinueToHikawa={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowCrownBasement(false);
+              setShowHikawaTemple(true);
+            }}
+          />
+        ) : showHikawaTemple ? (
+          <HikawaTempleSceneView
+            bgmEnabled={settings.bgmEnabled}
+            coins={coins}
+            inventory={battleInventory}
+            alreadyCompleted={hikawaCompleted || Boolean(savedGame?.hikawaCompleted)}
+            onToggleAudio={handleToggleAudio}
+            onComplete={() => {
+              setHikawaCompleted(true);
+              setOverworldUnlocked(true);
+              try {
+                localStorage.setItem(CH4_HIKAWA_DONE_KEY, '1');
+                localStorage.setItem(OVERWORLD_UNLOCKED_KEY, '1');
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+                if (parsed) {
+                  const updated: SavedGameState = {
+                    ...parsed,
+                    hikawaCompleted: true,
+                    overworldUnlocked: true,
+                  };
+                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+                  setSavedGame(updated);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onOpenJournal={(tplIds) => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              if (tplIds && tplIds.length > 0) setCh4JournalTemplateIds(tplIds);
+              setShowJournalModal(true);
+            }}
+            onOpenGallery={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowGallery(true);
+            }}
+            onOpenOverworldHook={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('victory');
+              setShowHikawaTemple(false);
+              setShowOverworld(true);
+            }}
+            onExitToTitle={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowHikawaTemple(false);
+              setScreenState('title');
+            }}
+          />
+        ) : showOverworld ? (
+          <OverworldExplorerView
+            bgmEnabled={settings.bgmEnabled}
+            coins={coins}
+            inventory={battleInventory}
+            onAddCoins={(amount) => {
+              setCoins((prev) => prev + amount);
+            }}
+            onToggleAudio={handleToggleAudio}
+            onOpenJournal={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowJournalModal(true);
+            }}
+            onOpenGallery={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowGallery(true);
+            }}
+            onEnterCrownArcade={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowOverworld(false);
+              setShowCrownBasement(true);
+            }}
+            onExitToTitle={() => {
+              synthAudio.unlock();
+              synthAudio.playSfx('select');
+              setShowOverworld(false);
+              setScreenState('title');
+            }}
+          />
+        ) : showCh4Scene2 ? (
           <Chapter4Scene2View
             bgmEnabled={settings.bgmEnabled}
             alreadyCompleted={ch4Scene2Completed || Boolean(savedGame?.ch4Scene2Completed)}
@@ -14228,7 +14373,10 @@ export default function App() {
             inventory={battleInventory}
             alreadyCompleted={ch4Scene1Completed || Boolean(savedGame?.ch4Scene1Completed)}
             venusAwakened={
-              sailorVenusAwakened || Boolean(savedGame?.sailorVenusAwakened)
+              sailorVenusAwakened ||
+              ch4Scene2Completed ||
+              Boolean(savedGame?.sailorVenusAwakened) ||
+              Boolean(savedGame?.ch4Scene2Completed)
             }
             bgmEnabled={settings.bgmEnabled}
             onToggleAudio={handleToggleAudio}
@@ -14270,7 +14418,7 @@ export default function App() {
               synthAudio.unlock();
               synthAudio.playSfx('select');
               setShowCh4Scene1(false);
-              setShowCh4Scene2(true);
+              setShowCrownBasement(true);
             }}
             onExitToTitle={() => {
               synthAudio.unlock();
@@ -14847,7 +14995,10 @@ export default function App() {
           <CharacterGalleryModal
             onClose={() => setShowGallery(false)}
             sailorVenusAwakened={
-              sailorVenusAwakened || Boolean(savedGame?.sailorVenusAwakened)
+              sailorVenusAwakened ||
+              ch4Scene2Completed ||
+              Boolean(savedGame?.sailorVenusAwakened) ||
+              Boolean(savedGame?.ch4Scene2Completed)
             }
           />
         )}
@@ -14909,6 +15060,29 @@ export default function App() {
         />
 
         {!showCh4Scene1 &&
+          !showCrownBasement &&
+          !showHikawaTemple &&
+          !showOverworld &&
+          !showCh4Scene2 &&
+          screenState === 'title' &&
+          (overworldUnlocked || hikawaCompleted || Boolean(savedGame?.overworldUnlocked)) && (
+            <button
+              type="button"
+              onClick={() => {
+                synthAudio.unlock();
+                synthAudio.playSfx('select');
+                setShowOverworld(true);
+              }}
+              className="fixed bottom-4 right-4 z-[60] flex items-center gap-2 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-xs sm:text-sm px-4 py-2.5 rounded-xl border-2 border-white/70 shadow-2xl cursor-pointer transition"
+            >
+              Explorar Mapa (Overworld) ▸
+            </button>
+          )}
+
+        {!showCh4Scene1 &&
+          !showCrownBasement &&
+          !showHikawaTemple &&
+          !showOverworld &&
           !showCh4Scene2 &&
           screenState !== 'title' &&
           explorationState.active &&
@@ -14930,14 +15104,14 @@ export default function App() {
         <JournalModal
           open={showJournalModal}
           progress={{
-            mode: showCh4Scene1 || showCh4Scene2
+            mode: showCh4Scene1 || showCrownBasement || showHikawaTemple || showOverworld || showCh4Scene2
               ? 'exploration'
               : explorationState.active
               ? 'exploration'
               : isPrologueBattle
               ? 'prologue_battle'
               : 'tactical_battle',
-            scene: showCh4Scene2
+            scene: showCrownBasement || showHikawaTemple || showOverworld || showCh4Scene2
               ? '4_2_base_secreta'
               : showCh4Scene1
               ? '4_1_telhado_noturno'
@@ -14960,9 +15134,15 @@ export default function App() {
             ch4Scene1Completed: ch4Scene1Completed || Boolean(savedGame?.ch4Scene1Completed),
             ch4Scene2Completed: ch4Scene2Completed || Boolean(savedGame?.ch4Scene2Completed),
             sailorVenusAwakened:
-              sailorVenusAwakened || Boolean(savedGame?.sailorVenusAwakened),
+              sailorVenusAwakened ||
+              ch4Scene2Completed ||
+              Boolean(savedGame?.sailorVenusAwakened) ||
+              Boolean(savedGame?.ch4Scene2Completed),
+            hikawaCompleted: hikawaCompleted || Boolean(savedGame?.hikawaCompleted),
+            overworldUnlocked:
+              overworldUnlocked || hikawaCompleted || Boolean(savedGame?.overworldUnlocked),
             battleTemplateIds:
-              showCh4Scene1 || showCh4Scene2
+              showCh4Scene1 || showCrownBasement || showHikawaTemple || showCh4Scene2
                 ? ch4JournalTemplateIds
                 : units.map((u) => u.templateId),
           }}

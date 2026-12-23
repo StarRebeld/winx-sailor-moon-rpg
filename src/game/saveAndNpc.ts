@@ -255,6 +255,10 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     obj.isCh4Scene1Battle || obj.mapId === 'telhado_noturno_ch4'
   );
   const ch4Scene1Completed = Boolean(obj.ch4Scene1Completed);
+  const ch4Scene2Completed = Boolean(obj.ch4Scene2Completed);
+  const sailorVenusAwakened = Boolean(obj.sailorVenusAwakened || ch4Scene2Completed);
+  const hikawaCompleted = Boolean(obj.hikawaCompleted);
+  const overworldUnlocked = Boolean(obj.overworldUnlocked || hikawaCompleted);
   const rawExpInput =
     obj.exploration && typeof obj.exploration === 'object'
       ? (obj.exploration as SavedGameState['exploration'])
@@ -284,6 +288,10 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
     isRooftopBattle,
     isCh4Scene1Battle,
     ch4Scene1Completed,
+    ch4Scene2Completed,
+    sailorVenusAwakened,
+    hikawaCompleted,
+    overworldUnlocked,
     juubanTeacherCutsceneDone,
     mapId,
     coins,

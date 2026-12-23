@@ -712,6 +712,8 @@ export interface SavedGameState {
   ch4Scene1Completed?: boolean;
   ch4Scene2Completed?: boolean;
   sailorVenusAwakened?: boolean;
+  hikawaCompleted?: boolean;
+  overworldUnlocked?: boolean;
   juubanTeacherCutsceneDone?: boolean;
   mapId?:
     | 'salao_dourado'
