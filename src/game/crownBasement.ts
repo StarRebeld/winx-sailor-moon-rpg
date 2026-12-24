@@ -3,6 +3,7 @@ import {
   EXPLORE_4X4_GREEN_ASSETS,
   EXPLORE_4X4_SPECIALISTS_ASSETS,
   HIKAWA_TEMPLE_ASSETS,
+  TRANSFORM_ASSETS,
 } from '../config/assetRegistry';
 import type { Direction, PortraitMood } from './types';
 
@@ -1204,3 +1205,444 @@ export function applySpecialistEmeraldSafeChromaKeyRgba(
     }
   }
 }
+
+export interface FixedGridSplitOverride {
+  colSplits?: readonly number[];
+  rowSplits?: readonly number[];
+  rowColSplits?: readonly (readonly number[])[];
+}
+
+export interface StrictGridCellRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+export interface OpaquePixelBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/**
+ * Verified pure-green seam boundaries for green-screen sprite sheets whose artwork
+ * has outer horizontal margins or slightly offset columns relative to raw width/cols.
+ * All bottom edges preserve 100% of shoes/feet (e.g., Makoto Kino and Bloom).
+ */
+export const FIXED_GREEN_SHEET_SPLITS: Record<string, FixedGridSplitOverride> = {
+  // 1152x864 — 4x4 grid with 136px left/right margins and equal 220px columns (0 border hits)
+  cb_sheet1: {
+    colSplits: [136, 356, 576, 796, 1016],
+    rowSplits: [0, 216, 432, 652, 864],
+  },
+  // 1152x864 — 4x4 grid with 136px left/right margins and equal 220px columns (y=652 clears Bloom's shoes with 52px gap above Luna/Artemis)
+  cb_sheet2: {
+    colSplits: [136, 356, 576, 796, 1016],
+    rowSplits: [0, 216, 432, 652, 864],
+  },
+  // 1000x1000 — 4x4 grid with pure-green gaps separating Rei/Mars/Musa rows and attack poses
+  hikawa_heroes: {
+    colSplits: [60, 277, 488, 697, 980],
+    rowSplits: [36, 282, 509, 738, 976],
+  },
+  // 1000x563 — 2x4 grid with per-row column splits separating Jadeite & Minotauro poses
+  hikawa_bosses: {
+    colSplits: [0, 235, 477, 712, 1000],
+    rowSplits: [0, 282, 563],
+    rowColSplits: [
+      [0, 230, 454, 674, 1000],
+      [0, 240, 500, 751, 1000],
+    ],
+  },
+};
+
+/**
+ * Computes strict mathematical fixed-grid cell bounds for a sprite sheet.
+ * Applies a small safety inset (default 1.5px) ONLY on internal left/right column seams
+ * to prevent neighbor-frame bleed while keeping 100% of the bottom edge intact for feet/shoes.
+ */
+export function computeStrictGridCellRect(
+  sheetW: number,
+  sheetH: number,
+  rows: number,
+  cols: number,
+  row: number,
+  col: number,
+  seamInsetX = 1.5,
+  override?: FixedGridSplitOverride
+): StrictGridCellRect {
+  const safeCols = Math.max(1, cols);
+  const safeRows = Math.max(1, rows);
+  const rowCols = override?.rowColSplits?.[row] ?? override?.colSplits;
+  const colSplits = rowCols && rowCols.length === safeCols + 1 ? rowCols : null;
+  const rowSplits =
+    override?.rowSplits && override.rowSplits.length === safeRows + 1
+      ? override.rowSplits
+      : null;
+
+  const x0 = colSplits ? colSplits[col] : (col * sheetW) / safeCols;
+  const x1 = colSplits ? colSplits[col + 1] : ((col + 1) * sheetW) / safeCols;
+  const y0 = rowSplits ? rowSplits[row] : (row * sheetH) / safeRows;
+  const y1 = rowSplits ? rowSplits[row + 1] : ((row + 1) * sheetH) / safeRows;
+
+  const leftInset = col > 0 ? seamInsetX : 0;
+  const rightInset = col < safeCols - 1 ? seamInsetX : 0;
+
+  const sx = Math.max(0, Math.min(sheetW - 1, Math.round(x0 + leftInset)));
+  const ex = Math.max(sx + 1, Math.min(sheetW, Math.round(x1 - rightInset)));
+  const sy = Math.max(0, Math.min(sheetH - 1, Math.floor(y0)));
+  const ey = Math.max(sy + 1, Math.min(sheetH, Math.ceil(y1)));
+
+  return {
+    sx,
+    sy,
+    sw: Math.max(1, ex - sx),
+    sh: Math.max(1, ey - sy),
+  };
+}
+
+/**
+ * Computes a read-only 1:1 square bust-up portrait crop centered squarely on the
+ * character's head, face, and upper shoulders inside a fixed-grid sprite cell.
+ */
+export function computeFaceCenteredPortraitRect(
+  bounds: OpaquePixelBounds | null,
+  cellW: number,
+  cellH: number
+): StrictGridCellRect {
+  const safeW = Math.max(1, cellW);
+  const safeH = Math.max(1, cellH);
+
+  if (!bounds || bounds.maxX < bounds.minX || bounds.maxY < bounds.minY) {
+    const side = Math.min(safeW, safeH);
+    return {
+      sx: Math.max(0, Math.round((safeW - side) / 2)),
+      sy: 0,
+      sw: side,
+      sh: side,
+    };
+  }
+
+  const bodyW = bounds.maxX - bounds.minX + 1;
+  const bodyH = bounds.maxY - bounds.minY + 1;
+  const maxSide = Math.min(safeW, safeH);
+  const desiredSide = Math.max(Math.round(bodyH * 0.56), Math.round(bodyW * 0.72));
+  const side = Math.max(16, Math.min(maxSide, desiredSide));
+
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const topPad = Math.round(bodyH * 0.04);
+  const sx = Math.max(0, Math.min(safeW - side, Math.round(centerX - side / 2)));
+  const sy = Math.max(0, Math.min(safeH - side, Math.round(bounds.minY - topPad)));
+
+  return { sx, sy, sw: side, sh: side };
+}
+
+// =====================================================================
+// UNIVERSAL 10-HEROINE AUTOMATIC BATTLE TRANSFORMATION REGISTRY
+// Covers ALL 5 Sailor Guardians + ALL 5 Winx fairies (text-free canvas)
+// =====================================================================
+
+export type UniversalTransformHeroId =
+  | 'sailor_moon'
+  | 'stella_winx'
+  | 'sailor_mercury'
+  | 'sailor_jupiter'
+  | 'tecna_winx'
+  | DetailedTransformHeroId;
+
+export type TransformParticleKind =
+  | 'star'
+  | 'flame'
+  | 'petal'
+  | 'note'
+  | 'water'
+  | 'lightning'
+  | 'digital';
+
+export type TransformBackdropModeLite = boolean | 'magenta_outer_flood';
+
+export interface UniversalTransformSequenceDef {
+  id: UniversalTransformHeroId;
+  sourceKind: 'green_screen' | 'standard';
+  cacheKey: string;
+  sheetUrl: string;
+  rows: number;
+  cols: number;
+  rowIndex: number;
+  frameCount: number;
+  preserveBackdrop: TransformBackdropModeLite;
+  heroName: string;
+  primaryColor: string;
+  secondaryColor: string;
+  sparkleColor: string;
+  particleKind: TransformParticleKind;
+}
+
+export const ALL_TRANSFORM_HERO_IDS: readonly UniversalTransformHeroId[] = [
+  'sailor_moon',
+  'sailor_mercury',
+  'sailor_mars',
+  'sailor_jupiter',
+  'sailor_venus',
+  'bloom_winx',
+  'stella_winx',
+  'flora_winx',
+  'musa_winx',
+  'tecna_winx',
+] as const;
+
+export const UNIVERSAL_TRANSFORM_SEQUENCES: Record<
+  UniversalTransformHeroId,
+  UniversalTransformSequenceDef
+> = {
+  sailor_moon: {
+    id: 'sailor_moon',
+    sourceKind: 'standard',
+    cacheKey: 'sailor_moon_transform',
+    sheetUrl: TRANSFORM_ASSETS.sailor_moon_transform,
+    rows: 2,
+    cols: 3,
+    rowIndex: 0,
+    frameCount: 6,
+    preserveBackdrop: false,
+    heroName: 'Sailor Moon',
+    primaryColor: '#F472B6',
+    secondaryColor: '#FACC15',
+    sparkleColor: '#FEF9C3',
+    particleKind: 'star',
+  },
+  stella_winx: {
+    id: 'stella_winx',
+    sourceKind: 'standard',
+    cacheKey: 'stella_winx_transform',
+    sheetUrl: TRANSFORM_ASSETS.stella_winx_transform,
+    rows: 2,
+    cols: 3,
+    rowIndex: 0,
+    frameCount: 6,
+    preserveBackdrop: false,
+    heroName: 'Stella · Magic Winx',
+    primaryColor: '#FACC15',
+    secondaryColor: '#FB923C',
+    sparkleColor: '#FEF08A',
+    particleKind: 'star',
+  },
+  sailor_mercury: {
+    id: 'sailor_mercury',
+    sourceKind: 'standard',
+    cacheKey: 'sailor_mercury_transform',
+    sheetUrl: TRANSFORM_ASSETS.sailor_mercury_transform,
+    rows: 3,
+    cols: 3,
+    rowIndex: 0,
+    frameCount: 9,
+    preserveBackdrop: false,
+    heroName: 'Sailor Mercury',
+    primaryColor: '#38BDF8',
+    secondaryColor: '#0EA5E9',
+    sparkleColor: '#E0F2FE',
+    particleKind: 'water',
+  },
+  sailor_jupiter: {
+    id: 'sailor_jupiter',
+    sourceKind: 'standard',
+    cacheKey: 'sailor_jupiter_transform',
+    sheetUrl: TRANSFORM_ASSETS.sailor_jupiter_transform,
+    rows: 3,
+    cols: 3,
+    rowIndex: 0,
+    frameCount: 9,
+    preserveBackdrop: true,
+    heroName: 'Sailor Jupiter',
+    primaryColor: '#4ADE80',
+    secondaryColor: '#FACC15',
+    sparkleColor: '#DCFCE7',
+    particleKind: 'lightning',
+  },
+  tecna_winx: {
+    id: 'tecna_winx',
+    sourceKind: 'standard',
+    cacheKey: 'tecna_winx_transform',
+    sheetUrl: TRANSFORM_ASSETS.tecna_winx_transform,
+    rows: 3,
+    cols: 2,
+    rowIndex: 0,
+    frameCount: 6,
+    preserveBackdrop: 'magenta_outer_flood',
+    heroName: 'Tecna · Magic Winx',
+    primaryColor: '#A855F7',
+    secondaryColor: '#22D3EE',
+    sparkleColor: '#E9D5FF',
+    particleKind: 'digital',
+  },
+  sailor_venus: {
+    ...DETAILED_TRANSFORM_SEQUENCES.sailor_venus,
+    sourceKind: 'green_screen',
+    preserveBackdrop: false,
+  },
+  bloom_winx: {
+    ...DETAILED_TRANSFORM_SEQUENCES.bloom_winx,
+    sourceKind: 'green_screen',
+    preserveBackdrop: false,
+  },
+  flora_winx: {
+    ...DETAILED_TRANSFORM_SEQUENCES.flora_winx,
+    sourceKind: 'green_screen',
+    preserveBackdrop: false,
+  },
+  sailor_mars: {
+    ...DETAILED_TRANSFORM_SEQUENCES.sailor_mars,
+    sourceKind: 'green_screen',
+    preserveBackdrop: false,
+  },
+  musa_winx: {
+    ...DETAILED_TRANSFORM_SEQUENCES.musa_winx,
+    sourceKind: 'green_screen',
+    preserveBackdrop: false,
+  },
+};
+
+/** Maps any civil or battle template ID to its canonical transformation ID, or null for non-heroines. */
+export function mapTemplateIdToTransformHeroId(
+  templateId: string
+): UniversalTransformHeroId | null {
+  switch (templateId) {
+    case 'bunny':
+    case 'bunny_civil':
+    case 'usagi':
+    case 'sailor_moon':
+      return 'sailor_moon';
+    case 'stella':
+    case 'stella_civil':
+    case 'stella_winx':
+      return 'stella_winx';
+    case 'ami':
+    case 'ami_civil':
+    case 'sailor_mercury':
+      return 'sailor_mercury';
+    case 'makoto':
+    case 'makoto_civil':
+    case 'sailor_jupiter':
+      return 'sailor_jupiter';
+    case 'tecna':
+    case 'tecna_civil':
+    case 'tecna_winx':
+      return 'tecna_winx';
+    case 'minako':
+    case 'minako_civil':
+    case 'sailor_v':
+    case 'sailor_v_explore':
+    case 'sailor_venus':
+      return 'sailor_venus';
+    case 'bloom':
+    case 'bloom_civil':
+    case 'bloom_winx':
+      return 'bloom_winx';
+    case 'flora':
+    case 'flora_civil':
+    case 'flora_winx':
+      return 'flora_winx';
+    case 'rei':
+    case 'rei_civil':
+    case 'sailor_mars':
+      return 'sailor_mars';
+    case 'musa':
+    case 'musa_civil':
+    case 'musa_winx':
+      return 'musa_winx';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Extracts a unique, order-preserving queue of ALL transformable ally heroines
+ * entering a tactical battle (skips enemies, defeated units, and guests without transform sheets).
+ */
+export function extractBattleTransformQueue(
+  units: ReadonlyArray<{ faction: string; templateId: string; hp?: number }>
+): UniversalTransformHeroId[] {
+  const seen = new Set<UniversalTransformHeroId>();
+  const queue: UniversalTransformHeroId[] = [];
+  for (const unit of units) {
+    if (unit.faction !== 'ally') continue;
+    if (typeof unit.hp === 'number' && unit.hp <= 0) continue;
+    const heroId = mapTemplateIdToTransformHeroId(unit.templateId);
+    if (heroId && !seen.has(heroId)) {
+      seen.add(heroId);
+      queue.push(heroId);
+    }
+  }
+  return queue;
+}
+
+export type BattleTransformsSetting = 'always' | 'skip_repeat' | 'off';
+
+/**
+ * Filters a battle transformation queue according to the player's setting:
+ * - 'always': plays every queued heroine transformation.
+ * - 'skip_repeat': plays each heroine once per session (mutates seenSet to record newly shown ones).
+ * - 'off': skips transformations entirely.
+ */
+export function filterTransformQueueBySetting(
+  queue: readonly UniversalTransformHeroId[],
+  setting: BattleTransformsSetting = 'always',
+  seenSet?: Set<UniversalTransformHeroId>
+): UniversalTransformHeroId[] {
+  if (setting === 'off') return [];
+  if (setting === 'skip_repeat') {
+    const next: UniversalTransformHeroId[] = [];
+    for (const heroId of queue) {
+      if (seenSet?.has(heroId)) continue;
+      seenSet?.add(heroId);
+      next.push(heroId);
+    }
+    return next;
+  }
+  return [...queue];
+}
+
+/**
+ * Builds brisk, smooth frame timing for any of the 10 heroines' civil-to-battle transformations.
+ * Frame 0 starts in civil pose; the final frame holds briefly in battle pose.
+ */
+export function getUniversalTransformSteps(
+  id: UniversalTransformHeroId
+): DetailedTransformStep[] {
+  const seq = UNIVERSAL_TRANSFORM_SEQUENCES[id];
+  const accentSfx: 'flash' | 'heal' | 'pair' =
+    id === 'flora_winx' || id === 'sailor_mercury'
+      ? 'heal'
+      : id === 'sailor_venus' || id === 'musa_winx' || id === 'sailor_moon'
+      ? 'pair'
+      : 'flash';
+  const count = seq.frameCount;
+  const steps: DetailedTransformStep[] = [];
+  const midDuration = count >= 9 ? 145 : 180;
+  for (let i = 0; i < count; i++) {
+    const isFirst = i === 0;
+    const isLast = i === count - 1;
+    const isMidPeak = i === Math.floor(count / 2) - 1;
+    const isAccent = i === Math.max(1, count - 3);
+    steps.push({
+      frameIndex: i,
+      durationMs: isFirst ? (count >= 9 ? 200 : 220) : isLast ? 420 : midDuration,
+      flash: isFirst || isMidPeak || isLast,
+      wave: isFirst || isMidPeak || i === count - 2 || isLast || i === 1,
+      sfx: isFirst
+        ? 'flash'
+        : isMidPeak
+        ? 'cutin'
+        : isAccent
+        ? accentSfx
+        : isLast
+        ? 'flash'
+        : null,
+    });
+  }
+  return steps;
+}
+
+

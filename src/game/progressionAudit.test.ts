@@ -343,3 +343,51 @@ test('normalizeSavedGameState preserves all overworld Ch5/Ch6, unlocks, map, coi
   assert.equal(normalized.coins, 540);
   assert.equal(normalized.inventory?.[0]?.quantity, 3);
 });
+
+test('Overworld remains strictly locked before Hikawa Temple completion and unlocks with Lv. 5 baseline after', () => {
+  const prematureSave = normalizeSavedGameState({
+    version: 2,
+    turnNumber: 1,
+    phase: 'player',
+    prologueCompleted: true,
+    ch4Scene1Completed: true,
+    ch4Scene2Completed: true,
+    hikawaCompleted: false,
+    overworldUnlocked: true,
+    units: [createSailorMoonUnit(1, 1)],
+    metrics: { turns: 1, damageDealt: 0, skillsCast: 0, enemiesDefeated: 0 },
+  });
+  assert.ok(prematureSave);
+  assert.equal(prematureSave.hikawaCompleted, false);
+  assert.equal(prematureSave.overworldUnlocked, false);
+
+  const prematureMissions = computeJournalMissions({
+    mode: 'exploration',
+    scene: '4_2_base_secreta',
+    ch4Scene1Completed: true,
+    ch4Scene2Completed: true,
+    hikawaCompleted: false,
+    overworldUnlocked: true,
+  });
+  assert.equal(prematureMissions.primary.id, 'ch4_scene2_secret_base');
+  assert.equal(
+    prematureMissions.secondary.some((m) => m.id === 'side_rf_specialists'),
+    false
+  );
+
+  const postHikawaSave = normalizeSavedGameState({
+    version: 2,
+    turnNumber: 1,
+    phase: 'player',
+    prologueCompleted: true,
+    ch4Scene1Completed: true,
+    ch4Scene2Completed: true,
+    hikawaCompleted: true,
+    units: [createSailorMoonUnit(1, 1)],
+    metrics: { turns: 1, damageDealt: 0, skillsCast: 0, enemiesDefeated: 0 },
+  });
+  assert.ok(postHikawaSave);
+  assert.equal(postHikawaSave.hikawaCompleted, true);
+  assert.equal(postHikawaSave.overworldUnlocked, true);
+  assert.equal(OVERWORLD_START_LEVEL, 5);
+});

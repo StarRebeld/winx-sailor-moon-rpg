@@ -544,6 +544,7 @@ export interface GameSettings {
   difficulty?: 'story' | 'normal' | 'veteran';
   reducedMotion?: boolean;
   autoEndTurn?: boolean;
+  battleTransforms?: 'always' | 'skip_repeat' | 'off';
 }
 
 export interface UndoMoveSnapshot {

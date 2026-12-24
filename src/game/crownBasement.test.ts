@@ -5,12 +5,15 @@ import test from 'node:test';
 import {
   applyGreenScreenChromaKeyRgba,
   applyGreenScreenTransformChromaKeyRgba,
+  computeFaceCenteredPortraitRect,
+  computeStrictGridCellRect,
   CROWN_BASEMENT_ACTOR_ORDER,
   CROWN_BASEMENT_ACTORS,
   CROWN_BASEMENT_ASSETS,
   CROWN_BASEMENT_SCRIPT,
   DETAILED_TRANSFORM_ASSETS,
   DETAILED_TRANSFORM_SEQUENCES,
+  FIXED_GREEN_SHEET_SPLITS,
   getDetailedTransformSteps,
   HERO_EXTENDED_STATE_REGISTRIES,
   isChromaGreenBackgroundPixel,
@@ -263,4 +266,55 @@ test('All 3 heroines register 6-frame transformation steps and all 7 extended an
       assert.ok(ref.col >= 0 && ref.col < ref.cols);
     }
   }
+});
+
+test('computeStrictGridCellRect preserves 100% of bottom edges and insets only internal horizontal seams', () => {
+  const c0 = computeStrictGridCellRect(1000, 1000, 4, 4, 0, 0, 1.5);
+  const c1 = computeStrictGridCellRect(1000, 1000, 4, 4, 0, 1, 1.5);
+  const c3 = computeStrictGridCellRect(1000, 1000, 4, 4, 3, 3, 1.5);
+
+  assert.equal(c0.sx, 0, 'Outer left edge must not be inset');
+  assert.equal(c0.sx + c0.sw, 249, 'Internal right seam must inset cleanly');
+  assert.equal(c1.sx, 252, 'Internal left seam must inset cleanly');
+  assert.equal(c0.sy, 0);
+  assert.equal(c0.sy + c0.sh, 250, 'Bottom edge of row 0 must stay 100% intact');
+  assert.equal(c3.sx + c3.sw, 1000, 'Outer right edge must not be inset');
+  assert.equal(c3.sy + c3.sh, 1000, 'Bottom edge of final row must stay 100% intact');
+});
+
+test('FIXED_GREEN_SHEET_SPLITS isolates all cb_sheet1, cb_sheet2, hikawa_heroes, and hikawa_bosses cells without clipping feet or leaking neighbors', () => {
+  for (const key of ['cb_sheet1', 'cb_sheet2'] as const) {
+    const ov = FIXED_GREEN_SHEET_SPLITS[key];
+    assert.ok(ov);
+    // Minako row 0 col 0..3 must never be split at x=288 or x=864
+    const col0 = computeStrictGridCellRect(1152, 864, 4, 4, 0, 0, 1.5, ov);
+    const col3 = computeStrictGridCellRect(1152, 864, 4, 4, 0, 3, 1.5, ov);
+    assert.ok(col0.sx <= 180 && col0.sx + col0.sw >= 323, `${key} col0 must cover full Minako/Stella/Bunny`);
+    assert.ok(col3.sx <= 833 && col3.sx + col3.sw >= 962, `${key} col3 must cover full Minako/Artemis`);
+
+    // Makoto (cb_sheet1 row 2) and Bloom (cb_sheet2 row 2) feet reach y=645..647
+    const makotoRow = computeStrictGridCellRect(1152, 864, 4, 4, 2, 0, 1.5, ov);
+    assert.ok(makotoRow.sy <= 440, `${key} row2 top must clear hair`);
+    assert.ok(makotoRow.sy + makotoRow.sh >= 648, `${key} row2 bottom must keep 100% of feet/shoes intact`);
+  }
+
+  // Hikawa heroes row 0 col 3 must keep full attack swing isolated
+  const hhOv = FIXED_GREEN_SHEET_SPLITS.hikawa_heroes;
+  const marsAtk = computeStrictGridCellRect(1000, 1000, 4, 4, 1, 3, 1.5, hhOv);
+  assert.ok(marsAtk.sx <= 722 && marsAtk.sx + marsAtk.sw >= 940);
+});
+
+test('computeFaceCenteredPortraitRect centers a 1:1 bust-up crop squarely on Minako head/face', () => {
+  // Typical Minako bounds inside a fixed 220x216 cb_sheet1 cell (head at y=17, shoes at y=212)
+  const crop = computeFaceCenteredPortraitRect(
+    { minX: 56, minY: 17, maxX: 170, maxY: 212 },
+    220,
+    216
+  );
+  assert.equal(crop.sw, crop.sh, 'Portrait crop must be 1:1 square');
+  assert.ok(crop.sy <= 17, 'Top of hair/bow must not be clipped');
+  assert.ok(crop.sy + crop.sh >= 100, 'Full face and eyes must be inside the portrait crop');
+  const faceCenterX = (56 + 170) / 2;
+  const cropCenterX = crop.sx + crop.sw / 2;
+  assert.ok(Math.abs(cropCenterX - faceCenterX) <= 2, 'Portrait crop must be centered on the face');
 });

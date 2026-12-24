@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { CH4_SCENE1_ASSETS, PROJECTILE_ASSETS } from '../config/assetRegistry';
+import {
+  CH4_SCENE1_ASSETS,
+  CH4_SCENE2_ASSETS,
+  CHARACTER_ASSETS,
+  PROJECTILE_ASSETS,
+} from '../config/assetRegistry';
 import {
   applyCh4TurnStartTick,
   buildCh4Scene1Units,
@@ -16,6 +21,7 @@ import {
   createKnutUnit,
   createMorgaUnit,
   createSailorVUnit,
+  resolveCh4Scene1UnitSheetKey,
   TELHADO_NOTURNO_CH4_MAP,
 } from './ch4Scene1';
 import {
@@ -249,4 +255,36 @@ test('All Chapter 4 Scene 1 skills map to valid 3×2 VFX sequences AND valid fal
       );
     }
   }
+});
+
+test('Sailor V and Sailor Venus resolve to official combat and portrait sheets and never fall back to dark_specter', () => {
+  assert.equal(resolveCh4Scene1UnitSheetKey('sailor_v'), 'sailor_v');
+  assert.equal(resolveCh4Scene1UnitSheetKey('sailor_venus'), 'sailor_v');
+  assert.equal(resolveCh4Scene1UnitSheetKey('sailor_v_explore'), 'sailor_v');
+  assert.equal(resolveCh4Scene1UnitSheetKey('dark_specter'), 'dark_specter');
+  assert.equal(resolveCh4Scene1UnitSheetKey('unknown_ally'), null);
+
+  for (const venusAwakened of [false, true]) {
+    const units = buildCh4Scene1Units(venusAwakened);
+    const sailorUnit = units.find((u) => u.id === 'ch4_sailor_v');
+    assert.ok(sailorUnit);
+    assert.equal(resolveCh4Scene1UnitSheetKey(sailorUnit.templateId), 'sailor_v');
+    assert.notEqual(resolveCh4Scene1UnitSheetKey(sailorUnit.templateId), 'dark_specter');
+  }
+
+  for (const id of ['sailor_v', 'sailor_venus'] as const) {
+    const entry = CHARACTER_ASSETS[id];
+    assert.ok(entry?.portraitGridUrl, `${id} missing portraitGridUrl`);
+    assert.ok(entry?.spriteBundle?.sheet1Url, `${id} missing spriteBundle.sheet1Url`);
+    assert.equal(entry.spriteBundle.sheet1Url, CH4_SCENE1_ASSETS.sailorVBattleUrl);
+    assert.equal(entry.portraitGridUrl, CH4_SCENE1_ASSETS.sailorVPortraitsUrl);
+
+    for (const url of [entry.spriteBundle.sheet1Url, entry.portraitGridUrl]) {
+      const diskPath = path.join(process.cwd(), 'public', url.replace(/^\.\//, ''));
+      assert.ok(fs.existsSync(diskPath), `Missing ${id} asset on disk: ${diskPath}`);
+    }
+  }
+
+  assert.equal(CH4_SCENE2_ASSETS.sailorVenusBattleUrl, CH4_SCENE1_ASSETS.sailorVBattleUrl);
+  assert.equal(CH4_SCENE2_ASSETS.sailorVenusPortraitsUrl, CH4_SCENE1_ASSETS.sailorVPortraitsUrl);
 });

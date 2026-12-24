@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getJupiterTransformSteps, sliceTransformGridRects } from './transformSequence.ts';
+import {
+  ALL_TRANSFORM_HERO_IDS,
+  extractBattleTransformQueue,
+  filterTransformQueueBySetting,
+  getUniversalTransformSteps,
+  mapTemplateIdToTransformHeroId,
+  UNIVERSAL_TRANSFORM_SEQUENCES,
+} from './crownBasement.ts';
+import { DEFAULT_SETTINGS, normalizeBattleTransformsMode } from './appHelpers.ts';
+import { createHikawaBattleUnits } from './hikawaTemple.ts';
+import { buildCh4Scene1Units } from './ch4Scene1.ts';
 
 test('sliceTransformGridRects cuts 3x3 Sailor Jupiter sheet into 9 non-overlapping row-major cells', () => {
   const rects = sliceTransformGridRects(1254, 1254, 3, 3, 0.015);
@@ -54,3 +67,108 @@ test('getJupiterTransformSteps plays 9 sequential frames at ~200ms with Mercury 
   assert.equal(steps[6].sfx, 'heal');
   assert.equal(steps[8].sfx, 'flash');
 });
+
+test('all 10 heroines are registered in UNIVERSAL_TRANSFORM_SEQUENCES with existing sheet assets and valid steps', () => {
+  assert.equal(ALL_TRANSFORM_HERO_IDS.length, 10);
+  for (const id of ALL_TRANSFORM_HERO_IDS) {
+    const seq = UNIVERSAL_TRANSFORM_SEQUENCES[id];
+    assert.ok(seq, `missing sequence for ${id}`);
+    const rel = seq.sheetUrl.replace(/^\.\//, '');
+    const fullPath = path.resolve(process.cwd(), 'public', rel);
+    assert.ok(fs.existsSync(fullPath), `sheet missing on disk for ${id}: ${fullPath}`);
+
+    const steps = getUniversalTransformSteps(id);
+    assert.equal(steps.length, seq.frameCount, `step count mismatch for ${id}`);
+    assert.equal(steps[0].frameIndex, 0, `${id} must start on frame 0 (civil)`);
+    assert.equal(steps[steps.length - 1].frameIndex, seq.frameCount - 1, `${id} must end on battle pose`);
+    for (const s of steps) {
+      assert.ok(s.durationMs > 0, `positive duration required for ${id}`);
+    }
+  }
+});
+
+test('mapTemplateIdToTransformHeroId resolves civil and battle IDs for all 10 heroines', () => {
+  const pairs: Array<[string, string]> = [
+    ['bunny', 'sailor_moon'],
+    ['bunny_civil', 'sailor_moon'],
+    ['sailor_moon', 'sailor_moon'],
+    ['ami_civil', 'sailor_mercury'],
+    ['sailor_mercury', 'sailor_mercury'],
+    ['rei_civil', 'sailor_mars'],
+    ['sailor_mars', 'sailor_mars'],
+    ['makoto_civil', 'sailor_jupiter'],
+    ['sailor_jupiter', 'sailor_jupiter'],
+    ['minako_civil', 'sailor_venus'],
+    ['sailor_v', 'sailor_venus'],
+    ['sailor_venus', 'sailor_venus'],
+    ['bloom_civil', 'bloom_winx'],
+    ['bloom_winx', 'bloom_winx'],
+    ['stella_civil', 'stella_winx'],
+    ['stella_winx', 'stella_winx'],
+    ['flora_civil', 'flora_winx'],
+    ['flora_winx', 'flora_winx'],
+    ['musa_civil', 'musa_winx'],
+    ['musa_winx', 'musa_winx'],
+    ['tecna_civil', 'tecna_winx'],
+    ['tecna_winx', 'tecna_winx'],
+  ];
+  for (const [input, expected] of pairs) {
+    assert.equal(mapTemplateIdToTransformHeroId(input), expected, `${input} -> ${expected}`);
+  }
+  assert.equal(mapTemplateIdToTransformHeroId('jadeite'), null);
+  assert.equal(mapTemplateIdToTransformHeroId('dark_specter'), null);
+  assert.equal(mapTemplateIdToTransformHeroId('tuxedo_mask'), null);
+});
+
+test('extractBattleTransformQueue includes ALL deployed heroines in Hikawa Temple and Ch4 Scene 1', () => {
+  assert.deepEqual(extractBattleTransformQueue(createHikawaBattleUnits()), [
+    'sailor_moon',
+    'bloom_winx',
+    'sailor_mars',
+    'musa_winx',
+  ]);
+  assert.deepEqual(extractBattleTransformQueue(buildCh4Scene1Units(false)), [
+    'sailor_venus',
+    'bloom_winx',
+    'flora_winx',
+  ]);
+  assert.deepEqual(
+    extractBattleTransformQueue([
+      { faction: 'ally', templateId: 'bunny', hp: 10 },
+      { faction: 'ally', templateId: 'sailor_moon', hp: 10 }, // duplicate skipped
+      { faction: 'ally', templateId: 'stella', hp: 0 }, // defeated skipped
+      { faction: 'ally', templateId: 'tuxedo_mask', hp: 50 }, // guest without transform sheet skipped
+      { faction: 'enemy', templateId: 'sailor_mars', hp: 10 }, // enemy skipped
+      { faction: 'ally', templateId: 'tecna_winx', hp: 20 },
+    ]),
+    ['sailor_moon', 'tecna_winx']
+  );
+});
+
+test('filterTransformQueueBySetting handles always, skip_repeat, and off cleanly', () => {
+  const queue = ['sailor_moon', 'bloom_winx', 'sailor_mars'] as const;
+  assert.equal(DEFAULT_SETTINGS.battleTransforms, 'always');
+  assert.equal(normalizeBattleTransformsMode('skip_repeat'), 'skip_repeat');
+  assert.equal(normalizeBattleTransformsMode('off'), 'off');
+  assert.equal(normalizeBattleTransformsMode('invalid'), 'always');
+
+  assert.deepEqual(filterTransformQueueBySetting(queue, 'always'), [
+    'sailor_moon',
+    'bloom_winx',
+    'sailor_mars',
+  ]);
+  assert.deepEqual(filterTransformQueueBySetting(queue, 'off'), []);
+
+  const seen = new Set<(typeof ALL_TRANSFORM_HERO_IDS)[number]>();
+  assert.deepEqual(filterTransformQueueBySetting(queue, 'skip_repeat', seen), [
+    'sailor_moon',
+    'bloom_winx',
+    'sailor_mars',
+  ]);
+  assert.deepEqual(
+    filterTransformQueueBySetting(['sailor_moon', 'musa_winx', 'bloom_winx'], 'skip_repeat', seen),
+    ['musa_winx']
+  );
+  assert.deepEqual(filterTransformQueueBySetting(queue, 'skip_repeat', seen), []);
+});
+

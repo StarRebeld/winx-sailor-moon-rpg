@@ -26,10 +26,12 @@ import { OVERWORLD_AMBIENT_VFX, drawFlameSparks } from '../game/ambientVfx';
 import {
   CROWN_BASEMENT_ASSETS,
   EXPLORE_4X4_CIVIL_ROSTER,
+  extractBattleTransformQueue,
+  filterTransformQueueBySetting,
   getExplore4x4FrameIndex,
   resolveExploreDirection,
-  type DetailedTransformHeroId,
   type Explore4x4CivilId,
+  type UniversalTransformHeroId,
 } from '../game/crownBasement';
 import {
   HIKAWA_ACT_LABELS,
@@ -673,9 +675,13 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
   const [showDangerZone, setShowDangerZone] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingCombatAction | null>(null);
   const battleStartUnitsRef = useRef<Unit[]>(createHikawaBattleUnits());
-  const [transformPreviewQueue, setTransformPreviewQueue] = useState<DetailedTransformHeroId[] | null>(
-    null
+  const hikawaBattleTransformQueue = useMemo(
+    () => extractBattleTransformQueue(createHikawaBattleUnits()),
+    []
   );
+  const [transformPreviewQueue, setTransformPreviewQueue] = useState<
+    UniversalTransformHeroId[] | null
+  >(null);
   // Free-roam 4-direction exploration state (Minako, Bloom, Flora, Rei Hino, Musa)
   const [exploreHero, setExploreHero] = useState<Explore4x4CivilId>('rei_civil');
   const exploreHeroRef = useRef<Explore4x4CivilId>(exploreHero);
@@ -2186,10 +2192,13 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         />
       )}
 
-      {/* Detailed 6-frame transformations: Rei → Sailor Mars & Musa → Magic Winx */}
+      {/* Universal text-free civil → battle transformations for ALL deployed heroines */}
       {stage === 'transform' && (
         <Ch4TransformSequenceOverlay
-          queue={['sailor_mars', 'musa_winx']}
+          queue={filterTransformQueueBySetting(
+            hikawaBattleTransformQueue,
+            loadSavedSettings().battleTransforms ?? 'always'
+          )}
           onComplete={startBattleStage}
         />
       )}
@@ -2328,7 +2337,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             </h2>
             <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
               <strong>Sailor Mars</strong> e <strong>Musa (Magic Winx)</strong> despertaram seus poderes e purificaram as Sementes das Trevas de <strong>Jadeite</strong> e do <strong>Minotauro de Magix</strong>!
-              Agora as <strong>10 guardiãs</strong> estão reunidas e o gancho para o <strong>Mapa-Múndi (Overworld)</strong> está aberto.
+              Agora as <strong>10 heroínas</strong> estão unidas (equipe inicial <strong>Nível 5</strong>) e a exploração livre pelo <strong>Mapa-Múndi (Overworld)</strong> com viagem rápida está oficialmente liberada.
             </p>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
               <button
@@ -2351,7 +2360,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setTransformPreviewQueue(['sailor_mars', 'musa_winx'])}
+                onClick={() => setTransformPreviewQueue(hikawaBattleTransformQueue)}
                 className="flex items-center gap-1.5 bg-rose-600/85 hover:bg-rose-500 border border-rose-300/60 text-white font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-amber-200" />

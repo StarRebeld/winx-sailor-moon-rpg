@@ -750,7 +750,17 @@ export const CrownBasementSceneView: React.FC<CrownBasementSceneViewProps> = ({
                   : 'rgba(254, 240, 138, 0.58)';
                 ctx.shadowBlur = 14;
               }
-              ctx.drawImage(frameCanvas, -dw / 2, -dh, dw, dh);
+              ctx.drawImage(
+                frameCanvas,
+                0,
+                0,
+                frameCanvas.width,
+                frameCanvas.height,
+                -dw / 2,
+                -dh,
+                dw,
+                dh
+              );
               ctx.restore();
             } else {
               // Brief placeholder silhouette while green-screen sheets process

@@ -15,6 +15,10 @@ import {
   applyGreenScreenChromaKeyRgba,
   applyGreenScreenTransformChromaKeyRgba,
   applySpecialistEmeraldSafeChromaKeyRgba,
+  computeFaceCenteredPortraitRect,
+  computeStrictGridCellRect,
+  FIXED_GREEN_SHEET_SPLITS,
+  type OpaquePixelBounds,
 } from '../game/crownBasement';
 import {
   sliceTransformGridRects,
@@ -2650,6 +2654,7 @@ async function processPortraitGrid(
     const isWhiteFurPortrait = templateId === 'artemis';
     const isCh4FramedPortrait =
       templateId === 'sailor_v' ||
+      templateId === 'sailor_venus' ||
       templateId === 'sailor_v_explore' ||
       templateId === 'flora_winx' ||
       templateId === 'knut' ||
@@ -4864,152 +4869,34 @@ export interface Ch4GridProcessOptions {
 }
 
 /**
- * OnLoad-only seam anti-bleed + tight real-pixel auto-crop helper.
- * Removes small disconnected neighbor-frame wisps/flecks touching the outer 3px cell boundary
- * (e.g., stray yellow hair threads next to Stella/Bunny or orange flecks from Bloom) while
- * keeping the entire main character body and any attached limbs (e.g., Minotauro's leg) 100% intact.
+ * Read-only opaque pixel bounding box scanner (never trims or mutates the sprite frame).
+ * Used strictly for centering bust-up dialogue portraits on the character's head/face.
  */
-function cleanSeamBleedAndTrim(
-  rawCanvas: HTMLCanvasElement,
-  options?: { pad?: number; minAlpha?: number; edgeBandPx?: number; maxBleedRatio?: number }
-): HTMLCanvasElement {
-  const sw = rawCanvas.width;
-  const sh = rawCanvas.height;
-  const rctx = rawCanvas.getContext('2d', { willReadFrequently: true });
-  if (!rctx || sw < 4 || sh < 4) return rawCanvas;
-
-  const minAlpha = options?.minAlpha ?? 24;
-  const pad = options?.pad ?? 2;
-  const edgeBandPx = options?.edgeBandPx ?? 3;
-  const maxBleedRatio = options?.maxBleedRatio ?? 0.085;
-
-  const imgData = rctx.getImageData(0, 0, sw, sh);
-  const d = imgData.data;
-  const totalPixels = sw * sh;
-  const labels = new Int32Array(totalPixels);
-  const queue = new Int32Array(totalPixels);
-
-  let nextLabel = 0;
-  let largestLabel = 0;
-  let largestArea = 0;
-  const compAreas: number[] = [0];
-  const compTouchesEdge: boolean[] = [false];
-  const compMinX: number[] = [0];
-  const compMaxX: number[] = [0];
-  const compMinY: number[] = [0];
-  const compMaxY: number[] = [0];
-
-  for (let i = 0; i < totalPixels; i++) {
-    if (labels[i] !== 0 || d[i * 4 + 3] <= minAlpha) continue;
-    nextLabel += 1;
-    const lbl = nextLabel;
-    let head = 0;
-    let tail = 0;
-    queue[tail++] = i;
-    labels[i] = lbl;
-
-    let area = 0;
-    let touchesEdge = false;
-    let cMinX = sw;
-    let cMaxX = -1;
-    let cMinY = sh;
-    let cMaxY = -1;
-
-    while (head < tail) {
-      const idx = queue[head++];
-      const x = idx % sw;
-      const y = (idx - x) / sw;
-      area += 1;
-      if (x < cMinX) cMinX = x;
-      if (x > cMaxX) cMaxX = x;
-      if (y < cMinY) cMinY = y;
-      if (y > cMaxY) cMaxY = y;
-      if (x <= edgeBandPx || x >= sw - 1 - edgeBandPx || y <= edgeBandPx || y >= sh - 1 - edgeBandPx) {
-        touchesEdge = true;
-      }
-
-      const x0 = x > 0 ? x - 1 : 0;
-      const x1 = x < sw - 1 ? x + 1 : sw - 1;
-      const y0 = y > 0 ? y - 1 : 0;
-      const y1 = y < sh - 1 ? y + 1 : sh - 1;
-      for (let ny = y0; ny <= y1; ny++) {
-        const rowOff = ny * sw;
-        for (let nx = x0; nx <= x1; nx++) {
-          const nIdx = rowOff + nx;
-          if (labels[nIdx] === 0 && d[nIdx * 4 + 3] > minAlpha) {
-            labels[nIdx] = lbl;
-            queue[tail++] = nIdx;
-          }
-        }
-      }
-    }
-
-    compAreas.push(area);
-    compTouchesEdge.push(touchesEdge);
-    compMinX.push(cMinX);
-    compMaxX.push(cMaxX);
-    compMinY.push(cMinY);
-    compMaxY.push(cMaxY);
-
-    if (area > largestArea) {
-      largestArea = area;
-      largestLabel = lbl;
-    }
-  }
-
-  if (largestArea === 0) return rawCanvas;
-
-  const maxBleedArea = Math.max(48, Math.round(largestArea * maxBleedRatio));
-  const dropLabel = new Uint8Array(nextLabel + 1);
-  let erasedAny = false;
-  for (let lbl = 1; lbl <= nextLabel; lbl++) {
-    if (lbl === largestLabel) continue;
-    const isTinyCornerSpeck = compAreas[lbl] <= 10;
-    const isEdgeBleed = compTouchesEdge[lbl] && compAreas[lbl] <= maxBleedArea;
-    if (isTinyCornerSpeck || isEdgeBleed) {
-      dropLabel[lbl] = 1;
-      erasedAny = true;
-    }
-  }
-
-  let minX = sw;
-  let minY = sh;
+function readOpaquePixelBounds(
+  canvas: HTMLCanvasElement,
+  minAlpha = 24
+): OpaquePixelBounds | null {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || w < 1 || h < 1) return null;
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let minX = w;
+  let minY = h;
   let maxX = -1;
   let maxY = -1;
-  for (let i = 0; i < totalPixels; i++) {
-    const lbl = labels[i];
-    if (lbl === 0) continue;
-    if (dropLabel[lbl]) {
-      d[i * 4 + 3] = 0;
-      continue;
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w;
+    for (let x = 0; x < w; x++) {
+      if (d[(rowOff + x) * 4 + 3] > minAlpha) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
     }
-    const x = i % sw;
-    const y = (i - x) / sw;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
   }
-
-  if (erasedAny) {
-    rctx.putImageData(imgData, 0, 0);
-  }
-
-  if (maxX < minX || maxY < minY) return rawCanvas;
-
-  const bx = Math.max(0, minX - pad);
-  const by = Math.max(0, minY - pad);
-  const bw = Math.min(sw - bx, maxX - minX + 1 + pad * 2);
-  const bh = Math.min(sh - by, maxY - minY + 1 + pad * 2);
-
-  const trimmed = document.createElement('canvas');
-  trimmed.width = bw;
-  trimmed.height = bh;
-  const tctx = trimmed.getContext('2d');
-  if (tctx) {
-    tctx.drawImage(rawCanvas, bx, by, bw, bh, 0, 0, bw, bh);
-  }
-  return trimmed;
+  return maxX >= minX && maxY >= minY ? { minX, minY, maxX, maxY } : null;
 }
 
 async function processCh4GridSheet(
@@ -5022,18 +4909,25 @@ async function processCh4GridSheet(
   try {
     const img = await loadRawImage(url);
     const src = imageToCanvas(img);
-    const cellW = Math.floor(src.width / cols);
-    const cellH = Math.floor(src.height / rows);
-    const inset = Math.max(0, options?.cellInsetPx ?? 0);
     const out: HTMLCanvasElement[] = [];
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const rx = c * cellW + inset;
-        const ry = r * cellH + inset;
-        const rw = Math.max(1, cellW - inset * 2);
-        const rh = Math.max(1, cellH - inset * 2);
-        const rawCell = cropCanvasRegion(src, rx, ry, rw, rh);
+        // Strict mathematical fixed-grid division with 1.5px inset ONLY on internal left/right seams.
+        // Preserves 100% of the bottom edge so feet/shoes are never clipped.
+        const seamInsetX = options?.cleanEnclosedPockets
+          ? Math.max(0, options.cellInsetPx ?? 0)
+          : Math.max(1.5, options?.cellInsetPx ?? 0);
+        const rect = computeStrictGridCellRect(
+          src.width,
+          src.height,
+          rows,
+          cols,
+          r,
+          c,
+          seamInsetX
+        );
+        const rawCell = cropCanvasRegion(src, rect.sx, rect.sy, rect.sw, rect.sh);
         // Flood-fill STRICTLY from each cell's outer border for characters; VFX sheets can opt in to cleanEnclosedPockets.
         const cleanCell = stripWhiteBackground(rawCell, {
           cleanEnclosedPockets: Boolean(options?.cleanEnclosedPockets),
@@ -5042,10 +4936,10 @@ async function processCh4GridSheet(
           floodMinWhite: options?.floodMinWhite ?? (options?.preserveWhiteInterior ? 242 : 234),
           floodMaxChroma: options?.floodMaxChroma ?? (options?.preserveWhiteInterior ? 14 : 24),
         });
-        const tight = options?.cleanEnclosedPockets
+        const frame = options?.cleanEnclosedPockets
           ? cropTightNonEmptyCell(cleanCell, 0, 0, cleanCell.width, cleanCell.height)
-          : cleanSeamBleedAndTrim(cleanCell, { pad: 3, minAlpha: 24, edgeBandPx: 3 });
-        out.push(tight);
+          : cleanCell;
+        out.push(frame);
       }
     }
 
@@ -5139,44 +5033,44 @@ async function processGreenScreenGridSheet(
 ): Promise<void> {
   try {
     const img = await loadRawImage(url);
-    const cellW = img.naturalWidth / cols;
-    const cellH = img.naturalHeight / rows;
+    const sheetKey = cacheKey.split(':')[0] ?? '';
+    const splitOverride = FIXED_GREEN_SHEET_SPLITS[sheetKey];
     const frames: HTMLCanvasElement[] = [];
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const sx = Math.round(c * cellW);
-        const sy = Math.round(r * cellH);
-        const sw = Math.max(1, Math.round((c + 1) * cellW) - sx);
-        const sh = Math.max(1, Math.round((r + 1) * cellH) - sy);
+        // Strict mathematical fixed-grid division with 1.5px inset ONLY on internal left/right seams.
+        // Never trims or shifts frames vertically so feet/shoes (e.g., Makoto Kino, Bloom) stay 100% intact.
+        const rect = computeStrictGridCellRect(
+          img.naturalWidth,
+          img.naturalHeight,
+          rows,
+          cols,
+          r,
+          c,
+          1.5,
+          splitOverride
+        );
 
         const rawCanvas = document.createElement('canvas');
-        rawCanvas.width = sw;
-        rawCanvas.height = sh;
+        rawCanvas.width = rect.sw;
+        rawCanvas.height = rect.sh;
         const rctx = rawCanvas.getContext('2d', { willReadFrequently: true });
         if (!rctx) {
           frames.push(rawCanvas);
           continue;
         }
-        rctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-        const imgData = rctx.getImageData(0, 0, sw, sh);
+        rctx.drawImage(img, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, rect.sw, rect.sh);
+        const imgData = rctx.getImageData(0, 0, rect.sw, rect.sh);
         if (emeraldSafe) {
-          applySpecialistEmeraldSafeChromaKeyRgba(imgData.data, sw, sh);
+          applySpecialistEmeraldSafeChromaKeyRgba(imgData.data, rect.sw, rect.sh);
         } else if (wingSafe) {
-          applyGreenScreenTransformChromaKeyRgba(imgData.data, sw, sh);
+          applyGreenScreenTransformChromaKeyRgba(imgData.data, rect.sw, rect.sh);
         } else {
-          applyGreenScreenChromaKeyRgba(imgData.data, sw, sh);
+          applyGreenScreenChromaKeyRgba(imgData.data, rect.sw, rect.sh);
         }
         rctx.putImageData(imgData, 0, 0);
-
-        // Connected-component seam anti-bleed + tight real-pixel auto-crop (onLoad-only)
-        const trimmed = cleanSeamBleedAndTrim(rawCanvas, {
-          pad: wingSafe ? 4 : 2,
-          minAlpha: 24,
-          edgeBandPx: 3,
-          maxBleedRatio: 0.085,
-        });
-        frames.push(trimmed);
+        frames.push(rawCanvas);
       }
     }
 
@@ -5242,12 +5136,10 @@ export function getProcessedGreenScreenPortraitUrl(
     const octx = out.getContext('2d');
     if (!octx) return null;
     octx.imageSmoothingEnabled = false;
-    // Focus tightly on head + shoulders (top 54% of trimmed sprite)
-    const cropH = Math.max(1, Math.round(frame.height * 0.56));
-    const side = Math.min(frame.width, cropH * 1.15);
-    const sx = Math.max(0, (frame.width - side) / 2);
-    const sy = 0;
-    octx.drawImage(frame, sx, sy, side, cropH, 8, 8, 144, 144);
+    // Read-only face-centered square bust-up crop inside the strict fixed-grid cell
+    const bounds = readOpaquePixelBounds(frame, 24);
+    const crop = computeFaceCenteredPortraitRect(bounds, frame.width, frame.height);
+    octx.drawImage(frame, crop.sx, crop.sy, crop.sw, crop.sh, 8, 8, 144, 144);
     const dataUrl = out.toDataURL('image/png');
     greenScreenPortraitCache.set(memoKey, dataUrl);
     return dataUrl;
@@ -5508,10 +5400,9 @@ export function getProcessedGreenScreenCustomPortraitUrl(
     const octx = out.getContext('2d');
     if (!octx) return null;
     octx.imageSmoothingEnabled = false;
-    const cropH = Math.max(1, Math.round(frame.height * 0.56));
-    const side = Math.min(frame.width, cropH * 1.15);
-    const sx = Math.max(0, (frame.width - side) / 2);
-    octx.drawImage(frame, sx, 0, side, cropH, 8, 8, 144, 144);
+    const bounds = readOpaquePixelBounds(frame, 24);
+    const crop = computeFaceCenteredPortraitRect(bounds, frame.width, frame.height);
+    octx.drawImage(frame, crop.sx, crop.sy, crop.sw, crop.sh, 8, 8, 144, 144);
     const dataUrl = out.toDataURL('image/png');
     greenCustomPortraitCache.set(memoKey, dataUrl);
     return dataUrl;

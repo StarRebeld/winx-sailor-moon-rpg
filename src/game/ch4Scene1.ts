@@ -1080,6 +1080,40 @@ export function buildCh4Scene1Units(venusAwakened = false): Unit[] {
   ];
 }
 
+export type Ch4Scene1SheetKey =
+  | 'sailor_v'
+  | 'bloom_winx'
+  | 'flora_winx'
+  | 'morga'
+  | 'knut'
+  | 'dark_specter';
+
+/**
+ * Resolve explicit combat spritesheet key for Chapter 4 Scene 1 rooftop units.
+ * Both 'sailor_v' and 'sailor_venus' bind to the official Sailor V combat sheet;
+ * 'dark_specter' only matches explicitly so no ally can ever fall back to it.
+ */
+export function resolveCh4Scene1UnitSheetKey(templateId: string): Ch4Scene1SheetKey | null {
+  switch (templateId) {
+    case 'sailor_v':
+    case 'sailor_venus':
+    case 'sailor_v_explore':
+      return 'sailor_v';
+    case 'bloom_winx':
+      return 'bloom_winx';
+    case 'flora_winx':
+      return 'flora_winx';
+    case 'morga':
+      return 'morga';
+    case 'knut':
+      return 'knut';
+    case 'dark_specter':
+      return 'dark_specter';
+    default:
+      return null;
+  }
+}
+
 export function applyCh4TurnStartTick(units: Unit[], faction: 'ally' | 'enemy'): {
   nextUnits: Unit[];
   regenEvents: Array<{ unitId: string; x: number; y: number; amount: number }>;

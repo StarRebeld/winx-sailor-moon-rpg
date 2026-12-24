@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   difficulty: DEFAULT_DIFFICULTY,
   reducedMotion: false,
   autoEndTurn: true,
+  battleTransforms: 'always',
 };
 
 export const DEFAULT_PROLOGUE_VISUALS: PrologueVisualState = {
@@ -199,6 +200,15 @@ export function loadSavedCoins(): number {
   return INITIAL_COINS;
 }
 
+export function normalizeBattleTransformsMode(
+  value: unknown
+): 'always' | 'skip_repeat' | 'off' {
+  if (value === 'skip_repeat' || value === 'off' || value === 'always') {
+    return value;
+  }
+  return 'always';
+}
+
 export function loadSavedSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -209,6 +219,7 @@ export function loadSavedSettings(): GameSettings {
         difficulty: normalizeDifficulty(merged.difficulty),
         reducedMotion: Boolean(merged.reducedMotion),
         autoEndTurn: merged.autoEndTurn !== false,
+        battleTransforms: normalizeBattleTransformsMode(merged.battleTransforms),
       };
     }
   } catch {

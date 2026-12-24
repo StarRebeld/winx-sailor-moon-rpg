@@ -258,7 +258,7 @@ export function normalizeSavedGameState(raw: unknown): SavedGameState | null {
   const ch4Scene2Completed = Boolean(obj.ch4Scene2Completed);
   const sailorVenusAwakened = Boolean(obj.sailorVenusAwakened || ch4Scene2Completed);
   const hikawaCompleted = Boolean(obj.hikawaCompleted);
-  const overworldUnlocked = Boolean(obj.overworldUnlocked || hikawaCompleted);
+  const overworldUnlocked = hikawaCompleted;
   const specialistsUnlocked = Boolean(obj.specialistsUnlocked);
   const chapter5Completed = Boolean(obj.chapter5Completed);
   const chapter6Completed = Boolean(obj.chapter6Completed);

@@ -1241,7 +1241,7 @@ export function getUnlockedCharacterIds(input: JournalCampaignProgressInput): Se
     unlocked.add('sailor_venus');
   }
   // Chapter 4 Templo Hikawa awakens Sailor Mars & Musa Magic Winx
-  if (input.hikawaCompleted || input.overworldUnlocked) {
+  if (input.hikawaCompleted || (input.overworldUnlocked && input.hikawaCompleted !== false)) {
     unlocked.add('sailor_mars');
     unlocked.add('musa_winx');
   }
@@ -1298,11 +1298,11 @@ export function getUnlockedBestiaryIds(input: JournalCampaignProgressInput): Set
     unlocked.add('morga');
     unlocked.add('knut');
   }
-  if (input.hikawaCompleted || input.overworldUnlocked) {
+  if (input.hikawaCompleted || (input.overworldUnlocked && input.hikawaCompleted !== false)) {
     unlocked.add('jadeite');
     unlocked.add('minotauro_magix');
   }
-  if (input.chapter5Completed || input.overworldUnlocked) {
+  if (input.chapter5Completed || (input.overworldUnlocked && input.hikawaCompleted !== false)) {
     unlocked.add('nephrite');
   }
   if (input.chapter7Completed) {
@@ -1485,7 +1485,7 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
       chapterLabel: 'Capítulo 3 · Base Secreta',
       done: Boolean(input.baseScanned),
     };
-  } else if (input.overworldUnlocked) {
+  } else if (input.overworldUnlocked && input.hikawaCompleted !== false) {
     const forestBossCleared = Boolean(
       input.defeatedBossIds?.includes('floresta_boss_guardiao')
     );
@@ -1628,7 +1628,7 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
       chapterLabel: 'Rua das Cerejeiras',
       done: false,
     },
-    ...(input.overworldUnlocked || input.chapter5Completed || input.chapter6Completed
+    ...((input.overworldUnlocked && input.hikawaCompleted !== false) || input.chapter5Completed || input.chapter6Completed
       ? [
           {
             id: 'side_rf_specialists',

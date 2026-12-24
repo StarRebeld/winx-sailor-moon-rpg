@@ -1272,3 +1272,48 @@ export function resolveSingleTargetStrike(
     comboAllyUsed: comboAlly,
   };
 }
+
+/**
+ * Formats a concise Portuguese range + AoE shape hint for tactical skill cards and targeting banners.
+ */
+export function formatSkillRangeHint(
+  skill: Pick<
+    Skill,
+    'minRange' | 'maxRange' | 'aoeRadius' | 'aoeShape' | 'aoeLength' | 'isSelfBuff'
+  >
+): string {
+  const rangePart =
+    skill.isSelfBuff && skill.maxRange === 0
+      ? 'Própria'
+      : skill.minRange === skill.maxRange
+      ? `Alc ${skill.maxRange}`
+      : skill.minRange <= 1
+      ? `Alc 1–${skill.maxRange}`
+      : `Alc ${skill.minRange}–${skill.maxRange}`;
+
+  if (skill.aoeShape === 'cross') {
+    const r = skill.aoeRadius ?? 1;
+    return `${rangePart} · Cruz${r > 1 ? ` ${r}` : ''}`;
+  }
+  if (skill.aoeShape === 'line') {
+    const len = skill.aoeLength ?? (skill.aoeRadius ? skill.aoeRadius * 2 + 1 : 3);
+    return `${rangePart} · Linha ${len}`;
+  }
+  if (skill.aoeShape === 'ring') {
+    return `${rangePart} · Anel`;
+  }
+  if (skill.aoeShape === 'cone') {
+    return `${rangePart} · Cone`;
+  }
+  if (skill.aoeRadius && skill.aoeRadius > 0) {
+    const side = skill.aoeRadius * 2 + 1;
+    return `${rangePart} · Área ${side}×${side}`;
+  }
+  if (skill.isSelfBuff && skill.maxRange === 0) {
+    return 'Alvo: Própria';
+  }
+  if (skill.maxRange === 1) {
+    return `${rangePart} · Corpo a corpo`;
+  }
+  return `${rangePart} · Alvo único`;
+}

@@ -296,6 +296,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {settings.autoEndTurn !== false ? 'Ativo' : 'Manual'}
               </button>
             </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1.5 border-t border-slate-700/50">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100 leading-tight">
+                  Transformações em Batalha
+                </div>
+                <div className="text-[12px] sm:text-[12.5px] text-slate-300 leading-snug">
+                  {(settings.battleTransforms ?? 'always') === 'off'
+                    ? 'Inicia o combate direto sem sequência de transformação'
+                    : (settings.battleTransforms ?? 'always') === 'skip_repeat'
+                    ? 'Mostra cada heroína apenas na 1ª batalha da sessão'
+                    : 'Exibe automaticamente ao iniciar batalhas (toque para pular)'}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(
+                  [
+                    { id: 'always', label: 'Sempre' },
+                    { id: 'skip_repeat', label: '1ª vez' },
+                    { id: 'off', label: 'Desligar' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (settings.battleTransforms ?? 'always') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        onChange({ ...settings, battleTransforms: opt.id })
+                      }
+                      className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-xl border text-[12.5px] sm:text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? opt.id === 'off'
+                            ? 'bg-slate-600 border-amber-200 text-white'
+                            : opt.id === 'skip_repeat'
+                            ? 'bg-sky-500 border-amber-200 text-[#090B1A]'
+                            : 'bg-purple-600 border-amber-300 text-white'
+                          : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* Opacidade da Grade Tática */}

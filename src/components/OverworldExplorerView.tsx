@@ -134,9 +134,13 @@ import {
 import {
   ALL_EXPLORE_4X4_ROSTER,
   CROWN_BASEMENT_ASSETS,
+  extractBattleTransformQueue,
+  filterTransformQueueBySetting,
   getExplore4x4FrameIndex,
   resolveExploreDirection,
+  type UniversalTransformHeroId,
 } from '../game/crownBasement';
+import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
 import {
   addItemToInventory,
   applyItemToUnit,
@@ -415,6 +419,35 @@ const MINI_CONNECTIONS: Array<[OverworldMapId, OverworldMapId]> = [
   ['corredor_torre_nebulosa', 'coracao_torre_nebulosa'],
 ];
 
+function triggerLightHaptic(ms = 10): void {
+  try {
+    if (loadSavedSettings().reducedMotion) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // ignore unsupported haptic errors
+  }
+}
+
+interface TapRipple {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+interface WalkDustPuff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  life: number;
+  maxLife: number;
+}
+
 export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   bgmEnabled,
   coins,
@@ -438,6 +471,9 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const bgCacheRef = useRef<Map<OverworldMapId, HTMLImageElement>>(new Map());
   const keysRef = useRef<Set<string>>(new Set());
   const tapGoalRef = useRef<{ x: number; y: number; stuckTimer: number } | null>(null);
+  const tapRipplesRef = useRef<TapRipple[]>([]);
+  const dustParticlesRef = useRef<WalkDustPuff[]>([]);
+  const dustSpawnTimerRef = useRef(0);
   const floatsRef = useRef<FloatingText[]>([]);
   const burstsRef = useRef<SpellBurst[]>([]);
   const shakeRef = useRef<number>(0);
@@ -613,6 +649,17 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const [enemySpeed, setEnemySpeed] = useState<1 | 2>(1);
   const [showDangerZone, setShowDangerZone] = useState(false);
   const battleStartUnitsRef = useRef<Unit[]>([]);
+  const [battleTransformQueue, setBattleTransformQueue] = useState<
+    UniversalTransformHeroId[] | null
+  >(null);
+  const seenBattleTransformsRef = useRef<Set<UniversalTransformHeroId>>(new Set());
+  const triggerBattleTransformations = useCallback((battleUnits: Unit[]) => {
+    const raw = extractBattleTransformQueue(battleUnits);
+    const mode = loadSavedSettings().battleTransforms ?? 'always';
+    const q = filterTransformQueueBySetting(raw, mode, seenBattleTransformsRef.current);
+    triggerLightHaptic(18);
+    setBattleTransformQueue(q.length > 0 ? q : null);
+  }, []);
 
   // Level-5 standardized progression for ALL 10 heroines + 4 Specialists + Pre-battle Squad Select
   const [owProgress, setOwProgress] = useState<OverworldProgressMap>(() => loadOverworldProgress());
@@ -762,6 +809,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   showShopModalRef.current = showShopModal;
   const encounterRef = useRef(activeEncounter);
   encounterRef.current = activeEncounter;
+  const battleTransformRef = useRef(battleTransformQueue);
+  battleTransformRef.current = battleTransformQueue;
   const unitsRef = useRef(units);
   unitsRef.current = units;
   const selectedIdRef = useRef(selectedUnitId);
@@ -1260,6 +1309,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       warpCooldownRef.current = performance.now() + 550;
       keysRef.current.clear();
       tapGoalRef.current = null;
+      tapRipplesRef.current = [];
+      dustParticlesRef.current = [];
       nearbyInteractRef.current = null;
       setActiveDialog(null);
       setNearbyInteract(null);
@@ -1270,6 +1321,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setShowSaveModal(false);
       ambientBubbleRef.current = null;
       setFadeAlpha(1);
+      triggerLightHaptic(14);
       synthAudio.playSfx('move');
 
       const fromMap = mapIdRef.current;
@@ -1304,6 +1356,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     (it: OverworldInteractable) => {
       keysRef.current.clear();
       tapGoalRef.current = null;
+      triggerLightHaptic(10);
       if (it.kind === 'rest') {
         setPartyHpPct(100);
         setPartyMpPct(100);
@@ -1629,9 +1682,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setInspectedUnitId(null);
       setShowBattlePauseModal(false);
       setActiveEncounter(monster);
+      triggerBattleTransformations(freshUnits);
       showToast(`Batalha Iniciada! ${monster.label}`);
     },
-    [showToast]
+    [showToast, triggerBattleTransformations]
   );
 
   const startArenaMission = useCallback(
@@ -1684,9 +1738,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         speed: 0,
         phaseOffset: 0,
       });
+      triggerBattleTransformations(freshUnits);
       showToast(`Arena da Fonte Rubra: ${mission.title}`);
     },
-    [showToast]
+    [showToast, triggerBattleTransformations]
   );
 
   const openSquadSelectForCh5 = useCallback(() => {
@@ -1757,9 +1812,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         speed: 0,
         phaseOffset: 0,
       });
+      triggerBattleTransformations(freshUnits);
       showToast('Batalha do Capítulo 5! Tuxedo Mask se juntou como Aliado Convidado!');
     },
-    [showToast]
+    [showToast, triggerBattleTransformations]
   );
 
   const openSquadSelectForCh6 = useCallback(() => {
@@ -1831,9 +1887,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         speed: 0,
         phaseOffset: 0,
       });
+      triggerBattleTransformations(freshUnits);
       showToast('Batalha do Capítulo 6! Tuxedo Mask luta ao seu lado!');
     },
-    [showToast]
+    [showToast, triggerBattleTransformations]
   );
 
   const openSquadSelectForCh7 = useCallback(() => {
@@ -1906,9 +1963,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         speed: 0,
         phaseOffset: 0,
       });
+      triggerBattleTransformations(freshUnits);
       showToast('Batalha do Capítulo 7! Derrote Zoisite, Icy e suas sentinelas!');
     },
-    [showToast]
+    [showToast, triggerBattleTransformations]
   );
 
   const handleBuyFromMagixShop = useCallback(
@@ -2961,17 +3019,25 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           } else {
             ambientBubbleRef.current = null;
             // Tap-to-move on open walkable ground (clamped/slid by obstacles inside the 60 FPS loop)
-            tapGoalRef.current = {
-              x: Math.max(24, Math.min(OVERWORLD_LOGICAL_W - 24, px)),
-              y: Math.max(24, Math.min(OVERWORLD_LOGICAL_H - 24, py)),
-              stuckTimer: 0,
-            };
+            const gx = Math.max(24, Math.min(OVERWORLD_LOGICAL_W - 24, px));
+            const gy = Math.max(24, Math.min(OVERWORLD_LOGICAL_H - 24, py));
+            tapGoalRef.current = { x: gx, y: gy, stuckTimer: 0 };
+            if (!loadSavedSettings().reducedMotion) {
+              tapRipplesRef.current.push({
+                x: gx,
+                y: gy,
+                life: 0.45,
+                maxLife: 0.45,
+                color: '#FACC15',
+              });
+              if (tapRipplesRef.current.length > 6) tapRipplesRef.current.shift();
+            }
           }
         }
         return;
       }
 
-      if (phase !== 'player') return;
+      if (phase !== 'player' || battleTransformRef.current) return;
       const cell = screenToGrid(px, py);
       if (!cell) return;
 
@@ -3140,14 +3206,22 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
   // Auto-advance to enemy turn once every living ally has acted (if enabled in Settings)
   useEffect(() => {
-    if (!activeEncounter || showBattlePauseModal || pendingAction || enemyTurnRunningRef.current) return;
+    if (
+      !activeEncounter ||
+      battleTransformQueue ||
+      showBattlePauseModal ||
+      pendingAction ||
+      enemyTurnRunningRef.current
+    ) {
+      return;
+    }
     if (!shouldAutoEndPlayerTurn(units, phase, loadSavedSettings().autoEndTurn !== false)) return;
     const timer = window.setTimeout(() => {
-      if (enemyTurnRunningRef.current) return;
+      if (enemyTurnRunningRef.current || battleTransformRef.current) return;
       void runEnemyTurn();
     }, 520);
     return () => window.clearTimeout(timer);
-  }, [activeEncounter, pendingAction, phase, runEnemyTurn, showBattlePauseModal, units]);
+  }, [activeEncounter, battleTransformQueue, pendingAction, phase, runEnemyTurn, showBattlePauseModal, units]);
 
   const overworldLoopCallbacksRef = useRef({
     openSquadSelectForEncounter,
@@ -3593,17 +3667,90 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             p.moving = false;
           }
 
-          // Subtle glowing floor marker while navigating via tap-to-move
+          // Tactile footstep dust puffs beneath moving leader (skipped on reducedMotion)
+          if (p.moving && !reducedMotion) {
+            dustSpawnTimerRef.current -= dt;
+            if (dustSpawnTimerRef.current <= 0 && dustParticlesRef.current.length < 28) {
+              dustSpawnTimerRef.current = 0.13;
+              dustParticlesRef.current.push({
+                x: p.x + (Math.random() - 0.5) * 14,
+                y: p.y + 1,
+                vx: (Math.random() - 0.5) * 18,
+                vy: -8 - Math.random() * 14,
+                r: 3 + Math.random() * 2.5,
+                life: 0.42,
+                maxLife: 0.42,
+              });
+            }
+          } else {
+            dustSpawnTimerRef.current = 0.04;
+          }
+
+          // Render fading footstep dust puffs
+          for (let i = dustParticlesRef.current.length - 1; i >= 0; i--) {
+            const d = dustParticlesRef.current[i];
+            d.life -= dt;
+            if (d.life <= 0) {
+              dustParticlesRef.current.splice(i, 1);
+              continue;
+            }
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            const alpha = (d.life / d.maxLife) * 0.45;
+            ctx.save();
+            ctx.fillStyle = `rgba(226, 232, 240, ${alpha})`;
+            ctx.beginPath();
+            ctx.ellipse(d.x, d.y, d.r * (1.2 - alpha * 0.4), d.r * 0.65, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Render expanding floor tap ripples
+          for (let i = tapRipplesRef.current.length - 1; i >= 0; i--) {
+            const r = tapRipplesRef.current[i];
+            r.life -= dt;
+            if (r.life <= 0) {
+              tapRipplesRef.current.splice(i, 1);
+              continue;
+            }
+            const prog = 1 - r.life / r.maxLife;
+            const rx = 8 + prog * 28;
+            const ry = 4 + prog * 13;
+            ctx.save();
+            ctx.globalAlpha = (1 - prog) * 0.85;
+            ctx.strokeStyle = r.color;
+            ctx.lineWidth = 2.4 * (1 - prog * 0.5);
+            ctx.beginPath();
+            ctx.ellipse(r.x, r.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Subtle glowing floor marker + dotted route hint while navigating via tap-to-move
           if (tapGoalRef.current) {
             const g = tapGoalRef.current;
             const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+            const gdx = g.x - p.x;
+            const gdy = g.y - p.y;
+            const gdist = Math.hypot(gdx, gdy);
             ctx.save();
-            ctx.strokeStyle = `rgba(250, 204, 21, ${0.42 + pulse * 0.36})`;
-            ctx.lineWidth = 2;
+            if (gdist > 72) {
+              ctx.strokeStyle = `rgba(250, 204, 21, ${0.26 + pulse * 0.16})`;
+              ctx.lineWidth = 2;
+              ctx.setLineDash([6, 8]);
+              ctx.lineDashOffset = -t * 28;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y - 4);
+              ctx.lineTo(g.x, g.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            ctx.strokeStyle = `rgba(250, 204, 21, ${0.46 + pulse * 0.36})`;
+            ctx.lineWidth = 2.2;
             ctx.beginPath();
             ctx.ellipse(g.x, g.y, 13 + pulse * 5, 6 + pulse * 2.2, 0, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.fillStyle = `rgba(165, 243, 252, ${0.48 + pulse * 0.32})`;
+            ctx.fillStyle = `rgba(165, 243, 252, ${0.52 + pulse * 0.32})`;
             ctx.beginPath();
             ctx.ellipse(g.x, g.y, 4.2, 2.2, 0, 0, Math.PI * 2);
             ctx.fill();
@@ -3625,6 +3772,17 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           if (nearbyInteractRef.current?.id !== near?.id) {
             nearbyInteractRef.current = near;
             setNearbyInteract(near);
+          }
+          // Pulsing floor highlight ring under the active nearby interactable
+          if (near && !(near.kind === 'chest' && openedChestsRef.current.includes(near.id))) {
+            const np = 0.5 + 0.5 * Math.sin(t * 6.5);
+            ctx.save();
+            ctx.strokeStyle = `rgba(250, 204, 21, ${0.55 + np * 0.4})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(near.x, near.y + 4, 24 + np * 8, 10 + np * 3.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           }
 
           // Auto-break Cloud Tower purple barrier when player approaches/touches the gates with 3/3 Keys!
@@ -4681,6 +4839,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   e.stopPropagation();
                   try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
                   tapGoalRef.current = null;
+                  triggerLightHaptic(6);
                   keysRef.current.add('arrowup');
                 }}
                 onPointerUp={(e) => {
@@ -4694,7 +4853,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 }}
                 onLostPointerCapture={() => keysRef.current.delete('arrowup')}
                 onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ▲
               </button>
@@ -4707,6 +4866,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   e.stopPropagation();
                   try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
                   tapGoalRef.current = null;
+                  triggerLightHaptic(6);
                   keysRef.current.add('arrowleft');
                 }}
                 onPointerUp={(e) => {
@@ -4720,7 +4880,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 }}
                 onLostPointerCapture={() => keysRef.current.delete('arrowleft')}
                 onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ◀
               </button>
@@ -4732,6 +4892,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   e.stopPropagation();
                   try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
                   tapGoalRef.current = null;
+                  triggerLightHaptic(6);
                   keysRef.current.add('arrowdown');
                 }}
                 onPointerUp={(e) => {
@@ -4745,7 +4906,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 }}
                 onLostPointerCapture={() => keysRef.current.delete('arrowdown')}
                 onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ▼
               </button>
@@ -4757,6 +4918,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   e.stopPropagation();
                   try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
                   tapGoalRef.current = null;
+                  triggerLightHaptic(6);
                   keysRef.current.add('arrowright');
                 }}
                 onPointerUp={(e) => {
@@ -4770,7 +4932,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 }}
                 onLostPointerCapture={() => keysRef.current.delete('arrowright')}
                 onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ▶
               </button>
@@ -5892,7 +6054,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       })()}
 
       {/* Standard shared TacticalHud for Park / Forest / Cloud Tower / Arena 10×6 encounters */}
-      {activeEncounter && (
+      {activeEncounter && !battleTransformQueue && (
         <TacticalHud
           turnNumber={turnNumber}
           phase={phase}
@@ -6004,6 +6166,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             setActiveCh5Battle(false);
             setActiveCh6Battle(false);
             setActiveCh7Battle(false);
+            setBattleTransformQueue(null);
             synthAudio.setBgmMode(resolveOverworldBgmMode(mapIdRef.current, false));
             showToast('Você recuou para o mapa!');
           }}
@@ -6057,7 +6220,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       />
 
       {/* Guia Rápido de Combate (Pulável na 1ª Batalha 10×6) */}
-      {activeEncounter && !combatGuideDone && phase === 'player' && !pendingAction && (
+      {activeEncounter && !battleTransformQueue && !combatGuideDone && phase === 'player' && !pendingAction && (
         <QuickCombatGuide
           stepIndex={combatGuideStep}
           onNext={() => {
@@ -6093,6 +6256,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           setShowSaveModal(false);
         }}
       />
+
+      {/* Transformação automática limpa (sem textos) de TODAS as heroínas escaladas ao entrar em qualquer batalha */}
+      {activeEncounter && battleTransformQueue && battleTransformQueue.length > 0 && (
+        <Ch4TransformSequenceOverlay
+          queue={battleTransformQueue}
+          onComplete={() => setBattleTransformQueue(null)}
+        />
+      )}
     </div>
   );
 };

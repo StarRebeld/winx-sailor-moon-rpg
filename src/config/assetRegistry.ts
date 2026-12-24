@@ -397,8 +397,8 @@ export const CH4_SCENE2_ASSETS = {
     './assets/aistudio/373cd31e38d02047358bf2fa41dec41c301919c4670de2939433c0387241384d_3bf27efd.png',
   minakoCivilExploreUrl: './assets/aistudio/minako_civil_explore.jpg',
   minakoCivilPortraitsUrl: './assets/aistudio/minako_civil_portraits.jpg',
-  sailorVenusBattleUrl: './assets/aistudio/sailor_venus_battle.jpg',
-  sailorVenusPortraitsUrl: './assets/aistudio/sailor_venus_portraits.jpg',
+  sailorVenusBattleUrl: './assets/aistudio/1797941601714_37dd1e30.jpg',
+  sailorVenusPortraitsUrl: './assets/aistudio/1797941704786_f3e12926.jpg',
 } as const;
 
 /**

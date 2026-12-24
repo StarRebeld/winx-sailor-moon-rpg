@@ -196,7 +196,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
           <img
             src={minakoFallbackUrl}
             alt={name}
-            className="w-full h-full object-cover object-top pixelated"
+            className="w-full h-full object-cover object-center pixelated"
           />
         </div>
       );
@@ -351,7 +351,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
           <img
             src={portraitUrl}
             alt={name}
-            className="w-full h-full object-cover object-top pixelated"
+            className="w-full h-full object-cover object-center pixelated"
           />
         </div>
       );
@@ -378,7 +378,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
           <img
             src={nephritePortrait}
             alt={name}
-            className="w-full h-full object-cover object-top pixelated"
+            className="w-full h-full object-cover object-center pixelated"
           />
         </div>
       );
@@ -407,7 +407,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
           <img
             src={mirtaPortrait}
             alt={name}
-            className="w-full h-full object-cover object-top pixelated"
+            className="w-full h-full object-cover object-center pixelated"
           />
         </div>
       );
@@ -435,7 +435,7 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
           <img
             src={genPortrait}
             alt={name}
-            className="w-full h-full object-cover object-top pixelated"
+            className="w-full h-full object-cover object-center pixelated"
           />
         </div>
       );

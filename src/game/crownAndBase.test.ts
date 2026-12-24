@@ -17,6 +17,7 @@ import {
   getFootHitbox25D,
   getScene25DConfig,
   isPointWalkable25D,
+  resolveAxisSeparatedMove25D,
 } from './house25d';
 import {
   BASE_SECRETA_MAP,
@@ -210,3 +211,20 @@ test('Base Secreta pathfinding connects door spawn to central computer terminals
   );
   assert.ok(path.length > 0);
 });
+
+test('Base Secreta diagonal polygon edges glide smoothly when holding down/right', () => {
+  const hb = getFootHitbox25D('5c_base');
+  // Near lower-left angled edge (172,488) -> (590,695): holding pure Down should slide smoothly down-right
+  let pos = { x: 260, y: 515 };
+  let totalMoved = 0;
+  for (let i = 0; i < 12; i++) {
+    const res = resolveAxisSeparatedMove25D(pos.x, pos.y, 0, 5, hb, SCENE_5C_BASE_25D);
+    totalMoved += Math.hypot(res.x - pos.x, res.y - pos.y);
+    pos = { x: res.x, y: res.y };
+    assert.ok(isPointWalkable25D(pos.x, pos.y, SCENE_5C_BASE_25D));
+  }
+  assert.ok(totalMoved > 30, `expected smooth sliding along angled edge, moved=${totalMoved}`);
+  assert.ok(pos.y > 525, 'should continue moving downward along the angled deck edge');
+  assert.ok(pos.x > 260, 'should slide smoothly rightward along the angled deck edge');
+});
+

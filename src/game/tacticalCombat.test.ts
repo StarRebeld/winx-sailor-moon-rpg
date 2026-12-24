@@ -14,6 +14,7 @@ import {
   buildCombatForecast,
   computeTurnOrderEntries,
   findComboAlly,
+  formatSkillRangeHint,
   resolveAoeStrike,
   resolveHealAction,
   resolveSingleTargetStrike,
@@ -230,5 +231,40 @@ test('disableRewards suppresses coins, XP, and reward popups for tutorial single
   assert.equal(aoeRes.coinsGained, 0);
   assert.equal(aoeRes.xpGained, 0);
   assert.ok(!aoeRes.popups.some((p) => p.text.includes('XP') || p.text.includes('Moedas')));
+});
+
+test('formatSkillRangeHint accurately labels melee, single-target, self-buff, and every AoE shape', () => {
+  assert.equal(
+    formatSkillRangeHint({ minRange: 1, maxRange: 1 }),
+    'Alc 1 · Corpo a corpo'
+  );
+  assert.equal(
+    formatSkillRangeHint({ minRange: 1, maxRange: 3 }),
+    'Alc 1–3 · Alvo único'
+  );
+  assert.equal(
+    formatSkillRangeHint({ minRange: 0, maxRange: 0, isSelfBuff: true }),
+    'Alvo: Própria'
+  );
+  assert.equal(
+    formatSkillRangeHint({ minRange: 1, maxRange: 3, aoeShape: 'cross', aoeRadius: 1 }),
+    'Alc 1–3 · Cruz'
+  );
+  assert.equal(
+    formatSkillRangeHint({ minRange: 1, maxRange: 3, aoeShape: 'line', aoeLength: 3 }),
+    'Alc 1–3 · Linha 3'
+  );
+  assert.equal(
+    formatSkillRangeHint({ minRange: 1, maxRange: 3, aoeShape: 'ring', aoeRadius: 1 }),
+    'Alc 1–3 · Anel'
+  );
+  assert.equal(
+    formatSkillRangeHint({ minRange: 1, maxRange: 2, aoeShape: 'cone' }),
+    'Alc 1–2 · Cone'
+  );
+  assert.equal(
+    formatSkillRangeHint({ minRange: 2, maxRange: 4, aoeRadius: 1 }),
+    'Alc 2–4 · Área 3×3'
+  );
 });
 

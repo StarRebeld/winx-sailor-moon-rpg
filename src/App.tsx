@@ -85,6 +85,8 @@ import {
 import {
   OVERWORLD_PROGRESS_STORAGE_KEY,
   OVERWORLD_SQUAD_STORAGE_KEY,
+  loadOverworldProgress,
+  saveOverworldProgress,
 } from './game/overworldTacticalSystem';
 import {
   BERYL_ORB_SHEET_URL,
@@ -491,11 +493,18 @@ export default function App() {
   });
   const [overworldUnlocked, setOverworldUnlocked] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(OVERWORLD_UNLOCKED_KEY) === '1';
+      return (
+        localStorage.getItem(CH4_HIKAWA_DONE_KEY) === '1' &&
+        localStorage.getItem(OVERWORLD_UNLOCKED_KEY) === '1'
+      );
     } catch {
       return false;
     }
   });
+  const hikawaCompletedRef = useRef(hikawaCompleted);
+  hikawaCompletedRef.current = hikawaCompleted;
+  const overworldUnlockedRef = useRef(overworldUnlocked);
+  overworldUnlockedRef.current = hikawaCompleted && overworldUnlocked;
   const [chapter5Completed, setChapter5Completed] = useState<boolean>(() =>
     loadChapter5Completed()
   );
@@ -1349,8 +1358,8 @@ export default function App() {
         ch4Scene1Completed: ch4Scene1Completed,
         ch4Scene2Completed: ch4Scene2Completed,
         sailorVenusAwakened: sailorVenusAwakened,
-        hikawaCompleted: hikawaCompleted,
-        overworldUnlocked: overworldUnlocked,
+        hikawaCompleted: hikawaCompletedRef.current,
+        overworldUnlocked: hikawaCompletedRef.current && overworldUnlockedRef.current,
         specialistsUnlocked: specialistsUnlocked,
         chapter5Completed: chapter5Completed,
         chapter6Completed: chapter6Completed,
@@ -2636,7 +2645,9 @@ export default function App() {
         return null;
       }
       if (exp.scene === '5c_base') {
-        if (pointInRect(fx, fy, BASE_5C_TRIGGERS.toCrownExit)) return '↓ Voltar ao Salão Crown';
+        if (pointInRect(fx, fy, BASE_5C_TRIGGERS.toCrownExit)) {
+          return baseScannedRef.current ? 'Avançar · Cap. 4 Cena 1' : '↓ Salão Crown';
+        }
         if (pointInRect(fx, fy, BASE_5C_TRIGGERS.terminalZone)) {
           return baseScannedRef.current ? 'Ver Varredura de Portais' : 'Analisar Computadores';
         }
@@ -6325,7 +6336,7 @@ export default function App() {
             speakerName: 'Luna',
             speakerTitle: 'Gata Guardiã',
             portraitMood: 'battle',
-            text: 'Bunny, não temos tempo para jogar fliperama agora! Você já está atrasada para a aula na Escola Juuban — vamos voltar para a Rua das Cerejeiras primeiro!',
+            text: 'O Salão Crown abre depois das aulas na Escola Juuban! Siga pela ponte norte para encontrar Stella e a turma.',
           });
           return;
         }
@@ -6375,19 +6386,18 @@ export default function App() {
         return;
       }
       if (kind === 'base_to_crown') {
+        if (baseScannedRef.current) {
+          synthAudio.playSfx('cutin');
+          setShowCh4Scene1(true);
+          return;
+        }
         startCrownArcSceneRef.current('5b_crown', CROWN_5B_TRIGGERS.fromBaseSpawn);
         return;
       }
       if (kind === 'base_terminal') {
         if (baseScannedRef.current) {
-          synthAudio.playSfx('select');
-          setExplorationDialogue({
-            speakerId: 'tecna_civil',
-            speakerName: 'Tecna (Civil)',
-            speakerTitle: 'Fada da Tecnologia',
-            portraitMood: 'battle',
-            text: 'Os radares continuam acusando micro-portais abrindo e fechando em vários bairros de Tóquio. Eu e a Ami estamos rastreando a frequência para encontrar pistas das outras Sailors e da Sailor V!',
-          });
+          synthAudio.playSfx('cutin');
+          setShowCh4Scene1(true);
           return;
         }
         runBaseScanCutsceneRef.current();
@@ -8778,6 +8788,15 @@ export default function App() {
           ) {
             heldDirsRef.current.clear();
             walkGoalRef.current = null;
+            if (!canEnterCrownArcade({ rooftopCompleted: ch3PostRooftopActiveRef.current })) {
+              crownTransitionCooldownUntilRef.current = now + 1800;
+              juubanLoopCallbacksRef.current.showExplorationToast(
+                'Luna: Primeiro vamos para a Escola Juuban pela ponte ao norte!',
+                2400
+              );
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
             startCrownArcSceneRef.current('5a_centro', CENTRO_5A_TRIGGERS.fromTokyoSpawn);
             rafId = requestAnimationFrame(tick);
             return;
@@ -8818,7 +8837,7 @@ export default function App() {
           if (now >= noReturnCooldownUntilRef.current) {
             noReturnCooldownUntilRef.current = now + 2200;
             juubanLoopCallbacksRef.current.showExplorationToast(
-              'Luna: Já estamos no portão da escola! Não dá mais para voltar.',
+              'Luna: A porta da Escola Juuban está logo à frente! Vamos entrar.',
               2400
             );
           }
@@ -9089,6 +9108,11 @@ export default function App() {
             if (pointInRect(resolved.x, resolved.y, BASE_5C_TRIGGERS.toCrownExit)) {
               walkGoalRef.current = null;
               heldDirsRef.current.clear();
+              if (baseScannedRef.current) {
+                setShowCh4Scene1(true);
+                rafId = requestAnimationFrame(tick);
+                return;
+              }
               startCrownArcSceneRef.current('5b_crown', CROWN_5B_TRIGGERS.fromBaseSpawn);
               rafId = requestAnimationFrame(tick);
               return;
@@ -11115,18 +11139,19 @@ export default function App() {
         return;
       }
       setExplorationDialogue(null);
-      updateExploration({ stage: 'free_roam', baseScanned: true });
-      showExplorationToast('Varredura concluída! Tecna e Ami seguem analisando os dados.', 3400);
+      updateExploration({ stage: 'free_roam', baseScanned: true, nearbyPrompt: null });
       saveUnifiedExplorationState(
         '5c_base',
         unitToFootPx(bunnyPosRef.current.x, bunnyPosRef.current.y),
         'up',
         { baseScanned: true }
       );
+      synthAudio.playSfx('cutin');
+      setShowCh4Scene1(true);
     };
 
     void run();
-  }, [saveUnifiedExplorationState, showExplorationToast, updateExploration]);
+  }, [saveUnifiedExplorationState, updateExploration]);
   runBaseScanCutsceneRef.current = runBaseScanCutscene;
 
   const runCourtyardBentoCutscene = useCallback(() => {
@@ -11824,10 +11849,12 @@ export default function App() {
       savedGame.exploration
     );
 
-    if (savedGame.overworldUnlocked) {
+    if (savedGame.hikawaCompleted && savedGame.overworldUnlocked) {
       if (savedGame.overworldMapId) {
         setOverworldMapId(savedGame.overworldMapId as OverworldMapId);
       }
+      hikawaCompletedRef.current = true;
+      overworldUnlockedRef.current = true;
       setOverworldUnlocked(true);
       setHikawaCompleted(true);
       setScreenState('playing');
@@ -14359,9 +14386,16 @@ export default function App() {
             alreadyCompleted={hikawaCompleted || Boolean(savedGame?.hikawaCompleted)}
             onToggleAudio={handleToggleAudio}
             onComplete={() => {
+              hikawaCompletedRef.current = true;
+              overworldUnlockedRef.current = true;
               setHikawaCompleted(true);
               setOverworldUnlocked(true);
               try {
+                // Inicializa/persiste o balanceamento oficial Nível 5 para todas as heroínas ao liberar o Overworld
+                const existingOwProgress = localStorage.getItem(OVERWORLD_PROGRESS_STORAGE_KEY);
+                if (!existingOwProgress) {
+                  saveOverworldProgress(loadOverworldProgress());
+                }
                 localStorage.setItem(CH4_HIKAWA_DONE_KEY, '1');
                 localStorage.setItem(OVERWORLD_UNLOCKED_KEY, '1');
                 const raw = localStorage.getItem(SAVE_STORAGE_KEY);
@@ -14391,6 +14425,21 @@ export default function App() {
               setShowGallery(true);
             }}
             onOpenOverworldHook={() => {
+              // Apenas libera o Overworld após concluir a batalha e união das 10 heroínas no Templo Hikawa
+              const unlockedNow =
+                hikawaCompletedRef.current ||
+                (() => {
+                  try {
+                    return localStorage.getItem(CH4_HIKAWA_DONE_KEY) === '1';
+                  } catch {
+                    return false;
+                  }
+                })();
+              if (!unlockedNow) return;
+              hikawaCompletedRef.current = true;
+              overworldUnlockedRef.current = true;
+              setHikawaCompleted(true);
+              setOverworldUnlocked(true);
               synthAudio.unlock();
               synthAudio.playSfx('victory');
               setShowHikawaTemple(false);
@@ -14417,6 +14466,7 @@ export default function App() {
                 if (parsed) {
                   const updated: SavedGameState = {
                     ...parsed,
+                    hikawaCompleted: true,
                     overworldUnlocked: true,
                     chapter5Completed: true,
                   };
@@ -14436,6 +14486,7 @@ export default function App() {
                 if (parsed) {
                   const updated: SavedGameState = {
                     ...parsed,
+                    hikawaCompleted: true,
                     overworldUnlocked: true,
                     chapter5Completed: true,
                     chapter6Completed: true,
@@ -14456,6 +14507,7 @@ export default function App() {
                 if (parsed) {
                   const updated: SavedGameState = {
                     ...parsed,
+                    hikawaCompleted: true,
                     overworldUnlocked: true,
                     chapter5Completed: true,
                     chapter6Completed: true,
@@ -14485,6 +14537,7 @@ export default function App() {
                 if (parsed) {
                   const updated: SavedGameState = {
                     ...parsed,
+                    hikawaCompleted: true,
                     overworldUnlocked: true,
                     overworldMapId: snap.mapId,
                     specialistsUnlocked: snap.specialistsUnlocked,
@@ -15292,7 +15345,8 @@ export default function App() {
           !showOverworld &&
           !showCh4Scene2 &&
           screenState === 'title' &&
-          (overworldUnlocked || hikawaCompleted || Boolean(savedGame?.overworldUnlocked)) && (
+          ((hikawaCompleted && overworldUnlocked) ||
+            Boolean(savedGame?.hikawaCompleted && savedGame?.overworldUnlocked)) && (
             <button
               type="button"
               onClick={() => {
@@ -15303,28 +15357,6 @@ export default function App() {
               className="fixed bottom-4 right-4 z-[60] flex items-center gap-2 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-xs sm:text-sm px-4 py-2.5 rounded-xl border-2 border-white/70 shadow-2xl cursor-pointer transition"
             >
               Explorar Mapa (Overworld) ▸
-            </button>
-          )}
-
-        {!showCh4Scene1 &&
-          !showCrownBasement &&
-          !showHikawaTemple &&
-          !showOverworld &&
-          !showCh4Scene2 &&
-          screenState !== 'title' &&
-          explorationState.active &&
-          explorationState.scene === '5c_base' &&
-          explorationState.baseScanned && (
-            <button
-              type="button"
-              onClick={() => {
-                synthAudio.unlock();
-                synthAudio.playSfx('select');
-                setShowCh4Scene1(true);
-              }}
-              className="fixed bottom-4 right-4 z-[60] flex items-center gap-2 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-xs sm:text-sm px-4 py-2.5 rounded-xl border-2 border-white/70 shadow-2xl cursor-pointer transition"
-            >
-              Continuar · Cap. 4 Cena 1 ▸
             </button>
           )}
 
@@ -15366,8 +15398,10 @@ export default function App() {
               Boolean(savedGame?.sailorVenusAwakened) ||
               Boolean(savedGame?.ch4Scene2Completed),
             hikawaCompleted: hikawaCompleted || Boolean(savedGame?.hikawaCompleted),
-            overworldUnlocked:
-              overworldUnlocked || hikawaCompleted || Boolean(savedGame?.overworldUnlocked),
+            overworldUnlocked: Boolean(
+              (hikawaCompleted && overworldUnlocked) ||
+                (savedGame?.hikawaCompleted && savedGame?.overworldUnlocked)
+            ),
             specialistsUnlocked:
               specialistsUnlocked || Boolean(savedGame?.specialistsUnlocked),
             chapter5Completed:
@@ -15449,6 +15483,8 @@ export default function App() {
               setCh4Scene2Completed(false);
               setSailorVenusAwakened(false);
               setCrownBasementCompleted(false);
+              hikawaCompletedRef.current = false;
+              overworldUnlockedRef.current = false;
               setHikawaCompleted(false);
               setOverworldUnlocked(false);
               setSpecialistsUnlocked(false);

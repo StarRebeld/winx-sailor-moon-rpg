@@ -23,7 +23,7 @@ import {
   getProcessedEffectAssets,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
-import { CH4_OPTIONAL_VFX_AVAILABLE, CH4_SCENE1_ASSETS, CH4_SCENE2_ASSETS, PROJECTILE_ASSETS } from '../config/assetRegistry';
+import { CH4_OPTIONAL_VFX_AVAILABLE, CH4_SCENE1_ASSETS, PROJECTILE_ASSETS } from '../config/assetRegistry';
 import {
   clearCh4BattleSnapshot,
   cloneInventory,
@@ -43,6 +43,7 @@ import {
   CH4_SCENE1_SUBTITLE,
   CH4_SCENE1_TITLE,
   CH4_VFX_SEQUENCES,
+  resolveCh4Scene1UnitSheetKey,
   TELHADO_NOTURNO_CH4_MAP,
   type Ch4DialogueLine,
   type Ch4VfxSheetKey,
@@ -59,7 +60,11 @@ import {
   getDifficultyDamageMultiplier,
   recordEnemyTargetFocus,
 } from '../game/enemyAi';
-import type { DetailedTransformHeroId } from '../game/crownBasement';
+import {
+  extractBattleTransformQueue,
+  filterTransformQueueBySetting,
+  type UniversalTransformHeroId,
+} from '../game/crownBasement';
 import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
 import { drawUnitDepthShadow } from '../canvas/hd25dLighting';
 import {
@@ -548,7 +553,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   const [dialogueIndex, setDialogueIndex] = useState(0);
   const [purpleFlash, setPurpleFlash] = useState(0);
   const [goldFlash, setGoldFlash] = useState(0);
-  const [transformQueue, setTransformQueue] = useState<DetailedTransformHeroId[] | null>(null);
+  const [transformQueue, setTransformQueue] = useState<UniversalTransformHeroId[] | null>(null);
 
   const sceneAnimRef = useRef(makeFreshSceneAnim());
 
@@ -692,8 +697,8 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   useEffect(() => {
     const triggerLoads = () => {
       getProcessedCh4GridFrames(
-        venusAwakened ? 'ch4_sailor_venus_battle' : 'ch4_sailor_v_battle',
-        venusAwakened ? CH4_SCENE2_ASSETS.sailorVenusBattleUrl : CH4_SCENE1_ASSETS.sailorVBattleUrl,
+        'ch4_sailor_v_battle',
+        CH4_SCENE1_ASSETS.sailorVBattleUrl,
         3,
         3
       );
@@ -757,8 +762,8 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   useEffect(() => {
     ch4SheetsRef.current = {
       sailorVBattle: getProcessedCh4GridFrames(
-        venusAwakened ? 'ch4_sailor_venus_battle' : 'ch4_sailor_v_battle',
-        venusAwakened ? CH4_SCENE2_ASSETS.sailorVenusBattleUrl : CH4_SCENE1_ASSETS.sailorVBattleUrl,
+        'ch4_sailor_v_battle',
+        CH4_SCENE1_ASSETS.sailorVBattleUrl,
         3,
         3
       ),
@@ -953,7 +958,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   );
 
   const startBattleFresh = useCallback(
-    (rollbackInventory = false) => {
+    (rollbackInventory = false, deferBanner = false) => {
       if (rollbackInventory) {
         onRestoreInventory(cloneInventory(battleStartInventoryRef.current));
       } else {
@@ -990,7 +995,9 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         showDangerZone: false,
         enemySpeed,
       });
-      showBanner('TURNO 1 — FASE DAS GUARDIÃS', 1800);
+      if (!deferBanner) {
+        showBanner('TURNO 1 — FASE DAS GUARDIÃS', 1800);
+      }
     },
     [enemySpeed, onRestoreInventory, showBanner]
   );
@@ -1050,8 +1057,12 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       setDialogueQueue([]);
       setDialogueIndex(0);
       setDialogueFastForward(false);
-      startBattleFresh(false);
-      setTransformQueue(venusAwakened ? ['sailor_venus', 'bloom_winx', 'flora_winx'] : ['bloom_winx', 'flora_winx']);
+      startBattleFresh(false, true);
+      const q = filterTransformQueueBySetting(
+        extractBattleTransformQueue(buildCh4Scene1Units(venusAwakened)),
+        loadSavedSettings().battleTransforms ?? 'always'
+      );
+      setTransformQueue(q.length > 0 ? q : null);
       return;
     }
     if (stage === 'act5_rescue') {
@@ -1806,6 +1817,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     }
     if (
       stage !== 'battle' ||
+      transformQueue ||
       busyAction ||
       defeatOverlay ||
       showInventoryModal ||
@@ -2325,18 +2337,21 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
             const ringRy = Math.max(6.5, Math.min(localCell.height * 0.22, 13.5));
             const ringPulse = 0.5 + 0.5 * Math.sin(ts * 0.006);
 
+            const sheetKey = resolveCh4Scene1UnitSheetKey(u.templateId);
             const sheet =
-              u.templateId === 'sailor_v'
+              sheetKey === 'sailor_v'
                 ? sailorVBattle
-                : u.templateId === 'bloom_winx'
+                : sheetKey === 'bloom_winx'
                 ? bloomWinx
-                : u.templateId === 'flora_winx'
+                : sheetKey === 'flora_winx'
                 ? floraWinx
-                : u.templateId === 'morga'
+                : sheetKey === 'morga'
                 ? morgaBattle
-                : u.templateId === 'knut'
+                : sheetKey === 'knut'
                 ? knutBattle
-                : specterBattle;
+                : sheetKey === 'dark_specter'
+                ? specterBattle
+                : null;
 
             let frameIdx = 0;
             const ov = unitPoseOverrideRef.current.get(u.id);
@@ -3018,12 +3033,12 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
                   if (stage === 'act1_watch' || stage === 'act2_portal' || stage === 'act3_possession') {
                     setDialogueQueue([]);
                     setDialogueIndex(0);
-                    startBattleFresh(false);
-                    setTransformQueue(
-                      venusAwakened
-                        ? ['sailor_venus', 'bloom_winx', 'flora_winx']
-                        : ['bloom_winx', 'flora_winx']
+                    startBattleFresh(false, true);
+                    const q = filterTransformQueueBySetting(
+                      extractBattleTransformQueue(buildCh4Scene1Units(venusAwakened)),
+                      loadSavedSettings().battleTransforms ?? 'always'
                     );
+                    setTransformQueue(q.length > 0 ? q : null);
                   } else {
                     advanceDialogue();
                   }
@@ -3167,7 +3182,10 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         {transformQueue && (
           <Ch4TransformSequenceOverlay
             queue={transformQueue}
-            onComplete={() => setTransformQueue(null)}
+            onComplete={() => {
+              setTransformQueue(null);
+              showBanner('TURNO 1 — FASE DAS GUARDIÃS', 1800);
+            }}
           />
         )}
       </div>

@@ -2464,7 +2464,8 @@ export function findNearestWalkable25D(
 
 /**
  * Axis-separated 2.5D polygon movement with <=4px sub-step sweep, automatic
- * nearest-open-floor unstick recovery, and binary-search flush stop.
+ * nearest-open-floor unstick recovery, binary-search flush stop, and smooth
+ * tangential sliding along diagonal polygon walls (e.g., Secret Base, House, School).
  */
 export function resolveAxisSeparatedMove25D(
   footX: number,
@@ -2491,9 +2492,50 @@ export function resolveAxisSeparatedMove25D(
   const stepY = resolveAxis25D(startY, dy, (testY) =>
     isFootBlocked25D(stepX.value, testY, hitbox, scene, solidNpcBoxes)
   );
+
+  let finalX = stepX.value;
+  let finalY = stepY.value;
+
+  // Smooth diagonal wall-sliding when pushing straight into an angled polygon edge
+  const reqLen = Math.hypot(dx, dy);
+  const movedLen = Math.hypot(finalX - startX, finalY - startY);
+  if ((stepX.blocked || stepY.blocked) && reqLen > 0.25 && movedLen < reqLen * 0.45) {
+    const baseAngle = Math.atan2(dy, dx);
+    const probeOffsets = [0.32, -0.32, 0.62, -0.62, 0.92, -0.92, 1.18, -1.18, 1.36, -1.36];
+    let bestX = finalX;
+    let bestY = finalY;
+    let bestScore = movedLen * 0.9;
+    const remLen = reqLen;
+
+    for (let i = 0; i < probeOffsets.length; i++) {
+      const ang = baseAngle + probeOffsets[i];
+      const candDx = Math.cos(ang) * remLen;
+      const candDy = Math.sin(ang) * remLen;
+      const tx = startX + candDx;
+      const ty = startY + candDy;
+      if (!isFootBlocked25D(tx, ty, hitbox, scene, solidNpcBoxes)) {
+        // Favor forward progress along the intended direction while keeping smooth speed
+        const forward = (candDx * dx + candDy * dy) / reqLen;
+        if (forward > 0.05) {
+          const score = forward + remLen * 0.25;
+          if (score > bestScore) {
+            bestScore = score;
+            bestX = tx;
+            bestY = ty;
+          }
+        }
+      }
+    }
+
+    if (bestX !== finalX || bestY !== finalY) {
+      finalX = bestX;
+      finalY = bestY;
+    }
+  }
+
   return {
-    x: stepX.value,
-    y: stepY.value,
+    x: finalX,
+    y: finalY,
     blockedX: stepX.blocked,
     blockedY: stepY.blocked,
   };
