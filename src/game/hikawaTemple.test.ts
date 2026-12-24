@@ -40,9 +40,9 @@ test('Hikawa Temple green-screen sprite sheets exist on disk and match asset reg
   }
   assert.equal(HIKAWA_TEMPLE_ASSETS.bgUrl, './assets/aistudio/image_7a722b04.png');
   assert.equal(HIKAWA_GRID_BOUNDS.offsetX, 240);
-  assert.equal(HIKAWA_GRID_BOUNDS.offsetY, 297);
+  assert.equal(HIKAWA_GRID_BOUNDS.offsetY, 306);
   assert.equal(HIKAWA_GRID_BOUNDS.offsetX + HIKAWA_GRID_COLS * HIKAWA_GRID_BOUNDS.tileW, 1040);
-  assert.equal(HIKAWA_GRID_BOUNDS.offsetY + HIKAWA_GRID_ROWS * HIKAWA_GRID_BOUNDS.tileH, 576);
+  assert.equal(HIKAWA_GRID_BOUNDS.offsetY + HIKAWA_GRID_ROWS * HIKAWA_GRID_BOUNDS.tileH, 570);
 
   for (const id of [
     'rei_civil',

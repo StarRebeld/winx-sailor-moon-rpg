@@ -395,10 +395,11 @@ export const Ch4TransformSequenceOverlay: React.FC<Ch4TransformSequenceOverlayPr
               onComplete();
             }
           }}
-          className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B0F26]/92 hover:bg-[#171E47] border border-amber-300/60 text-amber-100 text-xs font-bold cursor-pointer shadow-lg"
+          aria-label="Avançar ou pular cena"
+          className="pointer-events-auto min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B0F26]/92 hover:bg-amber-400/20 border border-amber-300/60 text-amber-100 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-lg touch-manipulation"
         >
           <FastForward className="w-3.5 h-3.5 text-amber-300" />
-          Pular
+          Avançar &gt;&gt;
         </button>
       </div>
 

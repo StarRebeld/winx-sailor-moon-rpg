@@ -33,6 +33,7 @@ export const ArtifactSlotPicker: React.FC<ArtifactSlotPickerProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       className={
         compact
@@ -73,9 +74,9 @@ export const ArtifactSlotPicker: React.FC<ArtifactSlotPickerProps> = ({
           synthAudio.playSfx('select');
           onChange(heroId, nextId);
         }}
-        className={`flex-1 min-w-0 rounded-lg bg-[#070B1E] border text-slate-100 font-semibold cursor-pointer focus:outline-none focus:border-amber-300 ${
+        className={`flex-1 min-w-0 rounded-lg bg-[#070B1E] border text-slate-100 font-semibold cursor-pointer touch-manipulation focus:outline-none focus:border-amber-300 ${
           currentDef ? currentDef.borderColor : 'border-slate-600/70'
-        } ${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs sm:text-[13px]'}`}
+        } ${compact ? 'min-h-[30px] px-1.5 py-0.5 text-[10.5px]' : 'min-h-[36px] px-2.5 py-1.5 text-xs sm:text-[13px]'}`}
       >
         <option value="">{compact ? 'Acessório: Nenhum' : 'Nenhum acessório equipado'}</option>
         {ownedList.map((art) => {

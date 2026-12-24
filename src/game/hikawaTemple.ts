@@ -17,9 +17,9 @@ export const HIKAWA_GRID_ROWS = 6;
  */
 export const HIKAWA_GRID_BOUNDS = {
   offsetX: 240,
-  offsetY: 297,
+  offsetY: 306,
   tileW: 80,
-  tileH: 46.5,
+  tileH: 44,
 } as const;
 
 export type HikawaAct = 1 | 2 | 3 | 4;
@@ -690,8 +690,8 @@ export function createHikawaBattleUnits(): Unit[] {
     hasMoved: false,
     hasActed: false,
   };
-  const mars = createSailorMarsUnit(1, 2);
-  const musa = createMusaWinxUnit(1, 4);
+  const mars = createSailorMarsUnit(0, 1);
+  const musa = createMusaWinxUnit(1, 5);
 
   const jadeite = createJadeiteBossUnit(8, 1);
   const minotauro = createMinotauroBossUnit(7, 4);

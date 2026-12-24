@@ -40,7 +40,13 @@ import {
   type Ch4VfxSheetKey,
 } from '../game/ch4Scene1';
 import { loadSavedSettings } from '../game/appHelpers';
+import {
+  getDefeatDissolveAlpha,
+  isUnitVisibleDuringBattle,
+  trackDefeatedUnits,
+} from '../game/defeatDissolve';
 import { applyItemToUnit, formatActualHealText } from '../game/economy';
+import { isAllyInBattleItemRange } from '../game/itemScope';
 import {
   getDifficultyDamageMultiplier,
   recordEnemyTargetFocus,
@@ -154,11 +160,13 @@ const STARS = Array.from({ length: 68 }, (_, i) => ({
 }));
 
 const MAP = TELHADO_NOTURNO_CH4_MAP;
-const TILE_SIZE = 80;
-const GRID_W = MAP.cols * TILE_SIZE;
-const GRID_H = MAP.rows * TILE_SIZE;
+const TILE_W = 78;
+const TILE_H = 56;
+const TILE_SIZE = TILE_W;
+const GRID_W = MAP.cols * TILE_W;
+const GRID_H = MAP.rows * TILE_H;
 const GRID_OX = Math.round((LOGICAL_W - GRID_W) / 2);
-const GRID_OY = 148;
+const GRID_OY = 258;
 
 const CH4_VFX_SHEET_URLS: Record<Ch4VfxSheetKey, string> = {
   sailor_v_vfx: CH4_SCENE1_ASSETS.sailorVVfxUrl,
@@ -179,14 +187,14 @@ const CH4_VFX_PROCESS_OPTS = {
 
 function tileToWorld(gx: number, gy: number): { x: number; y: number } {
   return {
-    x: GRID_OX + gx * TILE_SIZE + TILE_SIZE / 2,
-    y: GRID_OY + gy * TILE_SIZE + TILE_SIZE / 2,
+    x: GRID_OX + gx * TILE_W + TILE_W / 2,
+    y: GRID_OY + gy * TILE_H + TILE_H / 2,
   };
 }
 
 function worldToTile(wx: number, wy: number): GridPoint | null {
-  const gx = Math.floor((wx - GRID_OX) / TILE_SIZE);
-  const gy = Math.floor((wy - GRID_OY) / TILE_SIZE);
+  const gx = Math.floor((wx - GRID_OX) / TILE_W);
+  const gy = Math.floor((wy - GRID_OY) / TILE_H);
   if (gx < 0 || gy < 0 || gx >= MAP.cols || gy >= MAP.rows) return null;
   return { x: gx, y: gy };
 }
@@ -508,7 +516,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
-  const [, setAssetTick] = useState(0);
+  const [assetTick, setAssetTick] = useState(0);
 
   // Restore mid-battle autosave once on mount (if present & valid)
   const initialSaveRef = useRef<ReturnType<typeof loadCh4BattleSnapshot> | undefined>(undefined);
@@ -577,6 +585,41 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   const shakeRef = useRef(0);
   const enemyTurnRunningRef = useRef(false);
   const unitPoseOverrideRef = useRef<Map<string, { pose: number; until: number }>>(new Map());
+  const defeatStartedAtRef = useRef<Map<string, number>>(new Map());
+  const ch4SheetsRef = useRef<{
+    sailorVBattle: HTMLCanvasElement[] | null;
+    sailorVExplore: HTMLCanvasElement[] | null;
+    artemisFrames: HTMLCanvasElement[] | null;
+    mayumiFrames: HTMLCanvasElement[] | null;
+    bloomWinx: HTMLCanvasElement[] | null;
+    floraWinx: HTMLCanvasElement[] | null;
+    morgaBattle: HTMLCanvasElement[] | null;
+    knutBattle: HTMLCanvasElement[] | null;
+    specterBattle: HTMLCanvasElement[] | null;
+    villainsExplore: HTMLCanvasElement[] | null;
+    tuxedoCutscene: HTMLCanvasElement[] | null;
+    tecnaCutscene: HTMLCanvasElement[] | null;
+    ch4VfxSheets: Record<Ch4VfxSheetKey, HTMLCanvasElement[] | null>;
+  }>({
+    sailorVBattle: null,
+    sailorVExplore: null,
+    artemisFrames: null,
+    mayumiFrames: null,
+    bloomWinx: null,
+    floraWinx: null,
+    morgaBattle: null,
+    knutBattle: null,
+    specterBattle: null,
+    villainsExplore: null,
+    tuxedoCutscene: null,
+    tecnaCutscene: null,
+    ch4VfxSheets: {
+      sailor_v_vfx: null,
+      bloom_winx_vfx: null,
+      flora_winx_vfx: null,
+      villains_ch4_vfx: null,
+    },
+  });
   const completionReportedRef = useRef(false);
   const alreadyCompletedRef = useRef(alreadyCompleted);
   alreadyCompletedRef.current = alreadyCompleted;
@@ -690,7 +733,48 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     };
     triggerLoads();
     return subscribeProcessedAssets(() => setAssetTick((t) => t + 1));
-  }, []);
+  }, [venusAwakened]);
+
+  // Cache all processed sprite sheets outside the 60 FPS requestAnimationFrame loop
+  useEffect(() => {
+    ch4SheetsRef.current = {
+      sailorVBattle: getProcessedCh4GridFrames(
+        venusAwakened ? 'ch4_sailor_venus_battle' : 'ch4_sailor_v_battle',
+        venusAwakened ? CH4_SCENE2_ASSETS.sailorVenusBattleUrl : CH4_SCENE1_ASSETS.sailorVBattleUrl,
+        3,
+        3
+      ),
+      sailorVExplore: getProcessedCh4GridFrames('ch4_sailor_v_explore', CH4_SCENE1_ASSETS.sailorVExploreUrl, 3, 3),
+      artemisFrames: getProcessedCh4GridFrames('ch4_artemis_explore', CH4_SCENE1_ASSETS.artemisExploreUrl, 2, 2, {
+        preserveWhiteInterior: true,
+      }),
+      mayumiFrames: getProcessedCh4GridFrames('ch4_mayumi_possession', CH4_SCENE1_ASSETS.mayumiOsakaPossessionUrl, 2, 2, {
+        preserveWhiteInterior: true,
+      }),
+      bloomWinx: getProcessedCh4GridFrames('ch4_bloom_winx', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3),
+      floraWinx: getProcessedCh4GridFrames('ch4_flora_winx', CH4_SCENE1_ASSETS.floraWinxBattleUrl, 3, 3),
+      morgaBattle: getProcessedCh4GridFrames('ch4_morga_battle', CH4_SCENE1_ASSETS.morgaBattleUrl, 3, 3),
+      knutBattle: getProcessedCh4GridFrames('ch4_knut_battle', CH4_SCENE1_ASSETS.knutBattleUrl, 3, 3),
+      specterBattle: getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2),
+      villainsExplore: getProcessedCh4GridFrames('ch4_villains_explore', CH4_SCENE1_ASSETS.villainsExploreUrl, 2, 2),
+      tuxedoCutscene: getProcessedCutscene2x2Frames('ch4_tuxedo_cutscene', CH4_SCENE1_ASSETS.tuxedoMaskCutsceneUrl),
+      tecnaCutscene: getProcessedCutscene2x2Frames('ch4_tecna_cutscene', CH4_SCENE1_ASSETS.tecnaWinxCutsceneUrl),
+      ch4VfxSheets: {
+        sailor_v_vfx: CH4_OPTIONAL_VFX_AVAILABLE.sailor_v_vfx
+          ? getProcessedCh4GridFrames('sailor_v_vfx', CH4_VFX_SHEET_URLS.sailor_v_vfx, 2, 3, CH4_VFX_PROCESS_OPTS)
+          : null,
+        bloom_winx_vfx: CH4_OPTIONAL_VFX_AVAILABLE.bloom_winx_vfx
+          ? getProcessedCh4GridFrames('bloom_winx_vfx', CH4_VFX_SHEET_URLS.bloom_winx_vfx, 2, 3, CH4_VFX_PROCESS_OPTS)
+          : null,
+        flora_winx_vfx: CH4_OPTIONAL_VFX_AVAILABLE.flora_winx_vfx
+          ? getProcessedCh4GridFrames('flora_winx_vfx', CH4_VFX_SHEET_URLS.flora_winx_vfx, 2, 3, CH4_VFX_PROCESS_OPTS)
+          : null,
+        villains_ch4_vfx: CH4_OPTIONAL_VFX_AVAILABLE.villains_ch4_vfx
+          ? getProcessedCh4GridFrames('villains_ch4_vfx', CH4_VFX_SHEET_URLS.villains_ch4_vfx, 2, 3, CH4_VFX_PROCESS_OPTS)
+          : null,
+      },
+    };
+  }, [assetTick, venusAwakened]);
 
   const currentDialogue =
     dialogueIndex < dialogueQueue.length ? dialogueQueue[dialogueIndex] : null;
@@ -1418,6 +1502,10 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       const item = inventory.find((it) => it.id === itemId && it.quantity > 0);
       const target = unitsRef.current.find((u) => u.id === allyId && u.hp > 0);
       if (!item || !target || !selectedUnit || selectedUnit.hasActed) return;
+      if (!isAllyInBattleItemRange(selectedUnit, target)) {
+        showBanner('Use na própria unidade ou aliada adjacente!', 1600);
+        return;
+      }
       synthAudio.playSfx('heal');
       const result = applyItemToUnit(target, item);
       const nextUnits = unitsRef.current.map((u) => {
@@ -1885,117 +1973,22 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         ctx.fill();
         ctx.restore();
 
-        // Fetch processed sprite sheets
-        const sailorVBattle = getProcessedCh4GridFrames(
-          venusAwakened ? 'ch4_sailor_venus_battle' : 'ch4_sailor_v_battle',
-          venusAwakened ? CH4_SCENE2_ASSETS.sailorVenusBattleUrl : CH4_SCENE1_ASSETS.sailorVBattleUrl,
-          3,
-          3
-        );
-        const sailorVExplore = getProcessedCh4GridFrames(
-          'ch4_sailor_v_explore',
-          CH4_SCENE1_ASSETS.sailorVExploreUrl,
-          3,
-          3
-        );
-        const artemisFrames = getProcessedCh4GridFrames(
-          'ch4_artemis_explore',
-          CH4_SCENE1_ASSETS.artemisExploreUrl,
-          2,
-          2,
-          { preserveWhiteInterior: true }
-        );
-        const mayumiFrames = getProcessedCh4GridFrames(
-          'ch4_mayumi_possession',
-          CH4_SCENE1_ASSETS.mayumiOsakaPossessionUrl,
-          2,
-          2,
-          { preserveWhiteInterior: true }
-        );
-        const bloomWinx = getProcessedCh4GridFrames(
-          'ch4_bloom_winx',
-          CH4_SCENE1_ASSETS.bloomWinxBattleUrl,
-          3,
-          3
-        );
-        const floraWinx = getProcessedCh4GridFrames(
-          'ch4_flora_winx',
-          CH4_SCENE1_ASSETS.floraWinxBattleUrl,
-          3,
-          3
-        );
-        const morgaBattle = getProcessedCh4GridFrames(
-          'ch4_morga_battle',
-          CH4_SCENE1_ASSETS.morgaBattleUrl,
-          3,
-          3
-        );
-        const knutBattle = getProcessedCh4GridFrames(
-          'ch4_knut_battle',
-          CH4_SCENE1_ASSETS.knutBattleUrl,
-          3,
-          3
-        );
-        const specterBattle = getProcessedCh4GridFrames(
-          'ch4_dark_specter',
-          CH4_SCENE1_ASSETS.darkSpecterBattleUrl,
-          2,
-          2
-        );
-        const villainsExplore = getProcessedCh4GridFrames(
-          'ch4_villains_explore',
-          CH4_SCENE1_ASSETS.villainsExploreUrl,
-          2,
-          2
-        );
-        const tuxedoCutscene = getProcessedCutscene2x2Frames(
-          'ch4_tuxedo_cutscene',
-          CH4_SCENE1_ASSETS.tuxedoMaskCutsceneUrl
-        );
-        const tecnaCutscene = getProcessedCutscene2x2Frames(
-          'ch4_tecna_cutscene',
-          CH4_SCENE1_ASSETS.tecnaWinxCutsceneUrl
-        );
-
-        // 3×2 VFX sheets with white (#FFFFFF) chroma-key transparency
-        const ch4VfxSheets: Record<Ch4VfxSheetKey, HTMLCanvasElement[] | null> = {
-          sailor_v_vfx: CH4_OPTIONAL_VFX_AVAILABLE.sailor_v_vfx
-            ? getProcessedCh4GridFrames(
-                'sailor_v_vfx',
-                CH4_VFX_SHEET_URLS.sailor_v_vfx,
-                2,
-                3,
-                CH4_VFX_PROCESS_OPTS
-              )
-            : null,
-          bloom_winx_vfx: CH4_OPTIONAL_VFX_AVAILABLE.bloom_winx_vfx
-            ? getProcessedCh4GridFrames(
-                'bloom_winx_vfx',
-                CH4_VFX_SHEET_URLS.bloom_winx_vfx,
-                2,
-                3,
-                CH4_VFX_PROCESS_OPTS
-              )
-            : null,
-          flora_winx_vfx: CH4_OPTIONAL_VFX_AVAILABLE.flora_winx_vfx
-            ? getProcessedCh4GridFrames(
-                'flora_winx_vfx',
-                CH4_VFX_SHEET_URLS.flora_winx_vfx,
-                2,
-                3,
-                CH4_VFX_PROCESS_OPTS
-              )
-            : null,
-          villains_ch4_vfx: CH4_OPTIONAL_VFX_AVAILABLE.villains_ch4_vfx
-            ? getProcessedCh4GridFrames(
-                'villains_ch4_vfx',
-                CH4_VFX_SHEET_URLS.villains_ch4_vfx,
-                2,
-                3,
-                CH4_VFX_PROCESS_OPTS
-              )
-            : null,
-        };
+        // Read pre-cached processed sprite sheets (zero lookup/allocation overhead inside rAF)
+        const {
+          sailorVBattle,
+          sailorVExplore,
+          artemisFrames,
+          mayumiFrames,
+          bloomWinx,
+          floraWinx,
+          morgaBattle,
+          knutBattle,
+          specterBattle,
+          villainsExplore,
+          tuxedoCutscene,
+          tecnaCutscene,
+          ch4VfxSheets,
+        } = ch4SheetsRef.current;
 
         // ====== ACTS 1, 2 & 3 (AUTOMATIC CINEMATIC INTRO) ======
         if (stage === 'act1_watch' || stage === 'act2_portal' || stage === 'act3_possession') {
@@ -2168,50 +2161,53 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           for (let gy = 0; gy < MAP.rows; gy++) {
             for (let gx = 0; gx < MAP.cols; gx++) {
               const key = `${gx},${gy}`;
-              const tx = GRID_OX + gx * TILE_SIZE;
-              const ty = GRID_OY + gy * TILE_SIZE;
+              const tx = GRID_OX + gx * TILE_W;
+              const ty = GRID_OY + gy * TILE_H;
               ctx.fillStyle =
-                (gx + gy) % 2 === 0 ? 'rgba(15, 23, 52, 0.42)' : 'rgba(22, 30, 66, 0.46)';
-              ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                (gx + gy) % 2 === 0 ? 'rgba(15, 23, 52, 0.36)' : 'rgba(22, 30, 66, 0.40)';
+              ctx.fillRect(tx, ty, TILE_W, TILE_H);
 
               if (dangerSet.has(key)) {
                 ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
                 ctx.strokeStyle = 'rgba(251, 113, 133, 0.55)';
                 ctx.lineWidth = 1.5;
-                ctx.strokeRect(tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                ctx.strokeRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
               }
               if (reachSet.has(key)) {
                 ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
               }
               if (rangeSet.has(key)) {
                 ctx.fillStyle =
                   selectedSkill?.type === 'heal'
                     ? 'rgba(74, 222, 128, 0.28)'
                     : 'rgba(250, 204, 21, 0.26)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
               }
               if (aoeSet.has(key)) {
                 ctx.fillStyle = 'rgba(249, 115, 22, 0.42)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
               }
               if (hoveredTile && hoveredTile.x === gx && hoveredTile.y === gy) {
                 ctx.strokeStyle = '#FDE047';
                 ctx.lineWidth = 2.5;
-                ctx.strokeRect(tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                ctx.strokeRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
               } else {
-                ctx.strokeStyle = 'rgba(229, 201, 123, 0.18)';
+                ctx.strokeStyle = 'rgba(229, 201, 123, 0.22)';
                 ctx.lineWidth = 1;
-                ctx.strokeRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                ctx.strokeRect(tx, ty, TILE_W, TILE_H);
               }
             }
           }
 
-          const sortedUnits = [...unitsRef.current].sort((a, b) => a.renderY - b.renderY);
-          for (const u of sortedUnits) {
+          trackDefeatedUnits(defeatStartedAtRef.current, unitsRef.current, ts);
+          const visibleUnits = unitsRef.current
+            .filter((u) => isUnitVisibleDuringBattle(u, defeatStartedAtRef.current, ts))
+            .sort((a, b) => a.renderY - b.renderY);
+          for (const u of visibleUnits) {
             const world = tileToWorld(u.renderX, u.renderY);
-            const feetY = world.y + 26;
+            const feetY = world.y + Math.round(TILE_H * 0.42);
             const sheet =
               u.templateId === 'sailor_v'
                 ? sailorVBattle
@@ -2233,7 +2229,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
               frameIdx = u.templateId === 'dark_specter' ? 1 : ov.pose;
             }
             const frame = sheet?.[Math.min(frameIdx, sheet.length - 1)] ?? null;
-            const baseH = u.templateId === 'knut' ? 84 : u.templateId === 'dark_specter' ? 68 : 78;
+            const baseH = u.templateId === 'knut' ? 80 : u.templateId === 'dark_specter' ? 62 : 74;
             const drawH = baseH * TACTICAL_BATTLE_CHARACTER_SCALE;
             const isSelected = u.id === selectedUnitId && u.hp > 0;
 
@@ -2242,15 +2238,21 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
               ctx.strokeStyle = '#FACC15';
               ctx.lineWidth = 3;
               ctx.beginPath();
-              ctx.ellipse(world.x, feetY + 2, 32, 11, 0, 0, Math.PI * 2);
+              ctx.ellipse(world.x, feetY + 2, 30, 10, 0, 0, Math.PI * 2);
               ctx.stroke();
               ctx.restore();
             }
 
+            const drawAlpha =
+              u.hp <= 0
+                ? getDefeatDissolveAlpha(defeatStartedAtRef.current.get(u.id), ts)
+                : u.hasActed && u.faction === 'ally'
+                ? 0.72
+                : 1;
             drawSpriteCentered(ctx, frame, world.x, feetY, drawH, {
               flipX: u.faction === 'enemy' && u.templateId !== 'dark_specter',
-              alpha: u.hp <= 0 ? 0.35 : u.hasActed && u.faction === 'ally' ? 0.72 : 1,
-              bobY: u.hp > 0 ? Math.sin(tSec * 3.1 + u.x) * 2.4 : 0,
+              alpha: drawAlpha,
+              bobY: u.hp > 0 ? Math.sin(tSec * 3.1 + u.x) * 2.2 : 0,
             });
 
             if (u.hp > 0) {
@@ -2774,6 +2776,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           coins={coins}
           inventory={inventory}
           allies={units.filter((u) => u.faction === 'ally')}
+          activeUnit={selectedUnit}
           mode="battle"
           onUseItemOnAlly={handleUseItemOnAlly}
           onClose={() => setShowInventoryModal(false)}

@@ -132,7 +132,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
             <button
               type="button"
               onClick={() => onSaveManual(slotId)}
-              className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs font-black flex items-center justify-center gap-1 border border-amber-200 cursor-pointer"
+              className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs font-black flex items-center justify-center gap-1 border border-amber-200 cursor-pointer touch-manipulation"
             >
               <Upload className="w-3.5 h-3.5" />
               Salvar
@@ -142,7 +142,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
             <button
               type="button"
               onClick={() => onLoadSlot(slotId)}
-              className="px-2.5 py-1.5 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 text-xs font-black flex items-center justify-center gap-1 border border-cyan-300/65 cursor-pointer"
+              className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 text-xs font-black flex items-center justify-center gap-1 border border-cyan-300/65 cursor-pointer touch-manipulation"
             >
               <Download className="w-3.5 h-3.5" />
               Carregar
@@ -153,7 +153,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
               type="button"
               onClick={() => onDeleteSlot(slotId)}
               aria-label={`Apagar ${title}`}
-              className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-800/75 text-rose-200 border border-rose-400/45 flex items-center justify-center cursor-pointer"
+              className="min-h-[34px] min-w-[34px] p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-800/75 text-rose-200 border border-rose-400/45 flex items-center justify-center cursor-pointer touch-manipulation"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -164,15 +164,15 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   };
 
   return (
-    <div className="absolute inset-0 z-40 bg-[#050816]/84 backdrop-blur-sm flex items-center justify-center p-3">
-      <div className="w-full max-w-[660px] max-h-[90vh] flex flex-col rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B] p-4 shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-700/70">
-          <div>
+    <div className="absolute inset-0 z-40 bg-[#050816]/84 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+      <div className="w-full max-w-[660px] max-h-[94vh] flex flex-col rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B] p-3 sm:p-4 shadow-2xl overflow-hidden">
+        <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
+          <div className="min-w-0">
             <div className="text-[10px] font-black uppercase tracking-widest text-cyan-300">
               Progresso da Campanha
             </div>
-            <h3 className="text-base sm:text-lg font-black text-amber-100 flex items-center gap-2">
-              <Save className="w-4 h-4 text-[#FACC15]" />
+            <h3 className="text-sm sm:text-lg font-black text-amber-100 flex items-center gap-2 truncate">
+              <Save className="w-4 h-4 text-[#FACC15] shrink-0" />
               Salvar / Carregar Jogo
             </h3>
           </div>
@@ -180,13 +180,13 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar menu de salvamento"
-            className="w-8 h-8 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-slate-500/50 text-slate-200 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-slate-500/50 text-slate-200 flex items-center justify-center cursor-pointer shrink-0 touch-manipulation"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#10173A]/90 border border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-200 font-bold">
+        <div className="shrink-0 mt-2 px-3 py-1.5 sm:py-2 rounded-xl bg-[#10173A]/90 border border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-200 font-bold">
           <span>
             Atual: <strong className="text-amber-100">{currentMapName}</strong>
           </span>
@@ -199,18 +199,18 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto py-2.5 sm:py-3 space-y-2 sm:space-y-2.5">
           {ALL_SAVE_SLOT_IDS.map((slotId) => renderSlotCard(slotId))}
         </div>
 
-        <div className="pt-2 border-t border-slate-700/70 flex items-center justify-between gap-2">
-          <p className="text-[11px] text-slate-400">
+        <div className="shrink-0 pt-2 border-t border-slate-700/70 flex items-center justify-between gap-2">
+          <p className="text-[10.5px] sm:text-[11px] text-slate-400 truncate">
             Restaura níveis, equipamentos, inventário, moedas, chaves, baús e história.
           </p>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-xs font-bold cursor-pointer shrink-0"
+            className="min-h-[34px] px-4 py-1.5 rounded-xl bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-xs font-bold cursor-pointer shrink-0 touch-manipulation"
           >
             Fechar
           </button>

@@ -53,6 +53,11 @@ import {
   recordEnemyTargetFocus,
   scaleEnemyDamageByDifficulty,
 } from '../game/enemyAi';
+import {
+  getDefeatDissolveAlpha,
+  isUnitVisibleDuringBattle,
+  trackDefeatedUnits,
+} from '../game/defeatDissolve';
 import { computeProjectedTurnOrder } from '../game/tacticalCombat';
 import {
   computeOverworldEnemyDecision,
@@ -600,6 +605,30 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
   const beatStartRef = useRef<number>(performance.now());
   const completionSavedRef = useRef(alreadyCompleted);
   const enemyTurnRunningRef = useRef(false);
+  const defeatStartedAtRef = useRef<Map<string, number>>(new Map());
+  const hikawaSheetsRef = useRef<{
+    hikawaHeroes: HTMLCanvasElement[] | null;
+    hikawaBosses: HTMLCanvasElement[] | null;
+    cb1: HTMLCanvasElement[] | null;
+    cb2: HTMLCanvasElement[] | null;
+    exploreFramesMap: Record<Explore4x4CivilId, HTMLCanvasElement[] | null>;
+    bloomWinxFrames: HTMLCanvasElement[] | null;
+    specterFrames: HTMLCanvasElement[] | null;
+  }>({
+    hikawaHeroes: null,
+    hikawaBosses: null,
+    cb1: null,
+    cb2: null,
+    exploreFramesMap: {
+      minako_civil: null,
+      bloom_civil: null,
+      flora_civil: null,
+      rei_civil: null,
+      musa_civil: null,
+    },
+    bloomWinxFrames: null,
+    specterFrames: null,
+  });
 
   const [stage, setStage] = useState<SceneStage>('intro');
   const [introIdx, setIntroIdx] = useState(0);
@@ -742,6 +771,25 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     synthAudio.setBgmMode('hikawa_temple');
     return unsub;
   }, []);
+
+  // Memoize Hikawa Temple sprite sheets outside the 60 FPS requestAnimationFrame loop
+  useEffect(() => {
+    hikawaSheetsRef.current = {
+      hikawaHeroes: getProcessedGreenScreenGridFrames('hikawa_heroes', HIKAWA_TEMPLE_ASSETS.heroesSheetUrl, 4, 4, true),
+      hikawaBosses: getProcessedGreenScreenGridFrames('hikawa_bosses', HIKAWA_TEMPLE_ASSETS.bossesSheetUrl, 2, 4, true),
+      cb1: getProcessedGreenScreenGridFrames('cb_sheet1', CROWN_BASEMENT_ASSETS.sheet1Url, 4, 4),
+      cb2: getProcessedGreenScreenGridFrames('cb_sheet2', CROWN_BASEMENT_ASSETS.sheet2Url, 4, 4),
+      exploreFramesMap: {
+        minako_civil: getProcessedGreenScreenGridFrames('explore_4x4_minako', EXPLORE_4X4_GREEN_ASSETS.minakoCivilUrl, 4, 4),
+        bloom_civil: getProcessedGreenScreenGridFrames('explore_4x4_bloom', EXPLORE_4X4_GREEN_ASSETS.bloomCivilUrl, 4, 4),
+        flora_civil: getProcessedGreenScreenGridFrames('explore_4x4_flora', EXPLORE_4X4_GREEN_ASSETS.floraCivilUrl, 4, 4),
+        rei_civil: getProcessedGreenScreenGridFrames('explore_4x4_rei', EXPLORE_4X4_GREEN_ASSETS.reiCivilUrl, 4, 4),
+        musa_civil: getProcessedGreenScreenGridFrames('explore_4x4_musa', EXPLORE_4X4_GREEN_ASSETS.musaCivilUrl, 4, 4),
+      },
+      bloomWinxFrames: getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3),
+      specterFrames: getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2),
+    };
+  }, [assetTick]);
 
   // Switch between mystical Hikawa Temple BGM and boss battle music by stage
   useEffect(() => {
@@ -1308,71 +1356,20 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         return;
       }
 
-      const hikawaHeroes = getProcessedGreenScreenGridFrames(
-        'hikawa_heroes',
-        HIKAWA_TEMPLE_ASSETS.heroesSheetUrl,
-        4,
-        4,
-        true
-      );
-      const hikawaBosses = getProcessedGreenScreenGridFrames(
-        'hikawa_bosses',
-        HIKAWA_TEMPLE_ASSETS.bossesSheetUrl,
-        2,
-        4,
-        true
-      );
-      const cb1 = getProcessedGreenScreenGridFrames('cb_sheet1', CROWN_BASEMENT_ASSETS.sheet1Url, 4, 4);
-      const cb2 = getProcessedGreenScreenGridFrames('cb_sheet2', CROWN_BASEMENT_ASSETS.sheet2Url, 4, 4);
-      const exploreFramesMap: Record<Explore4x4CivilId, HTMLCanvasElement[] | null> = {
-        minako_civil: getProcessedGreenScreenGridFrames(
-          'explore_4x4_minako',
-          EXPLORE_4X4_GREEN_ASSETS.minakoCivilUrl,
-          4,
-          4
-        ),
-        bloom_civil: getProcessedGreenScreenGridFrames(
-          'explore_4x4_bloom',
-          EXPLORE_4X4_GREEN_ASSETS.bloomCivilUrl,
-          4,
-          4
-        ),
-        flora_civil: getProcessedGreenScreenGridFrames(
-          'explore_4x4_flora',
-          EXPLORE_4X4_GREEN_ASSETS.floraCivilUrl,
-          4,
-          4
-        ),
-        rei_civil: getProcessedGreenScreenGridFrames(
-          'explore_4x4_rei',
-          EXPLORE_4X4_GREEN_ASSETS.reiCivilUrl,
-          4,
-          4
-        ),
-        musa_civil: getProcessedGreenScreenGridFrames(
-          'explore_4x4_musa',
-          EXPLORE_4X4_GREEN_ASSETS.musaCivilUrl,
-          4,
-          4
-        ),
-      };
+      const {
+        hikawaHeroes,
+        hikawaBosses,
+        cb1,
+        cb2,
+        exploreFramesMap,
+        bloomWinxFrames,
+        specterFrames,
+      } = hikawaSheetsRef.current;
       const minako4 = exploreFramesMap.minako_civil;
       const bloom4 = exploreFramesMap.bloom_civil;
       const flora4 = exploreFramesMap.flora_civil;
       const rei4 = exploreFramesMap.rei_civil;
       const musa4 = exploreFramesMap.musa_civil;
-      const bloomWinxFrames = getProcessedCh4GridFrames(
-        'ch4_bloom_winx_battle',
-        CH4_SCENE1_ASSETS.bloomWinxBattleUrl,
-        3,
-        3
-      );
-      const specterFrames = getProcessedCh4GridFrames(
-        'ch4_dark_specter',
-        CH4_SCENE1_ASSETS.darkSpecterBattleUrl,
-        2,
-        2
-      );
 
       const currentIntro = HIKAWA_INTRO_SCRIPT[Math.min(HIKAWA_INTRO_SCRIPT.length - 1, introIdxRef.current)];
       const currentPost = HIKAWA_POST_SCRIPT[Math.min(HIKAWA_POST_SCRIPT.length - 1, postIdxRef.current)];
@@ -1738,12 +1735,15 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           }
         }
 
-        // Draw units sorted by y
-        const alive = liveUnits.filter((u) => u.hp > 0).sort((a, b) => a.y - b.y);
-        for (const u of alive) {
+        // Draw units sorted by y (with 400ms SNES rapid-blink dissolve for defeated units)
+        trackDefeatedUnits(defeatStartedAtRef.current, liveUnits, now);
+        const visibleUnits = liveUnits
+          .filter((u) => isUnitVisibleDuringBattle(u, defeatStartedAtRef.current, now))
+          .sort((a, b) => a.y - b.y);
+        for (const u of visibleUnits) {
           const pos = gridToScreen(u.x, u.y);
-          const isSel = u.id === selectedIdRef.current;
-          const bob = Math.sin(t * 3 + u.x) * 1.5;
+          const isSel = u.hp > 0 && u.id === selectedIdRef.current;
+          const bob = u.hp > 0 ? Math.sin(t * 3 + u.x) * 1.5 : 0;
 
           if (isSel) {
             ctx.strokeStyle = '#FACC15';
@@ -1786,20 +1786,24 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             frame = hikawaBosses?.[0 * 4 + col];
             flip = true;
             h = 90;
-            drawDarkSeedPulse(pos.x, pos.y, h);
+            if (u.hp > 0) drawDarkSeedPulse(pos.x, pos.y, h);
           } else if (u.templateId === 'minotauro_magix') {
             const col = u.animTimer > 0 ? (u.animState === 'cast' ? 2 : 3) : 0;
             frame = hikawaBosses?.[1 * 4 + col];
             flip = true;
             h = 96;
-            drawDarkSeedPulse(pos.x, pos.y, h);
+            if (u.hp > 0) drawDarkSeedPulse(pos.x, pos.y, h);
           } else if (u.templateId === 'dark_specter') {
             frame = specterFrames?.[u.animTimer > 0 ? 1 : 0];
             h = 64;
           }
 
           ctx.save();
-          if (u.hasActed && u.faction === 'ally') ctx.globalAlpha = 0.65;
+          if (u.hp <= 0) {
+            ctx.globalAlpha = getDefeatDissolveAlpha(defeatStartedAtRef.current.get(u.id), now);
+          } else if (u.hasActed && u.faction === 'ally') {
+            ctx.globalAlpha = 0.65;
+          }
           drawSpriteAt(
             frame,
             pos.x,
@@ -1812,16 +1816,18 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           );
           ctx.restore();
 
-          // Compact HP bar tucked neatly inside the bottom of each square
-          const bw = 56;
-          const bx = pos.x - bw / 2;
-          const by = pos.y + 3;
-          const ratio = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
-          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-          ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
-          ctx.fillStyle = u.faction === 'ally' ? '#4ADE80' : '#F43F5E';
-          ctx.fillRect(bx, by, bw * ratio, 4);
-          drawUnitStatusBadgesCanvas(ctx, pos.x, pos.y - h - 16, u.statusEffects, u.stunned);
+          if (u.hp > 0) {
+            // Compact HP bar tucked neatly inside the bottom of each square
+            const bw = 56;
+            const bx = pos.x - bw / 2;
+            const by = pos.y + 3;
+            const ratio = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+            ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+            ctx.fillStyle = u.faction === 'ally' ? '#4ADE80' : '#F43F5E';
+            ctx.fillRect(bx, by, bw * ratio, 4);
+            drawUnitStatusBadgesCanvas(ctx, pos.x, pos.y - h - 16, u.statusEffects, u.stunned);
+          }
         }
 
         // Spell bursts, beams & sliced 4×4 green-screen VFX (Sailor Mars & Musa)
@@ -1955,11 +1961,21 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
+            {(stage === 'intro' || stage === 'post') && (
+              <button
+                type="button"
+                onClick={stage === 'intro' ? () => setStage('transform') : finishScene}
+                aria-label="Avançar ou pular cena"
+                className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/92 hover:bg-amber-400/20 border border-amber-300/60 text-amber-100 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+              >
+                Avançar &gt;&gt;
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onOpenJournal(HIKAWA_JOURNAL_TEMPLATE_IDS)}
               aria-label="Abrir Diário"
-              className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-[#E5C97B]/50 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-[#E5C97B]/50 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Diário</span>
@@ -1968,7 +1984,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
               type="button"
               onClick={onOpenGallery}
               aria-label="Abrir Galeria"
-              className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/45 text-purple-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/45 text-purple-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
             >
               <Images className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Galeria</span>
@@ -1977,7 +1993,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
               type="button"
               onClick={onToggleAudio}
               aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
-              className="w-8 h-8 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer touch-manipulation"
             >
               {bgmEnabled ? (
                 <Volume2 className="w-4 h-4 text-amber-300" />
@@ -1986,14 +2002,14 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
               )}
             </button>
             <FullscreenToggleButton
-              className="w-8 h-8 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer touch-manipulation"
               iconClassName="w-4 h-4 text-amber-300 shrink-0"
             />
             <button
               type="button"
               onClick={onExitToTitle}
               aria-label="Voltar ao título"
-              className="w-8 h-8 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-slate-500/50 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-[#0B0F26]/88 hover:bg-[#171E47] border border-slate-500/50 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer touch-manipulation"
             >
               <Home className="w-4 h-4 text-slate-200" />
             </button>
@@ -2012,7 +2028,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           onToggleAutoPlay={() => setAutoPlay((v) => !v)}
           onAdvance={handleAdvanceDialogue}
           onSkip={stage === 'intro' ? () => setStage('transform') : finishScene}
-          skipLabel={stage === 'intro' ? 'Transformar ▸' : 'Concluir Cena'}
+          skipLabel={stage === 'intro' ? 'Avançar >>' : 'Concluir Cena'}
           sceneLabel="Capítulo 4 · Templo Hikawa"
         />
       )}

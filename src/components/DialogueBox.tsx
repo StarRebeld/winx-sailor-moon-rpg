@@ -121,7 +121,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
               }}
               aria-pressed={autoPlay}
               aria-label={autoPlay ? 'Desativar avanço automático' : 'Ativar avanço automático'}
-              className={`min-h-[clamp(26px,4.8cqh,34px)] px-[clamp(8px,1.1cqw,12px)] rounded-lg border text-[clamp(12.5px,2cqh,14.5px)] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-lg transition-colors ${
+              className={`min-h-[clamp(28px,5cqh,34px)] px-[clamp(8px,1.1cqw,12px)] rounded-lg border text-[clamp(12px,1.95cqh,14px)] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-lg transition-colors touch-manipulation ${
                 autoPlay
                   ? 'bg-emerald-500/25 hover:bg-emerald-500/35 border-emerald-300/80 text-emerald-100'
                   : 'bg-[#0D1026]/92 hover:bg-[#191F45] border-slate-400/45 text-slate-100'
@@ -141,7 +141,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
               e.stopPropagation();
               onSkip();
             }}
-            className="min-h-[clamp(26px,4.8cqh,34px)] px-[clamp(9px,1.2cqw,14px)] rounded-lg bg-[#0D1026]/92 hover:bg-[#191F45] border border-amber-300/45 text-amber-100 text-[clamp(13px,2.1cqh,15px)] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-lg"
+            className="min-h-[clamp(28px,5cqh,34px)] px-[clamp(9px,1.2cqw,14px)] rounded-lg bg-[#0D1026]/92 hover:bg-amber-400/20 border border-amber-300/55 text-amber-100 text-[clamp(12px,2cqh,14px)] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-lg touch-manipulation"
           >
             <FastForward className="w-[clamp(13px,2.1cqh,16px)] h-[clamp(13px,2.1cqh,16px)] text-amber-300 shrink-0" />
             <span>{skipLabel}</span>

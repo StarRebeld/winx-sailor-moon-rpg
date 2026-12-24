@@ -621,7 +621,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
               type="button"
               onClick={onToggleCutsceneSpeed}
               aria-label={`Velocidade da cena: ${cutsceneSpeed}x`}
-              className={`mt-1 h-[clamp(30px,5.4cqh,38px)] px-[clamp(8px,1cqw,12px)] rounded-lg border font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              className={`mt-1 h-[clamp(30px,5.4cqh,38px)] px-[clamp(8px,1cqw,12px)] rounded-lg border font-mono-nums text-[clamp(13px,2.1cqh,15px)] font-extrabold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors touch-manipulation ${
                 cutsceneSpeed === 2
                   ? 'bg-amber-400 text-[#090B1A] border-amber-200'
                   : 'bg-[#0B0F26]/84 hover:bg-[#1A2454] text-amber-200 border-amber-300/50'
@@ -634,10 +634,10 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             <button
               type="button"
               onClick={onSkipCutscene}
-              aria-label="Pular cena"
-              className="mt-1 h-[clamp(30px,5.4cqh,38px)] px-[clamp(9px,1.1cqw,14px)] rounded-lg bg-[#0B0F26]/88 hover:bg-amber-400/20 border border-amber-300/60 text-amber-100 text-[clamp(13px,2.1cqh,15px)] font-bold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              aria-label="Avançar ou pular cena"
+              className="mt-1 h-[clamp(30px,5.4cqh,38px)] px-[clamp(9px,1.1cqw,14px)] rounded-lg bg-[#0B0F26]/88 hover:bg-amber-400/20 border border-amber-300/60 text-amber-100 text-[clamp(12px,2cqh,14px)] font-bold shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors touch-manipulation"
             >
-              Pular
+              Avançar &gt;&gt;
             </button>
           )}
           <button

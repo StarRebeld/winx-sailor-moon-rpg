@@ -800,7 +800,7 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
             onToggleAutoPlay={() => setAutoPlay((v) => !v)}
             onAdvance={handleAdvance}
             onSkip={finishScene}
-            skipLabel="Concluir Cena"
+            skipLabel="Avançar >>"
             sceneLabel="Capítulo 4 · Cena 2 · Sala Secreta"
           />
         )}

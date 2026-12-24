@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Backpack, ChevronLeft, X } from 'lucide-react';
 import { formatItemEffectLabel } from '../game/economy';
+import { getBattleItemRangeTag, isAllyInBattleItemRange } from '../game/itemScope';
 import type { HeroProgressMap, InventoryItem, Unit } from '../game/types';
 import { EconomyIcon } from './EconomyIcon';
 import { PortraitAvatar } from './PortraitAvatar';
@@ -10,10 +11,12 @@ interface InventoryModalProps {
   coins: number;
   inventory: InventoryItem[];
   allies: Unit[];
+  activeUnit?: Unit | null;
   heroProgress?: HeroProgressMap;
   mode: 'explore' | 'battle';
   activeChapter?: 'chapter1' | 'chapter2_zenith';
   onUseItemOnAlly: (itemId: string, allyId: string) => void;
+  onUseItemOnParty?: (itemId: string) => void;
   onClose: () => void;
 }
 
@@ -47,9 +50,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   coins,
   inventory,
   allies,
+  activeUnit = null,
   mode,
   activeChapter,
   onUseItemOnAlly,
+  onUseItemOnParty,
   onClose,
 }) => {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -97,10 +102,37 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
     : allies;
 
   const usableItems = inventory.filter((it) => it.quantity > 0);
-  const activeItem = usableItems.find((it) => it.id === selectedItemId) ?? null;
+  const activeItem =
+    mode === 'battle' ? usableItems.find((it) => it.id === selectedItemId) ?? null : null;
+
+  const handleUseOnParty = (item: InventoryItem) => {
+    const anyNeedsEffect = targetAllies.some((ally) => {
+      const needsHp = item.healHp > 0 && ally.hp < ally.maxHp;
+      const needsMp = (item.healMp ?? 0) > 0 && ally.mp < ally.maxMp;
+      const hasDebuff = Boolean(
+        item.purifies &&
+          (ally.stunned || ally.statusEffects?.some((s) => s.kind === 'debuff'))
+      );
+      return needsHp || needsMp || hasDebuff;
+    });
+    if (!anyNeedsEffect) {
+      setFeedback('Toda a equipe já está com HP/MP cheios!');
+      return;
+    }
+    if (onUseItemOnParty) {
+      onUseItemOnParty(item.id);
+    } else {
+      onUseItemOnAlly(item.id, 'PARTY_ALL');
+    }
+    setFeedback(`${item.name} aplicado em toda a equipe!`);
+  };
 
   const handleUseOn = (ally: Unit) => {
     if (!activeItem) return;
+    if (mode === 'battle' && !isAllyInBattleItemRange(activeUnit, ally)) {
+      setFeedback(`${ally.name} está fora de alcance (máx. adjacente ortogonal).`);
+      return;
+    }
     const needsHp = activeItem.healHp > 0 && ally.hp < ally.maxHp;
     const needsMp = (activeItem.healMp ?? 0) > 0 && ally.mp < ally.maxMp;
     const hasDebuff = Boolean(
@@ -221,65 +253,90 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           className="flex-1 min-h-0 overflow-y-auto px-3 py-2.5 sm:p-3.5 space-y-2 animate-modal-view-in"
         >
           {!activeItem ? (
-            usableItems.length === 0 ? (
-              <div className="py-6 text-center text-[13.5px] sm:text-sm text-slate-300">
-                Sua mochila está vazia. Visite a Banca de Tóquio para comprar lanches!
+            <div className="space-y-2">
+              <div
+                className={`px-2.5 py-1.5 rounded-lg border text-[12px] sm:text-[13px] font-bold ${
+                  mode === 'explore'
+                    ? 'bg-emerald-950/60 border-emerald-400/50 text-emerald-200'
+                    : 'bg-sky-950/60 border-sky-400/50 text-sky-200'
+                }`}
+              >
+                {mode === 'explore'
+                  ? 'Uso em Grupo · Aplica em todas as heroínas e aliados desbloqueados'
+                  : 'Uso Individual · Própria unidade ou aliada adjacente (alcance 1)'}
               </div>
-            ) : (
-              usableItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setFeedback(null);
-                    setSelectedItemId(item.id);
-                  }}
-                  className="w-full text-left rounded-xl bg-[#111738] hover:bg-[#1A2352] border border-purple-400/35 hover:border-amber-300/75 px-3 py-2 sm:px-3.5 sm:py-2.5 flex items-center gap-3 cursor-pointer transition-colors"
-                >
-                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#090D24] border border-amber-300/40 flex items-center justify-center shrink-0 p-1">
-                    <EconomyIcon
-                      id={item.iconKey ?? 'melonpan'}
-                      className="w-8 h-8 sm:w-9 sm:h-9"
-                      alt={item.name}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0 leading-snug">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-display text-[14px] sm:text-base font-bold text-amber-100">
-                        {item.name}
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[12px] sm:text-[13px] font-bold text-emerald-200 font-mono-nums">
-                        {formatItemEffectLabel(item)}
-                      </span>
+              {usableItems.length === 0 ? (
+                <div className="py-6 text-center text-[13.5px] sm:text-sm text-slate-300">
+                  Sua mochila está vazia. Visite a Loja Mágica de Magix ou a Banca de Tóquio!
+                </div>
+              ) : (
+                usableItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setFeedback(null);
+                      if (mode === 'explore') {
+                        handleUseOnParty(item);
+                      } else {
+                        setSelectedItemId(item.id);
+                      }
+                    }}
+                    className="w-full text-left rounded-xl bg-[#111738] hover:bg-[#1A2352] border border-purple-400/35 hover:border-amber-300/75 px-3 py-2 sm:px-3.5 sm:py-2.5 flex items-center gap-3 cursor-pointer transition-colors"
+                  >
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#090D24] border border-amber-300/40 flex items-center justify-center shrink-0 p-1">
+                      <EconomyIcon
+                        id={item.iconKey ?? 'melonpan'}
+                        className="w-8 h-8 sm:w-9 sm:h-9"
+                        alt={item.name}
+                      />
                     </div>
-                    <div className="text-[13px] sm:text-sm text-slate-200 mt-0.5">
-                      {item.description}
+                    <div className="flex-1 min-w-0 leading-snug">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-display text-[14px] sm:text-base font-bold text-amber-100">
+                          {item.name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[12px] sm:text-[13px] font-bold text-emerald-200 font-mono-nums">
+                          {formatItemEffectLabel(item)}
+                        </span>
+                        {mode === 'explore' && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-300/35 text-[11px] font-bold text-emerald-200">
+                            Grupo
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[13px] sm:text-sm text-slate-200 mt-0.5">
+                        {item.description}
+                      </div>
                     </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#080C1F] border border-amber-300/45 font-mono-nums text-[13.5px] sm:text-sm font-extrabold text-amber-200 shrink-0">
-                    x{item.quantity}
-                  </span>
-                </button>
-              ))
-            )
+                    <span className="px-2.5 py-1 rounded-lg bg-[#080C1F] border border-amber-300/45 font-mono-nums text-[13.5px] sm:text-sm font-extrabold text-amber-200 shrink-0">
+                      x{item.quantity}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
           ) : (
             <div className="space-y-2">
               <div className="text-[13.5px] sm:text-sm font-semibold text-amber-200/95 px-0.5">
-                Escolha qual aliada vai receber{' '}
+                Escolha a própria unidade ou aliada adjacente (alcance 1) para{' '}
                 <span className="text-emerald-300">{formatItemEffectLabel(activeItem)}</span>:
               </div>
               {targetAllies.map((ally) => {
                 const hpPct = Math.max(0, Math.min(100, (ally.hp / Math.max(1, ally.maxHp)) * 100));
                 const mpPct = Math.max(0, Math.min(100, (ally.mp / Math.max(1, ally.maxMp)) * 100));
                 const isDead = ally.hp <= 0;
+                const inRange = isAllyInBattleItemRange(activeUnit, ally);
+                const disabled = isDead || !inRange;
+                const rangeTag = getBattleItemRangeTag(activeUnit, ally);
                 return (
                   <button
                     key={ally.id}
                     type="button"
-                    disabled={isDead}
+                    disabled={disabled}
                     onClick={() => handleUseOn(ally)}
                     className={`w-full text-left rounded-xl border px-3 py-2.5 flex items-center gap-3 transition-colors ${
-                      isDead
+                      disabled
                         ? 'bg-slate-900/70 border-slate-700 opacity-50 cursor-not-allowed'
                         : 'bg-[#111738] hover:bg-[#1B265B] border-amber-300/45 hover:border-amber-300 cursor-pointer'
                     }`}
@@ -295,6 +352,19 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display text-[14px] sm:text-base font-bold text-amber-100 truncate">
                           {ally.name}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[11px] font-bold shrink-0 ${
+                            isDead
+                              ? 'bg-slate-800 text-slate-400'
+                              : rangeTag === 'Você'
+                              ? 'bg-amber-500/20 border border-amber-300/50 text-amber-200'
+                              : rangeTag === 'Adjacente'
+                              ? 'bg-emerald-500/20 border border-emerald-300/50 text-emerald-200'
+                              : 'bg-rose-950/60 border border-rose-400/35 text-rose-300'
+                          }`}
+                        >
+                          {isDead ? 'Derrotada' : rangeTag}
                         </span>
                       </div>
                       <div className="mt-1.5 space-y-1 font-mono-nums text-[12.5px] sm:text-[13px]">
@@ -334,20 +404,23 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 setFeedback(null);
                 setSelectedItemId(null);
               }}
-              className="min-h-[34px] flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-slate-400/50 text-slate-100 text-[13px] sm:text-sm font-bold cursor-pointer"
+              className="min-h-[34px] flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-slate-400/50 text-slate-100 text-[13px] sm:text-sm font-bold cursor-pointer touch-manipulation"
             >
               <ChevronLeft className="w-4 h-4" />
               Voltar
             </button>
           ) : (
             <span className="text-[13px] sm:text-sm font-semibold text-emerald-300 truncate">
-              {feedback ?? 'Toque em um item para escolher a aliada.'}
+              {feedback ??
+                (mode === 'explore'
+                  ? 'Toque em um item para curar toda a equipe.'
+                  : 'Toque em um item para escolher a aliada adjacente.')}
             </span>
           )}
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[34px] px-4 py-1.5 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-[13px] sm:text-sm font-bold cursor-pointer shrink-0"
+            className="min-h-[34px] px-4 py-1.5 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-[13px] sm:text-sm font-bold cursor-pointer shrink-0 touch-manipulation"
           >
             Fechar
           </button>

@@ -4863,6 +4863,155 @@ export interface Ch4GridProcessOptions {
   floodMaxChroma?: number;
 }
 
+/**
+ * OnLoad-only seam anti-bleed + tight real-pixel auto-crop helper.
+ * Removes small disconnected neighbor-frame wisps/flecks touching the outer 3px cell boundary
+ * (e.g., stray yellow hair threads next to Stella/Bunny or orange flecks from Bloom) while
+ * keeping the entire main character body and any attached limbs (e.g., Minotauro's leg) 100% intact.
+ */
+function cleanSeamBleedAndTrim(
+  rawCanvas: HTMLCanvasElement,
+  options?: { pad?: number; minAlpha?: number; edgeBandPx?: number; maxBleedRatio?: number }
+): HTMLCanvasElement {
+  const sw = rawCanvas.width;
+  const sh = rawCanvas.height;
+  const rctx = rawCanvas.getContext('2d', { willReadFrequently: true });
+  if (!rctx || sw < 4 || sh < 4) return rawCanvas;
+
+  const minAlpha = options?.minAlpha ?? 24;
+  const pad = options?.pad ?? 2;
+  const edgeBandPx = options?.edgeBandPx ?? 3;
+  const maxBleedRatio = options?.maxBleedRatio ?? 0.085;
+
+  const imgData = rctx.getImageData(0, 0, sw, sh);
+  const d = imgData.data;
+  const totalPixels = sw * sh;
+  const labels = new Int32Array(totalPixels);
+  const queue = new Int32Array(totalPixels);
+
+  let nextLabel = 0;
+  let largestLabel = 0;
+  let largestArea = 0;
+  const compAreas: number[] = [0];
+  const compTouchesEdge: boolean[] = [false];
+  const compMinX: number[] = [0];
+  const compMaxX: number[] = [0];
+  const compMinY: number[] = [0];
+  const compMaxY: number[] = [0];
+
+  for (let i = 0; i < totalPixels; i++) {
+    if (labels[i] !== 0 || d[i * 4 + 3] <= minAlpha) continue;
+    nextLabel += 1;
+    const lbl = nextLabel;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = i;
+    labels[i] = lbl;
+
+    let area = 0;
+    let touchesEdge = false;
+    let cMinX = sw;
+    let cMaxX = -1;
+    let cMinY = sh;
+    let cMaxY = -1;
+
+    while (head < tail) {
+      const idx = queue[head++];
+      const x = idx % sw;
+      const y = (idx - x) / sw;
+      area += 1;
+      if (x < cMinX) cMinX = x;
+      if (x > cMaxX) cMaxX = x;
+      if (y < cMinY) cMinY = y;
+      if (y > cMaxY) cMaxY = y;
+      if (x <= edgeBandPx || x >= sw - 1 - edgeBandPx || y <= edgeBandPx || y >= sh - 1 - edgeBandPx) {
+        touchesEdge = true;
+      }
+
+      const x0 = x > 0 ? x - 1 : 0;
+      const x1 = x < sw - 1 ? x + 1 : sw - 1;
+      const y0 = y > 0 ? y - 1 : 0;
+      const y1 = y < sh - 1 ? y + 1 : sh - 1;
+      for (let ny = y0; ny <= y1; ny++) {
+        const rowOff = ny * sw;
+        for (let nx = x0; nx <= x1; nx++) {
+          const nIdx = rowOff + nx;
+          if (labels[nIdx] === 0 && d[nIdx * 4 + 3] > minAlpha) {
+            labels[nIdx] = lbl;
+            queue[tail++] = nIdx;
+          }
+        }
+      }
+    }
+
+    compAreas.push(area);
+    compTouchesEdge.push(touchesEdge);
+    compMinX.push(cMinX);
+    compMaxX.push(cMaxX);
+    compMinY.push(cMinY);
+    compMaxY.push(cMaxY);
+
+    if (area > largestArea) {
+      largestArea = area;
+      largestLabel = lbl;
+    }
+  }
+
+  if (largestArea === 0) return rawCanvas;
+
+  const maxBleedArea = Math.max(48, Math.round(largestArea * maxBleedRatio));
+  const dropLabel = new Uint8Array(nextLabel + 1);
+  let erasedAny = false;
+  for (let lbl = 1; lbl <= nextLabel; lbl++) {
+    if (lbl === largestLabel) continue;
+    const isTinyCornerSpeck = compAreas[lbl] <= 10;
+    const isEdgeBleed = compTouchesEdge[lbl] && compAreas[lbl] <= maxBleedArea;
+    if (isTinyCornerSpeck || isEdgeBleed) {
+      dropLabel[lbl] = 1;
+      erasedAny = true;
+    }
+  }
+
+  let minX = sw;
+  let minY = sh;
+  let maxX = -1;
+  let maxY = -1;
+  for (let i = 0; i < totalPixels; i++) {
+    const lbl = labels[i];
+    if (lbl === 0) continue;
+    if (dropLabel[lbl]) {
+      d[i * 4 + 3] = 0;
+      continue;
+    }
+    const x = i % sw;
+    const y = (i - x) / sw;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+
+  if (erasedAny) {
+    rctx.putImageData(imgData, 0, 0);
+  }
+
+  if (maxX < minX || maxY < minY) return rawCanvas;
+
+  const bx = Math.max(0, minX - pad);
+  const by = Math.max(0, minY - pad);
+  const bw = Math.min(sw - bx, maxX - minX + 1 + pad * 2);
+  const bh = Math.min(sh - by, maxY - minY + 1 + pad * 2);
+
+  const trimmed = document.createElement('canvas');
+  trimmed.width = bw;
+  trimmed.height = bh;
+  const tctx = trimmed.getContext('2d');
+  if (tctx) {
+    tctx.drawImage(rawCanvas, bx, by, bw, bh, 0, 0, bw, bh);
+  }
+  return trimmed;
+}
+
 async function processCh4GridSheet(
   cacheKey: string,
   url: string,
@@ -4893,7 +5042,9 @@ async function processCh4GridSheet(
           floodMinWhite: options?.floodMinWhite ?? (options?.preserveWhiteInterior ? 242 : 234),
           floodMaxChroma: options?.floodMaxChroma ?? (options?.preserveWhiteInterior ? 14 : 24),
         });
-        const tight = cropTightNonEmptyCell(cleanCell, 0, 0, cleanCell.width, cleanCell.height);
+        const tight = options?.cleanEnclosedPockets
+          ? cropTightNonEmptyCell(cleanCell, 0, 0, cleanCell.width, cleanCell.height)
+          : cleanSeamBleedAndTrim(cleanCell, { pad: 3, minAlpha: 24, edgeBandPx: 3 });
         out.push(tight);
       }
     }
@@ -5018,41 +5169,13 @@ async function processGreenScreenGridSheet(
         }
         rctx.putImageData(imgData, 0, 0);
 
-        // Trim tight non-transparent bounding box so every character aligns squarely by feet
-        let minX = sw;
-        let minY = sh;
-        let maxX = -1;
-        let maxY = -1;
-        const d = imgData.data;
-        for (let y = 0; y < sh; y++) {
-          for (let x = 0; x < sw; x++) {
-            if (d[(y * sw + x) * 4 + 3] > 24) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          }
-        }
-
-        if (maxX < minX || maxY < minY) {
-          frames.push(rawCanvas);
-          continue;
-        }
-
-        const pad = wingSafe ? 4 : 2;
-        const bx = Math.max(0, minX - pad);
-        const by = Math.max(0, minY - pad);
-        const bw = Math.min(sw - bx, maxX - minX + 1 + pad * 2);
-        const bh = Math.min(sh - by, maxY - minY + 1 + pad * 2);
-
-        const trimmed = document.createElement('canvas');
-        trimmed.width = bw;
-        trimmed.height = bh;
-        const tctx = trimmed.getContext('2d');
-        if (tctx) {
-          tctx.drawImage(rawCanvas, bx, by, bw, bh, 0, 0, bw, bh);
-        }
+        // Connected-component seam anti-bleed + tight real-pixel auto-crop (onLoad-only)
+        const trimmed = cleanSeamBleedAndTrim(rawCanvas, {
+          pad: wingSafe ? 4 : 2,
+          minAlpha: 24,
+          edgeBandPx: 3,
+          maxBleedRatio: 0.085,
+        });
         frames.push(trimmed);
       }
     }

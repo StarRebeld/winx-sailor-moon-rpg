@@ -43,6 +43,7 @@ import { CrownBasementSceneView } from './components/CrownBasementSceneView';
 import { HikawaTempleSceneView } from './components/HikawaTempleSceneView';
 import { OverworldExplorerView } from './components/OverworldExplorerView';
 import { CH4_BASEMENT_DONE_KEY } from './game/crownBasement';
+import { applyItemToPartyResult, isAllyInBattleItemRange } from './game/itemScope';
 import { CH4_HIKAWA_DONE_KEY, OVERWORLD_UNLOCKED_KEY } from './game/hikawaTemple';
 import {
   CHAPTER5_COMPLETED_KEY,
@@ -13940,17 +13941,59 @@ export default function App() {
     (itemId: string, allyId: string) => {
       const item = battleInventory.find((it) => it.id === itemId && it.quantity > 0);
       if (!item) return;
-      const targetAlly = unitsRef.current.find(
-        (u) => u.id === allyId && u.faction === 'ally' && u.hp > 0
-      );
-      if (!targetAlly) return;
 
-      const applied = applyItemToUnit(targetAlly, item);
-      const nextInventory = consumeInventoryItem(battleInventory, itemId);
       const inBattle =
         battlePhase === 'player' &&
         !explorationRef.current.active &&
         Boolean(selectedUnit);
+
+      if (!inBattle && allyId === 'PARTY_ALL') {
+        const livingAllies = unitsRef.current.filter((u) => u.faction === 'ally' && u.hp > 0);
+        const { nextMembers, summary } = applyItemToPartyResult(livingAllies, (member) =>
+          applyItemToUnit(member, item)
+        );
+        if (summary.appliedCount === 0) {
+          showExplorationToast('Toda a equipe já está com HP/MP cheios!', 2400);
+          return;
+        }
+        const byId = new Map(nextMembers.map((m) => [m.id, m]));
+        const updatedParty = unitsRef.current.map((u) => byId.get(u.id) ?? u);
+        const nextInventory = consumeInventoryItem(battleInventory, itemId);
+        synthAudio.playSfx('heal');
+        for (const m of nextMembers) {
+          emitBurst(m.x, m.y, '#34D399', 10);
+        }
+        setUnits(updatedParty);
+        unitsRef.current = updatedParty;
+        renderStateRef.current.units = updatedParty;
+        setBattleInventory(nextInventory);
+        updateExploration((prev) => ({
+          ...prev,
+          inventory: nextInventory,
+        }));
+        const summaryLabel = formatActualHealText(
+          summary.totalHealedHp,
+          summary.totalHealedMp,
+          summary.totalPurified
+        );
+        showExplorationToast(
+          `${item.name} em toda a equipe (${summary.appliedCount}): ${summaryLabel}`,
+          3000
+        );
+        return;
+      }
+
+      const targetAlly = unitsRef.current.find(
+        (u) => u.id === allyId && u.faction === 'ally' && u.hp > 0
+      );
+      if (!targetAlly) return;
+      if (inBattle && !isAllyInBattleItemRange(selectedUnit, targetAlly)) {
+        showExplorationToast('Fora de alcance! Use na própria unidade ou aliada adjacente.', 2400);
+        return;
+      }
+
+      const applied = applyItemToUnit(targetAlly, item);
+      const nextInventory = consumeInventoryItem(battleInventory, itemId);
 
       synthAudio.playSfx('heal');
       const healLabel = formatActualHealText(
@@ -15273,6 +15316,7 @@ export default function App() {
           coins={coins}
           inventory={battleInventory}
           allies={units.filter((u) => u.faction === 'ally')}
+          activeUnit={explorationState.active ? null : selectedUnit}
           heroProgress={heroProgress}
           mode={explorationState.active ? 'explore' : 'battle'}
           activeChapter={
@@ -15283,6 +15327,7 @@ export default function App() {
               : 'chapter1'
           }
           onUseItemOnAlly={handleUseInventoryItemOnAlly}
+          onUseItemOnParty={(itemId) => handleUseInventoryItemOnAlly(itemId, 'PARTY_ALL')}
           onClose={() => {
             synthAudio.playSfx('select');
             setShowInventoryModal(false);

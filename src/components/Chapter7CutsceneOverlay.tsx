@@ -748,43 +748,47 @@ export const Chapter7CutsceneOverlay: React.FC<Chapter7CutsceneOverlayProps> = (
       />
 
       {/* Top Header */}
-      <div className="absolute top-3 inset-x-4 z-10 flex items-center justify-between gap-2">
-        <div className="rounded-xl bg-[#0B0F26]/92 border border-purple-400/65 px-3.5 py-1.5 shadow-xl">
-          <div className="text-[10px] font-black uppercase tracking-widest text-purple-300">
+      <div className="absolute top-2 sm:top-3 inset-x-2.5 sm:inset-x-4 z-10 flex items-center justify-between gap-2">
+        <div className="rounded-xl bg-[#0B0F26]/92 border border-purple-400/65 px-2.5 py-1 sm:px-3.5 sm:py-1.5 shadow-xl min-w-0">
+          <div className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-widest text-purple-300 truncate">
             {act === 'act1'
               ? 'Ato 1 · Laboratório de Alquimia · O Segredo de Mirta'
               : act === 'act2'
               ? 'Ato 2 · Câmara do Coração · Emboscada de Zoisite'
               : 'Ato 3 · Semente Estilhaçada · Rumo ao Capítulo 8'}
           </div>
-          <div className="text-sm sm:text-base font-black text-amber-100">{CHAPTER7_TITLE}</div>
+          <div className="text-xs sm:text-base font-black text-amber-100 truncate">{CHAPTER7_TITLE}</div>
         </div>
         <button
           type="button"
-          onClick={onSkipOrFinish}
-          className="px-3 py-1.5 rounded-lg bg-[#0B0F26]/90 hover:bg-slate-800 border border-slate-500/60 text-xs font-bold text-slate-200 cursor-pointer"
+          onClick={() => {
+            synthAudio.playSfx('select');
+            onSkipOrFinish();
+          }}
+          aria-label="Avançar ou pular cena"
+          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#0B0F26]/92 hover:bg-amber-400/20 border border-amber-300/60 text-xs font-bold text-amber-100 whitespace-nowrap shrink-0 cursor-pointer touch-manipulation shadow-lg transition-colors"
         >
-          {act === 'act2' ? 'Ir para Batalha ▸' : 'Pular'}
+          {act === 'act2' ? 'Avançar >> · Batalha' : 'Avançar >>'}
         </button>
       </div>
 
       {/* Bottom Dialogue Box */}
-      <div className="absolute bottom-3 inset-x-4 z-10">
-        <div className="w-full max-w-[840px] mx-auto rounded-2xl bg-[#0B0F26]/95 border-2 border-[#E5C97B] p-3.5 sm:p-4 shadow-2xl">
-          <div className="flex items-start gap-3">
+      <div className="absolute bottom-2 sm:bottom-3 inset-x-2.5 sm:inset-x-4 z-10">
+        <div className="w-full max-w-[840px] max-h-[45vh] overflow-y-auto mx-auto rounded-2xl bg-[#0B0F26]/95 border-2 border-[#E5C97B] p-2.5 sm:p-4 shadow-2xl">
+          <div className="flex items-start gap-2.5 sm:gap-3">
             {line.speakerTemplateId && (
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 border-[#E5C97B]/80 bg-[#141A3A] shrink-0">
+              <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 border-[#E5C97B]/80 bg-[#141A3A] shrink-0">
                 <PortraitAvatar templateId={line.speakerTemplateId} name={line.speaker} />
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-black uppercase tracking-wider text-[#FACC15]">
+              <div className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-[#FACC15]">
                 {line.speaker}
               </div>
-              <p className="mt-1 text-sm sm:text-base text-slate-100 leading-relaxed">{line.text}</p>
+              <p className="mt-0.5 sm:mt-1 text-xs sm:text-base text-slate-100 leading-snug sm:leading-relaxed">{line.text}</p>
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="mt-2 sm:mt-3 flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-slate-400">
               {dialogIdx + 1} / {script.length}
             </span>
@@ -793,7 +797,7 @@ export const Chapter7CutsceneOverlay: React.FC<Chapter7CutsceneOverlayProps> = (
                 <button
                   type="button"
                   onClick={onPrev}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer touch-manipulation"
                 >
                   ◀ Anterior
                 </button>
@@ -808,7 +812,7 @@ export const Chapter7CutsceneOverlay: React.FC<Chapter7CutsceneOverlayProps> = (
                     onNext();
                   }
                 }}
-                className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs font-black cursor-pointer"
+                className="min-h-[34px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs font-black cursor-pointer touch-manipulation"
               >
                 {isLast
                   ? act === 'act2'

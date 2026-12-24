@@ -66,7 +66,7 @@ export const PocketMinimap: React.FC<PocketMinimapProps> = ({
           type="button"
           onClick={onToggleVisible}
           aria-label={visible ? 'Ocultar minimapa radar' : 'Mostrar minimapa radar'}
-          className="h-7 px-2 rounded-lg bg-[#0B0F26]/82 hover:bg-[#171E47]/95 border border-[#E5C97B]/45 text-amber-100 text-[10px] font-bold flex items-center gap-1 backdrop-blur-xs shadow-md cursor-pointer transition"
+          className="h-7 px-2 rounded-lg bg-[#0B0F26]/82 hover:bg-[#171E47]/95 border border-[#E5C97B]/45 text-amber-100 text-[10px] font-bold flex items-center gap-1 backdrop-blur-xs shadow-md cursor-pointer transition touch-manipulation"
         >
           <Radar className="w-3 h-3 text-cyan-300" />
           <span className="hidden sm:inline">Radar</span>
@@ -82,13 +82,13 @@ export const PocketMinimap: React.FC<PocketMinimapProps> = ({
         <div
           onClick={onOpenWorldMap}
           title="Clique para abrir o Mapa Conectado"
-          className="rounded-xl bg-[#070B1E]/78 border border-[#E5C97B]/45 backdrop-blur-xs shadow-xl p-1.5 cursor-pointer select-none transition hover:border-cyan-300/75"
+          className="rounded-xl bg-[#070B1E]/78 border border-[#E5C97B]/45 backdrop-blur-xs shadow-xl p-1 sm:p-1.5 cursor-pointer select-none transition hover:border-cyan-300/75 touch-manipulation"
         >
           <svg
             width={RADAR_W}
             height={RADAR_H}
             viewBox={`0 0 ${RADAR_W} ${RADAR_H}`}
-            className="block rounded-lg overflow-hidden bg-[#0A102B]/90"
+            className="block rounded-lg overflow-hidden bg-[#0A102B]/90 w-[112px] h-[63px] sm:w-[160px] sm:h-[90px]"
             role="img"
             aria-label={`Minimapa de ${map.name}`}
           >
@@ -210,8 +210,8 @@ export const PocketMinimap: React.FC<PocketMinimapProps> = ({
             </g>
           </svg>
 
-          {/* Legenda compacta */}
-          <div className="mt-1 flex items-center justify-between gap-1.5 text-[8.5px] font-bold text-slate-300 leading-none px-0.5">
+          {/* Legenda compacta (oculta em celulares paisagem para não apertar a tela) */}
+          <div className="mt-1 hidden sm:flex items-center justify-between gap-1.5 text-[8.5px] font-bold text-slate-300 leading-none px-0.5">
             <span className="flex items-center gap-0.5">
               <span className="w-1.5 h-1.5 rounded-sm bg-cyan-300 inline-block" />
               Saída

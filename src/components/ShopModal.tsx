@@ -96,7 +96,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   type="button"
                   disabled={!canAfford}
                   onClick={() => handleBuy(item.id, item.name, item.price)}
-                  className={`shrink-0 min-h-[38px] px-3 py-1.5 rounded-xl border font-bold text-[13.5px] sm:text-sm flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                  className={`shrink-0 min-h-[38px] px-3 py-1.5 rounded-xl border font-bold text-[13.5px] sm:text-sm flex items-center gap-1.5 whitespace-nowrap transition-all touch-manipulation ${
                     canAfford
                       ? 'bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-[#090B1A] border-white cursor-pointer shadow-md'
                       : 'bg-slate-800/80 border-slate-700 text-slate-500 cursor-not-allowed'
@@ -122,7 +122,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[34px] px-4 py-1.5 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-[13px] sm:text-sm font-bold cursor-pointer shrink-0"
+            className="min-h-[34px] px-4 py-1.5 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-amber-300/45 text-amber-100 text-[13px] sm:text-sm font-bold cursor-pointer shrink-0 touch-manipulation"
           >
             Fechar
           </button>

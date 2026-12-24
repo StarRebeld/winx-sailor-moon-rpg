@@ -104,6 +104,20 @@ import {
   type OverworldMarkerKind,
 } from '../game/overworldWayfinder';
 import {
+  getDefeatDissolveAlpha,
+  isUnitVisibleDuringBattle,
+  trackDefeatedUnits,
+} from '../game/defeatDissolve';
+import { isAllyInBattleItemRange } from '../game/itemScope';
+import {
+  enforceSquadPolicy,
+  fillRecommendedSquad,
+  getRecommendationFor,
+  resolveSquadPolicy,
+  toggleSquadMemberWithPolicy,
+  type SquadPolicy,
+} from '../game/squadPolicy';
+import {
   MAGIX_SHOP_CATALOG,
   RED_FOUNTAIN_MISSIONS,
   SPECIALIST_ROSTER,
@@ -732,9 +746,81 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   showShopRef.current = showShopModal;
   const showInventoryRef = useRef(showInventoryModal);
   showInventoryRef.current = showInventoryModal;
+  const defeatStartedAtRef = useRef<Map<string, number>>(new Map());
+  const overworldSheetsRef = useRef<{
+    cb1: HTMLCanvasElement[] | null;
+    cb2: HTMLCanvasElement[] | null;
+    hikawaHeroes: HTMLCanvasElement[] | null;
+    hikawaBosses: HTMLCanvasElement[] | null;
+    alfeaStaffFrames: HTMLCanvasElement[] | null;
+    specialistsFrames: HTMLCanvasElement[] | null;
+    specialistsCombatFrames: HTMLCanvasElement[] | null;
+    magixNpcFrames: HTMLCanvasElement[] | null;
+    ambientNpcFrames: HTMLCanvasElement[] | null;
+    magixMonsterFrames: HTMLCanvasElement[] | null;
+    chapter5Frames: HTMLCanvasElement[] | null;
+    ch7MirtaFrames: HTMLCanvasElement[] | null;
+    ch7GeneralsFrames: HTMLCanvasElement[] | null;
+    bloomWinxFrames: HTMLCanvasElement[] | null;
+    floraWinxFrames: HTMLCanvasElement[] | null;
+    sailorVFrames: HTMLCanvasElement[] | null;
+    specterFrames: HTMLCanvasElement[] | null;
+    exploreRosterMap: Map<string, HTMLCanvasElement[] | null>;
+  }>({
+    cb1: null,
+    cb2: null,
+    hikawaHeroes: null,
+    hikawaBosses: null,
+    alfeaStaffFrames: null,
+    specialistsFrames: null,
+    specialistsCombatFrames: null,
+    magixNpcFrames: null,
+    ambientNpcFrames: null,
+    magixMonsterFrames: null,
+    chapter5Frames: null,
+    ch7MirtaFrames: null,
+    ch7GeneralsFrames: null,
+    bloomWinxFrames: null,
+    floraWinxFrames: null,
+    sailorVFrames: null,
+    specterFrames: null,
+    exploreRosterMap: new Map(),
+  });
 
   const activeMap = OVERWORLD_MAPS[mapId];
   const activeLeader = ALL_OVERWORLD_LEADERS.find((h) => h.id === leaderId) ?? OVERWORLD_HEROES[0];
+
+  const activeSquadPolicy = useMemo<SquadPolicy | null>(() => {
+    if (pendingCh7Battle) return resolveSquadPolicy({ kind: 'ch7' });
+    if (pendingCh6Battle) return resolveSquadPolicy({ kind: 'ch6' });
+    if (pendingCh5Battle) return resolveSquadPolicy({ kind: 'ch5' });
+    if (pendingArenaMission) return resolveSquadPolicy({ kind: 'arena' });
+    if (pendingEncounter) {
+      return resolveSquadPolicy({
+        kind: 'overworld',
+        encounterTier: pendingEncounter.encounterTier,
+      });
+    }
+    return null;
+  }, [pendingArenaMission, pendingCh5Battle, pendingCh6Battle, pendingCh7Battle, pendingEncounter]);
+
+  const allowedSquadPool = useMemo<Set<PlayableSquadId>>(() => {
+    const pool = new Set<PlayableSquadId>();
+    for (const h of OVERWORLD_HEROES) pool.add(h.id);
+    if (!pendingArenaMission) {
+      if (specialistsUnlocked) {
+        for (const sp of SPECIALIST_ROSTER) pool.add(sp.id);
+      }
+      if (tuxedoUnlocked) pool.add('tuxedo_mask');
+      if (mirtaUnlocked) pool.add('mirta');
+    }
+    return pool;
+  }, [mirtaUnlocked, pendingArenaMission, specialistsUnlocked, tuxedoUnlocked]);
+
+  const effectiveSquadIds = useMemo<PlayableSquadId[]>(() => {
+    if (!activeSquadPolicy) return squadIds;
+    return enforceSquadPolicy(squadIds, activeSquadPolicy, allowedSquadPool);
+  }, [activeSquadPolicy, allowedSquadPool, squadIds]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -1093,6 +1179,43 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     return unsub;
   }, []);
 
+  // Memoize all Overworld sprite sheets outside the 60 FPS requestAnimationFrame loop
+  useEffect(() => {
+    const exploreRosterMap = new Map<string, HTMLCanvasElement[] | null>();
+    for (const entry of ALL_EXPLORE_4X4_ROSTER) {
+      exploreRosterMap.set(
+        entry.cacheKey,
+        getProcessedGreenScreenGridFrames(entry.cacheKey, entry.sheetUrl, 4, 4)
+      );
+    }
+    overworldSheetsRef.current = {
+      cb1: getProcessedGreenScreenGridFrames('cb_sheet1', CROWN_BASEMENT_ASSETS.sheet1Url, 4, 4),
+      cb2: getProcessedGreenScreenGridFrames('cb_sheet2', CROWN_BASEMENT_ASSETS.sheet2Url, 4, 4),
+      hikawaHeroes: getProcessedGreenScreenGridFrames('hikawa_heroes', HIKAWA_TEMPLE_ASSETS.heroesSheetUrl, 4, 4, true),
+      hikawaBosses: getProcessedGreenScreenGridFrames('hikawa_bosses', HIKAWA_TEMPLE_ASSETS.bossesSheetUrl, 2, 4, true),
+      alfeaStaffFrames: getProcessedGreenScreenGridFrames('alfea_staff', ALFEA_SPECIALISTS_ASSETS.alfeaStaffSheetUrl, 2, 4, true),
+      specialistsFrames: getProcessedGreenScreenGridFrames('specialists', ALFEA_SPECIALISTS_ASSETS.specialistsSheetUrl, 4, 3, true),
+      specialistsCombatFrames: getProcessedGreenScreenGridFrames('specialists_combat_4x4', ALFEA_SPECIALISTS_ASSETS.specialistsCombat4x4Url, 4, 4, false, true),
+      magixNpcFrames: getProcessedGreenScreenGridFrames('magix_npcs', MAGIX_NPC_ASSETS.magixNpcsSheetUrl, 2, 2, true),
+      ambientNpcFrames: getProcessedGreenScreenGridFrames(
+        'ambient_npcs_4x4',
+        AMBIENT_NPC_ASSETS.sheetUrl,
+        AMBIENT_NPC_ASSETS.rows,
+        AMBIENT_NPC_ASSETS.cols,
+        true
+      ),
+      magixMonsterFrames: getProcessedGreenScreenGridFrames('magix_monsters', MAGIX_MONSTERS_ASSETS.sheetUrl, 3, 4, true),
+      chapter5Frames: getProcessedGreenScreenCustomRectFrames('chapter5_sheet', CHAPTER5_ASSETS.sheetUrl, CHAPTER5_SPRITE_RECTS, true),
+      ch7MirtaFrames: getProcessedGreenScreenGridFrames('ch7_mirta', CHAPTER7_ASSETS.mirtaSheetUrl, 3, 4, true),
+      ch7GeneralsFrames: getProcessedGreenScreenCustomRectFrames('ch7_generals', CHAPTER7_ASSETS.generalsSheetUrl, CHAPTER7_GENERALS_RECTS, true),
+      bloomWinxFrames: getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3),
+      floraWinxFrames: getProcessedCh4GridFrames('ch4_flora_winx_battle', CH4_SCENE1_ASSETS.floraWinxBattleUrl, 3, 3),
+      sailorVFrames: getProcessedCh4GridFrames('ch4_sailor_v_battle', CH4_SCENE1_ASSETS.sailorVBattleUrl, 3, 3),
+      specterFrames: getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2),
+      exploreRosterMap,
+    };
+  }, [assetTick]);
+
   const warpToMap = useCallback(
     (targetMap: OverworldMapId, spawnX: number, spawnY: number, spawnDir: Direction) => {
       if (warpCooldownRef.current > performance.now()) return;
@@ -1100,6 +1223,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       keysRef.current.clear();
       setActiveDialog(null);
       setNearbyInteract(null);
+      setShowLeaderPicker(false);
+      setShowMiniMap(false);
+      setShowShopModal(false);
+      setShowInventoryModal(false);
+      setShowSaveModal(false);
+      ambientBubbleRef.current = null;
       setFadeAlpha(1);
       synthAudio.playSfx('move');
 
@@ -1383,7 +1512,15 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     setShowMiniMap(false);
     setShowShopModal(false);
     setShowInventoryModal(false);
+    setShowSaveModal(false);
+    setCh5Cutscene(null);
+    setCh6Cutscene(null);
+    setCh7Cutscene(null);
+    setPendingAction(null);
     setPendingArenaMission(null);
+    setPendingCh5Battle(false);
+    setPendingCh6Battle(false);
+    setPendingCh7Battle(false);
     synthAudio.playSfx('cutin');
     setPendingEncounter(monster);
   }, []);
@@ -1395,7 +1532,15 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     setShowMiniMap(false);
     setShowShopModal(false);
     setShowInventoryModal(false);
+    setShowSaveModal(false);
+    setCh5Cutscene(null);
+    setCh6Cutscene(null);
+    setCh7Cutscene(null);
+    setPendingAction(null);
     setPendingEncounter(null);
+    setPendingCh5Battle(false);
+    setPendingCh6Battle(false);
+    setPendingCh7Battle(false);
     synthAudio.playSfx('cutin');
     setPendingArenaMission(mission);
   }, []);
@@ -1407,9 +1552,15 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setShowLeaderPicker(false);
       setShowMiniMap(false);
       setShowShopModal(false);
+      setShowInventoryModal(false);
+      setShowSaveModal(false);
+      setPendingAction(null);
       setPendingEncounter(null);
       setPendingArenaMission(null);
       setActiveArenaMission(null);
+      setActiveCh5Battle(false);
+      setActiveCh6Battle(false);
+      setActiveCh7Battle(false);
       const isBossEncounter =
         monster.encounterTier === 'forest_boss' || monster.encounterTier === 'cloud_tower';
       synthAudio.setBgmMode(resolveOverworldBgmMode(mapIdRef.current, true, isBossEncounter));
@@ -1439,8 +1590,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setShowLeaderPicker(false);
       setShowMiniMap(false);
       setShowShopModal(false);
+      setShowInventoryModal(false);
+      setShowSaveModal(false);
+      setPendingAction(null);
       setPendingEncounter(null);
       setPendingArenaMission(null);
+      setActiveCh5Battle(false);
+      setActiveCh6Battle(false);
+      setActiveCh7Battle(false);
       setActiveArenaMission(mission);
       synthAudio.setBgmMode('battle');
 
@@ -1485,8 +1642,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     setShowMiniMap(false);
     setShowShopModal(false);
     setShowInventoryModal(false);
+    setShowSaveModal(false);
+    setPendingAction(null);
     setPendingEncounter(null);
     setPendingArenaMission(null);
+    setPendingCh6Battle(false);
+    setPendingCh7Battle(false);
     setCh5Cutscene(null);
     saveChapter5Stage(2);
     setCh5Stage((prev) => (prev < 2 ? 2 : prev));
@@ -1501,11 +1662,16 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setShowLeaderPicker(false);
       setShowMiniMap(false);
       setShowShopModal(false);
+      setShowInventoryModal(false);
+      setShowSaveModal(false);
+      setPendingAction(null);
       setPendingEncounter(null);
       setPendingArenaMission(null);
       setActiveArenaMission(null);
       setPendingCh5Battle(false);
       setActiveCh5Battle(true);
+      setActiveCh6Battle(false);
+      setActiveCh7Battle(false);
       setMapId('patio_alfea');
       synthAudio.setBgmMode('tactical_boss');
 
@@ -1546,9 +1712,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     setShowMiniMap(false);
     setShowShopModal(false);
     setShowInventoryModal(false);
+    setShowSaveModal(false);
+    setPendingAction(null);
     setPendingEncounter(null);
     setPendingArenaMission(null);
     setPendingCh5Battle(false);
+    setPendingCh7Battle(false);
     setCh6Cutscene(null);
     saveChapter6Stage(ch6Stage < 1 ? 1 : ch6Stage);
     setCh6Stage((prev) => (prev < 1 ? 1 : prev));
@@ -1563,6 +1732,9 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setShowLeaderPicker(false);
       setShowMiniMap(false);
       setShowShopModal(false);
+      setShowInventoryModal(false);
+      setShowSaveModal(false);
+      setPendingAction(null);
       setPendingEncounter(null);
       setPendingArenaMission(null);
       setActiveArenaMission(null);
@@ -1570,6 +1742,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setActiveCh5Battle(false);
       setPendingCh6Battle(false);
       setActiveCh6Battle(true);
+      setActiveCh7Battle(false);
       setMapId('parque_portal_tokyo');
       synthAudio.setBgmMode('tactical_boss');
 
@@ -1610,6 +1783,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     setShowMiniMap(false);
     setShowShopModal(false);
     setShowInventoryModal(false);
+    setShowSaveModal(false);
+    setPendingAction(null);
     setPendingEncounter(null);
     setPendingArenaMission(null);
     setPendingCh5Battle(false);
@@ -1628,6 +1803,9 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setShowLeaderPicker(false);
       setShowMiniMap(false);
       setShowShopModal(false);
+      setShowInventoryModal(false);
+      setShowSaveModal(false);
+      setPendingAction(null);
       setPendingEncounter(null);
       setPendingArenaMission(null);
       setActiveArenaMission(null);
@@ -1727,16 +1905,36 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     (itemId: string, allyId: string) => {
       const item = localInventory.find((it) => it.id === itemId && it.quantity > 0);
       if (!item) return;
-      const nextInv = consumeInventoryItem(localInventory, itemId);
-      setLocalInventory(nextInv);
-      onInventoryChange?.(nextInv);
-      synthAudio.playSfx('heal');
 
       if (activeEncounter) {
-        const target = unitsRef.current.find((u) => u.id === allyId && u.faction === 'ally' && u.hp > 0);
-        if (!target) return;
+        const actor = unitsRef.current.find(
+          (u) => u.id === selectedIdRef.current && u.faction === 'ally' && u.hp > 0
+        );
+        const target = unitsRef.current.find(
+          (u) => u.id === allyId && u.faction === 'ally' && u.hp > 0
+        );
+        if (!target || (actor && actor.hasActed)) return;
+        if (actor && !isAllyInBattleItemRange(actor, target)) {
+          showToast('Fora de alcance! Use na própria unidade ou aliada adjacente (alcance 1).');
+          return;
+        }
+        const nextInv = consumeInventoryItem(localInventory, itemId);
+        setLocalInventory(nextInv);
+        onInventoryChange?.(nextInv);
+        synthAudio.playSfx('heal');
+
         const applied = applyItemToUnit(target, item);
-        setUnits((prev) => prev.map((u) => (u.id === target.id ? applied.unit : u)));
+        setUnits((prev) =>
+          prev.map((u) => {
+            if (u.id === target.id) {
+              return actor && actor.id === u.id ? { ...applied.unit, hasActed: true } : applied.unit;
+            }
+            if (actor && u.id === actor.id) {
+              return { ...u, hasActed: true };
+            }
+            return u;
+          })
+        );
         const tp = gridToScreen(target.x, target.y);
         const label = formatActualHealText(applied.healedHp, applied.healedMp, applied.purifiedCount);
         floatsRef.current.push({
@@ -1749,11 +1947,33 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         });
         showToast(`${item.name} em ${target.name}: ${label}`);
       } else {
-        const nextHpPct = item.healHp > 0 ? Math.min(100, partyHpPct + Math.round((item.healHp / 100) * 55)) : partyHpPct;
-        const nextMpPct = (item.healMp ?? 0) > 0 ? Math.min(100, partyMpPct + Math.round(((item.healMp ?? 0) / 80) * 55)) : partyMpPct;
+        const hpGain = item.healHp > 0 ? Math.max(12, Math.round((item.healHp / 100) * 55)) : 0;
+        const mpGain = (item.healMp ?? 0) > 0 ? Math.max(12, Math.round(((item.healMp ?? 0) / 80) * 55)) : 0;
+        if (hpGain === 0 && mpGain === 0 && !item.purifies) {
+          return;
+        }
+        if (
+          (hpGain === 0 || partyHpPct >= 100) &&
+          (mpGain === 0 || partyMpPct >= 100) &&
+          !item.purifies
+        ) {
+          showToast('Toda a equipe já está com HP/MP cheios!');
+          return;
+        }
+        const nextInv = consumeInventoryItem(localInventory, itemId);
+        setLocalInventory(nextInv);
+        onInventoryChange?.(nextInv);
+        synthAudio.playSfx('heal');
+
+        const nextHpPct = Math.min(100, partyHpPct + hpGain);
+        const nextMpPct = Math.min(100, partyMpPct + mpGain);
         setPartyHpPct(nextHpPct);
         setPartyMpPct(nextMpPct);
-        showToast(`${item.name} usado! HP ${nextHpPct}% · MP ${nextMpPct}%`);
+        const parts: string[] = [];
+        if (hpGain > 0) parts.push(`HP ${nextHpPct}%`);
+        if (mpGain > 0) parts.push(`MP ${nextMpPct}%`);
+        if (item.purifies) parts.push('Purificado');
+        showToast(`${item.name} em toda a equipe! ${parts.join(' · ')}`);
       }
     },
     [activeEncounter, localInventory, onInventoryChange, partyHpPct, partyMpPct, showToast]
@@ -2582,15 +2802,55 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       const px = ((e.clientX - rect.left) / rect.width) * OVERWORLD_LOGICAL_W;
       const py = ((e.clientY - rect.top) / rect.height) * OVERWORLD_LOGICAL_H;
 
-      // In free exploration, tapping/clicking an ambient NPC shows their short speech bubble
+      // In free exploration, tapping/clicking an interactable (chest/NPC), warp (door/portal), or ambient NPC triggers directly
       if (!encounterRef.current) {
         if (
           !activeDialogRef.current &&
           !showShopRef.current &&
           !showInventoryRef.current &&
           !showLeaderRef.current &&
-          !showMiniMapRef.current
+          !showMiniMapRef.current &&
+          !showSaveModal &&
+          !ch5CutsceneRef.current &&
+          !ch6CutsceneRef.current &&
+          !ch7CutsceneRef.current
         ) {
+          const curMap = OVERWORLD_MAPS[mapIdRef.current];
+
+          // 1) Check real interactables (chests, NPCs, heal points, Magix shop, seals)
+          let hitInteract: OverworldInteractable | null = null;
+          let hitInteractDist = 66;
+          for (const it of curMap.interactables) {
+            const d = Math.hypot(px - it.x, py - it.y);
+            if (d <= Math.max(it.radius + 14, 52) && d < hitInteractDist) {
+              hitInteract = it;
+              hitInteractDist = d;
+            }
+          }
+          if (hitInteract) {
+            triggerInteractable(hitInteract);
+            return;
+          }
+
+          // 2) Check doors / portals / warps when player taps directly on them
+          for (const w of curMap.warps) {
+            const pad = 16;
+            if (
+              px >= w.x - pad &&
+              px <= w.x + w.w + pad &&
+              py >= w.y - pad &&
+              py <= w.y + w.h + pad
+            ) {
+              if (w.requiresCloudTowerUnsealed && !cloudTowerUnsealedRef.current) {
+                showToast('A barreira da Torre Nebulosa exige as 3 Chaves de Luz!');
+                return;
+              }
+              warpToMap(w.targetMap, w.spawnX, w.spawnY, w.spawnDir);
+              return;
+            }
+          }
+
+          // 3) Check ambient NPCs for short speech bubble
           const ambList = getAmbientNpcsForMap(mapIdRef.current);
           let hitNpc: AmbientNpcDef | null = null;
           let hitDist = 60;
@@ -2724,7 +2984,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         setActionMode('melee');
       }
     },
-    [actionMode, activeSkill, executeSkillOrAttack, phase, selectedUnit, units]
+    [actionMode, activeSkill, executeSkillOrAttack, phase, selectedUnit, showSaveModal, showToast, triggerInteractable, units, warpToMap]
   );
 
   const handleCanvasMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -2778,30 +3038,27 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         ctx.fillRect(0, 0, OVERWORLD_LOGICAL_W, OVERWORLD_LOGICAL_H);
       }
 
-      const cb1 = getProcessedGreenScreenGridFrames('cb_sheet1', CROWN_BASEMENT_ASSETS.sheet1Url, 4, 4);
-      const cb2 = getProcessedGreenScreenGridFrames('cb_sheet2', CROWN_BASEMENT_ASSETS.sheet2Url, 4, 4);
-      const hikawaHeroes = getProcessedGreenScreenGridFrames('hikawa_heroes', HIKAWA_TEMPLE_ASSETS.heroesSheetUrl, 4, 4, true);
-      const hikawaBosses = getProcessedGreenScreenGridFrames('hikawa_bosses', HIKAWA_TEMPLE_ASSETS.bossesSheetUrl, 2, 4, true);
-      const alfeaStaffFrames = getProcessedGreenScreenGridFrames('alfea_staff', ALFEA_SPECIALISTS_ASSETS.alfeaStaffSheetUrl, 2, 4, true);
-      const specialistsFrames = getProcessedGreenScreenGridFrames('specialists', ALFEA_SPECIALISTS_ASSETS.specialistsSheetUrl, 4, 3, true);
-      const specialistsCombatFrames = getProcessedGreenScreenGridFrames('specialists_combat_4x4', ALFEA_SPECIALISTS_ASSETS.specialistsCombat4x4Url, 4, 4, false, true);
-      const magixNpcFrames = getProcessedGreenScreenGridFrames('magix_npcs', MAGIX_NPC_ASSETS.magixNpcsSheetUrl, 2, 2, true);
-      const ambientNpcFrames = getProcessedGreenScreenGridFrames(
-        'ambient_npcs_4x4',
-        AMBIENT_NPC_ASSETS.sheetUrl,
-        AMBIENT_NPC_ASSETS.rows,
-        AMBIENT_NPC_ASSETS.cols,
-        true
-      );
-      const magixMonsterFrames = getProcessedGreenScreenGridFrames('magix_monsters', MAGIX_MONSTERS_ASSETS.sheetUrl, 3, 4, true);
+      const {
+        cb1,
+        cb2,
+        hikawaHeroes,
+        hikawaBosses,
+        alfeaStaffFrames,
+        specialistsFrames,
+        specialistsCombatFrames,
+        magixNpcFrames,
+        ambientNpcFrames,
+        magixMonsterFrames,
+        chapter5Frames,
+        ch7MirtaFrames,
+        ch7GeneralsFrames,
+        bloomWinxFrames,
+        floraWinxFrames,
+        sailorVFrames,
+        specterFrames,
+        exploreRosterMap,
+      } = overworldSheetsRef.current;
       simTimeRef.current = t;
-      const chapter5Frames = getProcessedGreenScreenCustomRectFrames('chapter5_sheet', CHAPTER5_ASSETS.sheetUrl, CHAPTER5_SPRITE_RECTS, true);
-      const ch7MirtaFrames = getProcessedGreenScreenGridFrames('ch7_mirta', CHAPTER7_ASSETS.mirtaSheetUrl, 3, 4, true);
-      const ch7GeneralsFrames = getProcessedGreenScreenCustomRectFrames('ch7_generals', CHAPTER7_ASSETS.generalsSheetUrl, CHAPTER7_GENERALS_RECTS, true);
-      const bloomWinxFrames = getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3);
-      const floraWinxFrames = getProcessedCh4GridFrames('ch4_flora_winx_battle', CH4_SCENE1_ASSETS.floraWinxBattleUrl, 3, 3);
-      const sailorVFrames = getProcessedCh4GridFrames('ch4_sailor_v_battle', CH4_SCENE1_ASSETS.sailorVBattleUrl, 3, 3);
-      const specterFrames = getProcessedCh4GridFrames('ch4_dark_specter', CH4_SCENE1_ASSETS.darkSpecterBattleUrl, 2, 2);
 
       const drawSpriteAt = (
         frame: HTMLCanvasElement | null | undefined,
@@ -3173,10 +3430,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         let leaderFlip = false;
         const heroSource = hero.source;
         if (heroSource.kind === 'explore4x4') {
-          const rosterEntry = ALL_EXPLORE_4X4_ROSTER.find((r) => r.cacheKey === heroSource.cacheKey);
-          const frames = rosterEntry
-            ? getProcessedGreenScreenGridFrames(rosterEntry.cacheKey, rosterEntry.sheetUrl, 4, 4)
-            : null;
+          const frames = exploreRosterMap.get(heroSource.cacheKey) ?? null;
           const step = p.moving ? 1 + Math.floor(t * 8.5) : 0;
           leaderFrame = frames?.[getExplore4x4FrameIndex(p.dir, step)];
           leaderFlip = false;
@@ -3207,10 +3461,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           let npcFlip = Boolean(npc.flipX);
 
           if (npc.sheet === 'explore4x4') {
-            const rosterEntry = ALL_EXPLORE_4X4_ROSTER.find((r) => r.cacheKey === npc.exploreCacheKey);
-            const frames = rosterEntry
-              ? getProcessedGreenScreenGridFrames(rosterEntry.cacheKey, rosterEntry.sheetUrl, 4, 4)
-              : null;
+            const frames = npc.exploreCacheKey ? exploreRosterMap.get(npc.exploreCacheKey) ?? null : null;
             npcFrame = frames?.[getExplore4x4FrameIndex(npc.facing ?? 'down', 0)];
             npcFlip = false;
           } else if (npc.sheet === 'cb') {
@@ -3592,10 +3843,13 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           }
         }
 
-        const alive = liveUnits.filter((u) => u.hp > 0).sort((a, b) => a.y - b.y);
-        for (const u of alive) {
+        trackDefeatedUnits(defeatStartedAtRef.current, liveUnits, now);
+        const visibleUnits = liveUnits
+          .filter((u) => isUnitVisibleDuringBattle(u, defeatStartedAtRef.current, now))
+          .sort((a, b) => a.y - b.y);
+        for (const u of visibleUnits) {
           const pos = gridToScreen(u.x, u.y);
-          if (u.id === selectedIdRef.current) {
+          if (u.hp > 0 && u.id === selectedIdRef.current) {
             ctx.strokeStyle = '#FACC15';
             ctx.lineWidth = 2.5;
             ctx.beginPath();
@@ -3704,18 +3958,32 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             h = pose === 'attack' || pose === 'skill_cast' ? 96 : 90;
           }
           ctx.save();
-          if (u.hasActed && u.faction === 'ally') ctx.globalAlpha = 0.65;
-          drawSpriteAt(frame, pos.x, pos.y, h, flip, u.hitFlashTimer > 0 ? '#FFFFFF' : undefined, Math.sin(t * 3 + u.x) * 1.5);
+          if (u.hp <= 0) {
+            ctx.globalAlpha = getDefeatDissolveAlpha(defeatStartedAtRef.current.get(u.id), now);
+          } else if (u.hasActed && u.faction === 'ally') {
+            ctx.globalAlpha = 0.65;
+          }
+          drawSpriteAt(
+            frame,
+            pos.x,
+            pos.y,
+            h,
+            flip,
+            u.hitFlashTimer > 0 ? '#FFFFFF' : undefined,
+            u.hp > 0 ? Math.sin(t * 3 + u.x) * 1.5 : 0
+          );
           ctx.restore();
 
-          const bw = 58;
-          const bx = pos.x - bw / 2;
-          const by = pos.y + 3;
-          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-          ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
-          ctx.fillStyle = u.faction === 'ally' ? '#4ADE80' : '#F43F5E';
-          ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp))), 4);
-          drawUnitStatusBadgesCanvas(ctx, pos.x, pos.y - h - 16, u.statusEffects, u.stunned);
+          if (u.hp > 0) {
+            const bw = 58;
+            const bx = pos.x - bw / 2;
+            const by = pos.y + 3;
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+            ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+            ctx.fillStyle = u.faction === 'ally' ? '#4ADE80' : '#F43F5E';
+            ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp))), 4);
+            drawUnitStatusBadgesCanvas(ctx, pos.x, pos.y - h - 16, u.statusEffects, u.stunned);
+          }
         }
 
         // Spell bursts & sliced 4×4 green-screen VFX (Sailor Mars & Musa Magic Winx)
@@ -3814,7 +4082,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         height={OVERWORLD_LOGICAL_H}
         onClick={handleCanvasClick}
         onMouseMove={handleCanvasMove}
-        className={`w-full h-full block object-cover ${activeEncounter ? 'cursor-pointer' : ''}`}
+        className={`w-full h-full block object-cover touch-manipulation ${activeEncounter ? 'cursor-pointer' : ''}`}
       />
 
       {/* Smooth map transition fade */}
@@ -3844,7 +4112,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5">
+            <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 flex-wrap justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -3853,9 +4121,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   setShowLeaderPicker(false);
                   setShowMiniMap(false);
                   setShowShopModal(false);
+                  setShowSaveModal(false);
                 }}
                 aria-label="Abrir mochila de itens"
-                className="relative h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-emerald-300/55 text-emerald-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="relative h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-emerald-300/55 text-emerald-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
               >
                 <Backpack className="w-3.5 h-3.5 text-cyan-300" />
                 <span className="hidden sm:inline">Mochila</span>
@@ -3871,8 +4140,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   synthAudio.playSfx('select');
                   setShowMiniMap((v) => !v);
                   setShowLeaderPicker(false);
+                  setShowShopModal(false);
+                  setShowInventoryModal(false);
+                  setShowSaveModal(false);
                 }}
-                className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
               >
                 <MapIcon className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Mapa</span>
@@ -3880,7 +4152,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenJournal}
-                className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-[#E5C97B]/50 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-[#E5C97B]/50 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Diário</span>
@@ -3888,7 +4160,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenGallery}
-                className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/45 text-purple-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/45 text-purple-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
               >
                 <Images className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Galeria</span>
@@ -3905,7 +4177,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   setShowInventoryModal(false);
                 }}
                 aria-label="Salvar ou carregar jogo"
-                className="h-8 px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-amber-300/55 text-amber-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-amber-300/55 text-amber-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
               >
                 <Save className="w-3.5 h-3.5 text-[#FACC15]" />
                 <span className="hidden sm:inline">Salvar</span>
@@ -3914,19 +4186,19 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 type="button"
                 onClick={onToggleAudio}
                 aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
-                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation"
               >
                 {bgmEnabled ? <Volume2 className="w-4 h-4 text-amber-300" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
               </button>
               <FullscreenToggleButton
-                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation"
                 iconClassName="w-4 h-4 text-amber-300 shrink-0"
               />
               <button
                 type="button"
                 onClick={onExitToTitle}
                 aria-label="Voltar ao título"
-                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-slate-500/50 text-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-slate-500/50 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation"
               >
                 <Home className="w-4 h-4 text-slate-200" />
               </button>
@@ -3992,7 +4264,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 setShowLeaderPicker((v) => !v);
                 setShowMiniMap(false);
               }}
-              className="h-10 px-3.5 rounded-xl bg-[#0B0F26]/94 hover:bg-[#17204A] border-2 border-[#E5C97B] text-amber-100 text-xs sm:text-sm font-black flex items-center gap-2 shadow-xl cursor-pointer"
+              className="h-10 px-3.5 rounded-xl bg-[#0B0F26]/94 hover:bg-[#17204A] border-2 border-[#E5C97B] text-amber-100 text-xs sm:text-sm font-black flex items-center gap-2 shadow-xl cursor-pointer touch-manipulation"
             >
               <Users className="w-4 h-4 text-[#FACC15]" />
               Líder: {activeLeader.shortName}
@@ -4002,7 +4274,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={() => triggerInteractable(nearbyInteract)}
-                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer touch-manipulation"
               >
                 <Sparkles className="w-4 h-4" />
                 {nearbyInteract.label} (E)
@@ -4013,11 +4285,18 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  keysRef.current.clear();
+                  setShowLeaderPicker(false);
+                  setShowMiniMap(false);
+                  setShowShopModal(false);
+                  setShowInventoryModal(false);
+                  setShowSaveModal(false);
+                  setPendingAction(null);
                   setCh5DialogIdx(0);
                   setCh5Cutscene('act1');
                   synthAudio.playSfx('cutin');
                 }}
-                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-purple-700 to-amber-500 hover:brightness-110 border border-amber-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-purple-700 to-amber-500 hover:brightness-110 border border-amber-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer touch-manipulation"
               >
                 <Sparkles className="w-4 h-4 text-amber-200" />
                 Cap. 5 · Ato 1: Anel de Solária
@@ -4032,11 +4311,18 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                     showToast('Converse com Stella no Salão de Alfea ou conclua a Fonte Rubra primeiro!');
                     return;
                   }
+                  keysRef.current.clear();
+                  setShowLeaderPicker(false);
+                  setShowMiniMap(false);
+                  setShowShopModal(false);
+                  setShowInventoryModal(false);
+                  setShowSaveModal(false);
+                  setPendingAction(null);
                   setCh5DialogIdx(0);
                   setCh5Cutscene('act2');
                   synthAudio.playSfx('cutin');
                 }}
-                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-purple-800 to-rose-600 hover:brightness-110 border border-purple-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-purple-800 to-rose-600 hover:brightness-110 border border-purple-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer touch-manipulation"
               >
                 <Swords className="w-4 h-4 text-rose-200" />
                 Cap. 5 · Emboscada de Nephrite
@@ -4047,11 +4333,18 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  keysRef.current.clear();
+                  setShowLeaderPicker(false);
+                  setShowMiniMap(false);
+                  setShowShopModal(false);
+                  setShowInventoryModal(false);
+                  setShowSaveModal(false);
+                  setPendingAction(null);
                   setCh6DialogIdx(0);
                   setCh6Cutscene('act1');
                   synthAudio.playSfx('cutin');
                 }}
-                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-cyan-700 via-purple-700 to-rose-600 hover:brightness-110 border border-cyan-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-cyan-700 via-purple-700 to-rose-600 hover:brightness-110 border border-cyan-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer touch-manipulation"
               >
                 <Sparkles className="w-4 h-4 text-cyan-200" />
                 Cap. 6 · Cristais Arco-Íris
@@ -4062,11 +4355,18 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  keysRef.current.clear();
+                  setShowLeaderPicker(false);
+                  setShowMiniMap(false);
+                  setShowShopModal(false);
+                  setShowInventoryModal(false);
+                  setShowSaveModal(false);
+                  setPendingAction(null);
                   setCh7DialogIdx(0);
                   setCh7Cutscene('act1');
                   synthAudio.playSfx('cutin');
                 }}
-                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-emerald-700 via-purple-700 to-orange-500 hover:brightness-110 border border-amber-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-emerald-700 via-purple-700 to-orange-500 hover:brightness-110 border border-amber-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer touch-manipulation"
               >
                 <Sparkles className="w-4 h-4 text-amber-200" />
                 Cap. 7 · Ato 1: Segredo de Mirta
@@ -4077,11 +4377,18 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  keysRef.current.clear();
+                  setShowLeaderPicker(false);
+                  setShowMiniMap(false);
+                  setShowShopModal(false);
+                  setShowInventoryModal(false);
+                  setShowSaveModal(false);
+                  setPendingAction(null);
                   setCh7DialogIdx(0);
                   setCh7Cutscene('act2');
                   synthAudio.playSfx('cutin');
                 }}
-                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-purple-800 via-fuchsia-700 to-rose-600 hover:brightness-110 border border-purple-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer"
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-purple-800 via-fuchsia-700 to-rose-600 hover:brightness-110 border border-purple-300 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer touch-manipulation"
               >
                 <Swords className="w-4 h-4 text-purple-200" />
                 Cap. 7 · Enfrentar Zoisite & Icy
@@ -4143,7 +4450,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
       {/* Quick Leader Picker Popover (10 Heroínas + 4 Especialistas da Fonte Rubra) */}
       {showLeaderPicker && !activeEncounter && (
-        <div className="absolute bottom-16 left-3 z-30 w-[min(420px,92vw)] rounded-2xl bg-[#0B0F26]/96 border-2 border-[#E5C97B] p-3 shadow-2xl space-y-2.5">
+        <div className="absolute bottom-14 sm:bottom-16 left-2 sm:left-3 z-30 w-[min(420px,94vw)] max-h-[62vh] overflow-y-auto rounded-2xl bg-[#0B0F26]/96 border-2 border-[#E5C97B] p-2.5 sm:p-3 shadow-2xl space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black tracking-wider uppercase text-[#FACC15]">
               Escolher Líder ({specialistsUnlocked ? '14 Personagens' : '10 Heroínas'})
@@ -4151,7 +4458,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             <button
               type="button"
               onClick={() => setShowLeaderPicker(false)}
-              className="text-slate-300 hover:text-white cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white cursor-pointer touch-manipulation"
             >
               <X className="w-4 h-4" />
             </button>
@@ -4245,22 +4552,22 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
       {/* Interactive Connected World Mini-Map Overlay */}
       {showMiniMap && !activeEncounter && (
-        <div className="absolute inset-0 z-30 bg-[#050816]/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-[600px] rounded-2xl bg-[#0B0F26]/98 border-2 border-[#E5C97B] p-4 shadow-2xl space-y-3">
+        <div className="absolute inset-0 z-30 bg-[#050816]/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+          <div className="w-full max-w-[600px] max-h-[94vh] overflow-y-auto rounded-2xl bg-[#0B0F26]/98 border-2 border-[#E5C97B] p-3 sm:p-4 shadow-2xl space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#FACC15] font-black text-sm uppercase tracking-wider">
-                <Compass className="w-4 h-4" />
+              <div className="flex items-center gap-2 text-[#FACC15] font-black text-xs sm:text-sm uppercase tracking-wider">
+                <Compass className="w-4 h-4 shrink-0" />
                 Mapa Conectado — Tóquio & Magix
               </div>
               <button
                 type="button"
                 onClick={() => setShowMiniMap(false)}
-                className="text-slate-300 hover:text-white cursor-pointer"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white cursor-pointer touch-manipulation"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="relative h-64 rounded-xl bg-[#070B1E] border border-slate-700 overflow-hidden">
+            <div className="relative h-48 sm:h-64 rounded-xl bg-[#070B1E] border border-slate-700 overflow-hidden">
               <svg className="absolute inset-0 w-full h-full">
                 {MINI_CONNECTIONS.map(([a, b]) => {
                   const ma = OVERWORLD_MAPS[a].miniPos;
@@ -4398,10 +4705,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
       {/* Magix Magic Shop Modal */}
       {showShopModal && !activeEncounter && (
-        <div className="absolute inset-0 z-40 bg-[#050816]/82 backdrop-blur-sm flex items-center justify-center p-3">
-          <div className="w-full max-w-[540px] max-h-[90vh] flex flex-col rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B] p-4 shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-700/70">
-              <div className="flex items-center gap-2.5">
+        <div className="absolute inset-0 z-40 bg-[#050816]/82 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+          <div className="w-full max-w-[560px] max-h-[94vh] flex flex-col rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B] p-3 sm:p-4 shadow-2xl overflow-hidden">
+            <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
+              <div className="flex items-center gap-2.5 min-w-0">
                 {(() => {
                   const shopPortrait = getProcessedGreenScreenPortraitUrl(
                     'magix_npcs',
@@ -4416,22 +4723,22 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                     <img
                       src={shopPortrait}
                       alt="Lojista de Magix"
-                      className="w-11 h-11 rounded-xl border border-purple-300/60 bg-[#141A3F] object-cover shrink-0 shadow-md"
+                      className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-purple-300/60 bg-[#141A3F] object-cover shrink-0 shadow-md"
                     />
                   ) : (
-                    <ShoppingBag className="w-5 h-5 text-[#FACC15]" />
+                    <ShoppingBag className="w-5 h-5 text-[#FACC15] shrink-0" />
                   );
                 })()}
-                <div>
-                  <div className="text-[10px] font-black uppercase tracking-widest text-purple-300">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-purple-300 truncate">
                     Lojista de Magix · Praça Central
                   </div>
-                  <h3 className="text-base sm:text-lg font-black text-amber-100 leading-tight">
+                  <h3 className="text-sm sm:text-lg font-black text-amber-100 leading-tight truncate">
                     Loja de Itens Mágicos
                   </h3>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#080C1F] border border-amber-300/60 font-mono-nums text-xs font-extrabold text-amber-200">
                   <EconomyIcon id="coin" className="w-4 h-4" alt="Moedas" />
                   <span>{localCoins}</span>
@@ -4440,14 +4747,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   type="button"
                   onClick={() => setShowShopModal(false)}
                   aria-label="Fechar loja"
-                  className="w-8 h-8 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-slate-500/50 text-slate-200 flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-[#1A2250] hover:bg-[#273373] border border-slate-500/50 text-slate-200 flex items-center justify-center cursor-pointer touch-manipulation"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-3 space-y-2">
+            <div className="flex-1 min-h-0 overflow-y-auto py-2.5 sm:py-3 space-y-2">
               {MAGIX_SHOP_CATALOG.map((item) => {
                 const owned = localInventory.find((it) => it.id === item.id)?.quantity ?? 0;
                 const canAfford = localCoins >= item.price;
@@ -4571,12 +4878,50 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       )}
 
       {/* Pre-Battle Squad Select Modal (10 Heroines + 4 Specialists + Tuxedo Mask + Mirta secret ally) */}
-      {(pendingEncounter || pendingArenaMission || pendingCh5Battle || pendingCh6Battle || pendingCh7Battle) && !activeEncounter && (
-        <div className="absolute inset-0 z-40 bg-[#050816]/85 backdrop-blur-sm flex items-center justify-center p-3">
-          <div className="w-full max-w-[780px] max-h-[90vh] flex flex-col rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B] p-4 shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-widest text-rose-300">
+      {activeSquadPolicy && !activeEncounter && (() => {
+        const policy = activeSquadPolicy;
+        const lockedCount = policy.lockedIds.length;
+        const freeSlots = Math.max(0, policy.maxSize - lockedCount);
+        const persistSquad = (next: PlayableSquadId[]) => {
+          setSquadIds(next);
+          try {
+            localStorage.setItem(OVERWORLD_SQUAD_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+        };
+        const handleToggleSquad = (id: PlayableSquadId) => {
+          const res = toggleSquadMemberWithPolicy(effectiveSquadIds, id, policy, allowedSquadPool);
+          if (res.status === 'locked') {
+            showToast('Personagem obrigatória nesta cena da história (LOCK).');
+            synthAudio.playSfx('select');
+            return;
+          }
+          if (res.status === 'full') {
+            showToast(`Máximo de ${policy.maxSize} integrantes nesta batalha!`);
+            return;
+          }
+          if (res.status === 'min') {
+            showToast('A equipe precisa ter pelo menos 1 integrante!');
+            return;
+          }
+          if (res.status === 'unavailable') return;
+          persistSquad(res.next);
+          synthAudio.playSfx('select');
+        };
+        const handleApplyRecommended = () => {
+          const next = fillRecommendedSquad(effectiveSquadIds, policy, allowedSquadPool);
+          persistSquad(next);
+          synthAudio.playSfx('heal');
+          showToast('Vagas livres preenchidas com a equipe recomendada!');
+        };
+
+        return (
+        <div className="absolute inset-0 z-40 bg-[#050816]/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+          <div className="w-full max-w-[780px] max-h-[94vh] flex flex-col rounded-2xl bg-[#0B0F26] border-2 border-[#E5C97B] p-3 sm:p-4 shadow-2xl overflow-hidden">
+            <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
+              <div className="min-w-0">
+                <div className="text-[10.5px] sm:text-[11px] font-black uppercase tracking-widest text-rose-300 truncate">
                   {pendingCh7Battle
                     ? `${CHAPTER7_TITLE} · Câmara do Coração`
                     : pendingCh6Battle
@@ -4587,35 +4932,48 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                     ? `Arena da Fonte Rubra · ${pendingArenaMission.title}`
                     : `Encontro: ${pendingEncounter?.label ?? ''}`}
                 </div>
-                <h3 className="text-base sm:text-lg font-black text-amber-100">
-                  Selecione sua Equipe (
-                  {pendingCh7Battle
-                    ? `${squadIds.length}/5 · Escolha 4 ou 5`
-                    : pendingCh5Battle || pendingCh6Battle
-                    ? `${Math.min(squadIds.length, 4)}/4 + Tuxedo Mask`
-                    : pendingArenaMission
-                    ? `${Math.min(squadIds.filter((id) => OVERWORLD_HEROES.some((h) => h.id === id)).length, 4)}/4 Heroínas`
-                    : `${squadIds.length}/${OVERWORLD_MAX_SQUAD}`}
-                  )
+                <h3 className="text-sm sm:text-lg font-black text-amber-100 truncate">
+                  Selecione sua Equipe ({effectiveSquadIds.length}/{policy.maxSize}
+                  {pendingCh5Battle || pendingCh6Battle ? ' + Tuxedo Mask' : ''})
                 </h3>
+                <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[10.5px] font-bold">
+                  {lockedCount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-300/70 text-amber-200">
+                      🔒 {lockedCount} travada{lockedCount > 1 ? 's' : ''} (LOCK)
+                    </span>
+                  )}
+                  <span className="text-sky-200">
+                    {freeSlots} vaga{freeSlots !== 1 ? 's' : ''} livre{freeSlots !== 1 ? 's' : ''}
+                    {pendingCh7Battle ? ' · mín. 4' : ''}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => {
+                  keysRef.current.clear();
                   battleGraceRef.current = performance.now() + 1800;
+                  setPendingAction(null);
                   setPendingEncounter(null);
                   setPendingArenaMission(null);
                   setPendingCh5Battle(false);
                   setPendingCh6Battle(false);
                   setPendingCh7Battle(false);
                 }}
-                className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer shrink-0 touch-manipulation"
               >
                 Recuar
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="flex-1 min-h-0 overflow-y-auto py-2.5 sm:py-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {policy.storyLockLabel && (
+                <div className="sm:col-span-2 rounded-xl border border-amber-300/65 bg-amber-950/35 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-100">
+                  <span className="font-bold">🔒 {policy.storyLockLabel}</span>
+                  <span className="text-amber-200/90 shrink-0">Obrigatórias da cena</span>
+                </div>
+              )}
+
               {pendingArenaMission && (
                 <div className="sm:col-span-2 rounded-xl border-2 border-amber-400/75 bg-gradient-to-r from-[#1A264F]/90 via-[#151D42]/95 to-[#2D1A12]/90 p-2.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -4645,66 +5003,36 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-200 mt-0.5">
-                      Luta automaticamente ao seu lado contra Nephrite, 1 Troll do Pântano e 2 Espectros Sombrios. Escolha até 4 integrantes (Stella recomendada!).
+                      Luta automaticamente ao seu lado contra Nephrite, 1 Troll do Pântano e 2 Espectros Sombrios. Stella e Bloom estão travadas pela história; as 2 vagas extras são livres!
                     </p>
                   </div>
                 </div>
               )}
 
               {OVERWORLD_HEROES.map((h) => {
-                const limitToFour = Boolean(pendingCh5Battle || pendingCh6Battle || pendingArenaMission);
-                const selected = limitToFour
-                  ? (pendingArenaMission
-                      ? squadIds.filter((id) => OVERWORLD_HEROES.some((oh) => oh.id === id))
-                      : squadIds
-                    )
-                      .slice(0, 4)
-                      .includes(h.id)
-                  : squadIds.includes(h.id);
+                const isStoryLocked = policy.lockedIds.includes(h.id);
+                const selected = effectiveSquadIds.includes(h.id);
                 const prog = owProgress[h.id];
                 const previewUnit = buildOverworldHeroUnit(h.id, 0, 0, owProgress, 'sq', equippedArtifacts);
-                const isRecommended = pendingCh5Battle && h.id === 'stella';
+                const rec = getRecommendationFor(policy, h.id);
                 return (
                   <button
                     key={h.id}
                     type="button"
-                    onClick={() => {
-                      const maxAllowed = limitToFour ? 4 : OVERWORLD_MAX_SQUAD;
-                      setSquadIds((prev) => {
-                        const base = limitToFour
-                          ? (pendingArenaMission
-                              ? prev.filter((id) => OVERWORLD_HEROES.some((oh) => oh.id === id))
-                              : prev
-                            ).slice(0, 4)
-                          : prev;
-                        let next: PlayableSquadId[];
-                        if (base.includes(h.id)) {
-                          next = base.length > 1 ? base.filter((id) => id !== h.id) : base;
-                        } else if (base.length < maxAllowed) {
-                          next = [...base, h.id];
-                        } else {
-                          showToast(`Máximo de ${maxAllowed} integrantes nesta batalha!`);
-                          return prev;
-                        }
-                        try {
-                          localStorage.setItem(OVERWORLD_SQUAD_STORAGE_KEY, JSON.stringify(next));
-                        } catch {
-                          // ignore
-                        }
-                        synthAudio.playSfx('select');
-                        return next;
-                      });
-                    }}
+                    aria-pressed={selected}
+                    onClick={() => handleToggleSquad(h.id)}
                     className={`rounded-xl border-2 p-2.5 text-left transition cursor-pointer ${
-                      selected
+                      isStoryLocked
+                        ? 'bg-[#241D3D] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
+                        : selected
                         ? 'bg-[#1D2B63] border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.3)]'
-                        : isRecommended
-                        ? 'bg-[#1F1A3F] border-amber-400/70 hover:border-amber-300'
+                        : rec
+                        ? 'bg-[#181B40] border-amber-300/65 hover:border-amber-200'
                         : 'bg-[#101634] border-slate-700/70 hover:border-purple-300/60'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <span
                           className="w-3 h-3 rounded-full shrink-0"
                           style={{ backgroundColor: h.accentColor }}
@@ -4712,9 +5040,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                         <span className="text-xs sm:text-sm font-black text-white truncate">
                           {previewUnit.name}
                         </span>
-                        {isRecommended && (
-                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-300/70 text-amber-200 shrink-0">
-                            Recomendada
+                        {isStoryLocked && (
+                          <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-300 text-amber-200 shrink-0">
+                            🔒 LOCK
+                          </span>
+                        )}
+                        {rec && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/18 border border-amber-300/65 text-amber-100 shrink-0">
+                            ★ Recomendada
                           </span>
                         )}
                       </div>
@@ -4722,6 +5055,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                         Nv. {prog.level}
                       </span>
                     </div>
+                    {rec && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-amber-200/90">
+                        Dica: {rec.reason}
+                      </div>
+                    )}
                     <div className="mt-1 flex items-center gap-3 text-[11px] font-bold text-slate-200">
                       <span className="text-emerald-300">HP {previewUnit.maxHp}</span>
                       <span className="text-sky-300">MP {previewUnit.maxMp}</span>
@@ -4770,47 +5108,32 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
               {SPECIALIST_ROSTER.map((sp) => {
                 const locked = !specialistsUnlocked || Boolean(pendingArenaMission);
-                const selected = !locked && (pendingCh5Battle || pendingCh6Battle ? squadIds.slice(0, 4).includes(sp.id) : squadIds.includes(sp.id));
+                const isStoryLocked = policy.lockedIds.includes(sp.id);
+                const selected = !locked && effectiveSquadIds.includes(sp.id);
                 const prog = owProgress[sp.id];
                 const previewUnit = buildOverworldHeroUnit(sp.id, 0, 0, owProgress, 'sq', equippedArtifacts);
+                const rec = getRecommendationFor(policy, sp.id);
                 return (
                   <button
                     key={sp.id}
                     type="button"
                     disabled={locked}
-                    onClick={() => {
-                      if (locked) return;
-                      const maxAllowed = pendingCh5Battle || pendingCh6Battle ? 4 : OVERWORLD_MAX_SQUAD;
-                      setSquadIds((prev) => {
-                        const base = pendingCh5Battle || pendingCh6Battle ? prev.slice(0, 4) : prev;
-                        let next: PlayableSquadId[];
-                        if (base.includes(sp.id)) {
-                          next = base.length > 1 ? base.filter((id) => id !== sp.id) : base;
-                        } else if (base.length < maxAllowed) {
-                          next = [...base, sp.id];
-                        } else {
-                          showToast(`Máximo de ${maxAllowed} integrantes nesta batalha!`);
-                          return prev;
-                        }
-                        try {
-                          localStorage.setItem(OVERWORLD_SQUAD_STORAGE_KEY, JSON.stringify(next));
-                        } catch {
-                          // ignore
-                        }
-                        synthAudio.playSfx('select');
-                        return next;
-                      });
-                    }}
+                    aria-pressed={selected}
+                    onClick={() => handleToggleSquad(sp.id)}
                     className={`rounded-xl border-2 p-2.5 text-left transition ${
                       locked
                         ? 'bg-[#0C1024]/80 border-slate-700/60 opacity-65 cursor-not-allowed'
+                        : isStoryLocked
+                        ? 'bg-[#241D3D] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)] cursor-pointer'
                         : selected
                         ? 'bg-[#1D2B63] border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.3)] cursor-pointer'
+                        : rec
+                        ? 'bg-[#142046] border-amber-300/65 hover:border-amber-200 cursor-pointer'
                         : 'bg-[#101634] border-slate-700/70 hover:border-sky-300/60 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <span
                           className="w-3 h-3 rounded-full shrink-0"
                           style={{ backgroundColor: sp.accentColor }}
@@ -4818,6 +5141,16 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                         <span className="text-xs sm:text-sm font-black text-white truncate">
                           {sp.name}
                         </span>
+                        {isStoryLocked && (
+                          <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-300 text-amber-200 shrink-0">
+                            🔒 LOCK
+                          </span>
+                        )}
+                        {rec && !locked && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/18 border border-amber-300/65 text-amber-100 shrink-0">
+                            ★ Recomendada
+                          </span>
+                        )}
                         <span className="text-[10px] font-semibold text-sky-200/85 truncate hidden sm:inline">
                           {sp.roleTitle}
                         </span>
@@ -4825,7 +5158,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                       {locked ? (
                         <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-800 text-amber-200 border border-amber-300/40 shrink-0 flex items-center gap-1">
                           <Lock className="w-2.5 h-2.5" />
-                          Em Treino na Fonte Rubra
+                          Em Treino
                         </span>
                       ) : (
                         <span className="text-[11px] font-black px-1.5 py-0.5 rounded bg-sky-400/20 text-sky-200 border border-sky-300/50 shrink-0">
@@ -4833,6 +5166,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                         </span>
                       )}
                     </div>
+                    {rec && !locked && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-amber-200/90">
+                        Dica: {rec.reason}
+                      </div>
+                    )}
                     <div className="mt-1 flex items-center gap-3 text-[11px] font-bold text-slate-200">
                       <span className="text-emerald-300">HP {previewUnit.maxHp}</span>
                       <span className="text-sky-300">MP {previewUnit.maxMp}</span>
@@ -4867,6 +5205,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   </button>
                 );
               })}
+
               {/* Tuxedo Mask (Jogável permanente após vencer o Capítulo 6) */}
               <div className="sm:col-span-2 pt-2 pb-0.5 flex items-center justify-between border-t border-slate-700/70">
                 <span className="text-[11px] font-black uppercase tracking-widest text-rose-300">
@@ -4886,50 +5225,46 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               </div>
               {(() => {
                 const locked = !tuxedoUnlocked || Boolean(pendingArenaMission);
-                const selected = !locked && (pendingCh5Battle || pendingCh6Battle ? squadIds.slice(0, 4).includes('tuxedo_mask') : squadIds.includes('tuxedo_mask'));
+                const isStoryLocked = policy.lockedIds.includes('tuxedo_mask');
+                const selected = !locked && effectiveSquadIds.includes('tuxedo_mask');
                 const prog = owProgress.tuxedo_mask;
                 const previewUnit = buildOverworldHeroUnit('tuxedo_mask', 0, 0, owProgress, 'sq', equippedArtifacts);
+                const rec = getRecommendationFor(policy, 'tuxedo_mask');
                 return (
                   <button
+                    key="tuxedo_mask"
                     type="button"
                     disabled={locked}
-                    onClick={() => {
-                      if (locked) return;
-                      const maxAllowed = pendingCh5Battle || pendingCh6Battle ? 4 : OVERWORLD_MAX_SQUAD;
-                      setSquadIds((prev) => {
-                        const base = pendingCh5Battle || pendingCh6Battle ? prev.slice(0, 4) : prev;
-                        let next: PlayableSquadId[];
-                        if (base.includes('tuxedo_mask')) {
-                          next = base.length > 1 ? base.filter((id) => id !== 'tuxedo_mask') : base;
-                        } else if (base.length < maxAllowed) {
-                          next = [...base, 'tuxedo_mask'];
-                        } else {
-                          showToast(`Máximo de ${maxAllowed} integrantes nesta batalha!`);
-                          return prev;
-                        }
-                        try {
-                          localStorage.setItem(OVERWORLD_SQUAD_STORAGE_KEY, JSON.stringify(next));
-                        } catch {
-                          // ignore
-                        }
-                        synthAudio.playSfx('select');
-                        return next;
-                      });
-                    }}
+                    aria-pressed={selected}
+                    onClick={() => handleToggleSquad('tuxedo_mask')}
                     className={`sm:col-span-2 rounded-xl border-2 p-2.5 text-left transition ${
                       locked
                         ? 'bg-[#0C1024]/80 border-slate-700/60 opacity-65 cursor-not-allowed'
+                        : isStoryLocked
+                        ? 'bg-[#241D3D] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)] cursor-pointer'
                         : selected
                         ? 'bg-[#2B1230] border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.3)] cursor-pointer'
+                        : rec
+                        ? 'bg-[#211534] border-amber-300/65 hover:border-amber-200 cursor-pointer'
                         : 'bg-[#17112B] border-slate-700/70 hover:border-rose-300/60 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <span className="w-3 h-3 rounded-full shrink-0 bg-rose-400" />
                         <span className="text-xs sm:text-sm font-black text-rose-100 truncate">
                           Tuxedo Mask
                         </span>
+                        {isStoryLocked && (
+                          <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-300 text-amber-200 shrink-0">
+                            🔒 LOCK
+                          </span>
+                        )}
+                        {rec && !locked && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/18 border border-amber-300/65 text-amber-100 shrink-0">
+                            ★ Recomendada
+                          </span>
+                        )}
                         <span className="text-[10px] font-semibold text-rose-200/80 truncate hidden sm:inline">
                           Cavalheiro Duelista · Rosa Carmesim
                         </span>
@@ -4945,6 +5280,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                         </span>
                       )}
                     </div>
+                    {rec && !locked && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-amber-200/90">
+                        Dica: {rec.reason}
+                      </div>
+                    )}
                     <div className="mt-1 flex items-center gap-3 text-[11px] font-bold text-slate-200">
                       <span className="text-emerald-300">HP {previewUnit.maxHp}</span>
                       <span className="text-sky-300">MP {previewUnit.maxMp}</span>
@@ -4982,54 +5322,46 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               </div>
               {(() => {
                 const locked = !mirtaUnlocked || Boolean(pendingArenaMission);
-                const selected =
-                  !locked &&
-                  (pendingCh5Battle || pendingCh6Battle
-                    ? squadIds.slice(0, 4).includes('mirta')
-                    : squadIds.includes('mirta'));
+                const isStoryLocked = policy.lockedIds.includes('mirta');
+                const selected = !locked && effectiveSquadIds.includes('mirta');
                 const prog = owProgress.mirta ?? { level: 5, xp: 0 };
                 const previewUnit = buildOverworldHeroUnit('mirta', 0, 0, owProgress, 'sq', equippedArtifacts);
+                const rec = getRecommendationFor(policy, 'mirta');
                 return (
                   <button
+                    key="mirta"
                     type="button"
                     disabled={locked}
-                    onClick={() => {
-                      if (locked) return;
-                      const maxAllowed = pendingCh5Battle || pendingCh6Battle ? 4 : OVERWORLD_MAX_SQUAD;
-                      setSquadIds((prev) => {
-                        const base = pendingCh5Battle || pendingCh6Battle ? prev.slice(0, 4) : prev;
-                        let next: PlayableSquadId[];
-                        if (base.includes('mirta')) {
-                          next = base.length > 1 ? base.filter((id) => id !== 'mirta') : base;
-                        } else if (base.length < maxAllowed) {
-                          next = [...base, 'mirta'];
-                        } else {
-                          showToast(`Máximo de ${maxAllowed} integrantes nesta batalha!`);
-                          return prev;
-                        }
-                        try {
-                          localStorage.setItem(OVERWORLD_SQUAD_STORAGE_KEY, JSON.stringify(next));
-                        } catch {
-                          // ignore
-                        }
-                        synthAudio.playSfx('select');
-                        return next;
-                      });
-                    }}
+                    aria-pressed={selected}
+                    onClick={() => handleToggleSquad('mirta')}
                     className={`sm:col-span-2 rounded-xl border-2 p-2.5 text-left transition ${
                       locked
                         ? 'bg-[#0C1024]/80 border-slate-700/60 opacity-65 cursor-not-allowed'
+                        : isStoryLocked
+                        ? 'bg-[#241D3D] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)] cursor-pointer'
                         : selected
                         ? 'bg-[#2B1B12] border-orange-400 shadow-[0_0_12px_rgba(249,115,22,0.3)] cursor-pointer'
+                        : rec
+                        ? 'bg-[#22182C] border-amber-300/65 hover:border-amber-200 cursor-pointer'
                         : 'bg-[#17112B] border-slate-700/70 hover:border-orange-300/60 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <span className="w-3 h-3 rounded-full shrink-0 bg-orange-400" />
                         <span className="text-xs sm:text-sm font-black text-orange-100 truncate">
                           Mirta
                         </span>
+                        {isStoryLocked && (
+                          <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-300 text-amber-200 shrink-0">
+                            🔒 LOCK
+                          </span>
+                        )}
+                        {rec && !locked && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/18 border border-amber-300/65 text-amber-100 shrink-0">
+                            ★ Recomendada
+                          </span>
+                        )}
                         <span className="text-[10px] font-semibold text-orange-200/80 truncate hidden sm:inline">
                           Ilusionista · Bruxa-Fada de Controle
                         </span>
@@ -5045,6 +5377,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                         </span>
                       )}
                     </div>
+                    {rec && !locked && (
+                      <div className="mt-0.5 text-[10px] font-semibold text-amber-200/90">
+                        Dica: {rec.reason}
+                      </div>
+                    )}
                     <div className="mt-1 flex items-center gap-3 text-[11px] font-bold text-slate-200">
                       <span className="text-emerald-300">HP {previewUnit.maxHp}</span>
                       <span className="text-sky-300">MP {previewUnit.maxMp}</span>
@@ -5081,27 +5418,34 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               })()}
             </div>
 
-            <div className="pt-2 border-t border-slate-700/70 flex items-center justify-end gap-2">
+            <div className="shrink-0 pt-2 border-t border-slate-700/70 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleApplyRecommended}
+                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#1A2454] hover:bg-[#253374] border border-amber-300/70 text-amber-100 text-xs font-black cursor-pointer touch-manipulation"
+              >
+                ★ Usar Recomendadas
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   if (pendingCh7Battle) {
-                    if (squadIds.length < 4) {
+                    if (effectiveSquadIds.length < policy.minSize) {
                       showToast('Escolha 4 ou 5 integrantes para enfrentar Zoisite e Icy!');
                       return;
                     }
-                    startChapter7Battle(squadIds);
+                    startChapter7Battle(effectiveSquadIds);
                   } else if (pendingCh6Battle) {
-                    startChapter6Battle(squadIds);
+                    startChapter6Battle(effectiveSquadIds);
                   } else if (pendingCh5Battle) {
-                    startChapter5Battle(squadIds);
+                    startChapter5Battle(effectiveSquadIds);
                   } else if (pendingArenaMission) {
-                    startArenaMission(pendingArenaMission, squadIds);
+                    startArenaMission(pendingArenaMission, effectiveSquadIds);
                   } else if (pendingEncounter) {
-                    startEncounter(pendingEncounter, squadIds);
+                    startEncounter(pendingEncounter, effectiveSquadIds);
                   }
                 }}
-                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs sm:text-sm font-black shadow-xl cursor-pointer"
+                className="min-h-[38px] px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs sm:text-sm font-black shadow-xl cursor-pointer touch-manipulation"
               >
                 {pendingCh7Battle
                   ? 'Iniciar Batalha do Cap. 7 ▸'
@@ -5116,7 +5460,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Capítulo 5 — Cutscenes Animadas em Canvas 16:9 (Ato 1: Anel de Solária · Ato 2: Emboscada de Nephrite · Ato 4: 7 Cristais Arco-Íris) */}
       {ch5Cutscene && (() => {
@@ -5258,11 +5603,17 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           onEndTurn={() => void runEnemyTurn()}
           onToggleAudio={onToggleAudio}
           onOpenPause={() => {
+            keysRef.current.clear();
             battleGraceRef.current = performance.now() + 1800;
+            setPendingAction(null);
+            setActiveSkill(null);
+            setUndoMove(null);
+            setShowInventoryModal(false);
             setActiveEncounter(null);
             setActiveArenaMission(null);
             setActiveCh5Battle(false);
             setActiveCh6Battle(false);
+            setActiveCh7Battle(false);
             synthAudio.setBgmMode(resolveOverworldBgmMode(mapIdRef.current, false));
             showToast('Você recuou para o mapa!');
           }}
@@ -5317,8 +5668,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         coins={localCoins}
         inventory={localInventory}
         allies={inventoryAllies}
+        activeUnit={activeEncounter ? selectedUnit : null}
         mode={activeEncounter ? 'battle' : 'explore'}
         onUseItemOnAlly={handleUseOverworldItem}
+        onUseItemOnParty={(itemId) => handleUseOverworldItem(itemId, 'PARTY_ALL')}
         onClose={() => {
           synthAudio.playSfx('select');
           setShowInventoryModal(false);

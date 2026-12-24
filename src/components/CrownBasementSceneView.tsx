@@ -884,7 +884,7 @@ export const CrownBasementSceneView: React.FC<CrownBasementSceneViewProps> = ({
           onToggleAutoPlay={() => setAutoPlay((v) => !v)}
           onAdvance={handleAdvance}
           onSkip={finishScene}
-          skipLabel="Pular Cena"
+          skipLabel="Avançar >>"
           sceneLabel="Capítulo 4 · The Crown Basement"
         />
       )}

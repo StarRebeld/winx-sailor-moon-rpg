@@ -186,7 +186,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
       }}
     >
       {/* Container mantendo proporção confortável 16:9 mobile & desktop */}
-      <div className="relative w-full max-w-[min(96vw,1080px)] h-[min(92vh,640px)] flex items-center justify-center animate-modal-panel-in">
+      <div className="relative w-full max-w-[min(97vw,1080px)] h-[min(94vh,640px)] flex items-center justify-center animate-modal-panel-in">
         {/* Moldura ornamental HD processada com flood-fill externo */}
         {frameUrl ? (
           <img
@@ -208,21 +208,21 @@ export const JournalModal: React.FC<JournalModalProps> = ({
         <div
           className="relative z-10 w-full h-full flex flex-col box-border overflow-hidden text-slate-100"
           style={{
-            paddingTop: 'clamp(34px, 11.5%, 72px)',
-            paddingBottom: 'clamp(34px, 11.5%, 72px)',
-            paddingLeft: 'clamp(36px, 10%, 108px)',
-            paddingRight: 'clamp(36px, 10%, 108px)',
+            paddingTop: 'clamp(22px, 8.5%, 68px)',
+            paddingBottom: 'clamp(22px, 8.5%, 68px)',
+            paddingLeft: 'clamp(24px, 7.5%, 104px)',
+            paddingRight: 'clamp(24px, 7.5%, 104px)',
           }}
         >
           {/* Cabeçalho */}
-          <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#E5C97B]/35 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <BookOpen className="w-5 h-5 text-[#E5C97B] shrink-0" />
+          <div className="flex items-center justify-between gap-2 pb-1.5 sm:pb-2.5 border-b border-[#E5C97B]/35 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-[#E5C97B] shrink-0" />
               <div className="min-w-0">
-                <h2 className="font-display text-[clamp(16px,2.4vw,22px)] font-bold tracking-wide text-amber-100 leading-tight truncate">
+                <h2 className="font-display text-[clamp(14px,2.2vw,22px)] font-bold tracking-wide text-amber-100 leading-tight truncate">
                   Diário de Missões
                 </h2>
-                <p className="text-[12.5px] sm:text-[13.5px] text-slate-300 leading-tight truncate">
+                <p className="text-[11px] sm:text-[13.5px] text-slate-300 leading-tight truncate">
                   {primary.chapterLabel}
                 </p>
               </div>
@@ -232,17 +232,17 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Fechar Diário"
-              className="w-9 h-9 rounded-full bg-[#151D44]/90 hover:bg-[#232F6A] border border-[#E5C97B]/65 text-amber-100 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#151D44]/90 hover:bg-[#232F6A] border border-[#E5C97B]/65 text-amber-100 flex items-center justify-center cursor-pointer shrink-0 transition-colors touch-manipulation"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </div>
 
-          {/* 3 Abas */}
+          {/* 5 Abas (scroll horizontal suave em telas compactas) */}
           <div
             role="tablist"
             aria-label="Seções do Diário"
-            className="flex items-center gap-1.5 pt-2.5 pb-2 shrink-0 overflow-x-auto"
+            className="flex items-center gap-1 sm:gap-1.5 pt-1.5 sm:pt-2.5 pb-1.5 sm:pb-2 shrink-0 overflow-x-auto touch-pan-x"
           >
             {tabs.map((tab) => {
               const isActive = tab.id === activeTab;
@@ -256,7 +256,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     if (tab.id !== activeTab) synthAudio.playSfx('journal_page');
                     setActiveTab(tab.id);
                   }}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13.5px] sm:text-[15px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-[12px] sm:text-[14.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors touch-manipulation ${
                     isActive
                       ? 'bg-[#E5C97B] text-[#0B0F26] shadow'
                       : 'bg-[#121A40]/85 hover:bg-[#1E2A61] text-amber-100/90 border border-[#E5C97B]/30'

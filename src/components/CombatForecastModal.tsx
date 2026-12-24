@@ -368,14 +368,14 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#141A3B] hover:bg-[#1F2756] motion-safe:active:scale-[0.98] border border-slate-400/60 text-slate-100 font-bold text-[clamp(13.5px,2.2cqh,15.5px)] cursor-pointer transition-all"
+          className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#141A3B] hover:bg-[#1F2756] motion-safe:active:scale-[0.98] border border-slate-400/60 text-slate-100 font-bold text-[clamp(13.5px,2.2cqh,15.5px)] cursor-pointer transition-all touch-manipulation"
         >
           Cancelar
         </button>
         <button
           type="button"
           onClick={onConfirm}
-          className="flex-[1.35] min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:brightness-105 motion-safe:active:scale-[0.98] text-[#090B1A] font-display font-extrabold text-[clamp(13.5px,2.2cqh,15.5px)] flex items-center justify-center gap-1.5 shadow-[0_3px_14px_rgba(250,204,21,0.38)] cursor-pointer transition-all"
+          className="flex-[1.35] min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:brightness-105 motion-safe:active:scale-[0.98] text-[#090B1A] font-display font-extrabold text-[clamp(13.5px,2.2cqh,15.5px)] flex items-center justify-center gap-1.5 shadow-[0_3px_14px_rgba(250,204,21,0.38)] cursor-pointer transition-all touch-manipulation"
         >
           {isHeal ? (
             <Sparkles className="w-4 h-4 shrink-0" />
