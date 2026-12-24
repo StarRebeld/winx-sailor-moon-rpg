@@ -2337,27 +2337,8 @@ export function getScene25DConfig(
 export function getFootHitbox25D(
   scene: ExplorationSceneId
 ): FootHitbox {
-  if (scene === '1a_quarto') return { halfW: 11, height: 14 };
-  if (
-    scene === '2a_tokyo' ||
-    scene === '2d_praca' ||
-    scene === '2e_escola' ||
-    scene === '3a_sala' ||
-    scene === '4a_zenite' ||
-    scene === '4b_zenite' ||
-    scene === '3b_hall' ||
-    scene === '3b_corredor_1f' ||
-    scene === '3b_corredor_2f' ||
-    scene === '3c_patio' ||
-    scene === '3d_telhado' ||
-    scene === '3e_sala_aula' ||
-    scene === '5a_centro' ||
-    scene === '5b_crown' ||
-    scene === '5c_base'
-  ) {
-    return { halfW: 9, height: 11 };
-  }
-  return { halfW: 5.5, height: 8 };
+  if (scene === '1b_terreo') return { halfW: 5.5, height: 8 };
+  return { halfW: 8, height: 10 };
 }
 
 function boxesOverlap(a: SolidFootBox, b: SolidFootBox): boolean {
@@ -2452,8 +2433,38 @@ function resolveAxis25D(
 }
 
 /**
- * Axis-separated 2.5D polygon movement with <=4px sub-step sweep and binary-search flush stop.
- * Never flicks or bounces backwards; slides smoothly along slanted & isometric walls.
+ * Bounded radial spiral search that nudges an overlapped foot position
+ * smoothly onto the nearest open walkable pixel (never traps the leader).
+ */
+export function findNearestWalkable25D(
+  footX: number,
+  footY: number,
+  hitbox: FootHitbox,
+  scene: Scene25DConfig,
+  solidNpcBoxes: SolidFootBox[] = [],
+  maxRadius = 48
+): Vec2 | null {
+  if (!isFootBlocked25D(footX, footY, hitbox, scene, solidNpcBoxes)) {
+    return { x: footX, y: footY };
+  }
+  const ringStep = 4;
+  for (let r = ringStep; r <= maxRadius; r += ringStep) {
+    const samples = Math.max(8, Math.round((Math.PI * 2 * r) / ringStep));
+    for (let i = 0; i < samples; i++) {
+      const ang = (i / samples) * Math.PI * 2;
+      const cx = footX + Math.cos(ang) * r;
+      const cy = footY + Math.sin(ang) * r;
+      if (!isFootBlocked25D(cx, cy, hitbox, scene, solidNpcBoxes)) {
+        return { x: cx, y: cy };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Axis-separated 2.5D polygon movement with <=4px sub-step sweep, automatic
+ * nearest-open-floor unstick recovery, and binary-search flush stop.
  */
 export function resolveAxisSeparatedMove25D(
   footX: number,
@@ -2464,10 +2475,20 @@ export function resolveAxisSeparatedMove25D(
   scene: Scene25DConfig,
   solidNpcBoxes: SolidFootBox[] = []
 ): { x: number; y: number; blockedX: boolean; blockedY: boolean } {
-  const stepX = resolveAxis25D(footX, dx, (testX) =>
-    isFootBlocked25D(testX, footY, hitbox, scene, solidNpcBoxes)
+  let startX = footX;
+  let startY = footY;
+  if (isFootBlocked25D(startX, startY, hitbox, scene, solidNpcBoxes)) {
+    const free = findNearestWalkable25D(startX, startY, hitbox, scene, solidNpcBoxes);
+    if (!free) {
+      return { x: footX, y: footY, blockedX: true, blockedY: true };
+    }
+    startX = free.x;
+    startY = free.y;
+  }
+  const stepX = resolveAxis25D(startX, dx, (testX) =>
+    isFootBlocked25D(testX, startY, hitbox, scene, solidNpcBoxes)
   );
-  const stepY = resolveAxis25D(footY, dy, (testY) =>
+  const stepY = resolveAxis25D(startY, dy, (testY) =>
     isFootBlocked25D(stepX.value, testY, hitbox, scene, solidNpcBoxes)
   );
   return {

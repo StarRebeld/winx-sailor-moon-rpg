@@ -152,7 +152,7 @@ export const AMBIENT_NPCS: readonly AmbientNpcDef[] = [
     pauseSeconds: 1.5,
     phaseOffset: 0.2,
     lines: [
-      'Os monstros da Floresta Negra estão agitados esta semana… cuidado na ponte leste!',
+      'Os monstros da Floresta Negra estão agitados esta semana… cuidado na estrada sul!',
       'A água da Fonte de Cristal está sempre revigorando quem passa pela praça.',
     ],
   },
@@ -164,10 +164,10 @@ export const AMBIENT_NPCS: readonly AmbientNpcDef[] = [
     labelColor: '#A5F3FC',
     displayHeight: 74,
     waypoints: [
-      { x: 856, y: 298 },
-      { x: 992, y: 298 },
-      { x: 992, y: 416 },
-      { x: 856, y: 416 },
+      { x: 860, y: 318 },
+      { x: 1020, y: 318 },
+      { x: 1020, y: 368 },
+      { x: 860, y: 368 },
     ],
     speed: 42,
     pauseSeconds: 1.7,

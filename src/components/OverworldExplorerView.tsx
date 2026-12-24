@@ -373,6 +373,8 @@ const MINI_CONNECTIONS: Array<[OverworldMapId, OverworldMapId]> = [
   ['praca_magix', 'patio_alfea'],
   ['praca_magix', 'loja_magix'],
   ['patio_alfea', 'salao_alfea'],
+  ['patio_alfea', 'floresta_negra'],
+  ['patio_alfea', 'fonte_rubra'],
   ['salao_alfea', 'escritorio_faragonda'],
   ['salao_alfea', 'dormitorio_winx'],
   ['salao_alfea', 'sala_pocoes_alfea'],
@@ -407,6 +409,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgCacheRef = useRef<Map<OverworldMapId, HTMLImageElement>>(new Map());
   const keysRef = useRef<Set<string>>(new Set());
+  const tapGoalRef = useRef<{ x: number; y: number; stuckTimer: number } | null>(null);
   const floatsRef = useRef<FloatingText[]>([]);
   const burstsRef = useRef<SpellBurst[]>([]);
   const shakeRef = useRef<number>(0);
@@ -489,6 +492,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const [toast, setToast] = useState<string | null>(null);
   const [activeDialog, setActiveDialog] = useState<OverworldInteractable | null>(null);
   const [nearbyInteract, setNearbyInteract] = useState<OverworldInteractable | null>(null);
+  const nearbyInteractRef = useRef<OverworldInteractable | null>(null);
   const [defeatedBossIds, setDefeatedBossIds] = useState<string[]>(() => loadDefeatedBossIds());
   const [defeatedMonsterIds, setDefeatedMonsterIds] = useState<string[]>(() => loadDefeatedBossIds());
   const [partyHpPct, setPartyHpPct] = useState(100);
@@ -1221,6 +1225,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       if (warpCooldownRef.current > performance.now()) return;
       warpCooldownRef.current = performance.now() + 550;
       keysRef.current.clear();
+      tapGoalRef.current = null;
+      nearbyInteractRef.current = null;
       setActiveDialog(null);
       setNearbyInteract(null);
       setShowLeaderPicker(false);
@@ -1256,6 +1262,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const triggerInteractable = useCallback(
     (it: OverworldInteractable) => {
       keysRef.current.clear();
+      tapGoalRef.current = null;
       if (it.kind === 'rest') {
         setPartyHpPct(100);
         setPartyMpPct(100);
@@ -2062,17 +2069,28 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       }
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
         e.preventDefault();
+        tapGoalRef.current = null;
         keysRef.current.add(k);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.key.toLowerCase());
     };
+    const clearAllKeys = () => {
+      keysRef.current.clear();
+    };
+    const onVisibility = () => {
+      if (document.hidden) keysRef.current.clear();
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearAllKeys);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearAllKeys);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [triggerInteractable]);
 
@@ -2875,6 +2893,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             synthAudio.playSfx('select');
           } else {
             ambientBubbleRef.current = null;
+            // Tap-to-move on open walkable ground (clamped/slid by obstacles inside the 60 FPS loop)
+            tapGoalRef.current = {
+              x: Math.max(24, Math.min(OVERWORLD_LOGICAL_W - 24, px)),
+              y: Math.max(24, Math.min(OVERWORLD_LOGICAL_H - 24, py)),
+              stuckTimer: 0,
+            };
           }
         }
         return;
@@ -2997,7 +3021,18 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     setHoverTile(screenToGrid(px, py));
   }, []);
 
-  // ===== MAIN 60FPS CANVAS LOOP =====
+  const overworldLoopCallbacksRef = useRef({
+    openSquadSelectForEncounter,
+    showToast,
+    warpToMap,
+  });
+  overworldLoopCallbacksRef.current = {
+    openSquadSelectForEncounter,
+    showToast,
+    warpToMap,
+  };
+
+  // ===== MAIN 60FPS CANVAS LOOP (mount-once so lastTs never resets during exploration) =====
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
@@ -3370,9 +3405,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           if (keys.has('arrowright') || keys.has('d')) vx += 1;
           if (keys.has('arrowup') || keys.has('w')) vy -= 1;
           if (keys.has('arrowdown') || keys.has('s')) vy += 1;
+          const speed = LEADER_RUN_SPEED_PX;
           if (vx !== 0 || vy !== 0) {
+            tapGoalRef.current = null;
             const len = Math.hypot(vx, vy);
-            const speed = 225;
             const slid = clampAndSlideMovement(
               map,
               p.x,
@@ -3385,17 +3421,70 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             p.y = slid.y;
             p.dir = resolveExploreDirection(vx, vy, p.dir);
             p.moving = true;
+          } else if (tapGoalRef.current) {
+            const goal = tapGoalRef.current;
+            const dx = goal.x - p.x;
+            const dy = goal.y - p.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 8) {
+              tapGoalRef.current = null;
+              p.moving = false;
+            } else {
+              const stepLen = Math.min(dist, speed * dt);
+              const slid = clampAndSlideMovement(
+                map,
+                p.x,
+                p.y,
+                (dx / dist) * stepLen,
+                (dy / dist) * stepLen,
+                { cloudTowerUnsealed: cloudTowerUnsealedRef.current }
+              );
+              const moved = Math.hypot(slid.x - p.x, slid.y - p.y);
+              p.x = slid.x;
+              p.y = slid.y;
+              p.dir = resolveExploreDirection(dx, dy, p.dir);
+              p.moving = moved > 0.2;
+              if (moved < 0.4 && stepLen > 0.4) {
+                goal.stuckTimer += dt;
+                if (goal.stuckTimer >= 0.22) {
+                  tapGoalRef.current = null;
+                  p.moving = false;
+                }
+              } else {
+                goal.stuckTimer = 0;
+              }
+            }
           } else {
             p.moving = false;
           }
 
+          // Subtle glowing floor marker while navigating via tap-to-move
+          if (tapGoalRef.current) {
+            const g = tapGoalRef.current;
+            const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+            ctx.save();
+            ctx.strokeStyle = `rgba(250, 204, 21, ${0.42 + pulse * 0.36})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(g.x, g.y, 13 + pulse * 5, 6 + pulse * 2.2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = `rgba(165, 243, 252, ${0.48 + pulse * 0.32})`;
+            ctx.beginPath();
+            ctx.ellipse(g.x, g.y, 4.2, 2.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
           const warp = findTriggeredWarp(map, p.x, p.y);
           if (warp && (!warp.requiresCloudTowerUnsealed || cloudTowerUnsealedRef.current)) {
-            warpToMap(warp.targetMap, warp.spawnX, warp.spawnY, warp.spawnDir);
+            overworldLoopCallbacksRef.current.warpToMap(warp.targetMap, warp.spawnX, warp.spawnY, warp.spawnDir);
           }
 
           const near = findNearbyInteractable(map, p.x, p.y);
-          setNearbyInteract((prev) => (prev?.id === near?.id ? prev : near));
+          if (nearbyInteractRef.current?.id !== near?.id) {
+            nearbyInteractRef.current = near;
+            setNearbyInteract(near);
+          }
 
           // Auto-break Cloud Tower purple barrier when player approaches/touches the gates with 3/3 Keys!
           if (
@@ -3408,7 +3497,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             setCloudTowerGateOpened(true);
             cloudTowerGateOpenedRef.current = true;
             synthAudio.playSfx('victory');
-            showToast('3/3 Chaves ressoaram! Barreira roxa da Torre Nebulosa quebrada!');
+            overworldLoopCallbacksRef.current.showToast('3/3 Chaves ressoaram! Barreira roxa da Torre Nebulosa quebrada!');
             const gateIt = map.interactables.find((i) => i.id === 'torre_sealed_gate');
             if (gateIt) {
               setActiveDialog({
@@ -3662,7 +3751,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
           // Contact opens pre-battle Squad Select screen!
           if (canMove && now > battleGraceRef.current && Math.hypot(p.x - drawX, p.y - drawY) < 42) {
-            openSquadSelectForEncounter(m);
+            overworldLoopCallbacksRef.current.openSquadSelectForEncounter(m);
           }
         }
 
@@ -4072,7 +4161,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [assetTick, openSquadSelectForEncounter, showToast, warpToMap]);
+  }, []);
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#050816] select-none">
@@ -4396,16 +4485,34 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             )}
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-[#0B0F26]/90 border border-slate-600/70 px-2.5 py-2 shadow-xl">
+          <div
+            onContextMenu={(e) => e.preventDefault()}
+            className="pointer-events-auto touch-none select-none flex items-center gap-2 rounded-xl bg-[#0B0F26]/90 border border-slate-600/70 px-2.5 py-2 shadow-xl"
+          >
             <div className="grid grid-cols-3 gap-1">
               <div />
               <button
                 type="button"
                 aria-label="Mover para cima"
-                onPointerDown={() => keysRef.current.add('arrowup')}
-                onPointerUp={() => keysRef.current.delete('arrowup')}
-                onPointerLeave={() => keysRef.current.delete('arrowup')}
-                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  tapGoalRef.current = null;
+                  keysRef.current.add('arrowup');
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                  keysRef.current.delete('arrowup');
+                }}
+                onPointerCancel={(e) => {
+                  e.stopPropagation();
+                  keysRef.current.delete('arrowup');
+                }}
+                onLostPointerCapture={() => keysRef.current.delete('arrowup')}
+                onContextMenu={(e) => e.preventDefault()}
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ▲
               </button>
@@ -4413,30 +4520,75 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 aria-label="Mover para esquerda"
-                onPointerDown={() => keysRef.current.add('arrowleft')}
-                onPointerUp={() => keysRef.current.delete('arrowleft')}
-                onPointerLeave={() => keysRef.current.delete('arrowleft')}
-                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  tapGoalRef.current = null;
+                  keysRef.current.add('arrowleft');
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                  keysRef.current.delete('arrowleft');
+                }}
+                onPointerCancel={(e) => {
+                  e.stopPropagation();
+                  keysRef.current.delete('arrowleft');
+                }}
+                onLostPointerCapture={() => keysRef.current.delete('arrowleft')}
+                onContextMenu={(e) => e.preventDefault()}
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ◀
               </button>
               <button
                 type="button"
                 aria-label="Mover para baixo"
-                onPointerDown={() => keysRef.current.add('arrowdown')}
-                onPointerUp={() => keysRef.current.delete('arrowdown')}
-                onPointerLeave={() => keysRef.current.delete('arrowdown')}
-                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  tapGoalRef.current = null;
+                  keysRef.current.add('arrowdown');
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                  keysRef.current.delete('arrowdown');
+                }}
+                onPointerCancel={(e) => {
+                  e.stopPropagation();
+                  keysRef.current.delete('arrowdown');
+                }}
+                onLostPointerCapture={() => keysRef.current.delete('arrowdown')}
+                onContextMenu={(e) => e.preventDefault()}
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ▼
               </button>
               <button
                 type="button"
                 aria-label="Mover para direita"
-                onPointerDown={() => keysRef.current.add('arrowright')}
-                onPointerUp={() => keysRef.current.delete('arrowright')}
-                onPointerLeave={() => keysRef.current.delete('arrowright')}
-                className="w-8 h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] text-white text-xs font-black border border-slate-500 cursor-pointer"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  tapGoalRef.current = null;
+                  keysRef.current.add('arrowright');
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                  keysRef.current.delete('arrowright');
+                }}
+                onPointerCancel={(e) => {
+                  e.stopPropagation();
+                  keysRef.current.delete('arrowright');
+                }}
+                onLostPointerCapture={() => keysRef.current.delete('arrowright')}
+                onContextMenu={(e) => e.preventDefault()}
+                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
               >
                 ▶
               </button>

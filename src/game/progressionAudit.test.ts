@@ -147,6 +147,7 @@ test('Objective line, BFS wayfinder arrow, and icon markers cover all key routes
   assert.equal(objRf.targetMap, 'fonte_rubra');
   assert.ok(objRf.text.includes('1/3'));
   assert.equal(findWayfinderWarpId('praca_magix', objRf.targetMap), 'magix_to_fonte');
+  assert.equal(findWayfinderWarpId('patio_alfea', objRf.targetMap), 'alfea_to_fonte');
 
   const objAlfea = resolveCurrentOverworldObjective({
     specialistsUnlocked: true,
@@ -173,7 +174,18 @@ test('Objective line, BFS wayfinder arrow, and icon markers cover all key routes
   assert.equal(objTower.targetMap, 'torre_nebulosa');
   assert.ok(objTower.text.includes('3/3'));
   assert.equal(findWayfinderWarpId('escritorio_faragonda', objTower.targetMap), 'escritorio_to_salao');
+  assert.equal(findWayfinderWarpId('patio_alfea', objTower.targetMap), 'alfea_to_floresta');
   assert.equal(findWayfinderWarpId('floresta_negra', objTower.targetMap), 'floresta_to_torre');
+
+  // Verify no direct shortcut exists between Tokyo streets and Dark Forest
+  assert.equal(
+    OVERWORLD_MAPS.ruas_juuban.warps.some((w) => w.targetMap === 'floresta_negra'),
+    false
+  );
+  assert.equal(
+    OVERWORLD_MAPS.floresta_negra.warps.some((w) => w.targetMap === 'ruas_juuban'),
+    false
+  );
 
   const ctxBefore = {
     specialistsUnlocked: false,

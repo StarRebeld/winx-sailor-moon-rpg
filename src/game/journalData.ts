@@ -1500,7 +1500,7 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
         ? {
             id: 'rf_arena_unlock',
             title: 'Desafio da Arena na Fonte Rubra',
-            hint: 'Fale com Sky ou Brandon na Fonte Rubra (sul de Magix) e vença o treino tático 10×6 para desbloquear os 4 Especialistas e ganhar a Chave de Luz 2.',
+            hint: 'Fale com Sky ou Brandon na Fonte Rubra (leste de Magix) e vença o treino tático 10×6 para desbloquear os 4 Especialistas e ganhar a Chave de Luz 2.',
             chapterLabel: 'Exploração Livre · Fonte Rubra',
             done: false,
           }
@@ -1524,7 +1524,7 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
         ? {
             id: 'light_key_forest',
             title: 'Derrotar o Guardião Corrompido',
-            hint: 'Atravesse a Floresta Negra a leste de Magix e derrote o Guardião Corrompido para obter a Chave de Luz 1.',
+            hint: 'Atravesse a Floresta Negra ao sul de Magix e derrote o Guardião Corrompido para obter a Chave de Luz 1.',
             chapterLabel: `Chaves de Luz (${computedKeys}/3)`,
             done: false,
           }

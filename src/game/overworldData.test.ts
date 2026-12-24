@@ -437,3 +437,56 @@ test('Red Fountain interior and Magix Shop interior connect bidirectionally with
   assert.equal(isPointWalkable(lojaMagix, 640, 420), true, 'Floor in front of Magix shop counter must be walkable');
 });
 
+test('Magix Plaza and Alfea Courtyard exits, sole dimensional portal, and stone street collisions match artwork', () => {
+  const praca = OVERWORLD_MAPS.praca_magix;
+  const patio = OVERWORLD_MAPS.patio_alfea;
+
+  // Verify exact Magix Plaza exit orientations
+  const toPark = praca.warps.find((w) => w.id === 'magix_to_park')!;
+  const toLoja = praca.warps.find((w) => w.id === 'magix_to_loja')!;
+  const toAlfea = praca.warps.find((w) => w.id === 'magix_to_alfea')!;
+  const toFonte = praca.warps.find((w) => w.id === 'magix_to_fonte')!;
+  const toFloresta = praca.warps.find((w) => w.id === 'magix_to_floresta')!;
+  assert.equal(toPark.indicator, 'portal');
+  assert.ok(toPark.x < 100, 'Blue dimensional portal must sit on west edge');
+  assert.ok(toLoja.x > 300 && toLoja.x < 450 && toLoja.y < 230, 'Potion shop door must sit northwest');
+  assert.equal(toAlfea.indicator, 'up');
+  assert.equal(toFonte.indicator, 'right');
+  assert.ok(toFonte.x > 1150, 'Red Fountain road must exit east edge');
+  assert.equal(toFloresta.indicator, 'down');
+  assert.ok(toFloresta.y > 600, 'Dark Forest road must exit south edge');
+
+  // Verify Magix Plaza stone streets are 100% open while fountain, planters, and benches block
+  assert.equal(isPointWalkable(praca, 640, 355), false, 'Central fountain must block');
+  assert.equal(isPointWalkable(praca, 280, 280), false, 'NW horizontal planter must block');
+  assert.equal(isPointWalkable(praca, 450, 495), false, 'SW curved planter must block');
+  assert.equal(isPointWalkable(praca, 470, 244), false, 'NW plaza bench must block');
+  assert.equal(isPointWalkable(praca, 280, 340), true, 'West stone street must be open');
+  assert.equal(isPointWalkable(praca, 1000, 340), true, 'East stone street must be open');
+  assert.equal(isPointWalkable(praca, 640, 210), true, 'North road to Alfea arch must be open');
+  assert.equal(isPointWalkable(praca, 640, 560), true, 'South road to Dark Forest must be open');
+  assert.equal(isPointWalkable(praca, 378, 222), true, 'Potion shop doorway must be walkable');
+
+  // Verify Alfea Courtyard 4 exact exits and open trails
+  const alfeaToMagix = patio.warps.find((w) => w.id === 'alfea_to_magix')!;
+  const alfeaToSalao = patio.warps.find((w) => w.id === 'alfea_to_salao')!;
+  const alfeaToFloresta = patio.warps.find((w) => w.id === 'alfea_to_floresta')!;
+  const alfeaToFonte = patio.warps.find((w) => w.id === 'alfea_to_fonte')!;
+  assert.equal(alfeaToMagix.indicator, 'down');
+  assert.equal(alfeaToSalao.indicator, 'up');
+  assert.equal(alfeaToFloresta.indicator, 'left');
+  assert.equal(alfeaToFloresta.x, 0);
+  assert.equal(alfeaToFonte.indicator, 'right');
+  assert.ok(alfeaToFonte.x > 1050 && alfeaToFonte.y < 210);
+  assert.equal(isPointWalkable(patio, 80, 390), true, 'West trail to Dark Forest must be walkable');
+  assert.equal(isPointWalkable(patio, 1110, 260), true, 'East lane to golden gate must be walkable');
+  assert.equal(isPointWalkable(patio, 1110, 190), true, 'East golden gate threshold must be walkable');
+
+  // Sole cross-dimension connection must be parque_portal_tokyo <-> praca_magix
+  const tokyoMaps = OVERWORLD_MAP_LIST.filter((m) => m.region === 'Tóquio');
+  const crossDimWarps = tokyoMaps.flatMap((m) =>
+    m.warps.filter((w) => OVERWORLD_MAPS[w.targetMap].region !== 'Tóquio').map((w) => `${m.id}->${w.targetMap}`)
+  );
+  assert.deepEqual(crossDimWarps, ['parque_portal_tokyo->praca_magix']);
+});
+

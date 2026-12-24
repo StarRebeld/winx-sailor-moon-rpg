@@ -83,6 +83,8 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   onOpenInventory,
   onOpenJournal,
   onWakeUp,
+  onDirectionDown,
+  onDirectionUp,
   onDirectionsClear,
   onInteract,
   onSwitchLeader,
@@ -93,6 +95,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 }) => {
   const [visibleChars, setVisibleChars] = useState(0);
   const [showMoveHint, setShowMoveHint] = useState(false);
+  const [activeDpadDirs, setActiveDpadDirs] = useState<Partial<Record<Direction, boolean>>>({});
   const [renderedDialogue, setRenderedDialogue] = useState<ExplorationDialogue | null>(dialogue);
   const [isDialogueClosing, setIsDialogueClosing] = useState(false);
 
@@ -157,13 +160,54 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
     onDismissDialogue,
   ]);
 
-  useEffect(() => onDirectionsClear, [onDirectionsClear]);
+  useEffect(() => {
+    const clearAll = () => {
+      onDirectionsClear();
+      setActiveDpadDirs({});
+    };
+    const onVisibility = () => {
+      if (document.hidden) clearAll();
+    };
+    window.addEventListener('blur', clearAll);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('blur', clearAll);
+      document.removeEventListener('visibilitychange', onVisibility);
+      onDirectionsClear();
+    };
+  }, [onDirectionsClear]);
 
   const showControls = exploration.stage === 'free_roam' && !dialogue;
+
+  const startDpadDir = (dir: Direction, e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unavailable
+    }
+    onDirectionDown(dir);
+    setActiveDpadDirs((prev) => (prev[dir] ? prev : { ...prev, [dir]: true }));
+  };
+
+  const stopDpadDir = (dir: Direction, e: React.PointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    onDirectionUp(dir);
+    setActiveDpadDirs((prev) => (prev[dir] ? { ...prev, [dir]: false } : prev));
+  };
 
   useEffect(() => {
     if (!showControls) {
       setShowMoveHint(false);
+      setActiveDpadDirs({});
       return;
     }
     setShowMoveHint(true);
@@ -751,16 +795,94 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
         </div>
       )}
 
-      {/* Controles na Exploração Livre: dica sutil temporária + Botões contextuais direitos */}
+      {/* Controles na Exploração Livre: D-Pad virtual (destaque no mobile, discreto no desktop) + dica + Botões contextuais */}
       {showControls && (
         <div className="absolute inset-x-0 bottom-0 p-[clamp(6px,1.4cqh,14px)] flex items-end justify-between gap-3 pointer-events-none">
-          <div
-            aria-hidden={!showMoveHint}
-            className={`pointer-events-none px-[clamp(10px,1.3cqw,14px)] py-[clamp(4px,0.75cqh,7px)] rounded-xl bg-[#0B0F26]/72 border border-amber-300/30 text-amber-100/90 text-[clamp(11px,1.8cqh,13px)] font-medium tracking-wide shadow-md backdrop-blur-sm transition-opacity duration-700 ${
-              showMoveHint ? 'opacity-100' : 'opacity-0'
-            }`}
-          >
-            Toque no chão / WASD
+          <div className="flex items-end gap-2.5 pointer-events-none">
+            <div
+              role="group"
+              aria-label="Controles direcionais"
+              onContextMenu={(e) => e.preventDefault()}
+              className="pointer-events-auto touch-none select-none rounded-2xl bg-[#0B0F26]/82 border border-amber-300/35 p-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.55)] backdrop-blur-sm transition-opacity duration-200 md:opacity-60 md:hover:opacity-100"
+            >
+              <div className="grid grid-cols-3 gap-1">
+                <div />
+                <button
+                  type="button"
+                  aria-label="Mover para cima"
+                  onPointerDown={(e) => startDpadDir('up', e)}
+                  onPointerUp={(e) => stopDpadDir('up', e)}
+                  onPointerCancel={(e) => stopDpadDir('up', e)}
+                  onLostPointerCapture={(e) => stopDpadDir('up', e)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                    activeDpadDirs.up
+                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                  }`}
+                >
+                  ▲
+                </button>
+                <div />
+                <button
+                  type="button"
+                  aria-label="Mover para esquerda"
+                  onPointerDown={(e) => startDpadDir('left', e)}
+                  onPointerUp={(e) => stopDpadDir('left', e)}
+                  onPointerCancel={(e) => stopDpadDir('left', e)}
+                  onLostPointerCapture={(e) => stopDpadDir('left', e)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                    activeDpadDirs.left
+                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                  }`}
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  aria-label="Mover para baixo"
+                  onPointerDown={(e) => startDpadDir('down', e)}
+                  onPointerUp={(e) => stopDpadDir('down', e)}
+                  onPointerCancel={(e) => stopDpadDir('down', e)}
+                  onLostPointerCapture={(e) => stopDpadDir('down', e)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                    activeDpadDirs.down
+                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                  }`}
+                >
+                  ▼
+                </button>
+                <button
+                  type="button"
+                  aria-label="Mover para direita"
+                  onPointerDown={(e) => startDpadDir('right', e)}
+                  onPointerUp={(e) => stopDpadDir('right', e)}
+                  onPointerCancel={(e) => stopDpadDir('right', e)}
+                  onLostPointerCapture={(e) => stopDpadDir('right', e)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                    activeDpadDirs.right
+                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                  }`}
+                >
+                  ▶
+                </button>
+              </div>
+            </div>
+
+            <div
+              aria-hidden={!showMoveHint}
+              className={`hidden sm:block pointer-events-none px-[clamp(10px,1.3cqw,14px)] py-[clamp(4px,0.75cqh,7px)] rounded-xl bg-[#0B0F26]/72 border border-amber-300/30 text-amber-100/90 text-[clamp(11px,1.8cqh,13px)] font-medium tracking-wide shadow-md backdrop-blur-sm transition-opacity duration-700 ${
+                showMoveHint ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              Toque no chão / WASD
+            </div>
           </div>
 
           {/* Controles direitos: Trocar Líder (Cena 2C) + Botão Interagir contextual */}

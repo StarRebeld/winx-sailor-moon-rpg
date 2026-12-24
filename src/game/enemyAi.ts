@@ -14,7 +14,7 @@ export const DEFAULT_DIFFICULTY: DifficultyMode = 'normal';
 export const ENEMY_MP_REGEN_PER_TURN = 10;
 export const MAX_ENEMY_FOCUS_PER_ALLY = 2;
 
-export const LEADER_RUN_SPEED_PX = 225;
+export const LEADER_RUN_SPEED_PX = 300;
 
 export const DIFFICULTY_META: Readonly<
   Record<

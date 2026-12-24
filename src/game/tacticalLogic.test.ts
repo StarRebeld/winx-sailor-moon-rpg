@@ -479,8 +479,9 @@ test('Chapter 1 Part 1: Quarto da Bunny and Terreo da Casa Tsukino allow walking
   assert.equal(bunnyCivil.templateId, 'bunny_civil');
 });
 
-test('Exploration physics: foot-only hitbox, 155 px/s speed, 1.5s Mom cooldown, and axis-separated wall sliding', () => {
-  assert.equal(EXPLORATION_WALK_SPEED_PX, 155);
+test('Exploration physics: foot-only hitbox, 300 px/s speed, 1.5s Mom cooldown, and axis-separated wall sliding', () => {
+  assert.equal(EXPLORATION_WALK_SPEED_PX, 300);
+  assert.equal(EXPLORATION_WALK_SPEED_PX * 4, 1200);
   assert.equal(MOM_BLOCK_COOLDOWN_MS, 1500);
   assert.equal(WALK_ARRIVAL_EPSILON_PX, 6);
 
@@ -604,8 +605,8 @@ test('2.5D house maps: walkability, solid furniture, doorway pathfinding, and sl
   assert.ok(findPath25D(356, 428, 982, 382, hb1A, SCENE_1A_25D).length > 0);
   assert.ok(findPath25D(356, 428, 1034, 614, hb1A, SCENE_1A_25D).length > 0);
 
-  // Slanted bedroom left wall slides smoothly
-  const slid1A = resolveAxisSeparatedMove25D(188, 420, -40, 20, hb1A, SCENE_1A_25D);
+  // Slanted bedroom edge slides smoothly from open floor beside the bed
+  const slid1A = resolveAxisSeparatedMove25D(320, 420, -40, 20, hb1A, SCENE_1A_25D);
   assert.equal(slid1A.blockedX, true);
   assert.ok(slid1A.y >= 420);
 

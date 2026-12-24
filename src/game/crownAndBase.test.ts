@@ -54,7 +54,7 @@ test('getScene25DConfig resolves 5a_centro, 5b_crown, and 5c_base', () => {
   assert.equal(getScene25DConfig('5a_centro'), SCENE_5A_CENTRO_25D);
   assert.equal(getScene25DConfig('5b_crown'), SCENE_5B_CROWN_25D);
   assert.equal(getScene25DConfig('5c_base'), SCENE_5C_BASE_25D);
-  assert.equal(getFootHitbox25D('5b_crown').halfW, 9);
+  assert.equal(getFootHitbox25D('5b_crown').halfW, 8);
 });
 
 test('Tokyo South exit and school exit are walkable and reachable', () => {

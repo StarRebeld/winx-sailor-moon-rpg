@@ -567,23 +567,43 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     region: 'Dimensão Mágica',
     bgUrl: OVERWORLD_MAP_ASSETS.bg_praca_magix,
     ambient: 'magix_day',
-    defaultSpawn: { x: 185, y: 355, dir: 'right' },
-    walkBounds: { x: 30, y: 70, w: 1250, h: 650 },
+    defaultSpawn: { x: 185, y: 348, dir: 'right' },
+    walkBounds: { x: 20, y: 76, w: 1260, h: 644 },
     collisions: [
-      { x: 545, y: 272, w: 190, h: 148 },  // Fonte de cristal central
-      { x: 0, y: 0, w: 485, h: 235 },      // Loja de poções (sup-esq)
-      { x: 800, y: 0, w: 480, h: 235 },    // Loja das fadas (sup-dir)
-      { x: 0, y: 470, w: 445, h: 250 },    // Café (inf-esq)
-      { x: 835, y: 470, w: 445, h: 250 },  // Loja de cristais (inf-dir)
+      { x: 536, y: 296, w: 208, h: 126 },  // Fonte de cristal central (base do tanque)
+      { x: 208, y: 265, w: 148, h: 31 },   // Canteiro horizontal sup-esq
+      { x: 208, y: 382, w: 148, h: 36 },   // Canteiro horizontal inf-esq
+      { x: 924, y: 265, w: 148, h: 31 },   // Canteiro horizontal sup-dir
+      { x: 924, y: 382, w: 148, h: 36 },   // Canteiro horizontal inf-dir
+      { x: 400, y: 468, w: 102, h: 58 },   // Canteiro curvo inf-esq
+      { x: 778, y: 468, w: 102, h: 58 },   // Canteiro curvo inf-dir
+      { x: 444, y: 232, w: 54, h: 24 },    // Banco sup-esq
+      { x: 782, y: 232, w: 54, h: 24 },    // Banco sup-dir
+      { x: 446, y: 442, w: 54, h: 22 },    // Banco inf-esq
+      { x: 780, y: 442, w: 54, h: 22 },    // Banco inf-dir
+      { x: 0, y: 0, w: 195, h: 195 },      // Casas e árvores atrás do portal azul (sup-esq)
+      { x: 195, y: 0, w: 147, h: 215 },    // Parede e barris à esquerda da porta da loja de poções
+      { x: 342, y: 0, w: 72, h: 185 },     // Fachada acima da porta da loja de poções (porta livre)
+      { x: 414, y: 0, w: 162, h: 180 },    // Torre direita da loja e cipreste antes do arco norte
+      { x: 706, y: 0, w: 112, h: 155 },    // Muro norte e cipreste à direita do arco
+      { x: 818, y: 0, w: 300, h: 212 },    // Loja das fadas e barraca (sup-dir)
+      { x: 1118, y: 0, w: 162, h: 195 },   // Casas e árvores sup-dir
+      { x: 1132, y: 208, w: 148, h: 72 },  // Muro baixo acima da estrada leste
+      { x: 1132, y: 405, w: 148, h: 55 },  // Muro baixo abaixo da estrada leste
+      { x: 0, y: 472, w: 418, h: 248 },    // Café, mesas e cerca viva (inf-esq)
+      { x: 418, y: 635, w: 122, h: 85 },   // Arbustos à esquerda da estrada sul
+      { x: 868, y: 472, w: 412, h: 248 },  // Loja de cristais e cerca viva (inf-dir)
+      { x: 742, y: 635, w: 126, h: 85 },   // Arbustos à direita da estrada sul
+      { x: 778, y: 584, w: 86, h: 66 },    // Barraca próxima à saída sul
     ],
     warps: [
       {
         id: 'magix_to_park',
         label: 'Portal → Tóquio',
         x: 20,
-        y: 280,
-        w: 98,
-        h: 140,
+        y: 270,
+        w: 105,
+        h: 145,
         targetMap: 'parque_portal_tokyo',
         spawnX: 870,
         spawnY: 365,
@@ -593,9 +613,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
       {
         id: 'magix_to_alfea',
         label: 'Pátio de Alfea',
-        x: 575,
-        y: 72,
-        w: 130,
+        x: 578,
+        y: 78,
+        w: 124,
         h: 72,
         targetMap: 'patio_alfea',
         spawnX: 640,
@@ -606,35 +626,35 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
       {
         id: 'magix_to_fonte',
         label: 'Fonte Rubra',
-        x: 555,
-        y: 655,
-        w: 170,
-        h: 65,
+        x: 1212,
+        y: 288,
+        w: 68,
+        h: 112,
         targetMap: 'fonte_rubra',
         spawnX: 640,
         spawnY: 235,
         spawnDir: 'down',
-        indicator: 'down',
+        indicator: 'right',
       },
       {
         id: 'magix_to_floresta',
         label: 'Floresta Negra',
-        x: 1215,
-        y: 292,
-        w: 65,
-        h: 126,
+        x: 548,
+        y: 650,
+        w: 184,
+        h: 70,
         targetMap: 'floresta_negra',
         spawnX: 125,
         spawnY: 375,
         spawnDir: 'right',
-        indicator: 'right',
+        indicator: 'down',
       },
       {
         id: 'magix_to_loja',
         label: 'Loja Mágica',
-        x: 325,
-        y: 222,
-        w: 106,
+        x: 342,
+        y: 192,
+        w: 72,
         h: 52,
         targetMap: 'loja_magix',
         spawnX: 640,
@@ -662,7 +682,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         radius: 82,
         kind: 'dialogue',
         speakerName: 'Cidadã de Magix',
-        text: 'Sejam bem-vindas à Praça Central! Para abrir o portão da Torre Nebulosa vocês precisam das 3 Chaves de Luz: derrotem o Guardião Corrompido na Floresta Negra (leste), vençam Sky e Brandon na Fonte Rubra (sul) e falem com Faragonda no Escritório de Alfea (norte)!',
+        text: 'Sejam bem-vindas à Praça Central! Para abrir o portão da Torre Nebulosa vocês precisam das 3 Chaves de Luz: derrotem o Guardião Corrompido na Floresta Negra (sul), vençam Sky e Brandon na Fonte Rubra (leste) e falem com Faragonda no Escritório de Alfea (norte)!',
       },
     ],
     npcs: [
@@ -713,7 +733,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         h: 82,
         targetMap: 'praca_magix',
         spawnX: 378,
-        spawnY: 312,
+        spawnY: 282,
         spawnDir: 'down',
         indicator: 'down',
       },
@@ -787,22 +807,27 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     bgUrl: OVERWORLD_MAP_ASSETS.bg_patio_alfea,
     ambient: 'alfea_day',
     defaultSpawn: { x: 640, y: 605, dir: 'up' },
-    walkBounds: { x: 110, y: 205, w: 1060, h: 515 },
+    walkBounds: { x: 0, y: 164, w: 1280, h: 556 },
     collisions: [
-      { x: 0, y: 0, w: 1280, h: 208 },     // Fachada do castelo de Alfea
-      { x: 245, y: 295, w: 168, h: 152 },  // Fonte oeste
-      { x: 868, y: 295, w: 168, h: 152 },  // Fonte leste
-      { x: 0, y: 585, w: 530, h: 135 },    // Cerca viva inf-esq
-      { x: 750, y: 585, w: 530, h: 135 },  // Cerca viva inf-dir
+      { x: 0, y: 0, w: 1025, h: 205 },      // Fachada do castelo de Alfea
+      { x: 1025, y: 0, w: 54, h: 196 },     // Muro/cipreste à esquerda do portão dourado leste
+      { x: 1079, y: 0, w: 72, h: 162 },     // Mata acima do portão dourado leste
+      { x: 1151, y: 0, w: 129, h: 720 },    // Muro/árvores laterais leste
+      { x: 0, y: 0, w: 112, h: 356 },       // Muro/árvores acima da trilha oeste
+      { x: 0, y: 424, w: 112, h: 296 },     // Muro/árvores abaixo da trilha oeste
+      { x: 245, y: 310, w: 164, h: 132 },   // Fonte oeste
+      { x: 870, y: 310, w: 164, h: 132 },   // Fonte leste
+      { x: 0, y: 585, w: 540, h: 135 },     // Cerca viva inf-esq e pilar oeste
+      { x: 740, y: 585, w: 540, h: 135 },   // Cerca viva inf-dir e pilar leste
     ],
     warps: [
       {
         id: 'alfea_to_magix',
         label: 'Praça de Magix',
         x: 545,
-        y: 655,
+        y: 650,
         w: 190,
-        h: 65,
+        h: 70,
         targetMap: 'praca_magix',
         spawnX: 640,
         spawnY: 195,
@@ -821,6 +846,32 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         spawnY: 565,
         spawnDir: 'up',
         indicator: 'up',
+      },
+      {
+        id: 'alfea_to_floresta',
+        label: 'Floresta Negra',
+        x: 0,
+        y: 356,
+        w: 68,
+        h: 68,
+        targetMap: 'floresta_negra',
+        spawnX: 465,
+        spawnY: 212,
+        spawnDir: 'down',
+        indicator: 'left',
+      },
+      {
+        id: 'alfea_to_fonte',
+        label: 'Fonte Rubra',
+        x: 1079,
+        y: 164,
+        w: 72,
+        h: 52,
+        targetMap: 'fonte_rubra',
+        spawnX: 640,
+        spawnY: 542,
+        spawnDir: 'up',
+        indicator: 'right',
       },
     ],
     interactables: [
@@ -1405,10 +1456,23 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         w: 150,
         h: 62,
         targetMap: 'praca_magix',
-        spawnX: 640,
-        spawnY: 605,
-        spawnDir: 'up',
+        spawnX: 1152,
+        spawnY: 344,
+        spawnDir: 'left',
         indicator: 'up',
+      },
+      {
+        id: 'fonte_to_alfea',
+        label: 'Pátio de Alfea',
+        x: 568,
+        y: 584,
+        w: 144,
+        h: 58,
+        targetMap: 'patio_alfea',
+        spawnX: 1115,
+        spawnY: 262,
+        spawnDir: 'down',
+        indicator: 'down',
       },
       {
         id: 'fonte_to_interior',
@@ -1637,10 +1701,23 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         w: 62,
         h: 130,
         targetMap: 'praca_magix',
-        spawnX: 1165,
-        spawnY: 355,
-        spawnDir: 'left',
+        spawnX: 640,
+        spawnY: 600,
+        spawnDir: 'up',
         indicator: 'left',
+      },
+      {
+        id: 'floresta_to_alfea',
+        label: 'Pátio de Alfea',
+        x: 435,
+        y: 118,
+        w: 64,
+        h: 40,
+        targetMap: 'patio_alfea',
+        spawnX: 116,
+        spawnY: 390,
+        spawnDir: 'right',
+        indicator: 'up',
       },
       {
         id: 'floresta_to_torre',
@@ -2078,12 +2155,15 @@ export function isCloudTowerBarrierCollision(map: OverworldMapDef, col: Overworl
   return col.x === 665 && col.y === 180 && col.w === 170 && col.h === 98;
 }
 
+export const OVERWORLD_FOOT_HALF_W = 8;
+export const OVERWORLD_FOOT_HALF_H = 5;
+
 export function isPointWalkable(
   map: OverworldMapDef,
   x: number,
   y: number,
-  halfW = 14,
-  halfH = 10,
+  halfW = OVERWORLD_FOOT_HALF_W,
+  halfH = OVERWORLD_FOOT_HALF_H,
   options?: WalkabilityOptions
 ): boolean {
   const box: OverworldRect = { x: x - halfW, y: y - halfH, w: halfW * 2, h: halfH * 2 };
@@ -2100,6 +2180,37 @@ export function isPointWalkable(
   return true;
 }
 
+/**
+ * Bounded radial spiral search that eases an overlapped foot position
+ * smoothly onto the nearest open walkable pixel on an overworld map.
+ */
+export function findNearestWalkableOverworld(
+  map: OverworldMapDef,
+  x: number,
+  y: number,
+  halfW = OVERWORLD_FOOT_HALF_W,
+  halfH = OVERWORLD_FOOT_HALF_H,
+  options?: WalkabilityOptions,
+  maxRadius = 48
+): { x: number; y: number } | null {
+  if (isPointWalkable(map, x, y, halfW, halfH, options)) {
+    return { x, y };
+  }
+  const ringStep = 4;
+  for (let r = ringStep; r <= maxRadius; r += ringStep) {
+    const samples = Math.max(8, Math.round((Math.PI * 2 * r) / ringStep));
+    for (let i = 0; i < samples; i++) {
+      const ang = (i / samples) * Math.PI * 2;
+      const cx = x + Math.cos(ang) * r;
+      const cy = y + Math.sin(ang) * r;
+      if (isPointWalkable(map, cx, cy, halfW, halfH, options)) {
+        return { x: cx, y: cy };
+      }
+    }
+  }
+  return null;
+}
+
 export function clampAndSlideMovement(
   map: OverworldMapDef,
   curX: number,
@@ -2108,13 +2219,30 @@ export function clampAndSlideMovement(
   dy: number,
   options?: WalkabilityOptions
 ): { x: number; y: number } {
-  let nextX = curX;
-  let nextY = curY;
-  if (isPointWalkable(map, curX + dx, curY, 14, 10, options)) {
-    nextX = curX + dx;
+  let startX = curX;
+  let startY = curY;
+  if (!isPointWalkable(map, startX, startY, OVERWORLD_FOOT_HALF_W, OVERWORLD_FOOT_HALF_H, options)) {
+    const free = findNearestWalkableOverworld(
+      map,
+      startX,
+      startY,
+      OVERWORLD_FOOT_HALF_W,
+      OVERWORLD_FOOT_HALF_H,
+      options
+    );
+    if (!free) {
+      return { x: curX, y: curY };
+    }
+    startX = free.x;
+    startY = free.y;
   }
-  if (isPointWalkable(map, nextX, curY + dy, 14, 10, options)) {
-    nextY = curY + dy;
+  let nextX = startX;
+  let nextY = startY;
+  if (isPointWalkable(map, startX + dx, startY, OVERWORLD_FOOT_HALF_W, OVERWORLD_FOOT_HALF_H, options)) {
+    nextX = startX + dx;
+  }
+  if (isPointWalkable(map, nextX, startY + dy, OVERWORLD_FOOT_HALF_W, OVERWORLD_FOOT_HALF_H, options)) {
+    nextY = startY + dy;
   }
   return { x: nextX, y: nextY };
 }

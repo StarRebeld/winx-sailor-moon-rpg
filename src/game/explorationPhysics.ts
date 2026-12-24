@@ -6,8 +6,8 @@ export const HOUSE_GRID_OFFSET_Y = 38;
 export const HOUSE_TILE_SIZE = 62;
 export const EXPLORATION_FEET_OFFSET_Y = 20;
 
-/** Velocidade ágil e responsiva de caminhada na casa (~155 px/s) */
-export const EXPLORATION_WALK_SPEED_PX = 155;
+/** Velocidade ágil e responsiva de caminhada na exploração livre (300 px/s) */
+export const EXPLORATION_WALK_SPEED_PX = 300;
 
 /** Distância mínima (px) para parar suavemente ao chegar no destino de clique/toque */
 export const WALK_ARRIVAL_EPSILON_PX = 6;

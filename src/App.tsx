@@ -8141,7 +8141,36 @@ export default function App() {
     }, 1500);
   }, [computeNearbyPromptPx, updateExploration]);
 
-  // Loop contínuo a 60 FPS para exploração 2.5D fluida (polígonos exatos, hitbox nos pés, ~155 px/s)
+  const juubanLoopCallbacksRef = useRef({
+    computeNearbyPromptPx,
+    finishChapter1Part1,
+    moveIkukoToBlockKitchen,
+    showExplorationToast,
+    startChapter1Scene1B,
+    startChapter1Scene2CFromReturn,
+    startChapter1Scene2D,
+    startChapter1Scene2E,
+    startChapter1Scene3A,
+    startPlazaQuickBattle,
+    triggerExplorationInteractionAt,
+    updateExploration,
+  });
+  juubanLoopCallbacksRef.current = {
+    computeNearbyPromptPx,
+    finishChapter1Part1,
+    moveIkukoToBlockKitchen,
+    showExplorationToast,
+    startChapter1Scene1B,
+    startChapter1Scene2CFromReturn,
+    startChapter1Scene2D,
+    startChapter1Scene2E,
+    startChapter1Scene3A,
+    startPlazaQuickBattle,
+    triggerExplorationInteractionAt,
+    updateExploration,
+  };
+
+  // Loop contínuo estável a 60 FPS para exploração 2.5D fluida (300 px/s, hitbox 16x10 px nos pés, sem resetar lastTime)
   useEffect(() => {
     if (
       screenState !== 'playing' ||
@@ -8167,7 +8196,8 @@ export default function App() {
       y: number,
       dir: Direction,
       animState: 'idle' | 'walk',
-      extraAnimTimer = 0
+      extraAnimTimer = 0,
+      stepDt = 1 / 60
     ) => {
       const exp = explorationRef.current;
       const leaderTemplate =
@@ -8207,7 +8237,7 @@ export default function App() {
           actor: { x: number; y: number; dir: Direction; animState: 'idle' | 'walk' },
           targetFoot: Vec2,
           stopDist: number,
-          speedScale: number
+          followRatePerSec: number
         ): boolean => {
           const af = unitToFootPx(actor.x, actor.y);
           const ddx = targetFoot.x - af.x;
@@ -8217,7 +8247,8 @@ export default function App() {
             actor.animState = 'idle';
             return false;
           }
-          const step = Math.min(d - stopDist, Math.max(0.8, (d - stopDist) * speedScale));
+          const alpha = 1 - Math.exp(-followRatePerSec * stepDt);
+          const step = Math.min(d - stopDist, Math.max(0.8, (d - stopDist) * alpha));
           const nx = af.x + (ddx / d) * step;
           const ny = af.y + (ddy / d) * step;
           const nu = footPxToUnit(nx, ny);
@@ -8229,7 +8260,7 @@ export default function App() {
         };
 
         const girlTarget = trail[Math.min(trail.length - 1, 7)] ?? leaderFoot;
-        followerMoving = followStep(followerPosRef.current, girlTarget, 42, 0.2);
+        followerMoving = followStep(followerPosRef.current, girlTarget, 42, 12);
 
         const followerFoot = unitToFootPx(
           followerPosRef.current.x,
@@ -8237,63 +8268,53 @@ export default function App() {
         );
         const lunaTarget =
           trail.length > 14 ? trail[Math.min(trail.length - 1, 14)] : followerFoot;
-        lunaMoving = followStep(lunaFollowPosRef.current, lunaTarget, 38, 0.18);
+        lunaMoving = followStep(lunaFollowPosRef.current, lunaTarget, 38, 10.5);
       }
 
       const gx = Math.round(x);
       const gy = Math.round(y);
       const liveUnits = renderStateRef.current.units;
       for (let i = 0; i < liveUnits.length; i++) {
-        const tpl = liveUnits[i].templateId;
+        const u = liveUnits[i];
+        const tpl = u.templateId;
         if (tpl === leaderTemplate) {
-          liveUnits[i] = {
-            ...liveUnits[i],
-            x: gx,
-            y: gy,
-            renderX: x,
-            renderY: y,
-            direction: dir,
-            animState,
-            animTimer: liveUnits[i].animTimer + extraAnimTimer,
-          };
+          u.x = gx;
+          u.y = gy;
+          u.renderX = x;
+          u.renderY = y;
+          u.direction = dir;
+          u.animState = animState;
+          u.animTimer += extraAnimTimer;
         } else if (exp.scene2CMode && tpl === followerTemplate) {
           const fp = followerPosRef.current;
-          liveUnits[i] = {
-            ...liveUnits[i],
-            x: Math.round(fp.x),
-            y: Math.round(fp.y),
-            renderX: fp.x,
-            renderY: fp.y,
-            direction: fp.dir,
-            animState: fp.animState,
-            animTimer: liveUnits[i].animTimer + (followerMoving ? extraAnimTimer : 0),
-          };
+          u.x = Math.round(fp.x);
+          u.y = Math.round(fp.y);
+          u.renderX = fp.x;
+          u.renderY = fp.y;
+          u.direction = fp.dir;
+          u.animState = fp.animState;
+          u.animTimer += followerMoving ? extraAnimTimer : 0;
         } else if (exp.scene2CMode && tpl === 'luna') {
           const lp = lunaFollowPosRef.current;
-          liveUnits[i] = {
-            ...liveUnits[i],
-            x: Math.round(lp.x),
-            y: Math.round(lp.y),
-            renderX: lp.x,
-            renderY: lp.y,
-            direction: lp.dir,
-            animState: lp.animState,
-            animTimer: liveUnits[i].animTimer + (lunaMoving ? extraAnimTimer : 0),
-          };
+          u.x = Math.round(lp.x);
+          u.y = Math.round(lp.y);
+          u.renderX = lp.x;
+          u.renderY = lp.y;
+          u.direction = lp.dir;
+          u.animState = lp.animState;
+          u.animTimer += lunaMoving ? extraAnimTimer : 0;
         }
       }
       const refUnits = unitsRef.current;
       for (let i = 0; i < refUnits.length; i++) {
-        if (refUnits[i].templateId === leaderTemplate) {
-          refUnits[i] = {
-            ...refUnits[i],
-            x: gx,
-            y: gy,
-            renderX: x,
-            renderY: y,
-            direction: dir,
-            animState,
-          };
+        const ru = refUnits[i];
+        if (ru.templateId === leaderTemplate) {
+          ru.x = gx;
+          ru.y = gy;
+          ru.renderX = x;
+          ru.renderY = y;
+          ru.direction = dir;
+          ru.animState = animState;
           break;
         }
       }
@@ -8350,17 +8371,15 @@ export default function App() {
         const tUnit = footPxToUnit(nextTecna.x, nextTecna.y);
         const liveUnits4B = renderStateRef.current.units;
         for (let i = 0; i < liveUnits4B.length; i++) {
-          if (liveUnits4B[i].templateId === 'tecna_civil') {
-            liveUnits4B[i] = {
-              ...liveUnits4B[i],
-              x: Math.round(tUnit.x),
-              y: Math.round(tUnit.y),
-              renderX: tUnit.x,
-              renderY: tUnit.y,
-              direction: nextTecna.dir,
-              animState: nextTecna.animState,
-              animTimer: nextTecna.animTimer,
-            };
+          const u = liveUnits4B[i];
+          if (u.templateId === 'tecna_civil') {
+            u.x = Math.round(tUnit.x);
+            u.y = Math.round(tUnit.y);
+            u.renderX = tUnit.x;
+            u.renderY = tUnit.y;
+            u.direction = nextTecna.dir;
+            u.animState = nextTecna.animState;
+            u.animTimer = nextTecna.animTimer;
             break;
           }
         }
@@ -8442,19 +8461,16 @@ export default function App() {
           },
         };
         if (renderStateRef.current.exploration) {
-          renderStateRef.current.exploration = {
-            ...renderStateRef.current.exploration,
-            tokyoNpcState: nextNpcState,
-          };
+          renderStateRef.current.exploration.tokyoNpcState = nextNpcState;
         }
         if (nextNearby !== nearbyTokyoNpcRef.current) {
           nearbyTokyoNpcRef.current = nextNearby;
-          const nextPrompt = computeNearbyPromptPx(curFoot.x, curFoot.y, exp);
+          const nextPrompt = juubanLoopCallbacksRef.current.computeNearbyPromptPx(curFoot.x, curFoot.y, exp);
           if (nextPrompt !== lastPromptRef.current) {
             lastPromptRef.current = nextPrompt;
-            updateExploration({ nearbyPrompt: nextPrompt, tokyoNpcState: nextNpcState });
+            juubanLoopCallbacksRef.current.updateExploration({ nearbyPrompt: nextPrompt, tokyoNpcState: nextNpcState });
           } else {
-            updateExploration({ tokyoNpcState: nextNpcState });
+            juubanLoopCallbacksRef.current.updateExploration({ tokyoNpcState: nextNpcState });
           }
         }
       }
@@ -8481,16 +8497,13 @@ export default function App() {
           }
           m.animPhase += dt;
           if (Math.hypot(curFoot.x - m.x, curFoot.y - m.y) < PLAZA_2D_COORDS.monsterTouchRadius) {
-            startPlazaQuickBattle(m.id);
+            juubanLoopCallbacksRef.current.startPlazaQuickBattle(m.id);
             rafId = requestAnimationFrame(tick);
             return;
           }
         }
         if (renderStateRef.current.exploration) {
-          renderStateRef.current.exploration = {
-            ...renderStateRef.current.exploration,
-            plazaMonsters: mobs,
-          };
+          renderStateRef.current.exploration.plazaMonsters = mobs;
         }
       }
 
@@ -8544,23 +8557,14 @@ export default function App() {
           s.animPhase += dt;
         }
         if (renderStateRef.current.exploration) {
-          renderStateRef.current.exploration = {
-            ...renderStateRef.current.exploration,
-            schoolStudents: students,
-          };
+          renderStateRef.current.exploration.schoolStudents = students;
         }
       }
 
+      // Only static props/furniture/desks block the leader — passive/walking NPCs and followers never trap the player
       const solidNpcBoxes =
-        exp.scene === '1b_terreo'
-          ? renderStateRef.current.units
-              .filter((u) => u.templateId === 'ikuko')
-              .map((u) => {
-                const f = unitToFootPx(u.renderX, u.renderY);
-                return makeFootBox(f.x, f.y, { halfW: 10, height: 12 });
-              })
-          : exp.scene === '2a_tokyo' && exp.scene2CMode
-          ? getTokyo2CSolidBoxes(tokyoStudentRef.current)
+        exp.scene === '2a_tokyo' && exp.scene2CMode
+          ? getTokyo2CSolidBoxes(null)
           : exp.scene === '2e_escola'
           ? getTokyoPropSolidBoxes('2e_escola')
           : exp.scene === '5a_centro'
@@ -8575,10 +8579,7 @@ export default function App() {
       const held = heldDirsRef.current;
       let activeGoal = walkGoalRef.current;
 
-      const walkSpeedPx =
-        exp.scene === '1a_quarto'
-          ? EXPLORATION_WALK_SPEED_PX * 1.35
-          : EXPLORATION_WALK_SPEED_PX;
+      const walkSpeedPx = EXPLORATION_WALK_SPEED_PX;
 
       if (held.size > 0) {
         walkGoalRef.current = null;
@@ -8615,10 +8616,10 @@ export default function App() {
           walkGoalRef.current = null;
           activeGoal = null;
           syncLiveBunnyUnit(bp.x, bp.y, bp.dir, 'idle');
-          const nextPrompt = computeNearbyPromptPx(curFoot.x, curFoot.y, exp);
+          const nextPrompt = juubanLoopCallbacksRef.current.computeNearbyPromptPx(curFoot.x, curFoot.y, exp);
           if (nextPrompt !== lastPromptRef.current) {
             lastPromptRef.current = nextPrompt;
-            updateExploration({ nearbyPrompt: nextPrompt });
+            juubanLoopCallbacksRef.current.updateExploration({ nearbyPrompt: nextPrompt });
           }
           if (finishedGoal.postWalkAction) {
             if (
@@ -8627,7 +8628,7 @@ export default function App() {
             ) {
               // Ignora disparo imediato durante cooldown da mãe
             } else {
-              triggerExplorationInteractionAt(finishedGoal.postWalkAction);
+              juubanLoopCallbacksRef.current.triggerExplorationInteractionAt(finishedGoal.postWalkAction);
             }
           }
           rafId = requestAnimationFrame(tick);
@@ -8672,7 +8673,7 @@ export default function App() {
                 activeGoal.enteringKitchenAfterBlock &&
                 now >= momBlockCooldownUntilRef.current
               ) {
-                triggerExplorationInteractionAt('mom_block');
+                juubanLoopCallbacksRef.current.triggerExplorationInteractionAt('mom_block');
               }
               rafId = requestAnimationFrame(tick);
               return;
@@ -8688,7 +8689,8 @@ export default function App() {
           nextUnit.y,
           dir,
           isMovingAnim ? 'walk' : 'idle',
-          isMovingAnim ? dt * 0.25 : 0
+          isMovingAnim ? dt * 0.25 : 0,
+          dt
         );
 
         // Gatilho automático da escada na Cena 1A
@@ -8698,12 +8700,12 @@ export default function App() {
         ) {
           if (exp.bunnyOutfit !== 'uniform') {
             if (now >= stairWarningCooldownUntilRef.current) {
-              triggerExplorationInteractionAt('stair');
+              juubanLoopCallbacksRef.current.triggerExplorationInteractionAt('stair');
             }
           } else {
             heldDirsRef.current.clear();
             walkGoalRef.current = null;
-            startChapter1Scene1B();
+            juubanLoopCallbacksRef.current.startChapter1Scene1B();
           }
           rafId = requestAnimationFrame(tick);
           return;
@@ -8721,7 +8723,7 @@ export default function App() {
             HOUSE_1B_COORDS.kitchenDoorExitCheck(resolved.x, resolved.y)
           ) {
             bunnyInKitchenRef.current = false;
-            moveIkukoToBlockKitchen(activeRunIdRef.current);
+            juubanLoopCallbacksRef.current.moveIkukoToBlockKitchen(activeRunIdRef.current);
           }
 
           if (
@@ -8730,13 +8732,13 @@ export default function App() {
             pointInRect(resolved.x, resolved.y, HOUSE_1B_COORDS.kitchenBlockTriggerRect) &&
             (vy < -1 || vx > 1 || Boolean(activeGoal?.enteringKitchenAfterBlock))
           ) {
-            triggerExplorationInteractionAt('mom_block');
+            juubanLoopCallbacksRef.current.triggerExplorationInteractionAt('mom_block');
             rafId = requestAnimationFrame(tick);
             return;
           }
 
           if (pointInRect(resolved.x, resolved.y, HOUSE_1B_COORDS.genkanExitZone)) {
-            finishChapter1Part1();
+            juubanLoopCallbacksRef.current.finishChapter1Part1();
             rafId = requestAnimationFrame(tick);
             return;
           }
@@ -8744,7 +8746,7 @@ export default function App() {
 
         if (exp.scene === '2a_tokyo' && exp.scene2CMode) {
           if (pointInRect(resolved.x, resolved.y, TOKYO_2C_EXITS.homeBlocked)) {
-            triggerExplorationInteractionAt('home_blocked');
+            juubanLoopCallbacksRef.current.triggerExplorationInteractionAt('home_blocked');
             rafId = requestAnimationFrame(tick);
             return;
           }
@@ -8758,14 +8760,14 @@ export default function App() {
           if (guardRes.canTrigger) {
             heldDirsRef.current.clear();
             walkGoalRef.current = null;
-            startChapter1Scene2D();
+            juubanLoopCallbacksRef.current.startChapter1Scene2D();
             rafId = requestAnimationFrame(tick);
             return;
           }
           if (pointInRect(resolved.x, resolved.y, TOKYO_2C_EXITS.schoolBridge)) {
             heldDirsRef.current.clear();
             walkGoalRef.current = null;
-            startChapter1Scene2E();
+            juubanLoopCallbacksRef.current.startChapter1Scene2E();
             rafId = requestAnimationFrame(tick);
             return;
           }
@@ -8787,7 +8789,7 @@ export default function App() {
         ) {
           heldDirsRef.current.clear();
           walkGoalRef.current = null;
-          startChapter1Scene2CFromReturn(TOKYO_2C_EXITS.plazaRight.returnPos);
+          juubanLoopCallbacksRef.current.startChapter1Scene2CFromReturn(TOKYO_2C_EXITS.plazaRight.returnPos);
           rafId = requestAnimationFrame(tick);
           return;
         }
@@ -8800,7 +8802,7 @@ export default function App() {
             heldDirsRef.current.clear();
             walkGoalRef.current = null;
             crownTransitionCooldownUntilRef.current = now + 700;
-            startChapter1Scene2CFromReturn({ x: 390, y: 412 });
+            juubanLoopCallbacksRef.current.startChapter1Scene2CFromReturn({ x: 390, y: 412 });
             rafId = requestAnimationFrame(tick);
             return;
           }
@@ -8814,7 +8816,7 @@ export default function App() {
           heldDirsRef.current.clear();
           if (now >= noReturnCooldownUntilRef.current) {
             noReturnCooldownUntilRef.current = now + 2200;
-            showExplorationToast(
+            juubanLoopCallbacksRef.current.showExplorationToast(
               'Luna: Já estamos no portão da escola! Não dá mais para voltar.',
               2400
             );
@@ -8842,7 +8844,7 @@ export default function App() {
           if (schoolDest === '3b_hall') {
             startChapter3SchoolSceneRef.current('3b_hall', { x: 225, y: 582 });
           } else {
-            startChapter1Scene3A();
+            juubanLoopCallbacksRef.current.startChapter1Scene3A();
           }
           rafId = requestAnimationFrame(tick);
           return;
@@ -8895,11 +8897,11 @@ export default function App() {
             ]);
             if (nextNearby !== nearbyClassroomNpcRef.current) {
               nearbyClassroomNpcRef.current = nextNearby;
-              updateExploration({ nearbyClassroomNpcId: nextNearby });
+              juubanLoopCallbacksRef.current.updateExploration({ nearbyClassroomNpcId: nextNearby });
             }
           } else if (nearbyClassroomNpcRef.current !== null) {
             nearbyClassroomNpcRef.current = null;
-            updateExploration({ nearbyClassroomNpcId: null });
+            juubanLoopCallbacksRef.current.updateExploration({ nearbyClassroomNpcId: null });
           }
         }
 
@@ -8925,7 +8927,7 @@ export default function App() {
               heldDirsRef.current.clear();
               ch3TransitionCooldownUntilRef.current = now + 700;
               crownTransitionCooldownUntilRef.current = now + 700;
-              startChapter1Scene2CFromReturn({ x: 390, y: 412 });
+              juubanLoopCallbacksRef.current.startChapter1Scene2CFromReturn({ x: 390, y: 412 });
               rafId = requestAnimationFrame(tick);
               return;
             }
@@ -9031,7 +9033,7 @@ export default function App() {
               walkGoalRef.current = null;
               heldDirsRef.current.clear();
               crownTransitionCooldownUntilRef.current = now + 700;
-              startChapter1Scene2CFromReturn(TOKYO_2C_EXITS.southCenter.returnPos);
+              juubanLoopCallbacksRef.current.startChapter1Scene2CFromReturn(TOKYO_2C_EXITS.southCenter.returnPos);
               rafId = requestAnimationFrame(tick);
               return;
             }
@@ -9043,7 +9045,7 @@ export default function App() {
                 walkGoalRef.current = null;
                 heldDirsRef.current.clear();
                 if (now >= crownLockedCooldownUntilRef.current) {
-                  triggerExplorationInteractionAt('centro_to_crown');
+                  juubanLoopCallbacksRef.current.triggerExplorationInteractionAt('centro_to_crown');
                 }
                 rafId = requestAnimationFrame(tick);
                 return;
@@ -9103,10 +9105,10 @@ export default function App() {
           }
         }
 
-        const nextPrompt = computeNearbyPromptPx(resolved.x, resolved.y, exp);
+        const nextPrompt = juubanLoopCallbacksRef.current.computeNearbyPromptPx(resolved.x, resolved.y, exp);
         if (nextPrompt !== lastPromptRef.current) {
           lastPromptRef.current = nextPrompt;
-          updateExploration({ nearbyPrompt: nextPrompt });
+          juubanLoopCallbacksRef.current.updateExploration({ nearbyPrompt: nextPrompt });
         }
       } else if (bp.animState !== 'idle') {
         syncLiveBunnyUnit(bp.x, bp.y, bp.dir, 'idle');
@@ -9117,22 +9119,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [
-    battlePhase,
-    computeNearbyPromptPx,
-    finishChapter1Part1,
-    moveIkukoToBlockKitchen,
-    screenState,
-    showExplorationToast,
-    startChapter1Scene1B,
-    startChapter1Scene2CFromReturn,
-    startChapter1Scene2D,
-    startChapter1Scene2E,
-    startChapter1Scene3A,
-    startPlazaQuickBattle,
-    triggerExplorationInteractionAt,
-    updateExploration,
-  ]);
+  }, [battlePhase, screenState]);
 
   const startBattleDirect = useCallback(
     (
@@ -14527,9 +14514,7 @@ export default function App() {
                 // ignore
               }
             }}
-            onMapChange={(nextMapId) => {
-              setOverworldMapId(nextMapId);
-            }}
+            onMapChange={setOverworldMapId}
             onProgressSync={(snap) => {
               setSpecialistsUnlocked(snap.specialistsUnlocked);
               setChapter5Completed((prev) => prev || snap.chapter5Completed);

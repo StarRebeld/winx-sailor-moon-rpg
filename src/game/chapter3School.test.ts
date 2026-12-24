@@ -102,7 +102,7 @@ test('Juuban School maps, floor connections, obstacles, and 10x6 rooftop tactica
   const roof = getScene25DConfig('3d_telhado');
   assert.ok(isPointWalkable25D(SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor.spawn.x, SCHOOL_CH3_TRIGGERS.rooftop.stairsDoor.spawn.y, roof));
   assert.ok(isPointWalkable25D(SCHOOL_CH3_TRIGGERS.rooftop.centerSpot.x, SCHOOL_CH3_TRIGGERS.rooftop.centerSpot.y, roof));
-  assert.equal(getFootHitbox25D('3d_telhado').halfW, 9);
+  assert.equal(getFootHitbox25D('3d_telhado').halfW, 8);
 
   // Student NPCs populated for Hall, Corridor, and Courtyard
   assert.ok(SCHOOL_CH3_STUDENT_DEFS.hall.length >= 3);
