@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   AlarmClock,
   ChevronRight,
+  Gamepad2,
   Hand,
   Pause,
   Play,
@@ -89,7 +90,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
   onOpenPause,
 }) => {
   const [visibleChars, setVisibleChars] = useState(0);
-  const [showMoveHint, setShowMoveHint] = useState(false);
+  const [showDpad, setShowDpad] = useState(false);
   const [activeDpadDirs, setActiveDpadDirs] = useState<Partial<Record<Direction, boolean>>>({});
   const [renderedDialogue, setRenderedDialogue] = useState<ExplorationDialogue | null>(dialogue);
   const [isDialogueClosing, setIsDialogueClosing] = useState(false);
@@ -201,40 +202,9 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
 
   useEffect(() => {
     if (!showControls) {
-      setShowMoveHint(false);
       setActiveDpadDirs({});
-      return;
     }
-    setShowMoveHint(true);
-    const hideTimer = window.setTimeout(() => {
-      setShowMoveHint(false);
-    }, 4500);
-    const dismissOnInput = (ev: Event) => {
-      if (ev.type === 'keydown') {
-        const key = (ev as KeyboardEvent).key.toLowerCase();
-        if (
-          key !== 'w' &&
-          key !== 'a' &&
-          key !== 's' &&
-          key !== 'd' &&
-          key !== 'arrowup' &&
-          key !== 'arrowdown' &&
-          key !== 'arrowleft' &&
-          key !== 'arrowright'
-        ) {
-          return;
-        }
-      }
-      setShowMoveHint(false);
-    };
-    window.addEventListener('keydown', dismissOnInput);
-    window.addEventListener('pointerdown', dismissOnInput, { passive: true });
-    return () => {
-      window.clearTimeout(hideTimer);
-      window.removeEventListener('keydown', dismissOnInput);
-      window.removeEventListener('pointerdown', dismissOnInput);
-    };
-  }, [showControls, exploration.scene]);
+  }, [showControls]);
 
   const is1A = exploration.scene === '1a_quarto';
   const is2A = exploration.scene === '2a_tokyo';
@@ -290,19 +260,7 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
             <span>{coins}</span>
           </div>
 
-          {!hideObjectives && (
-            <span className="mt-1 hidden lg:inline-flex px-[clamp(8px,1cqw,11px)] py-[clamp(4px,0.75cqh,6px)] rounded-lg bg-[#0B0F26]/74 border border-purple-300/35 text-[clamp(12.5px,1.95cqh,14px)] font-semibold text-pink-100 shadow whitespace-nowrap shrink-0">
-              {isCrownArc
-                ? 'Capítulo 3 · Parte 2'
-                : isCh3School
-                ? 'Capítulo 3 · Parte 1'
-                : is4A || is4B
-                ? 'Capítulo 2 · Parte 1'
-                : is2A || is2D || is2E
-                ? 'Capítulo 1 · Parte 2'
-                : 'Capítulo 1 · Parte 1'}
-            </span>
-          )}
+          {/* Badge de capítulo removido — objetivo e capítulo ficam no Diário */}
           {isCutscene && onToggleCutsceneSpeed && (
             <button
               type="button"
@@ -441,91 +399,99 @@ export const ExplorationHud: React.FC<ExplorationHudProps> = ({
       {/* Controles na Exploração Livre: D-Pad virtual (destaque no mobile, discreto no desktop) + dica + Botões contextuais */}
       {showControls && (
         <div className="absolute inset-x-0 bottom-0 p-[clamp(6px,1.4cqh,14px)] flex items-end justify-between gap-3 pointer-events-none">
-          <div className="flex items-end gap-2.5 pointer-events-none">
-            <div
-              role="group"
-              aria-label="Controles direcionais"
-              onContextMenu={(e) => e.preventDefault()}
-              className="pointer-events-auto touch-none select-none rounded-2xl bg-[#0B0F26]/82 border border-amber-300/35 p-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.55)] backdrop-blur-sm transition-opacity duration-200 md:opacity-60 md:hover:opacity-100"
-            >
-              <div className="grid grid-cols-3 gap-1">
-                <div />
-                <button
-                  type="button"
-                  aria-label="Mover para cima"
-                  onPointerDown={(e) => startDpadDir('up', e)}
-                  onPointerUp={(e) => stopDpadDir('up', e)}
-                  onPointerCancel={(e) => stopDpadDir('up', e)}
-                  onLostPointerCapture={(e) => stopDpadDir('up', e)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
-                    activeDpadDirs.up
-                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
-                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
-                  }`}
-                >
-                  ▲
-                </button>
-                <div />
-                <button
-                  type="button"
-                  aria-label="Mover para esquerda"
-                  onPointerDown={(e) => startDpadDir('left', e)}
-                  onPointerUp={(e) => stopDpadDir('left', e)}
-                  onPointerCancel={(e) => stopDpadDir('left', e)}
-                  onLostPointerCapture={(e) => stopDpadDir('left', e)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
-                    activeDpadDirs.left
-                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
-                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
-                  }`}
-                >
-                  ◀
-                </button>
-                <button
-                  type="button"
-                  aria-label="Mover para baixo"
-                  onPointerDown={(e) => startDpadDir('down', e)}
-                  onPointerUp={(e) => stopDpadDir('down', e)}
-                  onPointerCancel={(e) => stopDpadDir('down', e)}
-                  onLostPointerCapture={(e) => stopDpadDir('down', e)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
-                    activeDpadDirs.down
-                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
-                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
-                  }`}
-                >
-                  ▼
-                </button>
-                <button
-                  type="button"
-                  aria-label="Mover para direita"
-                  onPointerDown={(e) => startDpadDir('right', e)}
-                  onPointerUp={(e) => stopDpadDir('right', e)}
-                  onPointerCancel={(e) => stopDpadDir('right', e)}
-                  onLostPointerCapture={(e) => stopDpadDir('right', e)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
-                    activeDpadDirs.right
-                      ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
-                      : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
-                  }`}
-                >
-                  ▶
-                </button>
-              </div>
-            </div>
-
-            <div
-              aria-hidden={!showMoveHint}
-              className={`hidden sm:block pointer-events-none px-[clamp(10px,1.3cqw,14px)] py-[clamp(4px,0.75cqh,7px)] rounded-xl bg-[#0B0F26]/72 border border-amber-300/30 text-amber-100/90 text-[clamp(11px,1.8cqh,13px)] font-medium tracking-wide shadow-md backdrop-blur-sm transition-opacity duration-700 ${
-                showMoveHint ? 'opacity-100' : 'opacity-0'
+          <div className="flex items-end gap-2 pointer-events-none">
+            <button
+              type="button"
+              onClick={() => setShowDpad((v) => !v)}
+              aria-pressed={showDpad}
+              aria-label={showDpad ? 'Ocultar direcional virtual' : 'Mostrar direcional virtual'}
+              title={showDpad ? 'Ocultar direcional' : 'Mostrar direcional'}
+              className={`pointer-events-auto w-8 h-8 rounded-lg border flex items-center justify-center shadow-md cursor-pointer transition-colors ${
+                showDpad
+                  ? 'bg-amber-400/90 border-amber-200 text-[#090B1A]'
+                  : 'bg-[#0B0F26]/72 hover:bg-[#17204A]/90 border-amber-300/35 text-amber-200/80'
               }`}
             >
-              Toque no chão / WASD
-            </div>
+              <Gamepad2 className="w-4 h-4" />
+            </button>
+
+            {showDpad && (
+              <div
+                role="group"
+                aria-label="Controles direcionais"
+                onContextMenu={(e) => e.preventDefault()}
+                className="pointer-events-auto touch-none select-none rounded-2xl bg-[#0B0F26]/86 border border-amber-300/40 p-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.55)] backdrop-blur-sm"
+              >
+                <div className="grid grid-cols-3 gap-1">
+                  <div />
+                  <button
+                    type="button"
+                    aria-label="Mover para cima"
+                    onPointerDown={(e) => startDpadDir('up', e)}
+                    onPointerUp={(e) => stopDpadDir('up', e)}
+                    onPointerCancel={(e) => stopDpadDir('up', e)}
+                    onLostPointerCapture={(e) => stopDpadDir('up', e)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                      activeDpadDirs.up
+                        ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                        : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                    }`}
+                  >
+                    ▲
+                  </button>
+                  <div />
+                  <button
+                    type="button"
+                    aria-label="Mover para esquerda"
+                    onPointerDown={(e) => startDpadDir('left', e)}
+                    onPointerUp={(e) => stopDpadDir('left', e)}
+                    onPointerCancel={(e) => stopDpadDir('left', e)}
+                    onLostPointerCapture={(e) => stopDpadDir('left', e)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                      activeDpadDirs.left
+                        ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                        : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                    }`}
+                  >
+                    ◀
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Mover para baixo"
+                    onPointerDown={(e) => startDpadDir('down', e)}
+                    onPointerUp={(e) => stopDpadDir('down', e)}
+                    onPointerCancel={(e) => stopDpadDir('down', e)}
+                    onLostPointerCapture={(e) => stopDpadDir('down', e)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                      activeDpadDirs.down
+                        ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                        : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                    }`}
+                  >
+                    ▼
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Mover para direita"
+                    onPointerDown={(e) => startDpadDir('right', e)}
+                    onPointerUp={(e) => stopDpadDir('right', e)}
+                    onPointerCancel={(e) => stopDpadDir('right', e)}
+                    onLostPointerCapture={(e) => stopDpadDir('right', e)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`touch-none select-none w-10 h-10 md:w-8 md:h-8 rounded-lg text-sm md:text-xs font-black border flex items-center justify-center cursor-pointer transition-colors ${
+                      activeDpadDirs.right
+                        ? 'bg-amber-400 text-[#090B1A] border-white scale-95'
+                        : 'bg-[#17204A]/95 hover:bg-[#25326E] text-white border-slate-400/70'
+                    }`}
+                  >
+                    ▶
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Controles direitos: Trocar Líder (Cena 2C) + Botão Interagir contextual */}

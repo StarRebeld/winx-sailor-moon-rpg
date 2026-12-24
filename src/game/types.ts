@@ -87,7 +87,18 @@ export type StatusEffectId =
   | 'confusion'
   | 'stealth'
   | 'pumpkin_curse'
-  | 'def_res_down_20';
+  | 'def_res_down_20'
+  | 'atk_down_20'
+  | 'mov_down_2'
+  | 'poison'
+  | 'mp_drain'
+  | 'crystal_prison'
+  | 'rooted'
+  | 'snared'
+  | 'silenced'
+  | 'blinded'
+  | 'stunned'
+  | 'frozen';
 
 export interface ActiveStatusEffect {
   id: StatusEffectId;
@@ -119,6 +130,7 @@ export interface Skill {
   power: number;
   flatHeal?: number;
   type: 'damage' | 'heal' | 'aoe';
+  damageKind?: 'physical' | 'magical';
   isSupreme: boolean;
   isSelfBuff?: boolean;
   hybridScale?: boolean;

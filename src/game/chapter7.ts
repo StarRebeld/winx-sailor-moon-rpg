@@ -2,7 +2,10 @@ import type { GreenScreenCustomRect } from '../canvas/spriteProcessor';
 import { createDarkSpecterUnit } from './ch4Scene1';
 import { createGargulaTorreUnit } from './magixMonsters';
 import { createPrologueBattleEnemies } from './scenarios';
+import { KUNZITE_BASIC_ATTACK, KUNZITE_SKILLS } from './kunziteAssets';
 import type { Skill, Unit } from './types';
+
+export { KUNZITE_BASIC_ATTACK, KUNZITE_SKILLS };
 
 export const CHAPTER7_STAGE_KEY = 'winx_sm_ch7_stage_v1';
 export const CHAPTER7_COMPLETED_KEY = 'winx_sm_ch7_done_v1';
@@ -239,55 +242,6 @@ export const ZOISITE_SKILLS: readonly Skill[] = [
     projectileId: 'darcy_suprema_eclipse',
     description: 'SUPREMA · Explosão sombria em cruz (+) de 5 casas.',
     quote: 'Sintam a beleza cruel do abismo — Juízo das Trevas!!',
-  },
-] as const;
-
-export const KUNZITE_SKILLS: readonly Skill[] = [
-  {
-    id: 'kunzite_esfera_abismo',
-    name: 'Esfera do Abismo',
-    iconKey: 'shadow',
-    mpCost: 16,
-    minRange: 1,
-    maxRange: 4,
-    power: 34,
-    type: 'damage',
-    isSupreme: false,
-    projectileId: 'void_orb',
-    description: 'Orbe gravitacional sombria de longo alcance concentrada por Kunzite.',
-    quote: 'Desapareçam no vazio — Esfera do Abismo!',
-  },
-  {
-    id: 'kunzite_lamina_dimensional',
-    name: 'Lâmina Dimensional',
-    iconKey: 'slash',
-    mpCost: 22,
-    minRange: 1,
-    maxRange: 4,
-    aoeShape: 'line',
-    aoeLength: 5,
-    power: 38,
-    type: 'aoe',
-    isSupreme: false,
-    projectileId: 'darcy_suprema_eclipse',
-    description: 'Corte sombrio em linha reta que rasga o espaço e atravessa toda a fileira.',
-    quote: 'Nenhuma barreira resiste ao meu corte — Lâmina Dimensional!',
-  },
-  {
-    id: 'kunzite_aniquilacao_trevas',
-    name: 'Aniquilação das Trevas',
-    iconKey: 'shadow',
-    mpCost: 34,
-    minRange: 1,
-    maxRange: 4,
-    aoeShape: 'square',
-    aoeRadius: 1,
-    power: 52,
-    type: 'aoe',
-    isSupreme: true,
-    projectileId: 'darcy_suprema_eclipse',
-    description: 'SUPREMA · Detonação sombria absoluta em área 3×3.',
-    quote: 'Este é o fim da luz — Aniquilação das Trevas!!',
   },
 ] as const;
 

@@ -20,6 +20,7 @@ import {
   CHAPTER7_STAGE_KEY,
   MIRTA_UNLOCKED_KEY,
 } from './chapter7';
+import { CHAPTER8_COMPLETED_KEY, CHAPTER8_STAGE_KEY } from './chapter8';
 import { CH4_BASEMENT_DONE_KEY } from './crownBasement';
 import { COINS_STORAGE_KEY, INVENTORY_STORAGE_KEY } from './economy';
 import { CH4_HIKAWA_DONE_KEY, OVERWORLD_UNLOCKED_KEY } from './hikawaTemple';
@@ -76,6 +77,8 @@ export const ALL_GAME_STORAGE_KEYS: readonly string[] = [
   OVERWORLD_DEFEATED_BOSSES_KEY,
   CHAPTER7_STAGE_KEY,
   CHAPTER7_COMPLETED_KEY,
+  CHAPTER8_STAGE_KEY,
+  CHAPTER8_COMPLETED_KEY,
   MIRTA_UNLOCKED_KEY,
   CH4_HIKAWA_DONE_KEY,
   OVERWORLD_UNLOCKED_KEY,
@@ -163,8 +166,10 @@ export function resolveChapterLabelForSave(input: {
   chapter5Completed: boolean;
   chapter6Completed: boolean;
   chapter7Completed: boolean;
+  chapter8Completed?: boolean;
 }): string {
-  if (input.chapter7Completed) return 'Cap. 7 Concluído';
+  if (input.chapter8Completed) return 'Cap. 8 Concluído';
+  if (input.chapter7Completed) return 'Cap. 8 · Ofensiva de Kunzite';
   if (input.chapter6Completed) return 'Cap. 7 · Torre Nebulosa';
   if (input.chapter5Completed) return 'Cap. 6 · Parque de Tóquio';
   return 'Cap. 5 · Dimensão Mágica';

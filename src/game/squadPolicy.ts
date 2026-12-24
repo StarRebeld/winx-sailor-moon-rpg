@@ -10,6 +10,7 @@ export type SquadEncounterContext =
   | { kind: 'ch5' }
   | { kind: 'ch6' }
   | { kind: 'ch7' }
+  | { kind: 'ch8' }
   | { kind: 'arena' }
   | { kind: 'overworld'; encounterTier: OverworldMonsterSpawn['encounterTier'] };
 
@@ -70,6 +71,23 @@ export function resolveSquadPolicy(ctx: SquadEncounterContext): SquadPolicy {
         { id: 'rei', reason: 'Vantagem mágica vs. Icy' },
         { id: 'tuxedo_mask', reason: 'Presente na cena · Duelo' },
         { id: 'stella', reason: 'Luz solar vs. trevas' },
+      ],
+    };
+  }
+
+  if (ctx.kind === 'ch8') {
+    return {
+      maxSize: 5,
+      minSize: 4,
+      lockedIds: ['bunny', 'bloom', 'tuxedo_mask'],
+      storyLockLabel: 'Protagonistas do Cap. 8 · Ofensiva em Juuban',
+      recommended: [
+        { id: 'bunny', reason: 'Presente na cena · Cura Lunar' },
+        { id: 'bloom', reason: 'Presente na cena · Fogo' },
+        { id: 'tuxedo_mask', reason: 'Presente na cena · Duelo' },
+        { id: 'rei', reason: 'Purifica Sementes' },
+        { id: 'stella', reason: 'Luz solar vs. Kunzite' },
+        { id: 'sky', reason: 'Especialista · Defesa' },
       ],
     };
   }

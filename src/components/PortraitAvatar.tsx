@@ -3,6 +3,7 @@ import {
   getProcessedCh4PortraitDataUrl,
   getProcessedGreenScreenCustomPortraitUrl,
   getProcessedGreenScreenPortraitUrl,
+  getProcessedMagentaPortraitUrl,
   getProcessedPortraitSet,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
@@ -13,10 +14,17 @@ import {
   CHAPTER7_ASSETS,
   CHARACTER_ASSETS,
   HIKAWA_TEMPLE_ASSETS,
+  KUNZITE_ASSETS,
   MAGIX_MONSTERS_ASSETS,
 } from '../config/assetRegistry';
 import { CHAPTER5_SPRITE_RECTS } from '../game/chapter5';
 import { CHAPTER7_GENERALS_RECTS } from '../game/chapter7';
+import {
+  KUNZITE_GRID_COLS,
+  KUNZITE_GRID_ROWS,
+  KUNZITE_PORTRAIT_CELL_INDEX,
+  KUNZITE_SHEET_CACHE_KEY,
+} from '../game/kunziteAssets';
 import { CROWN_BASEMENT_ASSETS } from '../game/crownBasement';
 import type { PortraitMood } from '../game/types';
 
@@ -408,6 +416,33 @@ export const PortraitAvatar: React.FC<PortraitAvatarProps> = ({
             src={mirtaPortrait}
             alt={name}
             className="w-full h-full object-cover object-center pixelated"
+          />
+        </div>
+      );
+    }
+  }
+
+  if (templateId === 'kunzite') {
+    const kunzitePortrait = getProcessedMagentaPortraitUrl(
+      KUNZITE_SHEET_CACHE_KEY,
+      KUNZITE_ASSETS.spriteSheetUrl,
+      KUNZITE_GRID_ROWS,
+      KUNZITE_GRID_COLS,
+      KUNZITE_PORTRAIT_CELL_INDEX,
+      0.06
+    );
+    if (kunzitePortrait) {
+      return (
+        <div
+          className={`${className} relative overflow-hidden flex items-center justify-center`}
+          style={{
+            background: `radial-gradient(circle at 50% 35%, ${p.aura}55 0%, ${p.secondary}CC 75%, #070917 100%)`,
+          }}
+        >
+          <img
+            src={kunzitePortrait}
+            alt={name}
+            className="w-full h-full object-cover object-top"
           />
         </div>
       );

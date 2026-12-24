@@ -102,7 +102,7 @@ test('Ciclone de Pétalas cone AoE (3 tiles), Carga Estática overcharged, Punho
     ...jup,
     statusEffects: [{ id: 'blind' as const, label: 'Cegueira', kind: 'debuff' as const, turnsRemaining: 2 }],
   };
-  assert.equal(getHitChancePct(blinded, 'melee'), 70);
+  assert.equal(getHitChancePct(blinded, 'melee'), 40);
   const enemy = createShadowFiendUnit(1, 3, 4);
   const missRes = resolveSingleTargetStrike(
     [blinded, enemy],

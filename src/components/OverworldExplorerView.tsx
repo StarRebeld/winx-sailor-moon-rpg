@@ -3,6 +3,7 @@ import {
   Backpack,
   BookOpen,
   Compass,
+  Gamepad2,
   Home,
   Images,
   Lock,
@@ -23,6 +24,7 @@ import {
   CH4_SCENE1_ASSETS,
   CHAPTER5_ASSETS,
   CHAPTER7_ASSETS,
+  KUNZITE_ASSETS,
   CHARACTER_ASSETS,
   HERO_VFX_4X4_GREEN_ASSETS,
   HIKAWA_TEMPLE_ASSETS,
@@ -47,6 +49,7 @@ import {
   getProcessedGreenScreenCustomRectFrames,
   getProcessedGreenScreenGridFrames,
   getProcessedGreenScreenPortraitUrl,
+  getProcessedMagentaGridFrames,
   resolveCharacterFrame,
   subscribeProcessedAssets,
 } from '../canvas/spriteProcessor';
@@ -96,6 +99,26 @@ import {
   type Chapter7DialogueLine,
   type Chapter7Stage,
 } from '../game/chapter7';
+import {
+  CHAPTER8_JUUBAN_CONFRONTATION_SCRIPT,
+  CHAPTER8_MAGIX_ALERT_SCRIPT,
+  CHAPTER8_TITLE,
+  createChapter8BattleUnits,
+  loadChapter8Stage,
+  saveChapter8Stage,
+  type Chapter8DialogueLine,
+  type Chapter8Stage,
+} from '../game/chapter8';
+import {
+  KUNZITE_GRID_COLS,
+  KUNZITE_GRID_ROWS,
+  KUNZITE_SHEET_CACHE_KEY,
+  KUNZITE_VFX_CACHE_KEY,
+  resolveKunziteCombatFrameIndex,
+  resolveKunzitePoseSequenceForSkill,
+  resolveKunziteVfxMeta,
+  type KunziteCombatPose,
+} from '../game/kunziteAssets';
 import {
   findWayfinderWarpId,
   getInteractableMarkerKind,
@@ -251,6 +274,20 @@ import {
   computeProjectedTurnOrder,
 } from '../game/tacticalCombat';
 import { drawUnitStatusBadgesCanvas } from '../game/statusBadgeMeta';
+import {
+  applySkillKnockback,
+  applyStatusToUnit,
+  canUnitUseSkill,
+  cleanseUnitDebuffs,
+  drawTrappedFeetOverlay,
+  getStunSkipLabel,
+  getUnitTrappedVisualKind,
+  isUnitRooted,
+  isUnitSilenced,
+  isUnitStunnedOrFrozen,
+  resolveTurnStartStatusEffects,
+  rollAttackHits,
+} from '../game/statusExecution';
 import { getEffectiveStats } from '../game/tacticalLogic';
 import type {
   ActionMode,
@@ -282,6 +319,7 @@ import { AchievementToast } from './AchievementToast';
 import { ArtifactSlotPicker } from './ArtifactSlotPicker';
 import { Chapter5CutsceneOverlay } from './Chapter5CutsceneOverlay';
 import { Chapter7CutsceneOverlay } from './Chapter7CutsceneOverlay';
+import { Chapter8CutsceneOverlay } from './Chapter8CutsceneOverlay';
 import { CombatForecastModal } from './CombatForecastModal';
 import { EconomyIcon } from './EconomyIcon';
 import { FullscreenToggleButton } from './FullscreenToggleButton';
@@ -529,7 +567,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const [showMiniMap, setShowMiniMap] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
-  const [showPocketRadar, setShowPocketRadar] = useState(true);
+  const [showPocketRadar, setShowPocketRadar] = useState(false);
+  const [showDpad, setShowDpad] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [saveSlots, setSaveSlots] = useState<SaveSlotsRecord>(() => loadSaveSlots());
   const [combatGuideDone, setCombatGuideDone] = useState<boolean>(() => loadCombatGuideDone());
@@ -593,6 +632,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const [ch7DialogIdx, setCh7DialogIdx] = useState(0);
   const [pendingCh7Battle, setPendingCh7Battle] = useState(false);
   const [activeCh7Battle, setActiveCh7Battle] = useState(false);
+  const [ch8Stage, setCh8Stage] = useState<Chapter8Stage>(() => loadChapter8Stage());
+  const [ch8Cutscene, setCh8Cutscene] = useState<'magix_alert' | 'juuban_confrontation' | null>(null);
+  const [ch8DialogIdx, setCh8DialogIdx] = useState(0);
+  const [pendingCh8Battle, setPendingCh8Battle] = useState(false);
+  const [activeCh8Battle, setActiveCh8Battle] = useState(false);
 
   const lightKeysSummary = useMemo(
     () =>
@@ -617,6 +661,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         chapter6Completed,
         ch7Stage,
         chapter7Completed,
+        ch8Stage,
       }),
     [
       specialistsUnlocked,
@@ -627,6 +672,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       chapter6Completed,
       ch7Stage,
       chapter7Completed,
+      ch8Stage,
     ]
   );
   const wayfinderWarpId = useMemo(
@@ -717,6 +763,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   ch7StageRef.current = ch7Stage;
   const chapter7CompletedRef = useRef(chapter7Completed);
   chapter7CompletedRef.current = chapter7Completed;
+  const ch8StageRef = useRef(ch8Stage);
+  ch8StageRef.current = ch8Stage;
+  const ch8CutsceneRef = useRef<'magix_alert' | 'juuban_confrontation' | null>(null);
+  ch8CutsceneRef.current = ch8Cutscene;
+  const pendingCh8Ref = useRef(false);
+  pendingCh8Ref.current = pendingCh8Battle;
+  const activeCh8Ref = useRef(false);
+  activeCh8Ref.current = activeCh8Battle;
   const cloudTowerUnsealedRef = useRef(cloudTowerUnsealed);
   cloudTowerUnsealedRef.current = cloudTowerUnsealed;
   const cloudTowerGateOpenedRef = useRef(cloudTowerGateOpened);
@@ -739,17 +793,39 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const squadIdsRef = useRef(squadIds);
   squadIdsRef.current = squadIds;
 
+  const onProgressSyncRef = useRef(onProgressSync);
+  onProgressSyncRef.current = onProgressSync;
+  const lastProgressSyncKeyRef = useRef<string>('');
+
   useEffect(() => {
-    onProgressSync?.({
+    const syncCb = onProgressSyncRef.current;
+    if (!syncCb) return;
+    const chapter5Completed = ch5Stage >= 3;
+    const lightKeysCount = lightKeysSummary.collectedCount;
+    const syncKey = JSON.stringify({
       mapId,
       specialistsUnlocked,
-      chapter5Completed: ch5Stage >= 3,
+      chapter5Completed,
       chapter6Completed,
       chapter7Completed,
       mirtaUnlocked,
       tuxedoUnlocked,
       faragondaKeyCollected,
-      lightKeysCount: lightKeysSummary.collectedCount,
+      lightKeysCount,
+      defeatedBossIds,
+    });
+    if (lastProgressSyncKeyRef.current === syncKey) return;
+    lastProgressSyncKeyRef.current = syncKey;
+    syncCb({
+      mapId,
+      specialistsUnlocked,
+      chapter5Completed,
+      chapter6Completed,
+      chapter7Completed,
+      mirtaUnlocked,
+      tuxedoUnlocked,
+      faragondaKeyCollected,
+      lightKeysCount,
       defeatedBossIds,
     });
   }, [
@@ -763,7 +839,6 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     faragondaKeyCollected,
     lightKeysSummary.collectedCount,
     defeatedBossIds,
-    onProgressSync,
   ]);
 
   const playerRef = useRef<{ x: number; y: number; dir: Direction; moving: boolean }>({
@@ -848,6 +923,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     chapter5Frames: HTMLCanvasElement[] | null;
     ch7MirtaFrames: HTMLCanvasElement[] | null;
     ch7GeneralsFrames: HTMLCanvasElement[] | null;
+    kunziteSheetFrames: HTMLCanvasElement[] | null;
+    kunziteVfxFrames: HTMLCanvasElement[] | null;
     bloomWinxFrames: HTMLCanvasElement[] | null;
     floraWinxFrames: HTMLCanvasElement[] | null;
     sailorVFrames: HTMLCanvasElement[] | null;
@@ -867,17 +944,21 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     chapter5Frames: null,
     ch7MirtaFrames: null,
     ch7GeneralsFrames: null,
+    kunziteSheetFrames: null,
+    kunziteVfxFrames: null,
     bloomWinxFrames: null,
     floraWinxFrames: null,
     sailorVFrames: null,
     specterFrames: null,
     exploreRosterMap: new Map(),
   });
+  const kunzitePoseRef = useRef<Map<string, { pose: KunziteCombatPose; untilMs: number }>>(new Map());
 
   const activeMap = OVERWORLD_MAPS[mapId];
   const activeLeader = ALL_OVERWORLD_LEADERS.find((h) => h.id === leaderId) ?? OVERWORLD_HEROES[0];
 
   const activeSquadPolicy = useMemo<SquadPolicy | null>(() => {
+    if (pendingCh8Battle) return resolveSquadPolicy({ kind: 'ch8' });
     if (pendingCh7Battle) return resolveSquadPolicy({ kind: 'ch7' });
     if (pendingCh6Battle) return resolveSquadPolicy({ kind: 'ch6' });
     if (pendingCh5Battle) return resolveSquadPolicy({ kind: 'ch5' });
@@ -889,7 +970,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       });
     }
     return null;
-  }, [pendingArenaMission, pendingCh5Battle, pendingCh6Battle, pendingCh7Battle, pendingEncounter]);
+  }, [pendingArenaMission, pendingCh5Battle, pendingCh6Battle, pendingCh7Battle, pendingCh8Battle, pendingEncounter]);
 
   const allowedSquadPool = useMemo<Set<PlayableSquadId>>(() => {
     const pool = new Set<PlayableSquadId>();
@@ -909,11 +990,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     return enforceSquadPolicy(squadIds, activeSquadPolicy, allowedSquadPool);
   }, [activeSquadPolicy, allowedSquadPool, squadIds]);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, durationMs = 2000) => {
     setToast(msg);
     window.setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
-    }, 2600);
+    }, durationMs);
   }, []);
 
   const grantCoins = useCallback(
@@ -1062,6 +1143,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       const nextGateOpen = loadCloudTowerGateOpened();
       const nextCh7Stage = loadChapter7Stage();
       const nextCh7Done = loadChapter7Completed();
+      const nextCh8Stage = loadChapter8Stage();
       const nextMirta = loadMirtaUnlocked();
 
       let nextChests: string[] = [];
@@ -1142,6 +1224,9 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       ch7StageRef.current = nextCh7Stage;
       setChapter7Completed(nextCh7Done);
       chapter7CompletedRef.current = nextCh7Done;
+      setCh8Stage(nextCh8Stage);
+      ch8StageRef.current = nextCh8Stage;
+      setCh8Cutscene(null);
       setMirtaUnlocked(nextMirta);
 
       setLeaderId(nextLeader);
@@ -1158,11 +1243,13 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setActiveCh5Battle(false);
       setActiveCh6Battle(false);
       setActiveCh7Battle(false);
+      setActiveCh8Battle(false);
       setPendingEncounter(null);
       setPendingArenaMission(null);
       setPendingCh5Battle(false);
       setPendingCh6Battle(false);
       setPendingCh7Battle(false);
+      setPendingCh8Battle(false);
       setActiveDialog(null);
       setShowSaveModal(false);
       setPartyHpPct(100);
@@ -1241,6 +1328,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     getProcessedGreenScreenCustomRectFrames('chapter5_sheet', CHAPTER5_ASSETS.sheetUrl, CHAPTER5_SPRITE_RECTS, true);
     getProcessedGreenScreenGridFrames('ch7_mirta', CHAPTER7_ASSETS.mirtaSheetUrl, 3, 4, true);
     getProcessedGreenScreenCustomRectFrames('ch7_generals', CHAPTER7_ASSETS.generalsSheetUrl, CHAPTER7_GENERALS_RECTS, true);
+    getProcessedMagentaGridFrames(KUNZITE_SHEET_CACHE_KEY, KUNZITE_ASSETS.spriteSheetUrl, KUNZITE_GRID_ROWS, KUNZITE_GRID_COLS, 'character');
+    getProcessedMagentaGridFrames(KUNZITE_VFX_CACHE_KEY, KUNZITE_ASSETS.vfxSheetUrl, KUNZITE_GRID_ROWS, KUNZITE_GRID_COLS, 'vfx');
     getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3);
     getProcessedCh4GridFrames('ch4_flora_winx_battle', CH4_SCENE1_ASSETS.floraWinxBattleUrl, 3, 3);
     getProcessedCh4GridFrames('ch4_sailor_v_battle', CH4_SCENE1_ASSETS.sailorVBattleUrl, 3, 3);
@@ -1295,6 +1384,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       chapter5Frames: getProcessedGreenScreenCustomRectFrames('chapter5_sheet', CHAPTER5_ASSETS.sheetUrl, CHAPTER5_SPRITE_RECTS, true),
       ch7MirtaFrames: getProcessedGreenScreenGridFrames('ch7_mirta', CHAPTER7_ASSETS.mirtaSheetUrl, 3, 4, true),
       ch7GeneralsFrames: getProcessedGreenScreenCustomRectFrames('ch7_generals', CHAPTER7_ASSETS.generalsSheetUrl, CHAPTER7_GENERALS_RECTS, true),
+      kunziteSheetFrames: getProcessedMagentaGridFrames(KUNZITE_SHEET_CACHE_KEY, KUNZITE_ASSETS.spriteSheetUrl, KUNZITE_GRID_ROWS, KUNZITE_GRID_COLS, 'character'),
+      kunziteVfxFrames: getProcessedMagentaGridFrames(KUNZITE_VFX_CACHE_KEY, KUNZITE_ASSETS.vfxSheetUrl, KUNZITE_GRID_ROWS, KUNZITE_GRID_COLS, 'vfx'),
       bloomWinxFrames: getProcessedCh4GridFrames('ch4_bloom_winx_battle', CH4_SCENE1_ASSETS.bloomWinxBattleUrl, 3, 3),
       floraWinxFrames: getProcessedCh4GridFrames('ch4_flora_winx_battle', CH4_SCENE1_ASSETS.floraWinxBattleUrl, 3, 3),
       sailorVFrames: getProcessedCh4GridFrames('ch4_sailor_v_battle', CH4_SCENE1_ASSETS.sailorVBattleUrl, 3, 3),
@@ -1347,6 +1438,17 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         synthAudio.setBgmMode(resolveOverworldBgmMode(targetMap, false));
         triggerAutoSave('Troca de Mapa', { mapId: targetMap });
         setFadeAlpha(0);
+
+        // Gatilho exclusivo do Cap. 8: SOMENTE quando o jogador caminha até as Ruas de Juuban
+        if (
+          targetMap === 'ruas_juuban' &&
+          chapter7CompletedRef.current &&
+          ch8StageRef.current < 2
+        ) {
+          setCh8DialogIdx(0);
+          setCh8Cutscene('juuban_confrontation');
+          synthAudio.playSfx('cutin');
+        }
       }, 170);
     },
     [onMapChange, triggerAutoSave]
@@ -1676,7 +1778,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setTurnNumber(1);
       setPhase('player');
       setSelectedUnitId(freshUnits[0]?.id ?? null);
-      setActionMode('move');
+      setActionMode('select');
       setActiveSkill(null);
       setUndoMove(null);
       setInspectedUnitId(null);
@@ -1721,7 +1823,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setTurnNumber(1);
       setPhase('player');
       setSelectedUnitId(freshUnits[0]?.id ?? null);
-      setActionMode('move');
+      setActionMode('select');
       setActiveSkill(null);
       setUndoMove(null);
       setInspectedUnitId(null);
@@ -1795,7 +1897,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setTurnNumber(1);
       setPhase('player');
       setSelectedUnitId(freshUnits[0]?.id ?? null);
-      setActionMode('move');
+      setActionMode('select');
       setActiveSkill(null);
       setUndoMove(null);
       setInspectedUnitId(null);
@@ -1870,7 +1972,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setTurnNumber(1);
       setPhase('player');
       setSelectedUnitId(freshUnits[0]?.id ?? null);
-      setActionMode('move');
+      setActionMode('select');
       setActiveSkill(null);
       setUndoMove(null);
       setInspectedUnitId(null);
@@ -1889,6 +1991,88 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       });
       triggerBattleTransformations(freshUnits);
       showToast('Batalha do Capítulo 6! Tuxedo Mask luta ao seu lado!');
+    },
+    [showToast, triggerBattleTransformations]
+  );
+
+  const openSquadSelectForCh8 = useCallback(() => {
+    keysRef.current.clear();
+    setActiveDialog(null);
+    setShowLeaderPicker(false);
+    setShowMiniMap(false);
+    setShowShopModal(false);
+    setShowInventoryModal(false);
+    setShowSaveModal(false);
+    setPendingAction(null);
+    setPendingEncounter(null);
+    setPendingArenaMission(null);
+    setPendingCh5Battle(false);
+    setPendingCh6Battle(false);
+    setPendingCh7Battle(false);
+    setCh8Cutscene(null);
+    if (ch8StageRef.current < 2) {
+      saveChapter8Stage(2);
+      setCh8Stage(2);
+      ch8StageRef.current = 2;
+    }
+    synthAudio.playSfx('cutin');
+    setPendingCh8Battle(true);
+  }, []);
+
+  const startChapter8Battle = useCallback(
+    (chosenSquad: PlayableSquadId[]) => {
+      keysRef.current.clear();
+      setActiveDialog(null);
+      setShowLeaderPicker(false);
+      setShowMiniMap(false);
+      setShowShopModal(false);
+      setShowInventoryModal(false);
+      setShowSaveModal(false);
+      setPendingAction(null);
+      setPendingEncounter(null);
+      setPendingArenaMission(null);
+      setActiveArenaMission(null);
+      setPendingCh5Battle(false);
+      setActiveCh5Battle(false);
+      setPendingCh6Battle(false);
+      setActiveCh6Battle(false);
+      setPendingCh7Battle(false);
+      setActiveCh7Battle(false);
+      setPendingCh8Battle(false);
+      setActiveCh8Battle(true);
+      setMapId('ruas_juuban');
+      synthAudio.setBgmMode('tactical_boss');
+
+      const prog = owProgressRef.current;
+      const limitedSquad = chosenSquad.slice(0, 5);
+      const allies = limitedSquad.map((hid, idx) =>
+        buildOverworldHeroUnit(hid, 1, Math.min(5, idx), prog)
+      );
+      const freshUnits = createChapter8BattleUnits(allies);
+      battleStartUnitsRef.current = cloneRetryUnits(freshUnits);
+      setUnits(freshUnits);
+      setTurnNumber(1);
+      setPhase('player');
+      setSelectedUnitId(freshUnits[0]?.id ?? null);
+      setActionMode('select');
+      setActiveSkill(null);
+      setUndoMove(null);
+      setInspectedUnitId(null);
+      setShowBattlePauseModal(false);
+      setActiveEncounter({
+        id: 'ch8_battle_kunzite',
+        kind: 'dark_specter',
+        label: 'Cap. 8 — Kunzite nas Ruas de Juuban',
+        encounterTier: 'cloud_tower',
+        baseX: 640,
+        baseY: 416,
+        patrolRadiusX: 0,
+        patrolRadiusY: 0,
+        speed: 0,
+        phaseOffset: 0,
+      });
+      triggerBattleTransformations(freshUnits);
+      showToast('Batalha do Capítulo 8! Detenham Kunzite nas Ruas de Juuban!');
     },
     [showToast, triggerBattleTransformations]
   );
@@ -1946,7 +2130,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setTurnNumber(1);
       setPhase('player');
       setSelectedUnitId(freshUnits[0]?.id ?? null);
-      setActionMode('move');
+      setActionMode('select');
       setActiveSkill(null);
       setUndoMove(null);
       setInspectedUnitId(null);
@@ -2048,10 +2232,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         setUnits((prev) =>
           prev.map((u) => {
             if (u.id === target.id) {
-              return actor && actor.id === u.id ? { ...applied.unit, hasActed: true } : applied.unit;
+              return actor && actor.id === u.id
+                ? { ...applied.unit, hasMoved: true, hasActed: true }
+                : applied.unit;
             }
             if (actor && u.id === actor.id) {
-              return { ...u, hasActed: true };
+              return { ...u, hasMoved: true, hasActed: true };
             }
             return u;
           })
@@ -2137,7 +2323,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         showInventoryRef.current ||
         ch5CutsceneRef.current ||
         ch6CutsceneRef.current ||
-        ch7CutsceneRef.current
+        ch7CutsceneRef.current ||
+        ch8CutsceneRef.current
       )
         return;
       if (k === 'e' || k === ' ' || k === 'enter') {
@@ -2257,7 +2444,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         const isCh5 = activeCh5Ref.current;
         const isCh6 = activeCh6Ref.current;
         const isCh7 = activeCh7Ref.current;
-        const reward = isCh7
+        const isCh8 = activeCh8Ref.current;
+        const reward = isCh8
+          ? 340
+          : isCh7
           ? 280
           : isCh6
           ? 220
@@ -2281,7 +2471,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         })) {
           tryUnlockAchievement(achId);
         }
-        if (enc && !arenaMission && !isCh5 && !isCh6 && !isCh7) {
+        if (enc && !arenaMission && !isCh5 && !isCh6 && !isCh7 && !isCh8) {
           setDefeatedMonsterIds((prev) => (prev.includes(enc.id) ? prev : [...prev, enc.id]));
           if (isPersistentBossId(enc.id) || enc.encounterTier === 'forest_boss') {
             const nextBosses = markBossDefeated(enc.id, defeatedBossIdsRef.current);
@@ -2307,8 +2497,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         const totalMaxHp = Math.max(1, aliveAllies.reduce((s, u) => s + u.maxHp, 0));
         const totalMp = aliveAllies.reduce((s, u) => s + u.mp, 0);
         const totalMaxMp = Math.max(1, aliveAllies.reduce((s, u) => s + u.maxMp, 0));
-        setPartyHpPct(arenaMission || isCh5 || isCh6 || isCh7 ? 100 : Math.round((totalHp / totalMaxHp) * 100));
-        setPartyMpPct(arenaMission || isCh5 || isCh6 || isCh7 ? 100 : Math.round((totalMp / totalMaxMp) * 100));
+        setPartyHpPct(arenaMission || isCh5 || isCh6 || isCh7 || isCh8 ? 100 : Math.round((totalHp / totalMaxHp) * 100));
+        setPartyMpPct(arenaMission || isCh5 || isCh6 || isCh7 || isCh8 ? 100 : Math.round((totalMp / totalMaxMp) * 100));
         battleGraceRef.current = performance.now() + 1800;
         synthAudio.playSfx('victory');
         if (xpRes.levelUps.length > 0) {
@@ -2320,6 +2510,17 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         setActiveCh5Battle(false);
         setActiveCh6Battle(false);
         setActiveCh7Battle(false);
+        setActiveCh8Battle(false);
+
+        if (isCh8) {
+          triggerAutoSave('Vitória Parcial (Cap. 8)', {
+            coins: localCoinsRef.current + reward,
+            progress: xpRes.progress,
+            chapter7Completed: true,
+          });
+          showToast(`Ofensiva de Kunzite contida em Juuban! +${reward} 🪙 · +${xpRes.xpPerHero} XP`);
+          return true;
+        }
 
         if (isCh7) {
           saveChapter7Stage(3);
@@ -2462,12 +2663,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         const wasCh5 = activeCh5Ref.current;
         const wasCh6 = activeCh6Ref.current;
         const wasCh7 = activeCh7Ref.current;
+        const wasCh8 = activeCh8Ref.current;
         synthAudio.playSfx('hit');
         setActiveEncounter(null);
         setActiveArenaMission(null);
         setActiveCh5Battle(false);
         setActiveCh6Battle(false);
         setActiveCh7Battle(false);
+        setActiveCh8Battle(false);
         setPartyHpPct(100);
         setPartyMpPct(100);
         if (wasArena) {
@@ -2483,6 +2686,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             text: 'Ótimo treino! Não desanimem — isso foi apenas um amistoso e toda a energia das heroínas foi restaurada. Ajustem sua equipe de 4 heroínas e tentem novamente quando quiserem!',
           });
           showToast('Bom treino! Energia restaurada — tentem novamente!');
+        } else if (wasCh8) {
+          playerRef.current = { x: 640, y: 380, dir: 'right', moving: false };
+          setMapId('ruas_juuban');
+          synthAudio.setBgmMode(resolveOverworldBgmMode('ruas_juuban', false));
+          showToast('Kunzite resistiu — recupere suas forças nas Ruas de Juuban e tente novamente!');
         } else if (wasCh7) {
           playerRef.current = { x: 240, y: 400, dir: 'right', moving: false };
           setMapId('coracao_torre_nebulosa');
@@ -2534,13 +2742,18 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       statusEffects: u.statusEffects ? u.statusEffects.map((s) => ({ ...s })) : undefined,
     }));
 
-    // Tick Burn DoT on enemies at start of enemy turn
+    // Tick Burn, Poison, MP Drain and Regen at start of enemy turn
     for (const u of working) {
-      if (u.faction === 'enemy' && u.hp > 0 && u.statusEffects?.some((s) => s.id === 'burn')) {
-        const burnDmg = Math.max(8, Math.round(u.maxHp * 0.1));
-        u.hp = Math.max(0, u.hp - burnDmg);
+      if (u.faction !== 'enemy' || u.hp <= 0) continue;
+      const tick = resolveTurnStartStatusEffects(u);
+      if (tick.hpDamage > 0) u.hp = Math.max(0, u.hp - tick.hpDamage);
+      if (tick.hpHeal > 0 && u.hp > 0) u.hp = Math.min(u.maxHp, u.hp + tick.hpHeal);
+      if (tick.mpDrain > 0) u.mp = Math.max(0, u.mp - tick.mpDrain);
+      if (tick.events.length > 0) {
         const bp = gridToScreen(u.x, u.y);
-        pushFloat(bp.x, bp.y - 52, `-${burnDmg} QUEIM`, '#FB923C');
+        tick.events.forEach((ev, idx) => {
+          pushFloat(bp.x, bp.y - 52 - idx * 18, ev.label, ev.color);
+        });
       }
     }
     setUnits(working.map((u) => ({ ...u })));
@@ -2551,12 +2764,24 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
     const difficulty = loadSavedSettings().difficulty ?? 'normal';
     const targetFocusCounts: Record<string, number> = {};
+    const freshlyAppliedAllyStatuses = new Set<string>();
 
     const enemyIds = working.filter((u) => u.faction === 'enemy' && u.hp > 0).map((u) => u.id);
     for (const eid of enemyIds) {
       if (!encounterRef.current) break;
       const enemy = working.find((u) => u.id === eid && u.hp > 0);
       if (!enemy) continue;
+
+      // Real stun / freeze / paralysis skips BOTH move and action
+      if (isUnitStunnedOrFrozen(enemy)) {
+        const sp = gridToScreen(enemy.x, enemy.y);
+        pushFloat(sp.x, sp.y - 60, getStunSkipLabel(enemy), '#FACC15');
+        enemy.hasMoved = true;
+        enemy.hasActed = true;
+        setUnits(working.map((u) => ({ ...u })));
+        await new Promise((r) => setTimeout(r, Math.max(220, Math.round(delayMs * 0.8))));
+        continue;
+      }
 
       const decision = computeOverworldEnemyDecision(
         enemy,
@@ -2565,7 +2790,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         HIKAWA_GRID_ROWS,
         { difficulty, targetFocusCounts }
       );
-      if (decision.moveX !== enemy.x || decision.moveY !== enemy.y) {
+      if (
+        !isUnitRooted(enemy) &&
+        (decision.moveX !== enemy.x || decision.moveY !== enemy.y)
+      ) {
         enemy.direction = decision.moveX < enemy.x ? 'left' : decision.moveX > enemy.x ? 'right' : enemy.direction;
         enemy.x = decision.moveX;
         enemy.y = decision.moveY;
@@ -2579,8 +2807,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
       const tgt = decision.targetId ? working.find((u) => u.id === decision.targetId && u.hp > 0) : null;
       if (tgt) {
+        const useSkill =
+          decision.skill && canUnitUseSkill(enemy, decision.skill).allowed
+            ? decision.skill
+            : null;
+        if (decision.skill && !useSkill && manhattan(enemy.x, enemy.y, tgt.x, tgt.y) > 1) {
+          continue;
+        }
         recordEnemyTargetFocus(targetFocusCounts, tgt.id);
-        const useSkill = decision.skill;
         const aoeTiles = useSkill
           ? getAoeTiles(enemy.x, enemy.y, tgt.x, tgt.y, useSkill)
           : [{ x: tgt.x, y: tgt.y }];
@@ -2588,62 +2822,146 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           (u) => u.faction === 'ally' && u.hp > 0 && aoeTiles.some((t) => t.x === u.x && t.y === u.y)
         );
         const effAtk = getEffectiveStats(enemy);
+        const isKunzite = enemy.templateId === 'kunzite';
+        const kunziteVfx = isKunzite ? resolveKunziteVfxMeta(useSkill?.id) : null;
+        if (isKunzite) {
+          enemy.direction = tgt.x < enemy.x ? 'left' : tgt.x > enemy.x ? 'right' : enemy.direction;
+          const poses = resolveKunzitePoseSequenceForSkill(
+            useSkill?.id ?? 'kunzite_corte_prateado'
+          );
+          if (poses.length > 1) {
+            // Tempestade de Lâminas Celestiais: Linha 3 Frame 0 (cast_orb) -> Frame 3 (shot)
+            kunzitePoseRef.current.set(enemy.id, {
+              pose: poses[0],
+              untilMs: performance.now() + 260,
+            });
+            enemy.animTimer = 0.72;
+            enemy.animState = 'cast';
+            setUnits(working.map((u) => ({ ...u })));
+            await new Promise((r) => setTimeout(r, 240));
+            kunzitePoseRef.current.set(enemy.id, {
+              pose: poses[1],
+              untilMs: performance.now() + 520,
+            });
+          } else {
+            kunzitePoseRef.current.set(enemy.id, {
+              pose: poses[0],
+              untilMs: performance.now() + 480,
+            });
+          }
+        }
+        const reducedMotionPref = Boolean(loadSavedSettings().reducedMotion);
         for (const a of hitAllies) {
-          const evaPct = getArtifactEvasionBonusPct(a.equippedArtifactId);
-          if (evaPct > 0 && Math.random() < evaPct / 100) {
-            const tp = gridToScreen(a.x, a.y);
-            pushFloat(tp.x, tp.y - 54, 'EVADIU!', '#67E8F9');
+          const tp = gridToScreen(a.x, a.y);
+          // Real accuracy check: blind (-60%), hypnosis (-30%), illusion_blind (-25%), evasion
+          const accRoll = rollAttackHits(enemy, useSkill ? 'skill' : 'melee', useSkill ?? undefined, a);
+          if (!accRoll.hit) {
+            pushFloat(tp.x, tp.y - 54, 'MISS / ERROU!', '#CBD5E1');
             continue;
           }
           const effDef = getEffectiveStats(a);
-          const rawDmg = Math.max(
-            7,
-            useSkill
-              ? Math.min(24, Math.round(useSkill.power + effAtk.mag * 0.42 - effDef.res * 0.45))
-              : Math.round(effAtk.atk * 0.92 - effDef.def * 0.38)
-          );
+          const isPhysical = useSkill?.damageKind === 'physical' || !useSkill;
+          const rawDmg = isKunzite
+            ? Math.max(
+                8,
+                isPhysical
+                  ? Math.round((useSkill ? useSkill.power * 0.45 : 0) + effAtk.atk * 0.85 - effDef.def * 0.45)
+                  : Math.round((useSkill?.power ?? 20) + effAtk.mag * 0.52 - effDef.res * 0.48)
+              )
+            : Math.max(
+                7,
+                useSkill
+                  ? Math.min(24, Math.round(useSkill.power + effAtk.mag * 0.42 - effDef.res * 0.45))
+                  : Math.round(effAtk.atk * 0.92 - effDef.def * 0.38)
+              );
           const dmg = scaleEnemyDamageByDifficulty(rawDmg, difficulty, 4);
           a.hp = Math.max(0, a.hp - dmg);
           a.hitFlashTimer = 0.24;
-          if (useSkill?.statusEffect && a.hp > 0 && useSkill.statusEffect.target === 'target') {
-            a.statusEffects = [
-              ...(a.statusEffects ?? []).filter((s) => s.id !== useSkill.statusEffect!.id),
-              {
-                id: useSkill.statusEffect.id,
-                label: useSkill.statusEffect.label,
-                kind: useSkill.statusEffect.kind,
-                turnsRemaining: useSkill.statusEffect.turns,
-              },
-            ];
-            const stp = gridToScreen(a.x, a.y);
-            pushFloat(
-              stp.x,
-              stp.y - 72,
-              useSkill.statusEffect.id === 'cursed_constellation' ? '-20% RES/SPD' : useSkill.statusEffect.label,
-              '#E879F9'
-            );
+
+          if (useSkill?.lifestealPct && dmg > 0) {
+            const healAmt = Math.max(1, Math.round((dmg * useSkill.lifestealPct) / 100));
+            enemy.hp = Math.min(enemy.maxHp, enemy.hp + healAmt);
+            const ep = gridToScreen(enemy.x, enemy.y);
+            pushFloat(ep.x, ep.y - 62, `+${healAmt}`, '#4ADE80');
           }
+
+          if (useSkill?.statusEffect && a.hp > 0 && useSkill.statusEffect.target === 'target') {
+            const chance = useSkill.statusEffect.chance ?? 1;
+            if (Math.random() <= chance) {
+              const applied = applyStatusToUnit(a, useSkill.statusEffect);
+              a.statusEffects = applied.statusEffects;
+              a.stunned = applied.stunned;
+              freshlyAppliedAllyStatuses.add(`${a.id}:${useSkill.statusEffect.id}`);
+              pushFloat(
+                tp.x,
+                tp.y - 72,
+                useSkill.statusEffect.id === 'cursed_constellation' ? '-20% RES/SPD' : useSkill.statusEffect.label,
+                '#E879F9'
+              );
+            }
+          } else if (useSkill?.statusEffect && useSkill.statusEffect.target === 'self') {
+            const chance = useSkill.statusEffect.chance ?? 1;
+            if (Math.random() <= chance) {
+              const applied = applyStatusToUnit(enemy, useSkill.statusEffect);
+              enemy.statusEffects = applied.statusEffects;
+              enemy.stunned = applied.stunned;
+            }
+          }
+
+          if (useSkill?.stunChance && a.hp > 0 && Math.random() < useSkill.stunChance) {
+            const applied = applyStatusToUnit(a, {
+              id: 'stunned',
+              label: 'Atordoado',
+              kind: 'debuff',
+              turns: 1,
+            });
+            a.statusEffects = applied.statusEffects;
+            a.stunned = true;
+            freshlyAppliedAllyStatuses.add(`${a.id}:stunned`);
+            pushFloat(tp.x, tp.y - 88, 'ATORDOADO!', '#FACC15');
+          }
+
+          if (useSkill?.knockbackTiles && a.hp > 0) {
+            const movedTo = applySkillKnockback(
+              enemy,
+              a,
+              useSkill.knockbackTiles,
+              working,
+              OVERWORLD_BATTLE_MAP_CONFIG
+            );
+            if (movedTo) {
+              pushFloat(tp.x, tp.y - 90, 'EMPURRÃO!', '#FACC15');
+            }
+          }
+
           const sp = gridToScreen(enemy.x, enemy.y);
-          const tp = gridToScreen(a.x, a.y);
           burstsRef.current.push({
             sx: sp.x,
-            sy: sp.y - 30,
+            sy: sp.y - 34,
             tx: tp.x,
             ty: tp.y - 30,
-            color: enemy.templateId === 'nephrite' ? '#A855F7' : '#C084FC',
+            color: isKunzite ? '#E2E8F0' : enemy.templateId === 'nephrite' ? '#A855F7' : '#C084FC',
             life: 0,
-            maxLife: 0.34,
+            maxLife: kunziteVfx?.durationSec ?? 0.34,
+            vfxSkillId: kunziteVfx ? useSkill?.id : undefined,
           });
           pushFloat(tp.x, tp.y - 54, `-${dmg}`, '#FB7185');
         }
+        if (isKunzite) {
+          triggerHitJuice(
+            combatJuiceRef.current,
+            kunziteVfx?.hitJuice ?? 'light',
+            reducedMotionPref
+          );
+        }
         if (useSkill) {
           enemy.mp = Math.max(0, enemy.mp - useSkill.mpCost);
-          enemy.animTimer = 0.45;
+          enemy.animTimer = Math.max(enemy.animTimer, 0.45);
           enemy.animState = 'cast';
         }
         synthAudio.playElementalSkillSfx(useSkill, enemy.templateId);
         setUnits(working.map((u) => ({ ...u })));
-        await new Promise((r) => setTimeout(r, delayMs));
+        await new Promise((r) => setTimeout(r, kunziteVfx?.hitJuice === 'supreme' ? Math.max(delayMs, 560) : delayMs));
       }
     }
 
@@ -2651,33 +2969,87 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       working = working.map((u) => {
         if (u.hp <= 0) return u;
         const tickedStatuses = u.statusEffects
-          ?.map((s) => ({ ...s, turnsRemaining: s.turnsRemaining - 1 }))
+          ?.map((s) =>
+            u.faction === 'ally' && freshlyAppliedAllyStatuses.has(`${u.id}:${s.id}`)
+              ? { ...s }
+              : { ...s, turnsRemaining: s.turnsRemaining - 1 }
+          )
           .filter((s) => s.turnsRemaining > 0);
-        return u.faction === 'ally'
-          ? {
-              ...u,
-              hasMoved: false,
-              hasActed: false,
-              mp: Math.min(
-                u.maxMp,
-                u.mp + ENEMY_MP_REGEN_PER_TURN + getArtifactMpRegenBonus(u.equippedArtifactId)
-              ),
-              statusEffects: tickedStatuses,
-            }
-          : {
-              ...u,
-              hasMoved: false,
-              hasActed: false,
-              mp: Math.min(u.maxMp, u.mp + ENEMY_MP_REGEN_PER_TURN),
-              statusEffects: tickedStatuses,
-            };
+        if (u.faction === 'ally') {
+          let nextHp = u.hp;
+          let nextMp = Math.min(
+            u.maxMp,
+            u.mp + ENEMY_MP_REGEN_PER_TURN + getArtifactMpRegenBonus(u.equippedArtifactId)
+          );
+          const tick = resolveTurnStartStatusEffects({
+            hp: nextHp,
+            maxHp: u.maxHp,
+            mp: nextMp,
+            maxMp: u.maxMp,
+            statusEffects: tickedStatuses,
+          });
+          if (tick.hpDamage > 0) nextHp = Math.max(0, nextHp - tick.hpDamage);
+          if (tick.hpHeal > 0 && nextHp > 0) nextHp = Math.min(u.maxHp, nextHp + tick.hpHeal);
+          if (tick.mpDrain > 0) nextMp = Math.max(0, nextMp - tick.mpDrain);
+          if (tick.events.length > 0) {
+            const ap = gridToScreen(u.x, u.y);
+            tick.events.forEach((ev, idx) => {
+              pushFloat(ap.x, ap.y - 52 - idx * 18, ev.label, ev.color);
+            });
+          }
+          const stillStunned = isUnitStunnedOrFrozen({
+            statusEffects: tickedStatuses,
+            stunned: false,
+          });
+          if (stillStunned && nextHp > 0) {
+            const ap = gridToScreen(u.x, u.y);
+            pushFloat(
+              ap.x,
+              ap.y - 72,
+              getStunSkipLabel({ statusEffects: tickedStatuses, stunned: stillStunned }),
+              '#FACC15'
+            );
+          }
+          return {
+            ...u,
+            hp: nextHp,
+            mp: nextMp,
+            stunned: stillStunned,
+            hasMoved: stillStunned,
+            hasActed: stillStunned,
+            statusEffects: tickedStatuses,
+          };
+        }
+        const enemyStillStunned = isUnitStunnedOrFrozen({
+          statusEffects: tickedStatuses,
+          stunned: false,
+        });
+        return {
+          ...u,
+          stunned: enemyStillStunned,
+          hasMoved: false,
+          hasActed: false,
+          mp: Math.min(u.maxMp, u.mp + ENEMY_MP_REGEN_PER_TURN),
+          statusEffects: tickedStatuses,
+        };
       });
       setUnits(working);
+      if (checkBattleEnd(working)) {
+        enemyTurnRunningRef.current = false;
+        return;
+      }
       setTurnNumber((n) => n + 1);
       setPhase('player');
-      const first = working.find((u) => u.faction === 'ally' && u.hp > 0);
-      if (first) setSelectedUnitId(first.id);
-      setActionMode('move');
+      const first = working.find((u) => u.faction === 'ally' && u.hp > 0 && !u.hasActed);
+      if (first) {
+        setSelectedUnitId(first.id);
+        setActionMode('select');
+      } else {
+        // All surviving allies are stunned/frozen: continue cleanly into next enemy turn
+        enemyTurnRunningRef.current = false;
+        window.setTimeout(() => void runEnemyTurn(), 650);
+        return;
+      }
     }
     enemyTurnRunningRef.current = false;
   }, [checkBattleEnd, enemySpeed, pushFloat]);
@@ -2690,7 +3062,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       }));
       const liveActor = next.find((u) => u.id === actor.id && u.hp > 0);
       if (!liveActor) return;
-      if (skill && (!isSkillUnlockedForLevel(skill, liveActor.level ?? 99) || liveActor.mp < skill.mpCost)) {
+      if (!canUnitUseSkill(liveActor, skill).allowed) {
         return;
       }
 
@@ -2700,7 +3072,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         : [{ x: targetX, y: targetY }];
 
       if (skill?.type === 'heal') {
-        const tgt = next.find((u) => u.faction === 'ally' && u.hp > 0 && u.x === targetX && u.y === targetY);
+        const isSelfOnly = skill.maxRange === 0 || Boolean(skill.isSelfBuff);
+        const tgt = isSelfOnly
+          ? liveActor
+          : next.find((u) => u.faction === 'ally' && u.hp > 0 && u.x === targetX && u.y === targetY);
         if (!tgt) return;
         if (skill.id === 'musa_harmonia_melody') {
           for (const a of next) {
@@ -2744,13 +3119,51 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             vfxSkillId: skill.id,
           });
         } else {
-          const heal = Math.round(
-            (skill.flatHeal ?? 28) * getArtifactHealMultiplier(liveActor.equippedArtifactId)
-          );
-          tgt.hp = Math.min(tgt.maxHp, tgt.hp + heal);
-          const tp = gridToScreen(tgt.x, tgt.y);
+          const healTargets = skill.aoeTargetAllies
+            ? next.filter((a) => a.faction === 'ally' && a.hp > 0 && aoeTiles.some((t) => t.x === a.x && t.y === a.y))
+            : [tgt];
           const healVfx = getHeroVfx4x4Meta(skill.id);
-          pushFloat(tp.x, tp.y - 52, `+${heal}`, '#4ADE80');
+          for (const ht of healTargets) {
+            const tp = gridToScreen(ht.x, ht.y);
+            if ((skill.flatHeal ?? 0) > 0) {
+              const heal = Math.round(
+                (skill.flatHeal ?? 0) * getArtifactHealMultiplier(liveActor.equippedArtifactId)
+              );
+              ht.hp = Math.min(ht.maxHp, ht.hp + heal);
+              pushFloat(tp.x, tp.y - 52, `+${heal}`, '#4ADE80');
+            }
+            if (skill.barrierAmount && skill.barrierAmount > 0) {
+              ht.barrierHp = (ht.barrierHp ?? 0) + skill.barrierAmount;
+              pushFloat(tp.x, tp.y - 68, `+${skill.barrierAmount} ESC`, '#67E8F9');
+            }
+            if (skill.cleanseDebuffs) {
+              const cleansed = cleanseUnitDebuffs(ht);
+              ht.statusEffects = cleansed.statusEffects;
+              ht.stunned = cleansed.stunned;
+              if (cleansed.removedCount > 0) {
+                pushFloat(tp.x, tp.y - 82, 'PURIFICADO!', '#FEF08A');
+              }
+            }
+            if (skill.statusEffect && skill.statusEffect.target === 'target') {
+              const chance = skill.statusEffect.chance ?? 1;
+              if (Math.random() <= chance) {
+                const applied = applyStatusToUnit(ht, skill.statusEffect);
+                ht.statusEffects = applied.statusEffects;
+                ht.stunned = applied.stunned;
+                pushFloat(tp.x, tp.y - 66, skill.statusEffect.label, '#67E8F9');
+              }
+            }
+          }
+          if (skill.statusEffect && skill.statusEffect.target === 'self') {
+            const chance = skill.statusEffect.chance ?? 1;
+            if (Math.random() <= chance) {
+              const applied = applyStatusToUnit(liveActor, skill.statusEffect);
+              liveActor.statusEffects = applied.statusEffects;
+              liveActor.stunned = applied.stunned;
+              pushFloat(sp.x, sp.y - 66, skill.statusEffect.label, '#FACC15');
+            }
+          }
+          const tp = gridToScreen(tgt.x, tgt.y);
           burstsRef.current.push({
             sx: healVfx ? tp.x : sp.x,
             sy: healVfx ? tp.y - 30 : sp.y - 30,
@@ -2788,6 +3201,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         }
 
         for (const tgt of hitEnemies) {
+          const tp = gridToScreen(tgt.x, tgt.y);
+          // Real accuracy check: blind (-60%), hypnosis (-30%), illusion_blind (-25%), mirror_evasion (-25%)
+          const accRoll = rollAttackHits(liveActor, skill ? 'skill' : 'melee', skill ?? undefined, tgt);
+          if (!accRoll.hit) {
+            pushFloat(tp.x, tp.y - 56, 'MISS / ERROU!', '#CBD5E1');
+            continue;
+          }
+
           const effTgt = getEffectiveStats(tgt);
           let resUsed = effTgt.res;
           if (skill?.id === 'mars_mandalas_ardentes') {
@@ -2815,7 +3236,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           tgt.hp = Math.max(0, tgt.hp - dmg);
           tgt.hitFlashTimer = 0.25;
 
-          const tp = gridToScreen(tgt.x, tgt.y);
+          if (skill?.lifestealPct && dmg > 0) {
+            const healAmt = Math.max(1, Math.round((dmg * skill.lifestealPct) / 100));
+            liveActor.hp = Math.min(liveActor.maxHp, liveActor.hp + healAmt);
+            pushFloat(sp.x, sp.y - 62, `+${healAmt}`, '#4ADE80');
+          }
+
           // Tuxedo Mask's Rosa Carmesim interrupts enemy buffs/charging
           if (skill?.id === 'tuxedo_rosa_carmesim' && tgt.hp > 0) {
             const hadBuff = Boolean(tgt.statusEffects?.some((s) => s.kind === 'buff'));
@@ -2825,36 +3251,45 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             }
           }
           if (skill?.statusEffect && tgt.hp > 0) {
-            tgt.statusEffects = [
-              ...(tgt.statusEffects ?? []).filter((s) => s.id !== skill.statusEffect!.id),
-              {
-                id: skill.statusEffect.id,
-                label: skill.statusEffect.label,
-                kind: skill.statusEffect.kind,
-                turnsRemaining: skill.statusEffect.turns,
-              },
-            ];
-            if (skill.statusEffect.id === 'def_down_20') {
-              pushFloat(tp.x, tp.y - 74, '-20% DEF', '#FDBA74');
+            const chance = skill.statusEffect.chance ?? 1;
+            if (skill.statusEffect.target === 'self') {
+              if (Math.random() <= chance) {
+                const applied = applyStatusToUnit(liveActor, skill.statusEffect);
+                liveActor.statusEffects = applied.statusEffects;
+                liveActor.stunned = applied.stunned;
+              }
+            } else if (Math.random() <= chance) {
+              const applied = applyStatusToUnit(tgt, skill.statusEffect);
+              tgt.statusEffects = applied.statusEffects;
+              tgt.stunned = applied.stunned;
+              pushFloat(
+                tp.x,
+                tp.y - 74,
+                skill.statusEffect.id === 'def_down_20' ? '-20% DEF' : skill.statusEffect.label,
+                skill.statusEffect.id === 'def_down_20' ? '#FDBA74' : '#E879F9'
+              );
             }
           }
-          // Tuxedo Mask's Golpe da Bengala knocks enemy back 1 tile if free
+          if (skill?.stunChance && tgt.hp > 0 && Math.random() < skill.stunChance) {
+            const applied = applyStatusToUnit(tgt, {
+              id: 'stunned',
+              label: 'Atordoado',
+              kind: 'debuff',
+              turns: 1,
+            });
+            tgt.statusEffects = applied.statusEffects;
+            tgt.stunned = true;
+            pushFloat(tp.x, tp.y - 88, 'ATORDOADO!', '#FACC15');
+          }
           if (skill?.knockbackTiles && tgt.hp > 0) {
-            const dx = Math.sign(tgt.x - liveActor.x);
-            const dy = dx === 0 ? Math.sign(tgt.y - liveActor.y) : 0;
-            const nx = tgt.x + (dx || 1) * skill.knockbackTiles;
-            const ny = tgt.y + dy * skill.knockbackTiles;
-            if (
-              nx >= 0 &&
-              nx < HIKAWA_GRID_COLS &&
-              ny >= 0 &&
-              ny < HIKAWA_GRID_ROWS &&
-              !next.some((other) => other.hp > 0 && other.x === nx && other.y === ny)
-            ) {
-              tgt.x = nx;
-              tgt.y = ny;
-              tgt.renderX = nx;
-              tgt.renderY = ny;
+            const movedTo = applySkillKnockback(
+              liveActor,
+              tgt,
+              skill.knockbackTiles,
+              next,
+              OVERWORLD_BATTLE_MAP_CONFIG
+            );
+            if (movedTo) {
               pushFloat(tp.x, tp.y - 90, 'EMPURRÃO!', '#FACC15');
             }
           }
@@ -2918,7 +3353,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setUnits(next);
       setUndoMove(null);
       setActiveSkill(null);
-      setActionMode('move');
+      setActionMode('select');
 
       if (isLevel13SupremeSkill(skill)) {
         tryUnlockAchievement('poder_supremo');
@@ -2955,7 +3390,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           !showSaveModal &&
           !ch5CutsceneRef.current &&
           !ch6CutsceneRef.current &&
-          !ch7CutsceneRef.current
+          !ch7CutsceneRef.current &&
+          !ch8CutsceneRef.current
         ) {
           const curMap = OVERWORLD_MAPS[mapIdRef.current];
 
@@ -3077,7 +3513,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           setPendingAction(null);
           setInspectedUnitId(null);
           setSelectedUnitId(clickedAlly.id);
-          setActionMode(!clickedAlly.hasMoved ? 'move' : 'melee');
+          setActionMode('select');
           setActiveSkill(null);
           return;
         }
@@ -3124,11 +3560,16 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         }
         return;
       }
+      const selectedEffMov =
+        isUnitRooted(selectedUnit) || isUnitStunnedOrFrozen(selectedUnit)
+          ? 0
+          : getEffectiveStats(selectedUnit).mov;
       if (
         (actionMode === 'move' || actionMode === 'select') &&
         !selectedUnit.hasMoved &&
+        !isUnitStunnedOrFrozen(selectedUnit) &&
         dist > 0 &&
-        dist <= selectedUnit.mov &&
+        dist <= selectedEffMov &&
         !units.some((u) => u.hp > 0 && u.x === cell.x && u.y === cell.y)
       ) {
         setUndoMove(createUndoMoveSnapshot(selectedUnit));
@@ -3148,7 +3589,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           )
         );
         synthAudio.playSfx('move');
-        setActionMode('melee');
+        setActionMode('select');
       }
     },
     [actionMode, activeSkill, executeSkillOrAttack, phase, selectedUnit, showSaveModal, showToast, triggerInteractable, units, warpToMap]
@@ -3291,6 +3732,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         chapter5Frames,
         ch7MirtaFrames,
         ch7GeneralsFrames,
+        kunziteSheetFrames,
+        kunziteVfxFrames,
         bloomWinxFrames,
         floraWinxFrames,
         sailorVFrames,
@@ -3603,9 +4046,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           !pendingCh5Ref.current &&
           !pendingCh6Ref.current &&
           !pendingCh7Ref.current &&
+          !pendingCh8Ref.current &&
           !ch5CutsceneRef.current &&
           !ch6CutsceneRef.current &&
-          !ch7CutsceneRef.current;
+          !ch7CutsceneRef.current &&
+          !ch8CutsceneRef.current;
         if (canMove) {
           const keys = keysRef.current;
           let vx = 0;
@@ -4195,22 +4640,40 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         const healTiles: Array<{ x: number; y: number }> = [];
         const aoeList: Array<{ x: number; y: number }> = [];
 
+        const selEffMov = sel
+          ? isUnitRooted(sel) || isUnitStunnedOrFrozen(sel)
+            ? 0
+            : getEffectiveStats(sel).mov
+          : 0;
+        const selStunned = sel ? isUnitStunnedOrFrozen(sel) : false;
+        const selSilenced = sel ? isUnitSilenced(sel) : false;
+
         for (let gy = 0; gy < HIKAWA_GRID_ROWS; gy++) {
           for (let gx = 0; gx < HIKAWA_GRID_COLS; gx++) {
             if (
               showDanger &&
-              liveUnits.some((u) => u.faction === 'enemy' && u.hp > 0 && manhattan(u.x, u.y, gx, gy) <= u.mov + 1)
+              liveUnits.some((u) => {
+                if (u.faction !== 'enemy' || u.hp <= 0 || isUnitStunnedOrFrozen(u)) return false;
+                const eMov = isUnitRooted(u) ? 0 : getEffectiveStats(u).mov;
+                return manhattan(u.x, u.y, gx, gy) <= eMov + 1;
+              })
             ) {
               dangerTiles.push({ x: gx, y: gy });
             }
-            if (sel && phaseRef.current === 'player') {
+            if (sel && phaseRef.current === 'player' && !selStunned) {
               const dist = manhattan(sel.x, sel.y, gx, gy);
               const occupied = liveUnits.some((u) => u.hp > 0 && u.x === gx && u.y === gy);
-              if ((mode === 'move' || mode === 'select') && !sel.hasMoved && dist > 0 && dist <= sel.mov && !occupied) {
+              if ((mode === 'move' || mode === 'select') && !sel.hasMoved && dist > 0 && dist <= selEffMov && !occupied) {
                 moveTiles.push({ x: gx, y: gy });
               } else if (mode === 'melee' && !sel.hasActed && dist > 0 && dist <= 2) {
                 meleeTiles.push({ x: gx, y: gy });
-              } else if (mode === 'skill' && sk && dist >= sk.minRange && dist <= sk.maxRange) {
+              } else if (
+                mode === 'skill' &&
+                sk &&
+                !(selSilenced && sk.mpCost > 0) &&
+                dist >= sk.minRange &&
+                dist <= sk.maxRange
+              ) {
                 if (sk.type === 'heal') healTiles.push({ x: gx, y: gy });
                 else skillTiles.push({ x: gx, y: gy });
               }
@@ -4282,6 +4745,10 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               timeSec: t,
               depthScale,
             });
+            const trapKind = getUnitTrappedVisualKind(u);
+            if (trapKind) {
+              drawTrappedFeetOverlay(ctx, pos.x, pos.y, trapKind, t, depthScale);
+            }
           }
           let frame: HTMLCanvasElement | null | undefined = null;
           let flip = false;
@@ -4361,10 +4828,27 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             flip = u.direction === 'left';
             h = 110;
           } else if (u.templateId === 'kunzite') {
-            const col = u.animTimer > 0 ? (u.animState === 'cast' ? 2 : 3) : Math.floor(t * 2.0) % 2;
-            frame = ch7GeneralsFrames?.[4 + col];
+            const poseEntry = kunzitePoseRef.current.get(u.id);
+            const activePose: KunziteCombatPose =
+              u.hp <= 0
+                ? 'defeat'
+                : u.hitFlashTimer > 0 || u.animState === 'damage'
+                ? 'damage'
+                : poseEntry && poseEntry.untilMs > now
+                ? poseEntry.pose
+                : u.animState === 'guard'
+                ? 'guard'
+                : u.animTimer > 0 && u.animState === 'walk'
+                ? 'walk'
+                : u.animTimer > 0 && u.animState === 'cast'
+                ? 'cast_orb'
+                : u.animTimer > 0 && u.animState === 'melee'
+                ? 'slash'
+                : 'idle';
+            const kIdx = resolveKunziteCombatFrameIndex(activePose, t);
+            frame = kunziteSheetFrames?.[kIdx] ?? ch7GeneralsFrames?.[4 + (kIdx % 2)];
             flip = u.direction === 'left';
-            h = 112;
+            h = activePose === 'defeat' ? 104 : 114;
           } else if (u.templateId === 'dark_specter') {
             frame = specterFrames?.[u.animTimer > 0 ? 1 : 0];
             h = 68;
@@ -4418,6 +4902,26 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           b.life += dt;
           if (b.life >= b.maxLife) return false;
           const p = b.life / b.maxLife;
+          const kVfxMeta = resolveKunziteVfxMeta(b.vfxSkillId);
+          if (kVfxMeta && kunziteVfxFrames) {
+            const col = Math.min(3, Math.floor(p * 4));
+            const frame = kunziteVfxFrames[kVfxMeta.row * 4 + col];
+            if (frame) {
+              const vx = kVfxMeta.mode === 'beam_line' ? (b.sx + b.tx) / 2 : b.tx;
+              const vy = kVfxMeta.mode === 'beam_line' ? (b.sy + b.ty) / 2 : b.ty;
+              const dw = kVfxMeta.size * (kVfxMeta.mode === 'beam_line' ? 1.65 : 1);
+              const dh = dw * (frame.height / Math.max(1, frame.width));
+              ctx.save();
+              ctx.globalAlpha = p > 0.86 ? (1 - p) / 0.14 : 1;
+              ctx.translate(vx, vy);
+              if (kVfxMeta.mode === 'beam_line') {
+                ctx.rotate(Math.atan2(b.ty - b.sy, b.tx - b.sx));
+              }
+              ctx.drawImage(frame, -dw / 2, -dh / 2, dw, dh);
+              ctx.restore();
+              return true;
+            }
+          }
           const vfxMeta = getHeroVfx4x4Meta(b.vfxSkillId);
           if (vfxMeta) {
             const sheet = getProcessedGreenScreenGridFrames(
@@ -4522,26 +5026,28 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
       {/* Top Exploration Bar (hidden during tactical battle so shared TacticalHud owns screen) */}
       {!activeEncounter && (
-        <div className="pointer-events-none absolute top-2.5 inset-x-3 z-20 flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="pointer-events-auto rounded-xl bg-[#0B0F26]/92 border border-[#E5C97B]/55 px-3 py-1.5 shadow-lg">
-              <div className="text-[10px] font-black tracking-widest uppercase text-[#FACC15] leading-tight">
-                {activeMap.region}
+        <div className="pointer-events-none absolute top-2 inset-x-2.5 z-20 flex flex-col gap-1">
+          <div className="flex items-start justify-between gap-2">
+            <div className="pointer-events-auto rounded-lg bg-[#0B0F26]/86 border border-[#E5C97B]/50 px-2.5 py-1 shadow-lg backdrop-blur-sm max-w-[46%] sm:max-w-xs">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="text-[9.5px] font-black tracking-widest uppercase text-[#FACC15] shrink-0">
+                  {activeMap.region}
+                </span>
+                <span className="text-[11px] sm:text-xs font-black text-white truncate">
+                  {activeMap.name}
+                </span>
               </div>
-              <div className="text-xs sm:text-sm font-black text-white leading-tight">
-                {activeMap.name}
-              </div>
-              <div className="mt-1 flex items-center gap-2 text-[10px] font-bold text-slate-200">
+              <div className="mt-0.5 flex items-center gap-2 text-[10px] font-bold text-slate-200 leading-none">
                 <span className="text-emerald-300">HP {partyHpPct}%</span>
                 <span className="text-sky-300">MP {partyMpPct}%</span>
                 <span className="text-amber-300">{localCoins} 🪙</span>
                 <span className={cloudTowerUnsealed ? 'text-cyan-300' : 'text-purple-200'}>
-                  Chaves {lightKeysSummary.collectedCount}/3
+                  {lightKeysSummary.collectedCount}/3
                 </span>
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 flex-wrap justify-end">
+            <div className="pointer-events-auto flex items-center gap-1 justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -4552,13 +5058,13 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   setShowShopModal(false);
                   setShowSaveModal(false);
                 }}
-                aria-label="Abrir mochila de itens"
-                className="relative h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-emerald-300/55 text-emerald-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
+                aria-label="Mochila"
+                title="Mochila"
+                className="relative w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-emerald-300/50 text-emerald-100 flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
               >
-                <Backpack className="w-3.5 h-3.5 text-cyan-300" />
-                <span className="hidden sm:inline">Mochila</span>
+                <Backpack className="w-4 h-4 text-cyan-300" />
                 {inventoryBadgeCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-cyan-400 text-[#0B0F26] text-[10px] font-black leading-tight">
+                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-cyan-400 text-[#0B0F26] text-[9px] font-black leading-none flex items-center justify-center">
                     {inventoryBadgeCount}
                   </span>
                 )}
@@ -4573,26 +5079,29 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   setShowInventoryModal(false);
                   setShowSaveModal(false);
                 }}
-                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
+                aria-label="Mapa"
+                title="Mapa"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-cyan-300/45 text-cyan-200 flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
               >
-                <MapIcon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Mapa</span>
+                <MapIcon className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={onOpenJournal}
-                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-[#E5C97B]/50 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
+                aria-label="Diário"
+                title="Diário"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-[#E5C97B]/45 text-amber-200 flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
               >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Diário</span>
+                <BookOpen className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={onOpenGallery}
-                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/45 text-purple-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
+                aria-label="Galeria"
+                title="Galeria"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-purple-300/45 text-purple-200 flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
               >
-                <Images className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Galeria</span>
+                <Images className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -4605,56 +5114,39 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   setShowShopModal(false);
                   setShowInventoryModal(false);
                 }}
-                aria-label="Salvar ou carregar jogo"
-                className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-amber-300/55 text-amber-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-manipulation"
+                aria-label="Salvar"
+                title="Salvar"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-amber-300/50 text-[#FACC15] flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
               >
-                <Save className="w-3.5 h-3.5 text-[#FACC15]" />
-                <span className="hidden sm:inline">Salvar</span>
+                <Save className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={onToggleAudio}
                 aria-label={bgmEnabled ? 'Silenciar áudio' : 'Ativar áudio'}
-                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation"
+                title={bgmEnabled ? 'Som ligado' : 'Som desligado'}
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
               >
                 {bgmEnabled ? <Volume2 className="w-4 h-4 text-amber-300" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
               </button>
               <FullscreenToggleButton
-                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-purple-300/40 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
                 iconClassName="w-4 h-4 text-amber-300 shrink-0"
               />
               <button
                 type="button"
                 onClick={onExitToTitle}
-                aria-label="Voltar ao título"
-                className="w-8 h-8 rounded-lg bg-[#0B0F26]/90 hover:bg-[#171E47] border border-slate-500/50 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation"
+                aria-label="Início"
+                title="Início"
+                className="w-8 h-8 rounded-lg bg-[#0B0F26]/86 hover:bg-[#171E47] border border-slate-500/50 text-slate-100 flex items-center justify-center cursor-pointer touch-manipulation backdrop-blur-sm"
               >
                 <Home className="w-4 h-4 text-slate-200" />
               </button>
             </div>
           </div>
 
-          {/* 1-Line Discreet Semi-Transparent Current Objective Bar */}
-          <div className="flex justify-center">
-            <div
-              role="status"
-              className={`max-w-[96%] sm:max-w-xl rounded-full border px-3 py-1 backdrop-blur-sm shadow-md flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap truncate ${
-                currentObjective.isComplete
-                  ? 'bg-[#071B2A]/82 border-cyan-300/55 text-cyan-100'
-                  : 'bg-[#0B0F26]/82 border-[#FACC15]/55 text-amber-100'
-              }`}
-            >
-              <Sparkles
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  currentObjective.isComplete ? 'text-cyan-300' : 'text-[#FACC15]'
-                }`}
-              />
-              <span className="truncate">{currentObjective.text}</span>
-            </div>
-          </div>
-
-          {/* Pocket Minimap / Radar (Top-Right Discreet Overlay) */}
-          <div className="flex justify-end pr-0.5 pt-0.5">
+          {/* Pocket Minimap / Radar recolhível no canto superior direito */}
+          <div className="flex justify-end pr-0.5">
             <PocketMinimap
               map={activeMap}
               playerPos={radarSnapshot.playerPos}
@@ -4823,123 +5315,160 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 Cap. 7 · Enfrentar Zoisite & Icy
               </button>
             )}
+
+            {mapId === 'ruas_juuban' && chapter7Completed && ch8Stage < 3 && !activeDialog && !ch8Cutscene && (
+              <button
+                type="button"
+                onClick={() => {
+                  keysRef.current.clear();
+                  setShowLeaderPicker(false);
+                  setShowMiniMap(false);
+                  setShowShopModal(false);
+                  setShowInventoryModal(false);
+                  setShowSaveModal(false);
+                  setPendingAction(null);
+                  setCh8DialogIdx(0);
+                  setCh8Cutscene('juuban_confrontation');
+                  synthAudio.playSfx('cutin');
+                }}
+                className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-slate-700 via-indigo-700 to-purple-700 hover:brightness-110 border border-slate-200 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer touch-manipulation"
+              >
+                <Swords className="w-4 h-4 text-slate-100" />
+                Cap. 8 · Confrontar Kunzite
+              </button>
+            )}
           </div>
 
-          <div
-            onContextMenu={(e) => e.preventDefault()}
-            className="pointer-events-auto touch-none select-none flex items-center gap-2 rounded-xl bg-[#0B0F26]/90 border border-slate-600/70 px-2.5 py-2 shadow-xl"
-          >
-            <div className="grid grid-cols-3 gap-1">
-              <div />
-              <button
-                type="button"
-                aria-label="Mover para cima"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-                  tapGoalRef.current = null;
-                  triggerLightHaptic(6);
-                  keysRef.current.add('arrowup');
-                }}
-                onPointerUp={(e) => {
-                  e.stopPropagation();
-                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
-                  keysRef.current.delete('arrowup');
-                }}
-                onPointerCancel={(e) => {
-                  e.stopPropagation();
-                  keysRef.current.delete('arrowup');
-                }}
-                onLostPointerCapture={() => keysRef.current.delete('arrowup')}
+          <div className="pointer-events-auto flex items-end gap-1.5">
+            {showDpad && (
+              <div
                 onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                className="touch-none select-none flex items-center rounded-xl bg-[#0B0F26]/88 border border-slate-600/70 p-1.5 shadow-xl backdrop-blur-sm"
               >
-                ▲
-              </button>
-              <div />
-              <button
-                type="button"
-                aria-label="Mover para esquerda"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-                  tapGoalRef.current = null;
-                  triggerLightHaptic(6);
-                  keysRef.current.add('arrowleft');
-                }}
-                onPointerUp={(e) => {
-                  e.stopPropagation();
-                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
-                  keysRef.current.delete('arrowleft');
-                }}
-                onPointerCancel={(e) => {
-                  e.stopPropagation();
-                  keysRef.current.delete('arrowleft');
-                }}
-                onLostPointerCapture={() => keysRef.current.delete('arrowleft')}
-                onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
-              >
-                ◀
-              </button>
-              <button
-                type="button"
-                aria-label="Mover para baixo"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-                  tapGoalRef.current = null;
-                  triggerLightHaptic(6);
-                  keysRef.current.add('arrowdown');
-                }}
-                onPointerUp={(e) => {
-                  e.stopPropagation();
-                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
-                  keysRef.current.delete('arrowdown');
-                }}
-                onPointerCancel={(e) => {
-                  e.stopPropagation();
-                  keysRef.current.delete('arrowdown');
-                }}
-                onLostPointerCapture={() => keysRef.current.delete('arrowdown')}
-                onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
-              >
-                ▼
-              </button>
-              <button
-                type="button"
-                aria-label="Mover para direita"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-                  tapGoalRef.current = null;
-                  triggerLightHaptic(6);
-                  keysRef.current.add('arrowright');
-                }}
-                onPointerUp={(e) => {
-                  e.stopPropagation();
-                  try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
-                  keysRef.current.delete('arrowright');
-                }}
-                onPointerCancel={(e) => {
-                  e.stopPropagation();
-                  keysRef.current.delete('arrowright');
-                }}
-                onLostPointerCapture={() => keysRef.current.delete('arrowright')}
-                onContextMenu={(e) => e.preventDefault()}
-                className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
-              >
-                ▶
-              </button>
-            </div>
-            <span className="hidden sm:inline text-[11px] text-slate-300 font-semibold pr-1">
-              WASD / Setas
-            </span>
+                <div className="grid grid-cols-3 gap-1">
+                  <div />
+                  <button
+                    type="button"
+                    aria-label="Mover para cima"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                      tapGoalRef.current = null;
+                      triggerLightHaptic(6);
+                      keysRef.current.add('arrowup');
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                      keysRef.current.delete('arrowup');
+                    }}
+                    onPointerCancel={(e) => {
+                      e.stopPropagation();
+                      keysRef.current.delete('arrowup');
+                    }}
+                    onLostPointerCapture={() => keysRef.current.delete('arrowup')}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                  >
+                    ▲
+                  </button>
+                  <div />
+                  <button
+                    type="button"
+                    aria-label="Mover para esquerda"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                      tapGoalRef.current = null;
+                      triggerLightHaptic(6);
+                      keysRef.current.add('arrowleft');
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                      keysRef.current.delete('arrowleft');
+                    }}
+                    onPointerCancel={(e) => {
+                      e.stopPropagation();
+                      keysRef.current.delete('arrowleft');
+                    }}
+                    onLostPointerCapture={() => keysRef.current.delete('arrowleft')}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                  >
+                    ◀
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Mover para baixo"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                      tapGoalRef.current = null;
+                      triggerLightHaptic(6);
+                      keysRef.current.add('arrowdown');
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                      keysRef.current.delete('arrowdown');
+                    }}
+                    onPointerCancel={(e) => {
+                      e.stopPropagation();
+                      keysRef.current.delete('arrowdown');
+                    }}
+                    onLostPointerCapture={() => keysRef.current.delete('arrowdown')}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                  >
+                    ▼
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Mover para direita"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                      tapGoalRef.current = null;
+                      triggerLightHaptic(6);
+                      keysRef.current.add('arrowright');
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                      keysRef.current.delete('arrowright');
+                    }}
+                    onPointerCancel={(e) => {
+                      e.stopPropagation();
+                      keysRef.current.delete('arrowright');
+                    }}
+                    onLostPointerCapture={() => keysRef.current.delete('arrowright')}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="touch-none select-none w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#17204A] hover:bg-[#25326E] active:bg-amber-400 active:text-[#090B1A] active:scale-95 transition-transform text-white text-sm sm:text-xs font-black border border-slate-500 cursor-pointer flex items-center justify-center"
+                  >
+                    ▶
+                  </button>
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowDpad((v) => !v)}
+              aria-pressed={showDpad}
+              aria-label={showDpad ? 'Ocultar direcional' : 'Mostrar direcional'}
+              title={showDpad ? 'Ocultar direcional' : 'Mostrar direcional'}
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center shadow-md cursor-pointer transition-colors touch-manipulation ${
+                showDpad
+                  ? 'bg-amber-400/90 border-amber-200 text-[#090B1A]'
+                  : 'bg-[#0B0F26]/74 hover:bg-[#17204A]/90 border-slate-500/45 text-amber-200/80'
+              }`}
+            >
+              <Gamepad2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
       )}
@@ -5418,7 +5947,9 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
               <div className="min-w-0">
                 <div className="text-[10.5px] sm:text-[11px] font-black uppercase tracking-widest text-rose-300 truncate">
-                  {pendingCh7Battle
+                  {pendingCh8Battle
+                    ? `${CHAPTER8_TITLE} · Ruas de Juuban`
+                    : pendingCh7Battle
                     ? `${CHAPTER7_TITLE} · Câmara do Coração`
                     : pendingCh6Battle
                     ? `${CHAPTER6_TITLE} · Parque de Tóquio`
@@ -5440,7 +5971,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   )}
                   <span className="text-sky-200">
                     {freeSlots} vaga{freeSlots !== 1 ? 's' : ''} livre{freeSlots !== 1 ? 's' : ''}
-                    {pendingCh7Battle ? ' · mín. 4' : ''}
+                    {pendingCh7Battle || pendingCh8Battle ? ' · mín. 4' : ''}
                   </span>
                 </div>
               </div>
@@ -5455,6 +5986,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   setPendingCh5Battle(false);
                   setPendingCh6Battle(false);
                   setPendingCh7Battle(false);
+                  setPendingCh8Battle(false);
                 }}
                 className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer shrink-0 touch-manipulation"
               >
@@ -5925,7 +6457,13 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (pendingCh7Battle) {
+                  if (pendingCh8Battle) {
+                    if (effectiveSquadIds.length < policy.minSize) {
+                      showToast('Escolha 4 ou 5 integrantes para enfrentar Kunzite nas Ruas de Juuban!');
+                      return;
+                    }
+                    startChapter8Battle(effectiveSquadIds);
+                  } else if (pendingCh7Battle) {
                     if (effectiveSquadIds.length < policy.minSize) {
                       showToast('Escolha 4 ou 5 integrantes para enfrentar Zoisite e Icy!');
                       return;
@@ -5943,7 +6481,9 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 }}
                 className="min-h-[38px] px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-[#0B0F26] text-xs sm:text-sm font-black shadow-xl cursor-pointer touch-manipulation"
               >
-                {pendingCh7Battle
+                {pendingCh8Battle
+                  ? 'Iniciar Batalha do Cap. 8 ▸'
+                  : pendingCh7Battle
                   ? 'Iniciar Batalha do Cap. 7 ▸'
                   : pendingCh6Battle
                   ? 'Iniciar Batalha do Cap. 6 ▸'
@@ -5969,15 +6509,17 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             : CHAPTER5_ACT4_SCRIPT;
         const finishCutscene = () => {
           if (ch5Cutscene === 'act1') {
-            saveChapter5Stage(ch5Stage < 1 ? 1 : ch5Stage);
+            saveChapter5Stage(1);
             setCh5Stage((prev) => (prev < 1 ? 1 : prev));
             setCh5Cutscene(null);
-            showToast('Ato 1 concluído! Conclua a Arena da Fonte Rubra e volte ao Pátio de Alfea.');
+            triggerAutoSave('Capítulo 5 (Ato 1)');
+            showToast('Jogo Salvo', 2000);
           } else if (ch5Cutscene === 'act2') {
             openSquadSelectForCh5();
           } else {
             setCh5Cutscene(null);
-            showToast('Capítulo 5 concluído! Vá ao Parque de Tóquio para o Capítulo 6!');
+            triggerAutoSave('Capítulo 5 Concluído', { chapter5Completed: true });
+            showToast('Jogo Salvo', 2000);
           }
         };
         return (
@@ -6001,11 +6543,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             openSquadSelectForCh6();
           } else {
             setCh6Cutscene(null);
-            showToast(
-              cloudTowerUnsealed
-                ? '3/3 Chaves de Luz reunidas! A barreira da Torre Nebulosa foi removida!'
-                : 'Tuxedo Mask desbloqueado! Reúna as Chaves de Luz restantes para abrir a Torre Nebulosa.'
-            );
+            triggerAutoSave('Capítulo 6 Concluído', { chapter6Completed: true });
+            showToast('Jogo Salvo', 2000);
           }
         };
         return (
@@ -6033,12 +6572,36 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             saveChapter7Stage(1);
             setCh7Stage((prev) => (prev < 1 ? 1 : prev));
             setCh7Cutscene(null);
-            showToast('Ato 1 concluído! Volte ao Corredor Orgânico e entre no portal roxo!');
+            triggerAutoSave('Capítulo 7 (Ato 1)');
+            showToast('Jogo Salvo', 2000);
           } else if (ch7Cutscene === 'act2') {
             openSquadSelectForCh7();
           } else {
+            // Retorna controle livre em Magix (SEM teleporte direto para Tóquio e SEM popup de continuação)
             setCh7Cutscene(null);
-            showToast('Capítulo 7 concluído! Os Cristais Arco-Íris apontam para Tóquio (Cap. 8)!');
+            playerRef.current = { x: 640, y: 475, dir: 'up', moving: false };
+            setMapId('praca_magix');
+            mapIdRef.current = 'praca_magix';
+            onMapChange?.('praca_magix');
+            try {
+              localStorage.setItem(OVERWORLD_LAST_MAP_STORAGE_KEY, 'praca_magix');
+            } catch {
+              // ignore
+            }
+            synthAudio.setBgmMode(resolveOverworldBgmMode('praca_magix', false));
+            if (ch8StageRef.current < 1) {
+              saveChapter8Stage(1);
+              setCh8Stage(1);
+              ch8StageRef.current = 1;
+            }
+            // Auto-Save silencioso em Magix
+            triggerAutoSave('Capítulo 8 Iniciado (Magix)', {
+              mapId: 'praca_magix',
+              chapter7Completed: true,
+            });
+            // Exibe alerta curto de Luna, Artemis e Faragonda
+            setCh8DialogIdx(0);
+            setCh8Cutscene('magix_alert');
           }
         };
         return (
@@ -6049,6 +6612,37 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             onPrev={() => setCh7DialogIdx((i) => Math.max(0, i - 1))}
             onNext={() => setCh7DialogIdx((i) => Math.min(script.length - 1, i + 1))}
             onSkipOrFinish={finishCh7Cutscene}
+          />
+        );
+      })()}
+
+      {/* Capítulo 8 — Parte 1: Alerta em Magix (Luna, Artemis e Faragonda) & Confronto com Kunzite nas Ruas de Juuban */}
+      {ch8Cutscene && (() => {
+        const script: readonly Chapter8DialogueLine[] =
+          ch8Cutscene === 'magix_alert'
+            ? CHAPTER8_MAGIX_ALERT_SCRIPT
+            : CHAPTER8_JUUBAN_CONFRONTATION_SCRIPT;
+        const finishCh8Cutscene = () => {
+          if (ch8Cutscene === 'magix_alert') {
+            setCh8Cutscene(null);
+            battleGraceRef.current = performance.now() + 800;
+            triggerAutoSave('Capítulo 8 (Magix)', {
+              mapId: 'praca_magix',
+              chapter7Completed: true,
+            });
+            showToast('Jogo Salvo', 2000);
+          } else {
+            openSquadSelectForCh8();
+          }
+        };
+        return (
+          <Chapter8CutsceneOverlay
+            mode={ch8Cutscene}
+            script={script}
+            dialogIdx={ch8DialogIdx}
+            onPrev={() => setCh8DialogIdx((i) => Math.max(0, i - 1))}
+            onNext={() => setCh8DialogIdx((i) => Math.min(script.length - 1, i + 1))}
+            onSkipOrFinish={finishCh8Cutscene}
           />
         );
       })()}
@@ -6072,7 +6666,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             setPendingAction(null);
             setUnits((prev) => applyUndoMove(prev, undoMove));
             setUndoMove(null);
-            setActionMode('move');
+            setActionMode('select');
           }}
           inspectedUnit={inspectedUnit}
           onCloseInspect={() => {
@@ -6112,7 +6706,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             const u = units.find((it) => it.id === id && it.hp > 0);
             if (u?.faction === 'ally') {
               setSelectedUnitId(u.id);
-              setActionMode(!u.hasMoved ? 'move' : 'melee');
+              setActionMode('select');
             }
           }}
           showDangerZone={showDangerZone}
@@ -6140,7 +6734,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             setTurnNumber(1);
             setPhase('player');
             setSelectedUnitId(fresh[0]?.id ?? null);
-            setActionMode('move');
+            setActionMode('select');
             setActiveSkill(null);
             setUndoMove(null);
             setInspectedUnitId(null);

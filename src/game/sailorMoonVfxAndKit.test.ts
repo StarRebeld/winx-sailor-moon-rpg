@@ -58,10 +58,10 @@ test('All 4 Sailor Moon (Clássica) 3x2 VFX sheets are registered, unique, ~75ms
   // Tiara Lunar: knockback 1 tile + stun chance
   assert.equal(sailor.skills[0].knockbackTiles, 1);
   assert.ok((sailor.skills[0].stunChance ?? 0) > 0);
-  // Onda Sônica de Choro: centered on Sailor Moon (3x3 area)
+  // Onda Sônica de Choro: centered on Sailor Moon (anel radial ao redor)
   assert.equal(sailor.skills[1].minRange, 0);
   assert.equal(sailor.skills[1].maxRange, 0);
-  assert.equal(sailor.skills[1].aoeShape, 'square');
+  assert.equal(sailor.skills[1].aoeShape, 'ring');
   assert.equal(sailor.skills[1].aoeRadius, 1);
   assert.ok((sailor.skills[1].stunChance ?? 0) > 0);
   // Luz Restauradora da Lua: single ally heal + cleanseDebuffs

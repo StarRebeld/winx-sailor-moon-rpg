@@ -1070,7 +1070,6 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       setDialogueIndex(0);
       setDialogueFastForward(false);
       clearCh4BattleSnapshot();
-      setStage('complete');
       if (!completionReportedRef.current) {
         completionReportedRef.current = true;
         const reward = computeCh4VictoryReward(alreadyCompletedRef.current);
@@ -1081,8 +1080,13 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         setSavedCompleted(true);
         onComplete();
       }
+      if (onOpenScene2) {
+        onOpenScene2();
+      } else {
+        onExitToTitle();
+      }
     }
-  }, [applyPoseEvent, dialogueIndex, dialogueQueue, onAwardCoins, onComplete, stage, startBattleFresh]);
+  }, [applyPoseEvent, dialogueIndex, dialogueQueue, onAwardCoins, onComplete, onExitToTitle, onOpenScene2, stage, startBattleFresh]);
 
   useEffect(() => {
     if (!dialogueFastForward || !currentDialogue) return;
@@ -1577,10 +1581,10 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       const result = applyItemToUnit(target, item);
       const nextUnits = unitsRef.current.map((u) => {
         if (u.id === target.id && u.id === selectedUnit.id) {
-          return { ...result.unit, hasActed: true };
+          return { ...result.unit, hasMoved: true, hasActed: true };
         }
         if (u.id === target.id) return result.unit;
-        if (u.id === selectedUnit.id) return { ...u, hasActed: true };
+        if (u.id === selectedUnit.id) return { ...u, hasMoved: true, hasActed: true };
         return u;
       });
       setUnits(nextUnits);
@@ -2894,7 +2898,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
               setInspectedUnitId(null);
               setSelectedUnitId(target.id);
               setSelectedSkillId(null);
-              setActionMode(!target.hasMoved ? 'move' : 'melee');
+              setActionMode('select');
             }}
             onOpenInventory={() => {
               synthAudio.playSfx('select');
@@ -3114,70 +3118,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           </div>
         )}
 
-        {/* Chapter 4 Scene 1 Completion Overlay */}
-        {stage === 'complete' && (
-          <div className="absolute inset-0 bg-[#050816]/76 flex items-center justify-center p-4 backdrop-blur-xs">
-            <div className="bg-[#0B0F26]/95 border-2 border-[#E5C97B] rounded-2xl p-6 max-w-lg text-center shadow-2xl">
-              <div className="inline-flex items-center gap-2 text-xs font-black tracking-widest uppercase text-[#FACC15] mb-2">
-                <Sparkles className="w-4 h-4" />
-                Cena Concluída
-              </div>
-              <h2 className="text-2xl font-black text-white mb-2">
-                {CH4_SCENE1_TITLE}: {CH4_SCENE1_SUBTITLE}
-              </h2>
-              <p className="text-sm text-slate-200 leading-relaxed mb-4">
-                Sailor V, Artemis, Bloom e Flora libertaram Mayumi Osaka com a ajuda de Tuxedo Mask
-                sob o luar de Tóquio.
-                {savedCompleted
-                  ? ' Seu progresso e os novos registros do Diário foram salvos!'
-                  : ''}
-                {' '}As meninas estão te esperando em The Crown Basement antes da missão no Templo Hikawa!
-              </p>
-              {coinsEarnedReward > 0 && (
-                <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-300/60 font-mono-nums text-sm font-extrabold text-amber-200 shadow-sm">
-                  <EconomyIcon id="coin" className="w-4 h-4" alt="Moedas" />
-                  <span>+{coinsEarnedReward} Moedas ganhas!</span>
-                </div>
-              )}
-              <div className="flex flex-wrap justify-center gap-3">
-                {onOpenScene2 && (
-                  <button
-                    type="button"
-                    onClick={onOpenScene2}
-                    className="flex items-center gap-2 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-sm px-4 py-2.5 rounded-xl cursor-pointer shadow-lg"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    The Crown Basement ▸
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onOpenJournal([...units.map((u) => u.templateId), 'mayumi_osaka'])}
-                  className="flex items-center gap-2 bg-[#FACC15] hover:bg-[#FDE047] text-[#0B0F26] font-black text-sm px-4 py-2.5 rounded-xl cursor-pointer"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  Abrir Diário
-                </button>
-                <button
-                  type="button"
-                  onClick={replayScene}
-                  className="flex items-center gap-2 bg-[#17204A] hover:bg-[#22306C] border border-[#E5C97B]/50 text-amber-100 font-bold text-sm px-4 py-2.5 rounded-xl cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  Rejogar Cena
-                </button>
-                <button
-                  type="button"
-                  onClick={onExitToTitle}
-                  className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-sm px-4 py-2.5 rounded-xl cursor-pointer"
-                >
-                  <Home className="w-4 h-4" />
-                  Voltar ao Título
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Card modal de conclusão removido: salva silenciosamente ('Jogo Salvo') e avança sem pausar */}
 
         {transformQueue && (
           <Ch4TransformSequenceOverlay

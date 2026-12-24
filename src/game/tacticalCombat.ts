@@ -49,10 +49,8 @@ export function upsertStatusEffect(
   ];
 }
 
-function hasAccuracyPenaltyStatus(unit: Pick<Unit, 'statusEffects'>): boolean {
-  return Boolean(
-    unit.statusEffects?.some((st) => st.id === 'blind' || st.id === 'hypnosis')
-  );
+function hasBlindPenaltyStatus(unit: Pick<Unit, 'statusEffects'>): boolean {
+  return Boolean(unit.statusEffects?.some((st) => st.id === 'blind' || st.id === 'blinded'));
 }
 
 function hasMirrorEvasion(unit?: Pick<Unit, 'statusEffects'>): boolean {
@@ -67,7 +65,9 @@ export function getHitChancePct(
 ): number {
   if (kind === 'skill' && skill?.guaranteedHit) return 100;
   let chance = 100;
-  if (hasAccuracyPenaltyStatus(attacker)) chance -= 30;
+  if (hasBlindPenaltyStatus(attacker)) chance -= 60;
+  else if (attacker.statusEffects?.some((st) => st.id === 'hypnosis')) chance -= 30;
+  else if (attacker.statusEffects?.some((st) => st.id === 'illusion_blind')) chance -= 25;
   chance += getArtifactAccuracyBonusPct(attacker.equippedArtifactId);
   if (hasMirrorEvasion(target)) chance -= 25;
   chance -= getArtifactEvasionBonusPct(target?.equippedArtifactId);
@@ -689,6 +689,10 @@ export function resolveAoeStrike(
         ...u,
         mp: Math.max(0, u.mp - skill.mpCost),
         statusEffects: consumeOvercharged(u.statusEffects),
+        hasMoved: true,
+        hasMoved: true,
+        hasMoved: true,
+        hasMoved: true,
         hasActed: true,
         animState: 'idle' as const,
       };
@@ -821,6 +825,7 @@ export function resolveHealAction(
         barrierHp: isShielded ? (u.barrierHp ?? 0) + barrierGain : u.barrierHp,
         stunned: cleansed.nextStunned,
         statusEffects: nextEffects,
+        hasMoved: isCaster ? true : u.hasMoved,
         hasActed: isCaster ? true : u.hasActed,
         animState: isCaster ? ('idle' as const) : u.animState,
       };
@@ -998,6 +1003,7 @@ export function resolveSingleTargetStrike(
               ...u,
               mp: Math.max(0, u.mp - mpSpentMiss),
               statusEffects: consumeOvercharged(u.statusEffects),
+              hasMoved: true,
               hasActed: true,
               animState: 'idle' as const,
             }

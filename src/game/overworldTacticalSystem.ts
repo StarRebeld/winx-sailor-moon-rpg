@@ -53,6 +53,12 @@ import {
   shouldBossUseSupreme,
   type EnemyTurnContext,
 } from './enemyAi';
+import {
+  isUnitRooted,
+  isUnitSilenced,
+  isUnitStunnedOrFrozen,
+} from './statusExecution';
+import { getEffectiveStats } from './tacticalLogic';
 import type { Skill, Unit } from './types';
 
 export const OVERWORLD_PROGRESS_STORAGE_KEY = 'winx_sm_overworld_progress_v1';
@@ -854,9 +860,13 @@ export function computeOverworldEnemyDecision(
     return { moveX: enemy.x, moveY: enemy.y, targetId: null, skill: null, role };
   }
 
-  const silenced = Boolean(enemy.statusEffects?.some((st) => st.id === 'magic_silence'));
+  if (isUnitStunnedOrFrozen(enemy)) {
+    return { moveX: enemy.x, moveY: enemy.y, targetId: null, skill: null, role };
+  }
+
+  const silenced = isUnitSilenced(enemy);
   const usableSkills = silenced
-    ? []
+    ? enemy.skills.filter((s) => s.mpCost === 0 && enemy.mp >= s.mpCost)
     : enemy.skills.filter((s) => enemy.mp >= s.mpCost);
 
   // Target selection priority (respecting anti-focus cap when alternatives exist)
@@ -885,7 +895,10 @@ export function computeOverworldEnemyDecision(
   const occupiedByOther = (gx: number, gy: number) =>
     allUnits.some((u) => u.hp > 0 && u.id !== enemy.id && u.x === gx && u.y === gy);
 
-  // Evaluate candidate tiles reachable within enemy.mov
+  // Real effective MOV (0 when rooted / snared / crystal_prison / love_chain)
+  const effectiveMov = isUnitRooted(enemy) ? 0 : getEffectiveStats(enemy).mov;
+
+  // Evaluate candidate tiles reachable within effectiveMov
   let bestTile = { x: enemy.x, y: enemy.y };
   let bestSkill: Skill | null = null;
   let bestTarget: Unit | null = null;
@@ -893,7 +906,7 @@ export function computeOverworldEnemyDecision(
 
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
-      if (manhattan(enemy.x, enemy.y, gx, gy) > enemy.mov) continue;
+      if (manhattan(enemy.x, enemy.y, gx, gy) > effectiveMov) continue;
       if ((gx !== enemy.x || gy !== enemy.y) && occupiedByOther(gx, gy)) continue;
 
       const distPrimary = manhattan(gx, gy, primary.x, primary.y);

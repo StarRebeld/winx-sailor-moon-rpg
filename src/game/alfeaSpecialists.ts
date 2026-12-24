@@ -453,14 +453,14 @@ export const RIVEN_SKILLS: Skill[] = [
     unlockLevel: 10,
     statusEffect: {
       id: 'seal_mag',
-      label: 'Atordoado',
+      label: 'Selamento Mágico',
       kind: 'debuff',
       chance: 0.9,
       turns: 2,
       target: 'target',
     },
     projectileId: 'void_orb',
-    description: 'Nv. 10 · Cone frontal de lâminas que reduz o ataque mágico inimigo.',
+    description: 'Nv. 10 · Cone frontal de lâminas: Selamento Mágico (bloqueia magias e −25% MAG, 2t).',
     quote: 'Saiam da minha frente — Corte Fantasma!',
   },
   {

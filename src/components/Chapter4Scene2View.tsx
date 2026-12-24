@@ -326,14 +326,14 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
   }, []);
 
   const finishScene = useCallback(() => {
-    setDone(true);
     setAutoPlay(false);
     if (!completionSavedRef.current) {
       completionSavedRef.current = true;
     }
     onComplete();
     synthAudio.playSfx('victory');
-  }, [onComplete]);
+    onExitToTitle();
+  }, [onComplete, onExitToTitle]);
 
   const handleAdvance = useCallback(() => {
     synthAudio.unlock();
@@ -805,96 +805,7 @@ export const Chapter4Scene2View: React.FC<Chapter4Scene2ViewProps> = ({
           />
         )}
 
-        {/* Completion & Evolution Summary Modal */}
-        {done && (
-          <div className="absolute inset-0 z-30 bg-[#050816]/80 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
-            <div className="w-full max-w-[min(600px,95cqw)] max-h-[92cqh] overflow-y-auto rounded-2xl bg-[#0B0F26]/96 border-2 border-[#E5C97B] p-3.5 sm:p-5 text-center shadow-2xl space-y-3">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase text-[#FACC15]">
-                <Sparkles className="w-3.5 h-3.5" />
-                Evolução de Personagem & Registro no Diário
-              </div>
-              <h2 className="text-lg sm:text-2xl font-black text-white leading-tight">
-                {CH4_SCENE2_SUBTITLE}
-              </h2>
-
-              {/* Visual Sailor V -> Sailor Vênus evolution strip */}
-              <div className="flex items-center justify-center gap-3 sm:gap-5 py-1">
-                <div className="flex flex-col items-center gap-1">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-500/70 opacity-75">
-                    <PortraitAvatar templateId="sailor_v" name="Sailor V" mood="neutral" />
-                  </div>
-                  <span className="text-[11px] font-semibold text-slate-400 line-through">
-                    Sailor V
-                  </span>
-                </div>
-                <span className="text-xl sm:text-2xl font-black text-[#FACC15]">▸</span>
-                <div className="flex flex-col items-center gap-1">
-                  <div className="w-18 h-18 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-2 border-[#FACC15] shadow-[0_0_20px_rgba(250,204,21,0.45)]">
-                    <PortraitAvatar
-                      templateId="sailor_venus"
-                      name="Sailor Vênus"
-                      mood="neutral"
-                    />
-                  </div>
-                  <span className="text-xs font-black text-amber-200">Sailor Vênus</span>
-                </div>
-              </div>
-
-              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                Minako Aino guardou a máscara vermelha e assumiu oficialmente seu visual com a
-                tiara dourada como <strong>Sailor Vênus</strong>! Perfil, retrato e sprite de
-                combate foram atualizados mantendo suas 4 habilidades:{' '}
-                <span className="text-amber-200 font-semibold">
-                  {SAILOR_V_SKILLS.map((s) => s.name).join(', ')}
-                </span>
-                .
-              </p>
-
-              {showHikawaPreview && (
-                <div className="rounded-xl bg-[#111838] border border-sky-400/50 p-2.5 text-xs sm:text-sm text-sky-100 leading-snug">
-                  <strong>{CH4_SCENE2_NEXT_SCENE_TITLE}</strong> está desbloqueado no seu
-                  progresso e registrado no Diário! A batalha no Templo Hikawa será o próximo
-                  capítulo da jornada.
-                </div>
-              )}
-
-              <div className="flex flex-wrap justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowHikawaPreview(true)}
-                  className="flex items-center gap-1.5 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-                >
-                  <Compass className="w-4 h-4" />
-                  Liberado · Cap. 4 Cena 3 (Templo Hikawa)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenJournal(SCENE2_JOURNAL_TEMPLATE_IDS)}
-                  className="flex items-center gap-1.5 bg-[#17204A] hover:bg-[#22306C] border border-[#E5C97B]/60 text-amber-100 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  Abrir Diário
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReplay}
-                  className="flex items-center gap-1.5 bg-[#12183A] hover:bg-[#1B2552] border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  Rever Cena
-                </button>
-                <button
-                  type="button"
-                  onClick={onExitToTitle}
-                  className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl cursor-pointer"
-                >
-                  <Home className="w-4 h-4" />
-                  Voltar ao Título
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Card modal pós-evolução removido: salva silenciosamente ('Jogo Salvo') e devolve controle */}
 
         {transformQueue && (
           <Ch4TransformSequenceOverlay

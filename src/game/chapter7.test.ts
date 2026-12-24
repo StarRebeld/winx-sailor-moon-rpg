@@ -134,11 +134,16 @@ test('Mirta, Zoisite, and Kunzite register assets, skills, Lv.5 secret ally buil
 
   assert.deepEqual(
     KUNZITE_SKILLS.map((s) => s.name),
-    ['Esfera do Abismo', 'Lâmina Dimensional', 'Aniquilação das Trevas']
+    [
+      'Lâmina de Luz Sombria',
+      'Esfera do Reino das Trevas',
+      'Prisão de Cristal Negro',
+      'Tempestade de Lâminas Celestiais',
+    ]
   );
-  assert.equal(KUNZITE_SKILLS[1].aoeShape, 'line');
-  assert.equal(KUNZITE_SKILLS[2].aoeShape, 'square');
-  assert.equal(KUNZITE_SKILLS[2].isSupreme, true);
+  assert.equal(KUNZITE_SKILLS[0].aoeShape, 'line');
+  assert.equal(KUNZITE_SKILLS[3].aoeShape, 'cross');
+  assert.equal(KUNZITE_SKILLS[3].isSupreme, true);
 
   // Verify pumpkin_curse (-50% ATK/MAG/DEF) and def_res_down_20 (-20% DEF/RES)
   const baseUnit: Unit = {
@@ -240,7 +245,7 @@ test('Chapter 7 battle supports 4-5 allies, unique 10x6 coords, scripts, wayfind
   );
   assert.equal(
     resolveCurrentOverworldObjective({ ...baseObj, ch7Stage: 3, chapter7Completed: true }).targetMap,
-    'parque_portal_tokyo'
+    'ruas_juuban'
   );
 
   // Markers for interactables

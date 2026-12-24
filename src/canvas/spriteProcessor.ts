@@ -5411,3 +5411,151 @@ export function getProcessedGreenScreenCustomPortraitUrl(
   }
 }
 
+const magentaGridCache = new Map<string, HTMLCanvasElement[]>();
+const magentaGridLoading = new Set<string>();
+const magentaGridFailed = new Set<string>();
+const magentaPortraitCache = new Map<string, string>();
+
+async function processMagentaGridSheet(
+  cacheKey: string,
+  url: string,
+  rows: number,
+  cols: number,
+  mode: 'character' | 'vfx'
+): Promise<void> {
+  try {
+    const img = await loadRawImage(url);
+    const cellW = img.width / cols;
+    const cellH = img.height / rows;
+    const frames: HTMLCanvasElement[] = [];
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const sx = Math.floor(c * cellW);
+        const sy = Math.floor(r * cellH);
+        const sw = Math.floor((c + 1) * cellW) - sx;
+        const sh = Math.floor((r + 1) * cellH) - sy;
+        const cellCanvas = document.createElement('canvas');
+        cellCanvas.width = sw;
+        cellCanvas.height = sh;
+        const cctx = cellCanvas.getContext('2d', { willReadFrequently: true })!;
+        cctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        const stripped =
+          mode === 'vfx'
+            ? stripMagentaBackground(cellCanvas)
+            : stripPureMagentaKeyForCharacter(cellCanvas);
+        frames.push(stripped);
+      }
+    }
+    magentaGridCache.set(cacheKey, frames);
+  } catch {
+    magentaGridFailed.add(cacheKey);
+  } finally {
+    magentaGridLoading.delete(cacheKey);
+    notifyAssetListeners();
+  }
+}
+
+/**
+ * Slices and memoizes a row-major `rows × cols` sprite or VFX sheet on pure magenta (#FF00FF).
+ * Uses surgical outer flood-fill for character sheets and soft additive unmixing for VFX sheets.
+ */
+export function getProcessedMagentaGridFrames(
+  key: string,
+  url: string,
+  rows: number,
+  cols: number,
+  mode: 'character' | 'vfx' = 'character'
+): HTMLCanvasElement[] | null {
+  const cacheKey = `${key}:mg:${rows}x${cols}:${mode}`;
+  const cached = magentaGridCache.get(cacheKey);
+  if (cached) return cached;
+  if (magentaGridFailed.has(cacheKey)) return null;
+  if (!magentaGridLoading.has(cacheKey)) {
+    magentaGridLoading.add(cacheKey);
+    void processMagentaGridSheet(cacheKey, url, rows, cols, mode);
+  }
+  return null;
+}
+
+const rawPortraitLoading = new Set<string>();
+const rawPortraitFailed = new Set<string>();
+
+/**
+ * Crops a dialogue portrait box directly from a raw cell (e.g., bottom-right framed portrait
+ * inside Kunzite's 4×4 magenta sprite sheet) preserving its interior background cleanly.
+ */
+export function getProcessedMagentaPortraitUrl(
+  key: string,
+  url: string,
+  rows: number,
+  cols: number,
+  cellIndex: number,
+  insetPct = 0.08
+): string | null {
+  const cacheKey = `${key}:mgp:${rows}x${cols}:${cellIndex}:${insetPct}`;
+  const cached = magentaPortraitCache.get(cacheKey);
+  if (cached) return cached;
+  if (rawPortraitFailed.has(cacheKey)) return null;
+  if (!rawPortraitLoading.has(cacheKey)) {
+    rawPortraitLoading.add(cacheKey);
+    void (async () => {
+      try {
+        const img = await loadRawImage(url);
+        const cellW = img.width / cols;
+        const cellH = img.height / rows;
+        const r = Math.floor(cellIndex / cols);
+        const c = cellIndex % cols;
+        const rawX = Math.floor(c * cellW);
+        const rawY = Math.floor(r * cellH);
+        const rawW = Math.floor((c + 1) * cellW) - rawX;
+        const rawH = Math.floor((r + 1) * cellH) - rawY;
+        const padX = Math.round(rawW * insetPct);
+        const padY = Math.round(rawH * insetPct);
+        const sw = Math.max(16, rawW - padX * 2);
+        const sh = Math.max(16, rawH - padY * 2);
+        const square = Math.min(sw, sh);
+        const sx = rawX + padX + Math.floor((sw - square) / 2);
+        const sy = rawY + padY + Math.floor((sh - square) / 2);
+
+        // Trim any residual pure magenta outer border from framed portrait cells
+        const scan = document.createElement('canvas');
+        scan.width = square;
+        scan.height = square;
+        const sctx = scan.getContext('2d', { willReadFrequently: true })!;
+        sctx.drawImage(img, sx, sy, square, square, 0, 0, square, square);
+        const data = sctx.getImageData(0, 0, square, square).data;
+        let top = 0;
+        let left = 0;
+        let right = square - 1;
+        let bottom = square - 1;
+        const isMagenta = (x: number, y: number) => {
+          const p = (y * square + x) * 4;
+          return data[p] > 180 && data[p + 2] > 175 && data[p + 1] < 105;
+        };
+        while (top < square / 3 && isMagenta(Math.floor(square / 2), top)) top++;
+        while (bottom > (square * 2) / 3 && isMagenta(Math.floor(square / 2), bottom)) bottom--;
+        while (left < square / 3 && isMagenta(left, Math.floor(square / 2))) left++;
+        while (right > (square * 2) / 3 && isMagenta(right, Math.floor(square / 2))) right--;
+
+        const cropW = Math.max(16, right - left + 1);
+        const cropH = Math.max(16, bottom - top + 1);
+        const out = document.createElement('canvas');
+        out.width = 160;
+        out.height = 160;
+        const octx = out.getContext('2d')!;
+        octx.imageSmoothingEnabled = true;
+        octx.drawImage(scan, left, top, cropW, cropH, 0, 0, 160, 160);
+        magentaPortraitCache.set(cacheKey, out.toDataURL('image/png'));
+      } catch {
+        rawPortraitFailed.add(cacheKey);
+      } finally {
+        rawPortraitLoading.delete(cacheKey);
+        notifyAssetListeners();
+      }
+    })();
+  }
+  return null;
+}
+
+

@@ -131,6 +131,15 @@ test('portrait and chapter helpers resolve correctly', () => {
       chapter6Completed: true,
       chapter7Completed: true,
     }),
-    'Cap. 7 Concluído'
+    'Cap. 8 · Ofensiva de Kunzite'
+  );
+  assert.equal(
+    resolveChapterLabelForSave({
+      chapter5Completed: true,
+      chapter6Completed: true,
+      chapter7Completed: true,
+      chapter8Completed: true,
+    }),
+    'Cap. 8 Concluído'
   );
 });

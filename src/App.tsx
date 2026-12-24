@@ -71,6 +71,7 @@ import {
   loadChapter7Completed,
   loadMirtaUnlocked,
 } from './game/chapter7';
+import { loadChapter8Stage } from './game/chapter8';
 import {
   RED_FOUNTAIN_STAGE_KEY,
   SPECIALISTS_UNLOCKED_KEY,
@@ -2482,11 +2483,11 @@ export default function App() {
         const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
         const isReusable = roomId !== '3a_principal';
         if (
-          isReusable &&
+          (isReusable || ch3ClassroomCompletedRef.current) &&
           (pointInRect(fx, fy, CLASSROOM_REUSABLE_EXIT_DOOR) ||
             pointInRect(fx, fy, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect))
         ) {
-          return '↑ Voltar ao Corredor';
+          return isReusable ? '↑ Voltar ao Corredor' : '↑ Sair da Sala';
         }
         const nearSnack = pickNearestAvailableClassroomSnack(
           fx,
@@ -2534,9 +2535,7 @@ export default function App() {
           }
         }
         if (picked === 'haruna') {
-          return classroomBellRungRef.current
-            ? 'Concluir Cena 3A · Professora Haruna'
-            : 'Falar com Professora Haruna';
+          return 'Falar com Professora Haruna';
         }
         if (picked === 'naru') return 'Falar com Naru';
         if (picked === 'umino') return 'Falar com Umino';
@@ -3115,7 +3114,6 @@ export default function App() {
     walkGoalRef.current = null;
     setExplorationDialogue(null);
     synthAudio.playSfx('victory');
-    setWhiteFlashKey((k) => k + 1);
     updateExploration((prev) => ({
       ...prev,
       transformOverlay: null,
@@ -3127,9 +3125,10 @@ export default function App() {
       floatingWardrobe: null,
       stellaSparkleProgress: 0,
       nearbyPrompt: null,
+      stage: 'free_roam',
     }));
-    updateBattlePhase('chapter1_end');
-  }, [updateBattlePhase, updateExploration]);
+    showExplorationToast('Jogo Salvo', 2000);
+  }, [showExplorationToast, updateExploration]);
 
   const startChapter1Scene2BVictory = useCallback(() => {
     const runId = activeRunIdRef.current + 1;
@@ -6060,7 +6059,13 @@ export default function App() {
       }
 
       if (kind === 'classroom_exit') {
-        const roomDef = CLASSROOM_ROOMS[activeClassroomRoomIdRef.current];
+        const roomId = activeClassroomRoomIdRef.current;
+        if (roomId === '3a_principal' && ch3ClassroomCompletedRef.current) {
+          ch3TransitionCooldownUntilRef.current = performance.now() + 700;
+          startChapter2Scene4ARef.current();
+          return;
+        }
+        const roomDef = CLASSROOM_ROOMS[roomId];
         if (roomDef?.returnScene && roomDef.returnSide) {
           const returnSpawn =
             roomDef.returnSide === 'left'
@@ -6179,6 +6184,19 @@ export default function App() {
             : harunaPoseRef.current === 'explaining'
             ? 'cutin'
             : 'neutral';
+        if (isRecessWrap && !ch3ClassroomCompletedRef.current) {
+          ch3ClassroomCompletedRef.current = true;
+          juubanTeacherCutsceneDoneRef.current = true;
+          updateExploration({ classroomCompleted: true });
+          const leader = unitsRef.current.find((u) => u.templateId === 'bunny_civil');
+          const foot = leader
+            ? unitToFootPx(leader.renderX, leader.renderY)
+            : CLASSROOM_REUSABLE_EXIT_DOOR.spawn;
+          saveUnifiedExplorationState('3a_sala', foot, bunnyPosRef.current.dir, {
+            classroomRoomId: activeClassroomRoomIdRef.current,
+          });
+          showExplorationToast('Jogo Salvo', 2000);
+        }
         setExplorationDialogue({
           speakerId: npcId === 'stella' ? 'stella_civil' : `classroom_${npcId}`,
           speakerName: line.speakerName,
@@ -6186,14 +6204,8 @@ export default function App() {
           portraitMood: npcId === 'haruna' ? harunaMood : line.portraitMood,
           portraitDataUrl,
           text: isRecessWrap
-            ? 'Tocou o sinal do intervalo! Todos podem descansar um pouco — e Bunny, já se acostume com as notas antes da próxima aula!'
+            ? 'Tocou o sinal do intervalo! Todos podem descansar — quando estiverem prontas, podem sair pela porta da sala.'
             : line.text,
-          choices: isRecessWrap
-            ? [
-                { id: 'scene3a_conclude', label: 'Avançar para Capítulo 2 — Zênite', accent: 'primary' },
-                { id: 'scene3a_stay', label: 'Continuar na sala', accent: 'secondary' },
-              ]
-            : undefined,
         });
         return;
       }
@@ -6254,19 +6266,124 @@ export default function App() {
         const allReady =
           zenithInspectedRef.current.has('turret') &&
           zenithInspectedRef.current.has('tecna');
-        setExplorationDialogue({
-          speakerId: 'luna_clean',
-          speakerName: 'Luna',
-          speakerTitle: 'Guia Mística',
-          portraitMood: 'battle',
-          text: allReady
-            ? 'Sinto a presença de outra guardiã e de uma energia calorosa pulsando através desta fenda… Estamos prontas para concluir o Capítulo 2 — Parte 1?'
-            : 'A fenda azul ainda está vibrando com energia de outra dimensão! Podemos encerrar esta etapa agora ou terminar de checar a torreta e conversar com a Tecna antes.',
-          choices: [
-            { id: 'scene4b_conclude', label: 'Concluir Capítulo 2 (Parte 1)', accent: 'primary' },
-            { id: 'scene4b_stay', label: 'Continuar explorando Zênite', accent: 'secondary' },
-          ],
-        });
+        if (!allReady) {
+          setExplorationDialogue({
+            speakerId: 'luna_clean',
+            speakerName: 'Luna',
+            speakerTitle: 'Guia Mística',
+            portraitMood: 'battle',
+            text: 'A fenda azul ainda está vibrando com energia de outra dimensão! Antes de atravessarmos o portal, vamos terminar de checar a torreta e conversar com a Tecna.',
+          });
+          return;
+        }
+        // Gatilho físico do portal em Zênite: atravessa diretamente para o próximo capítulo sem choices artificiais
+        synthAudio.playSfx('chapter_banner');
+        juubanTeacherCutsceneDoneRef.current = true;
+        setExplorationDialogue(null);
+        heldDirsRef.current.clear();
+        walkGoalRef.current = null;
+        tecna4BForceFollowRef.current = true;
+        tecna4BStateRef.current = {
+          ...tecna4BStateRef.current,
+          mode: 'entering_portal',
+        };
+        const runId = activeRunIdRef.current + 1;
+        activeRunIdRef.current = runId;
+        updateExploration((prev) => ({
+          ...prev,
+          stage: 'cutscene',
+          nearbyPrompt: null,
+        }));
+        showExplorationToast('Jogo Salvo', 2000);
+
+        const liveNow = renderStateRef.current.units;
+        const amiStartUnit = liveNow.find(
+          (u) => u.templateId === 'ami_civil' || u.templateId === 'sailor_mercury'
+        );
+        const tecnaStartUnit = liveNow.find((u) => u.templateId === 'tecna_civil');
+        const lunaStartUnit = liveNow.find((u) => u.templateId === 'luna_clean');
+        const portalFoot: Vec2 = {
+          x: ZENITH_4B_COORDS.portalPos.x,
+          y: ZENITH_4B_COORDS.portalPos.y,
+        };
+        const amiStartFoot = amiStartUnit
+          ? unitToFootPx(amiStartUnit.renderX, amiStartUnit.renderY)
+          : { x: portalFoot.x + 84, y: portalFoot.y + 22 };
+        const tecnaStartFoot = tecnaStartUnit
+          ? { x: tecna4BStateRef.current.x, y: tecna4BStateRef.current.y }
+          : { x: amiStartFoot.x + 68, y: amiStartFoot.y + 14 };
+        const lunaStartFoot = lunaStartUnit
+          ? unitToFootPx(lunaStartUnit.renderX, lunaStartUnit.renderY)
+          : { x: portalFoot.x + 120, y: portalFoot.y + 42 };
+
+        void (async () => {
+          const portalUnitPos = footPxToUnit(portalFoot.x, portalFoot.y);
+          synthAudio.playSfx('mercury_skill');
+          emitBurst(portalUnitPos.x, portalUnitPos.y, '#38BDF8', 22);
+
+          const finished = await animateDeltaTime(
+            TECNA_4B_CONFIG.portalEntryDurationMs,
+            (t) => {
+              const amiF = computePortalEntryActorFrame(amiStartFoot, portalFoot, t, 0);
+              const tecnaF = computePortalEntryActorFrame(tecnaStartFoot, portalFoot, t, 0.12);
+              const lunaF = computePortalEntryActorFrame(lunaStartFoot, portalFoot, t, 0.22);
+              const aU = footPxToUnit(amiF.x, amiF.y);
+              const tU = footPxToUnit(tecnaF.x, tecnaF.y);
+              const lU = footPxToUnit(lunaF.x, lunaF.y);
+              const frameRoster = renderStateRef.current.units.map((u) => {
+                if (u.templateId === 'ami_civil' || u.templateId === 'sailor_mercury') {
+                  return {
+                    ...u,
+                    renderX: aU.x,
+                    renderY: aU.y,
+                    direction: amiF.dir,
+                    animState: 'walk' as const,
+                    animTimer: u.animTimer + 0.048,
+                    visualScale: amiF.scale,
+                    visualAlpha: amiF.alpha,
+                  };
+                }
+                if (u.templateId === 'tecna_civil') {
+                  return {
+                    ...u,
+                    renderX: tU.x,
+                    renderY: tU.y,
+                    direction: tecnaF.dir,
+                    animState: 'walk' as const,
+                    animTimer: u.animTimer + 0.056,
+                    visualScale: tecnaF.scale,
+                    visualAlpha: tecnaF.alpha,
+                  };
+                }
+                if (u.templateId === 'luna_clean') {
+                  return {
+                    ...u,
+                    renderX: lU.x,
+                    renderY: lU.y,
+                    direction: lunaF.dir,
+                    animState: 'walk' as const,
+                    animTimer: u.animTimer + 0.052,
+                    visualScale: lunaF.scale,
+                    visualAlpha: lunaF.alpha,
+                  };
+                }
+                return u;
+              });
+              unitsRef.current = frameRoster;
+              renderStateRef.current.units = frameRoster;
+            },
+            () => activeRunIdRef.current !== runId
+          );
+          if (!finished || activeRunIdRef.current !== runId) return;
+
+          synthAudio.playSfx('flash');
+          setWhiteFlashKey((k) => k + 1);
+          emitBurst(portalUnitPos.x, portalUnitPos.y, '#4ADE80', 26);
+          await sleep(240);
+          if (activeRunIdRef.current !== runId) return;
+
+          startChapter3Part1Ref.current();
+        })();
         return;
       }
 
@@ -6739,146 +6856,7 @@ export default function App() {
         return;
       }
 
-      if (choiceId === 'scene3a_conclude') {
-        synthAudio.playSfx('select');
-        ch3ClassroomCompletedRef.current = true;
-        juubanTeacherCutsceneDoneRef.current = true;
-        activeClassroomNpcRef.current = null;
-        harunaPoseRef.current = harunaDefaultPoseRef.current;
-        setExplorationDialogue(null);
-        updateExploration({ classroomCompleted: true });
-        startChapter2Scene4ARef.current();
-        return;
-      }
-
-      if (choiceId === 'scene3a_stay') {
-        synthAudio.playSfx('select');
-        activeClassroomNpcRef.current = null;
-        harunaPoseRef.current = harunaDefaultPoseRef.current;
-        setExplorationDialogue(null);
-        updateExploration((prev) => ({
-          ...prev,
-          activeClassroomNpcId: null,
-          harunaPose: harunaDefaultPoseRef.current,
-        }));
-        return;
-      }
-
-      if (choiceId === 'scene4b_conclude') {
-        synthAudio.playSfx('chapter_banner');
-        juubanTeacherCutsceneDoneRef.current = true;
-        setExplorationDialogue(null);
-        heldDirsRef.current.clear();
-        walkGoalRef.current = null;
-        tecna4BForceFollowRef.current = true;
-        tecna4BStateRef.current = {
-          ...tecna4BStateRef.current,
-          mode: 'entering_portal',
-        };
-        const runId = activeRunIdRef.current + 1;
-        activeRunIdRef.current = runId;
-        updateExploration((prev) => ({
-          ...prev,
-          stage: 'cutscene',
-          nearbyPrompt: null,
-        }));
-
-        const liveNow = renderStateRef.current.units;
-        const amiStartUnit = liveNow.find(
-          (u) => u.templateId === 'ami_civil' || u.templateId === 'sailor_mercury'
-        );
-        const tecnaStartUnit = liveNow.find((u) => u.templateId === 'tecna_civil');
-        const lunaStartUnit = liveNow.find((u) => u.templateId === 'luna_clean');
-        const portalFoot: Vec2 = {
-          x: ZENITH_4B_COORDS.portalPos.x,
-          y: ZENITH_4B_COORDS.portalPos.y,
-        };
-        const amiStartFoot = amiStartUnit
-          ? unitToFootPx(amiStartUnit.renderX, amiStartUnit.renderY)
-          : { x: portalFoot.x + 84, y: portalFoot.y + 22 };
-        const tecnaStartFoot = tecnaStartUnit
-          ? { x: tecna4BStateRef.current.x, y: tecna4BStateRef.current.y }
-          : { x: amiStartFoot.x + 68, y: amiStartFoot.y + 14 };
-        const lunaStartFoot = lunaStartUnit
-          ? unitToFootPx(lunaStartUnit.renderX, lunaStartUnit.renderY)
-          : { x: portalFoot.x + 120, y: portalFoot.y + 42 };
-
-        void (async () => {
-          const portalUnitPos = footPxToUnit(portalFoot.x, portalFoot.y);
-          synthAudio.playSfx('mercury_skill');
-          emitBurst(portalUnitPos.x, portalUnitPos.y, '#38BDF8', 22);
-
-          const finished = await animateDeltaTime(
-            TECNA_4B_CONFIG.portalEntryDurationMs,
-            (t) => {
-              const amiF = computePortalEntryActorFrame(amiStartFoot, portalFoot, t, 0);
-              const tecnaF = computePortalEntryActorFrame(tecnaStartFoot, portalFoot, t, 0.12);
-              const lunaF = computePortalEntryActorFrame(lunaStartFoot, portalFoot, t, 0.22);
-              const aU = footPxToUnit(amiF.x, amiF.y);
-              const tU = footPxToUnit(tecnaF.x, tecnaF.y);
-              const lU = footPxToUnit(lunaF.x, lunaF.y);
-              const frameRoster = renderStateRef.current.units.map((u) => {
-                if (u.templateId === 'ami_civil' || u.templateId === 'sailor_mercury') {
-                  return {
-                    ...u,
-                    renderX: aU.x,
-                    renderY: aU.y,
-                    direction: amiF.dir,
-                    animState: 'walk' as const,
-                    animTimer: u.animTimer + 0.048,
-                    visualScale: amiF.scale,
-                    visualAlpha: amiF.alpha,
-                  };
-                }
-                if (u.templateId === 'tecna_civil') {
-                  return {
-                    ...u,
-                    renderX: tU.x,
-                    renderY: tU.y,
-                    direction: tecnaF.dir,
-                    animState: 'walk' as const,
-                    animTimer: u.animTimer + 0.056,
-                    visualScale: tecnaF.scale,
-                    visualAlpha: tecnaF.alpha,
-                  };
-                }
-                if (u.templateId === 'luna_clean') {
-                  return {
-                    ...u,
-                    renderX: lU.x,
-                    renderY: lU.y,
-                    direction: lunaF.dir,
-                    animState: 'walk' as const,
-                    animTimer: u.animTimer + 0.052,
-                    visualScale: lunaF.scale,
-                    visualAlpha: lunaF.alpha,
-                  };
-                }
-                return u;
-              });
-              unitsRef.current = frameRoster;
-              renderStateRef.current.units = frameRoster;
-            },
-            () => activeRunIdRef.current !== runId
-          );
-          if (!finished || activeRunIdRef.current !== runId) return;
-
-          synthAudio.playSfx('flash');
-          setWhiteFlashKey((k) => k + 1);
-          emitBurst(portalUnitPos.x, portalUnitPos.y, '#4ADE80', 26);
-          await sleep(240);
-          if (activeRunIdRef.current !== runId) return;
-
-          startChapter3Part1Ref.current();
-        })();
-        return;
-      }
-
-      if (choiceId === 'scene4b_stay') {
-        synthAudio.playSfx('select');
-        setExplorationDialogue(null);
-        return;
-      }
+      // Escolhas artificiais de conclusão de etapa removidas — progressão via portais/portas físicos
 
       // choiceId === 'exit_vendor' or 'heal_no'
       synthAudio.playSfx('select');
@@ -7197,7 +7175,7 @@ export default function App() {
       const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
       const isReusable = roomId !== '3a_principal';
       if (
-        isReusable &&
+        (isReusable || ch3ClassroomCompletedRef.current) &&
         (pointInRect(f.x, f.y, CLASSROOM_REUSABLE_EXIT_DOOR) ||
           pointInRect(f.x, f.y, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect))
       ) {
@@ -7659,8 +7637,11 @@ export default function App() {
         const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
         const isReusable = roomId !== '3a_principal';
 
-        // Clique na porta deslizante para voltar ao corredor (salas reutilizáveis)
-        if (isReusable && pointInRect(wx, wy, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect)) {
+        // Clique na porta deslizante para sair da sala (intervalo) ou voltar ao corredor
+        if (
+          (isReusable || ch3ClassroomCompletedRef.current) &&
+          pointInRect(wx, wy, CLASSROOM_REUSABLE_EXIT_DOOR.clickRect)
+        ) {
           walkBunnyToWorldPoint({ x: 668, y: 232 }, 'classroom_exit');
           return;
         }
@@ -8874,10 +8855,18 @@ export default function App() {
           const roomId = exp.classroomRoomId ?? activeClassroomRoomIdRef.current;
           const isReusable = roomId !== '3a_principal';
           if (
-            isReusable &&
+            (isReusable || ch3ClassroomCompletedRef.current) &&
             now >= ch3TransitionCooldownUntilRef.current &&
             pointInRect(resolved.x, resolved.y, CLASSROOM_REUSABLE_EXIT_DOOR)
           ) {
+            if (!isReusable && ch3ClassroomCompletedRef.current) {
+              walkGoalRef.current = null;
+              heldDirsRef.current.clear();
+              ch3TransitionCooldownUntilRef.current = now + 700;
+              startChapter2Scene4ARef.current();
+              rafId = requestAnimationFrame(tick);
+              return;
+            }
             const roomDef = CLASSROOM_ROOMS[roomId];
             if (roomDef?.returnScene && roomDef.returnSide) {
               walkGoalRef.current = null;
@@ -12597,7 +12586,20 @@ export default function App() {
         synthAudio.playSfx('victory');
         setBattleOutcome('victory');
         updateBattlePhase('victory');
-        setScreenState('gameover');
+        const earnedXp = metricsRef.current.xpEarned ?? 0;
+        const earnedCoins = metricsRef.current.coinsEarned ?? 0;
+        showExplorationToast(
+          earnedXp > 0 || earnedCoins > 0
+            ? `Vitória! +${earnedXp} XP · +${earnedCoins} Moedas · Jogo Salvo`
+            : 'Vitória! Jogo Salvo',
+          2400
+        );
+        if (overworldUnlockedRef.current) {
+          setShowOverworld(true);
+        } else {
+          setScreenState('title');
+          synthAudio.setBgmMode('title_prologue');
+        }
         return;
       }
 
@@ -13819,22 +13821,20 @@ export default function App() {
   }, [battlePhase, resolveBattleOutcome, scheduleEnemyPhase, selectedUnit]);
 
   const finishPlayerAction = useCallback(
-    (actedUnitId?: string) => {
+    (_actedUnitId?: string) => {
       if (battlePhaseRef.current !== 'animating') return;
       const outcome = checkBattleOutcome(unitsRef.current);
       if (outcome === 'victory' || outcome === 'defeat') {
         resolveBattleOutcome(outcome, activeRunIdRef.current);
         return;
       }
-      const actedUnit = actedUnitId
-        ? unitsRef.current.find((u) => u.id === actedUnitId && u.hp > 0)
-        : null;
-      const canStillMove = Boolean(actedUnit && !actedUnit.hasMoved);
       const anyReady = unitsRef.current.some(
         (u) => u.faction === 'ally' && u.hp > 0 && (!u.hasActed || !u.hasMoved)
       );
       updateBattlePhase('player');
-      setSelectedUnitId(canStillMove ? actedUnit!.id : null);
+      setSelectedUnitId(null);
+      setActionMode('select');
+      setActiveSkill(null);
       if (!anyReady) {
         scheduleEnemyPhase();
       }
@@ -13986,11 +13986,12 @@ export default function App() {
         if (u.id === targetAlly.id) {
           return {
             ...applied.unit,
+            hasMoved: inBattle && selectedUnit?.id === u.id ? true : u.hasMoved,
             hasActed: inBattle && selectedUnit?.id === u.id ? true : u.hasActed,
           };
         }
         if (inBattle && selectedUnit && u.id === selectedUnit.id) {
-          return { ...u, hasActed: true };
+          return { ...u, hasMoved: true, hasActed: true };
         }
         return u;
       });
@@ -14010,10 +14011,7 @@ export default function App() {
         setShowInventoryModal(false);
         setActionMode('select');
         setActiveSkill(null);
-        const actedUnit = updated.find((u) => u.id === selectedUnit.id);
-        if (actedUnit && actedUnit.hasMoved) {
-          setSelectedUnitId(null);
-        }
+        setSelectedUnitId(null);
         const anyReady = updated.some(
           (u) => u.faction === 'ally' && u.hp > 0 && (!u.hasActed || !u.hasMoved)
         );
@@ -14305,6 +14303,70 @@ export default function App() {
     });
   }, [screenState]);
 
+  const handleOverworldProgressSync = useCallback(
+    (snap: {
+      mapId: OverworldMapId;
+      specialistsUnlocked: boolean;
+      chapter5Completed: boolean;
+      chapter6Completed: boolean;
+      chapter7Completed: boolean;
+      mirtaUnlocked: boolean;
+      tuxedoUnlocked: boolean;
+      faragondaKeyCollected: boolean;
+      lightKeysCount: number;
+      defeatedBossIds: string[];
+    }) => {
+      setSpecialistsUnlocked((prev) =>
+        prev === snap.specialistsUnlocked ? prev : snap.specialistsUnlocked
+      );
+      setChapter5Completed((prev) => prev || snap.chapter5Completed);
+      setChapter6Completed((prev) => prev || snap.chapter6Completed);
+      setChapter7Completed((prev) => prev || snap.chapter7Completed);
+      setMirtaUnlocked((prev) => prev || snap.mirtaUnlocked);
+      setTuxedoUnlocked((prev) => prev || snap.tuxedoUnlocked);
+      setFaragondaKeyCollected((prev) => prev || snap.faragondaKeyCollected);
+      setDefeatedBossIds((prev) =>
+        prev.length === snap.defeatedBossIds.length &&
+        prev.every((id, idx) => id === snap.defeatedBossIds[idx])
+          ? prev
+          : snap.defeatedBossIds
+      );
+      setOverworldMapId((prev) => (prev === snap.mapId ? prev : snap.mapId));
+      try {
+        const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+        const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
+        if (parsed) {
+          const updated: SavedGameState = {
+            ...parsed,
+            hikawaCompleted: true,
+            overworldUnlocked: true,
+            overworldMapId: snap.mapId,
+            specialistsUnlocked: snap.specialistsUnlocked,
+            chapter5Completed: parsed.chapter5Completed || snap.chapter5Completed,
+            chapter6Completed: parsed.chapter6Completed || snap.chapter6Completed,
+            chapter7Completed: parsed.chapter7Completed || snap.chapter7Completed,
+            mirtaUnlocked: parsed.mirtaUnlocked || snap.mirtaUnlocked,
+            tuxedoUnlocked: parsed.tuxedoUnlocked || snap.tuxedoUnlocked,
+            faragondaKeyCollected:
+              parsed.faragondaKeyCollected || snap.faragondaKeyCollected,
+            lightKeysCount: snap.lightKeysCount,
+            defeatedBossIds: snap.defeatedBossIds,
+            coins: coinsRef.current,
+            inventory: battleInventoryRef.current,
+          };
+          const serialized = JSON.stringify(updated);
+          if (serialized !== raw) {
+            localStorage.setItem(SAVE_STORAGE_KEY, serialized);
+            setSavedGame(updated);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    },
+    []
+  );
+
   const hoveredTerrain = useMemo(() => {
     if (!hoveredTile) return null;
     const activeMap = isRooftopBattle
@@ -14358,6 +14420,7 @@ export default function App() {
               } catch {
                 // ignore
               }
+              showExplorationToast('Jogo Salvo', 2000);
             }}
             onExitToTitle={() => {
               synthAudio.unlock();
@@ -14412,6 +14475,7 @@ export default function App() {
               } catch {
                 // ignore
               }
+              showExplorationToast('Jogo Salvo', 2000);
             }}
             onOpenJournal={(tplIds) => {
               synthAudio.unlock();
@@ -14521,45 +14585,7 @@ export default function App() {
               }
             }}
             onMapChange={setOverworldMapId}
-            onProgressSync={(snap) => {
-              setSpecialistsUnlocked(snap.specialistsUnlocked);
-              setChapter5Completed((prev) => prev || snap.chapter5Completed);
-              setChapter6Completed((prev) => prev || snap.chapter6Completed);
-              setChapter7Completed((prev) => prev || snap.chapter7Completed);
-              setMirtaUnlocked((prev) => prev || snap.mirtaUnlocked);
-              setTuxedoUnlocked((prev) => prev || snap.tuxedoUnlocked);
-              setFaragondaKeyCollected((prev) => prev || snap.faragondaKeyCollected);
-              setDefeatedBossIds(snap.defeatedBossIds);
-              setOverworldMapId(snap.mapId);
-              try {
-                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
-                const parsed = raw ? (JSON.parse(raw) as SavedGameState) : null;
-                if (parsed) {
-                  const updated: SavedGameState = {
-                    ...parsed,
-                    hikawaCompleted: true,
-                    overworldUnlocked: true,
-                    overworldMapId: snap.mapId,
-                    specialistsUnlocked: snap.specialistsUnlocked,
-                    chapter5Completed: parsed.chapter5Completed || snap.chapter5Completed,
-                    chapter6Completed: parsed.chapter6Completed || snap.chapter6Completed,
-                    chapter7Completed: parsed.chapter7Completed || snap.chapter7Completed,
-                    mirtaUnlocked: parsed.mirtaUnlocked || snap.mirtaUnlocked,
-                    tuxedoUnlocked: parsed.tuxedoUnlocked || snap.tuxedoUnlocked,
-                    faragondaKeyCollected:
-                      parsed.faragondaKeyCollected || snap.faragondaKeyCollected,
-                    lightKeysCount: snap.lightKeysCount,
-                    defeatedBossIds: snap.defeatedBossIds,
-                    coins: coinsRef.current,
-                    inventory: battleInventoryRef.current,
-                  };
-                  localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
-                  setSavedGame(updated);
-                }
-              } catch {
-                // ignore
-              }
-            }}
+            onProgressSync={handleOverworldProgressSync}
             onAddCoins={(amount) => {
               setCoins((prev) => prev + amount);
             }}
@@ -14618,6 +14644,7 @@ export default function App() {
               } catch {
                 // ignore
               }
+              showExplorationToast('Jogo Salvo', 2000);
             }}
             onExitToTitle={() => {
               synthAudio.unlock();
@@ -14678,6 +14705,7 @@ export default function App() {
               } catch {
                 // ignore
               }
+              showExplorationToast('Jogo Salvo', 2000);
             }}
             onOpenScene2={() => {
               synthAudio.unlock();
@@ -15099,37 +15127,7 @@ export default function App() {
                 </div>
               )}
 
-            {/* Encerramento do Prólogo */}
-            {battlePhase === 'prologue_end' && screenState === 'playing' && (
-              <PrologueEndModal
-                onReplayPrologue={startPrologue}
-                onEnterTacticalArena={() => startBattleDirect()}
-                onReturnTitle={() => {
-                  setScreenState('title');
-                  synthAudio.setBgmMode('title_prologue');
-                }}
-              />
-            )}
-
-            {/* Encerramento do Capítulo 1 (Parte 1 ou Cena 2B) */}
-            {battlePhase === 'chapter1_end' && screenState === 'playing' && (
-              <Chapter1Part1EndModal
-                hasToast={explorationState.bunnyHasToast}
-                is2BVictory={scene2BVictory}
-                is3AConclusion={explorationState.scene === '3a_sala'}
-                coinsEarned={metrics.coinsEarned ?? 0}
-                onReplayTokyoBattle={startChapter1Scene2BAmbush}
-                onReplayScene3A={() => startChapter1Scene3A()}
-                onStartChapter2={startChapter2Scene4A}
-                onReplayChapter1={startChapter1Scene1A}
-                onReplayPrologue={startPrologue}
-                onEnterTacticalArena={() => startBattleDirect()}
-                onReturnTitle={() => {
-                  setScreenState('title');
-                  synthAudio.setBgmMode('title_prologue');
-                }}
-              />
-            )}
+            {/* Modais artificiais de encerramento de Prólogo e Cap. 1 removidos (fluxo contínuo + Auto-Save) */}
 
             {/* Faixa de Corte Cinematográfico (Cut-In) antes de Golpes Supremos */}
             <CutInBanner cutIn={cutInData} />
@@ -15239,8 +15237,7 @@ export default function App() {
           );
         })()}
 
-        {screenState === 'gameover' &&
-          !(battleOutcome === 'victory' && isPrologueBattle) && (
+        {screenState === 'gameover' && battleOutcome === 'defeat' && (
           <OutcomeModal
             outcome={battleOutcome}
             metrics={metrics}
@@ -15410,6 +15407,7 @@ export default function App() {
               chapter6Completed || Boolean(savedGame?.chapter6Completed),
             chapter7Completed:
               chapter7Completed || Boolean(savedGame?.chapter7Completed),
+            ch8Stage: loadChapter8Stage(),
             mirtaUnlocked:
               mirtaUnlocked || Boolean(savedGame?.mirtaUnlocked),
             tuxedoUnlocked:
@@ -15524,6 +15522,17 @@ export default function App() {
 
         <SceneLoadingBanner visible={isSceneLoading} />
       </div>
+      {explorationState.toastNotification &&
+        (showCh4Scene1 ||
+          showCh4Scene2 ||
+          showCrownBasement ||
+          showHikawaTemple ||
+          showOverworld ||
+          screenState === 'title') && (
+          <div className="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[120] px-4 py-1.5 rounded-full bg-[#0B0F26]/92 border border-amber-300/75 text-amber-100 text-xs sm:text-sm font-black shadow-xl backdrop-blur-xs">
+            {explorationState.toastNotification}
+          </div>
+        )}
     </main>
   );
 }

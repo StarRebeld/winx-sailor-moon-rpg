@@ -300,13 +300,17 @@ export const CrownBasementSceneView: React.FC<CrownBasementSceneViewProps> = ({
     }
     setAutoPlay(false);
     setExitingGroup(false);
-    setDone(true);
     synthAudio.playSfx('victory');
     if (!completionSavedRef.current) {
       completionSavedRef.current = true;
       onComplete();
     }
-  }, [onComplete]);
+    if (onContinueToHikawa) {
+      onContinueToHikawa();
+    } else {
+      onExitToTitle();
+    }
+  }, [onComplete, onContinueToHikawa, onExitToTitle]);
 
   const handleAdvance = useCallback(() => {
     if (done || exitingGroup) return;
@@ -908,67 +912,7 @@ export const CrownBasementSceneView: React.FC<CrownBasementSceneViewProps> = ({
         </div>
       )}
 
-      {/* Transition summary modal connecting straight to Templo Hikawa (Cena 2) */}
-      {done && (
-        <div className="absolute inset-0 z-30 bg-[#050816]/82 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
-          <div className="w-full max-w-[min(560px,95cqw)] max-h-[92cqh] overflow-y-auto rounded-2xl bg-[#0B0F26]/96 border-2 border-[#E5C97B] p-4 sm:p-5 text-center shadow-2xl space-y-3">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase text-[#FACC15]">
-              <Sparkles className="w-3.5 h-3.5" />
-              Cena Concluída · Próximo Destino
-            </div>
-            <h2 className="text-lg sm:text-2xl font-black text-white leading-tight">
-              {CROWN_BASEMENT_SUBTITLE}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-              As 8 meninas reunidas — <strong>Bunny, Ami, Makoto, Minako, Bloom, Stella, Flora e Tecna</strong> — junto de{' '}
-              <strong>Luna e Artemis</strong> partiram correndo da Base Secreta do Crown Arcade após o alerta duplo no radar!
-              O próximo destino é o <strong>{CROWN_BASEMENT_NEXT_SCENE_TITLE}</strong>, onde uma fada de Magix (<strong>Musa</strong>) e <strong>Sailor Mars</strong> estão em perigo.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => onContinueToHikawa?.()}
-                className="flex items-center gap-1.5 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-              >
-                <Compass className="w-4 h-4" />
-                Ir ao Templo Hikawa ▸
-              </button>
-              <button
-                type="button"
-                onClick={() => setTransformQueue(['sailor_venus', 'bloom_winx', 'flora_winx'])}
-                className="flex items-center gap-1.5 bg-purple-600/85 hover:bg-purple-500 border border-purple-300/70 text-white font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-amber-200" />
-                Transformações (6q)
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenJournal(CROWN_BASEMENT_JOURNAL_TEMPLATE_IDS)}
-                className="flex items-center gap-1.5 bg-[#17204A] hover:bg-[#22306C] border border-[#E5C97B]/60 text-amber-100 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4" />
-                Abrir Diário
-              </button>
-              <button
-                type="button"
-                onClick={handleReplay}
-                className="flex items-center gap-1.5 bg-[#12183A] hover:bg-[#1B2552] border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Rever Cena
-              </button>
-              <button
-                type="button"
-                onClick={onExitToTitle}
-                className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl cursor-pointer"
-              >
-                <Home className="w-4 h-4" />
-                Voltar ao Título
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Card modal pós-cena removido: salva silenciosamente ('Jogo Salvo') e segue direto */}
 
       {transformQueue && (
         <Ch4TransformSequenceOverlay

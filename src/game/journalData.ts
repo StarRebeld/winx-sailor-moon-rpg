@@ -104,6 +104,8 @@ export interface JournalCampaignProgressInput {
   chapter5Completed?: boolean;
   chapter6Completed?: boolean;
   chapter7Completed?: boolean;
+  ch8Stage?: number;
+  chapter8Completed?: boolean;
   tuxedoUnlocked?: boolean;
   mirtaUnlocked?: boolean;
   faragondaKeyCollected?: boolean;
@@ -1038,9 +1040,9 @@ export const JOURNAL_BESTIARY: JournalBestiaryEntry[] = [
     tier: 'boss',
     factionLabel: 'Reino das Trevas',
     element: 'Trevas · Lâmina Dimensional',
-    habitat: 'Aguardando nos Capítulos 8 e 9',
+    habitat: 'Ruas de Juuban (Capítulo 8)',
     threatLevel: 5,
-    rewards: { xp: 320, coins: 400 },
+    rewards: { xp: 340, coins: 400 },
     stats: {
       hp: 290,
       mp: 125,
@@ -1053,26 +1055,38 @@ export const JOURNAL_BESTIARY: JournalBestiaryEntry[] = [
     },
     weakness: 'Sinergia máxima e purificação em equipe',
     strategy:
-      'General Supremo dos Quatro Reis Celestiais. Cuidado com a Lâmina Dimensional em linha reta e a Aniquilação das Trevas em área 3×3.',
-    lore: 'O mais temido dos Quatro Reis Celestiais do Reino das Trevas. Observa a queda de Zoisite das sombras enquanto prepara sua ofensiva para os Capítulos 8 e 9.',
+      'General Supremo dos Quatro Reis Celestiais. Evite alinhar heroínas diante da Lâmina de Luz Sombria (linha de 3) e disperse o grupo em cruz contra a Tempestade de Lâminas Celestiais.',
+    lore: 'O mais temido dos Quatro Reis Celestiais do Reino das Trevas. Com sua capa branca e lâminas prateadas, lidera a ofensiva pelos Sete Cristais Arco-Íris nas Ruas de Juuban.',
     skills: [
       {
-        name: 'Esfera do Abismo',
-        mpCost: 16,
-        range: '1–4',
-        summary: 'Orbe sombria concentrada de longo alcance.',
+        name: 'Corte Prateado',
+        mpCost: 0,
+        range: '1',
+        summary: 'Ataque básico físico com a espada prateada.',
       },
       {
-        name: 'Lâmina Dimensional',
-        mpCost: 22,
-        range: '1–4 (Linha)',
-        summary: 'Corte dimensional que atravessa toda uma fileira.',
+        name: 'Lâmina de Luz Sombria',
+        mpCost: 15,
+        range: '1–3 (Linha 3)',
+        summary: 'Dano mágico em linha reta de 3 quadrados.',
       },
       {
-        name: 'Aniquilação das Trevas',
-        mpCost: 34,
-        range: '1–4 (3×3)',
-        summary: 'Explosão sombria absoluta em área 3×3.',
+        name: 'Esfera do Reino das Trevas',
+        mpCost: 20,
+        range: '2–4',
+        summary: 'Dano mágico alto + debuff ATQ (−20%) por 2 turnos.',
+      },
+      {
+        name: 'Prisão de Cristal Negro',
+        mpCost: 25,
+        range: '2–3',
+        summary: 'Dano mágico + −2 MOV por 1 turno.',
+      },
+      {
+        name: 'Tempestade de Lâminas Celestiais',
+        mpCost: 35,
+        range: '2–3 (Cruz +)',
+        summary: 'Assinatura mágica em área com hit-stop e camera shake.',
         isSupreme: true,
       },
     ],
@@ -1553,19 +1567,29 @@ export function computeJournalMissions(input: JournalCampaignProgressInput): {
         progressText: '3/3',
       };
     } else {
-      primary = {
-        id: 'ch8_tokyo_hook',
-        title: 'Capítulo 8 — Rastro dos Cristais em Tóquio',
-        hint: 'Com Zoisite derrotado e a Semente das Trevas estilhaçada, os Cristais Arco-Íris ressoam apontando para Tóquio. Prepare-se para enfrentar Darcy, Stormy e Kunzite!',
-        chapterLabel: 'Capítulo 8 · Tóquio',
-        done: false,
-      };
+      const ch8Stage = input.ch8Stage ?? 0;
+      primary =
+        ch8Stage >= 2 && !input.chapter8Completed
+          ? {
+              id: 'ch8_kunzite_juuban',
+              title: 'Capítulo 8 — Enfrente Kunzite nas Ruas de Juuban',
+              hint: 'Kunzite ergueu suas lâminas prateadas em Juuban com 2 Gárgulas e 2 Espectros Sombrios. Prepare a equipe ao lado de Tuxedo Mask, Sailor Moon e Bloom!',
+              chapterLabel: 'Capítulo 8 · Ruas de Juuban',
+              done: false,
+            }
+          : {
+              id: 'ch8_tokyo_hook',
+              title: 'Capítulo 8 — Os Sete Cristais Arco-Íris e a Ofensiva de Kunzite',
+              hint: 'Kunzite iniciou uma ofensiva em Tóquio pelos Sete Cristais Arco-Íris! Viaje pelo Overworld: Portal Dimensional na Praça Central de Magix → Parque Dimensional de Tóquio → Ruas de Juuban.',
+              chapterLabel: 'Capítulo 8 · Tóquio',
+              done: Boolean(input.chapter8Completed),
+            };
     }
   } else if (s === '4_2_base_secreta') {
     primary = {
       id: 'ch4_scene2_secret_base',
       title: input.ch4Scene2Completed
-        ? 'Avançar para Capítulo 4 — Cena 3 · Templo Hikawa'
+        ? 'Sailor Vênus desperta — Novo alerta no Templo Hikawa'
         : 'Testemunhar o despertar de Sailor Vênus',
       hint: input.ch4Scene2Completed
         ? 'Minako guardou a máscara de Sailor V e se uniu ao grupo como Sailor Vênus! Novo alerta detectado no Templo Hikawa.'

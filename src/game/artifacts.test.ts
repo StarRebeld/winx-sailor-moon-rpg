@@ -144,8 +144,8 @@ test('combat helpers apply evasion, accuracy, crit, and turn MP regen', () => {
   });
   const evasiveTarget = makeDummyUnit({ id: 'e1', faction: 'enemy', equippedArtifactId: 'botas_aladas_magix' });
 
-  assert.equal(getHitChancePct(blindAttacker, 'melee', undefined, evasiveTarget), 60);
-  assert.equal(getHitChancePct(gauntletAttacker, 'melee', undefined, evasiveTarget), 70);
+  assert.equal(getHitChancePct(blindAttacker, 'melee', undefined, evasiveTarget), 30);
+  assert.equal(getHitChancePct(gauntletAttacker, 'melee', undefined, evasiveTarget), 40);
 
   const normalCrit = computeCritChancePct(makeDummyUnit(), evasiveTarget, 'melee');
   const ringCrit = computeCritChancePct(

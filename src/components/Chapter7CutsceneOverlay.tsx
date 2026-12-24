@@ -859,9 +859,7 @@ export const Chapter7CutsceneOverlay: React.FC<Chapter7CutsceneOverlayProps> = (
                 {isLast
                   ? act === 'act2'
                     ? 'Escolher Equipe (4–5) ▸'
-                    : act === 'act1'
-                    ? 'Ir para Câmara do Coração ▸'
-                    : 'Concluir Capítulo 7 ▸'
+                    : 'Fechar'
                   : 'Próximo ▸'}
               </button>
             </div>

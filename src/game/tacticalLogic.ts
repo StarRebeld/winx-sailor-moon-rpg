@@ -103,10 +103,17 @@ export function getEffectiveStats(unit: Unit) {
     } else if (eff.id === 'fire_shield') {
       def += 3;
       res += 6;
-    } else if (eff.id === 'root' || eff.id === 'love_chain') {
+    } else if (
+      eff.id === 'root' ||
+      eff.id === 'rooted' ||
+      eff.id === 'snared' ||
+      eff.id === 'love_chain' ||
+      eff.id === 'crystal_prison'
+    ) {
       mov = 0;
     } else if (eff.id === 'seal_mag') {
       mag = Math.max(4, Math.round(mag * 0.75));
+      spd = Math.max(1, spd - 2);
     } else if (eff.id === 'fragile_resonance') {
       def = Math.max(0, Math.round(def * 0.8));
       res = Math.max(0, Math.round(res * 0.8));
@@ -114,7 +121,7 @@ export function getEffectiveStats(unit: Unit) {
       atk = Math.round(atk * 1.2);
       mag = Math.round(mag * 1.2);
       mov += 1;
-    } else if (eff.id === 'magic_silence') {
+    } else if (eff.id === 'magic_silence' || eff.id === 'silenced') {
       spd = Math.max(1, spd - 3);
     } else if (eff.id === 'cursed_constellation') {
       res = Math.max(0, Math.round(res * 0.8));
@@ -128,6 +135,10 @@ export function getEffectiveStats(unit: Unit) {
       atk = Math.max(1, Math.round(atk * 0.5));
       mag = Math.max(1, Math.round(mag * 0.5));
       def = Math.max(0, Math.round(def * 0.5));
+    } else if (eff.id === 'atk_down_20') {
+      atk = Math.max(1, Math.round(atk * 0.8));
+    } else if (eff.id === 'mov_down_2') {
+      mov = Math.max(1, mov - 2);
     }
   }
 
@@ -145,8 +156,21 @@ export function computeReachableTiles(
   map: MapConfig
 ): GridPoint[] {
   if (unit.hp <= 0 || unit.hasMoved) return [];
+  if (
+    unit.stunned ||
+    unit.statusEffects?.some(
+      (st) =>
+        st.id === 'paralyzed' ||
+        st.id === 'freeze' ||
+        st.id === 'stunned' ||
+        st.id === 'frozen'
+    )
+  ) {
+    return [];
+  }
 
   const maxMov = getEffectiveStats(unit).mov;
+  if (maxMov <= 0) return [];
   const visited = new Map<string, number>();
   const queue: Array<{ x: number; y: number; cost: number }> = [
     { x: unit.x, y: unit.y, cost: 0 },
@@ -722,9 +746,29 @@ export function chooseEnemyAction(
     return { enemyId: enemy.id, moveTo: { x: enemy.x, y: enemy.y }, action: 'wait' };
   }
 
+  if (
+    enemy.stunned ||
+    enemy.statusEffects?.some(
+      (st) =>
+        st.id === 'paralyzed' ||
+        st.id === 'freeze' ||
+        st.id === 'stunned' ||
+        st.id === 'frozen'
+    )
+  ) {
+    return { enemyId: enemy.id, moveTo: { x: enemy.x, y: enemy.y }, action: 'wait' };
+  }
+
   const reachable = computeReachableTiles(enemy, units, map);
   const candidatePositions: GridPoint[] = [{ x: enemy.x, y: enemy.y }, ...reachable];
-  const silenced = Boolean(enemy.statusEffects?.some((st) => st.id === 'magic_silence'));
+  const silenced = Boolean(
+    enemy.statusEffects?.some(
+      (st) =>
+        st.id === 'magic_silence' ||
+        st.id === 'silenced' ||
+        st.id === 'seal_mag'
+    )
+  );
 
   const evaluateTargetDamage = (target: Unit, rawDamage: number): number => {
     const effective = hasFirewallHex(target) ? Math.round(rawDamage * 0.7) : rawDamage;

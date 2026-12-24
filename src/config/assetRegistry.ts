@@ -559,6 +559,14 @@ export const CHAPTER7_ASSETS = {
     './assets/aistudio/c1a4c0b05aac1ad9a5b442b5fad358e1f71197986d7cad9229b86b0671117d77_13694161.png',
 } as const;
 
+export const KUNZITE_ASSETS = {
+  /** Folha oficial 4×4 em fundo magenta (#FF00FF) do Kunzite ('assets/sprites/kunzite_sheet.png', 1152×864) */
+  spriteSheetUrl:
+    './assets/aistudio/image_596d9dfb-874d-4bc7-8fa9-bfadbad78c9d_b63c22c0.jpg',
+  /** Folha oficial 4×4 em fundo magenta (#FF00FF) de VFX do Kunzite ('assets/vfx/kunzite_vfx.png', 1000×750) */
+  vfxSheetUrl: './assets/aistudio/image_6340c1a3.png',
+} as const;
+
 /**
  * Flags de disponibilidade para as folhas 3×2 de VFX do Capítulo 4 — Cena 1.
  * Todas as 4 folhas estão presentes em public/assets/aistudio/.
@@ -1632,8 +1640,8 @@ export const CHARACTER_ASSETS: Record<string, CharacterAssetSlot> = {
   kunzite: {
     portraitUrl: null,
     cutInUrl: null,
-    portraitGridUrl: null,
-    spriteSheetUrl: null,
+    portraitGridUrl: KUNZITE_ASSETS.spriteSheetUrl,
+    spriteSheetUrl: KUNZITE_ASSETS.spriteSheetUrl,
     spriteConfig: STANDARD_SPRITE_CONFIG,
     palette: {
       primary: '#E2E8F0',

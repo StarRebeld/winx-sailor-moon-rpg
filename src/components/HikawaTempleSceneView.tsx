@@ -881,13 +881,17 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
 
   const finishScene = useCallback(() => {
     setAutoPlay(false);
-    setStage('done');
     synthAudio.playSfx('victory');
     if (!completionSavedRef.current) {
       completionSavedRef.current = true;
       onComplete();
     }
-  }, [onComplete]);
+    if (onOpenOverworldHook) {
+      onOpenOverworldHook();
+    } else {
+      setStage('explore');
+    }
+  }, [onComplete, onOpenOverworldHook]);
 
   const startBattleStage = useCallback(() => {
     const fresh = createHikawaBattleUnits();
@@ -896,7 +900,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     setTurnNumber(1);
     setPhase('player');
     setSelectedUnitId('hikawa_sailor_mars');
-    setActionMode('move');
+    setActionMode('select');
     setActiveSkill(null);
     setUndoMove(null);
     setInspectedUnitId(null);
@@ -915,7 +919,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     setTurnNumber(1);
     setPhase('player');
     setSelectedUnitId(fresh[0]?.id ?? 'hikawa_sailor_mars');
-    setActionMode('move');
+    setActionMode('select');
     setActiveSkill(null);
     setUndoMove(null);
     setInspectedUnitId(null);
@@ -1252,7 +1256,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     setPhase('player');
     const firstAlly = working.find((u) => u.faction === 'ally' && u.hp > 0);
     if (firstAlly) setSelectedUnitId(firstAlly.id);
-    setActionMode('move');
+    setActionMode('select');
     enemyTurnRunningRef.current = false;
   }, [enemySpeed, spawnBurst, spawnFloat]);
 
@@ -1342,7 +1346,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         setInspectedUnitId(null);
         setSelectedUnitId(clickedUnit.id);
         setActiveSkill(null);
-        setActionMode(!clickedUnit.hasMoved ? 'move' : 'melee');
+        setActionMode('select');
         return;
       }
 
@@ -1391,7 +1395,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           )
         );
         synthAudio.playSfx('move');
-        setActionMode('melee');
+        setActionMode('select');
       }
     },
     [actionMode, activeSkill, executeSkillOrAttack, phase, selectedUnit, stage, units]
@@ -2187,7 +2191,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           onToggleAutoPlay={() => setAutoPlay((v) => !v)}
           onAdvance={handleAdvanceDialogue}
           onSkip={stage === 'intro' ? () => setStage('transform') : finishScene}
-          skipLabel={stage === 'intro' ? 'Avançar >>' : 'Concluir Cena'}
+          skipLabel={stage === 'intro' ? 'Avançar >>' : 'Fechar'}
           sceneLabel="Capítulo 4 · Templo Hikawa"
         />
       )}
@@ -2222,7 +2226,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             setPendingAction(null);
             setUnits((prev) => applyUndoMove(prev, undoMove));
             setUndoMove(null);
-            setActionMode('move');
+            setActionMode('select');
           }}
           inspectedUnit={inspectedUnit}
           onCloseInspect={() => {
@@ -2261,7 +2265,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             const u = units.find((it) => it.id === id && it.hp > 0);
             if (u?.faction === 'ally') {
               setSelectedUnitId(u.id);
-              setActionMode(!u.hasMoved ? 'move' : 'melee');
+              setActionMode('select');
             }
           }}
           showDangerZone={showDangerZone}
@@ -2324,80 +2328,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         />
       )}
 
-      {/* Scene 2 finale / Overworld hook */}
-      {stage === 'done' && (
-        <div className="absolute inset-0 z-30 bg-[#050816]/82 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
-          <div className="w-full max-w-[min(580px,95cqw)] max-h-[92cqh] overflow-y-auto rounded-2xl bg-[#0B0F26]/96 border-2 border-[#E5C97B] p-4 sm:p-5 text-center shadow-2xl space-y-3">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest uppercase text-[#FACC15]">
-              <Sparkles className="w-3.5 h-3.5" />
-              Capítulo 4 — Cena 2 Concluída!
-            </div>
-            <h2 className="text-lg sm:text-2xl font-black text-white leading-tight">
-              {HIKAWA_SCENE_SUBTITLE}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-              <strong>Sailor Mars</strong> e <strong>Musa (Magic Winx)</strong> despertaram seus poderes e purificaram as Sementes das Trevas de <strong>Jadeite</strong> e do <strong>Minotauro de Magix</strong>!
-              Agora as <strong>10 heroínas</strong> estão unidas (equipe inicial <strong>Nível 5</strong>) e a exploração livre pelo <strong>Mapa-Múndi (Overworld)</strong> com viagem rápida está oficialmente liberada.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => onOpenOverworldHook?.()}
-                className="flex items-center gap-1.5 bg-gradient-to-r from-[#E5C97B] to-[#FACC15] hover:brightness-110 text-[#0B0F26] font-black text-xs sm:text-sm px-4 py-2 rounded-xl cursor-pointer"
-              >
-                <Compass className="w-4 h-4" />
-                Overworld Liberado ▸
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStage('explore');
-                }}
-                className="flex items-center gap-1.5 bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/60 text-white font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-              >
-                <Compass className="w-4 h-4 text-emerald-100" />
-                Explorar (5 Heroínas)
-              </button>
-              <button
-                type="button"
-                onClick={() => setTransformPreviewQueue(hikawaBattleTransformQueue)}
-                className="flex items-center gap-1.5 bg-rose-600/85 hover:bg-rose-500 border border-rose-300/60 text-white font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-amber-200" />
-                Transformações (6q)
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenJournal(HIKAWA_JOURNAL_TEMPLATE_IDS)}
-                className="flex items-center gap-1.5 bg-[#17204A] hover:bg-[#22306C] border border-[#E5C97B]/60 text-amber-100 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4" />
-                Diário
-              </button>
-              <button
-                type="button"
-                onClick={onOpenGallery}
-                className="flex items-center gap-1.5 bg-purple-900/85 hover:bg-purple-800 border border-purple-400/50 text-purple-100 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl cursor-pointer"
-              >
-                <Images className="w-4 h-4" />
-                Galeria
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIntroIdx(0);
-                  setPostIdx(0);
-                  setStage('intro');
-                }}
-                className="flex items-center gap-1.5 bg-[#12183A] hover:bg-[#1B2552] border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Rever Cena
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Card modal final de Hikawa removido: salva silenciosamente ('Jogo Salvo') e libera controle livre */}
 
       {/* Free-roam 4-direction HUD overlay (Minako, Bloom, Flora, Rei Hino, Musa) */}
       {stage === 'explore' && (

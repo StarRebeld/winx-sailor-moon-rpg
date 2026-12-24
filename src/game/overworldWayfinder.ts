@@ -17,6 +17,8 @@ export interface OverworldObjectiveState {
   chapter6Completed: boolean;
   ch7Stage?: number;
   chapter7Completed?: boolean;
+  ch8Stage?: number;
+  chapter8Completed?: boolean;
 }
 
 export interface OverworldObjectiveInfo {
@@ -135,12 +137,23 @@ export function resolveCurrentOverworldObjective(
     };
   }
 
+  const ch8Stage = state.ch8Stage ?? 0;
+  if (ch8Stage >= 2 && !state.chapter8Completed) {
+    return {
+      text: 'Cap. 8 — Enfrente Kunzite nas Ruas de Juuban',
+      targetMap: 'ruas_juuban',
+      collectedKeys: 3,
+      totalKeys: 3,
+      isComplete: false,
+    };
+  }
+
   return {
-    text: 'Cap. 8 — Siga os Cristais Arco-Íris de volta a Tóquio',
-    targetMap: 'parque_portal_tokyo',
+    text: 'Cap. 8 — Viaje pelo Portal de Magix até as Ruas de Juuban (Tóquio)',
+    targetMap: 'ruas_juuban',
     collectedKeys: 3,
     totalKeys: 3,
-    isComplete: true,
+    isComplete: Boolean(state.chapter8Completed),
   };
 }
 
