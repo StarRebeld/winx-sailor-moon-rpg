@@ -26,6 +26,7 @@ import {
   findNearbyInteractable,
   findTriggeredWarp,
   isPointWalkable,
+  resolveDynamicWarpDestination,
 } from './overworldData';
 
 function toPublicPath(assetUrl: string): string {
@@ -490,3 +491,65 @@ test('Magix Plaza and Alfea Courtyard exits, sole dimensional portal, and stone 
   assert.deepEqual(crossDimWarps, ['parque_portal_tokyo->praca_magix']);
 });
 
+test('Dark Forest, Red Fountain, and Cloud Tower exits, dynamic returns, and collisions match artworks', () => {
+  // 1) Dark Forest: west cobblestone exit, east wooden bridge, lower wooden walkway, clearing, chest trail
+  const forest = OVERWORLD_MAPS.floresta_negra;
+  assert.equal(forest.warps.length, 2, 'Dark Forest should only have west return path and east bridge exit');
+  const forestWest = forest.warps.find((w) => w.id === 'floresta_to_magix')!;
+  const forestEast = forest.warps.find((w) => w.id === 'floresta_to_torre')!;
+  assert.equal(forestWest.indicator, 'left');
+  assert.equal(forestEast.indicator, 'right');
+  assert.equal(isPointWalkable(forest, 640, 360), true, 'Dark Forest clearing must be walkable');
+  assert.equal(isPointWalkable(forest, 740, 524), true, 'Lower horizontal wooden walkway must be walkable');
+  assert.equal(isPointWalkable(forest, 910, 548), true, 'Lower diagonal wooden walkway ramp must be walkable');
+  assert.equal(isPointWalkable(forest, 1010, 290), true, 'Right wooden bridge must be walkable');
+  assert.equal(isPointWalkable(forest, 1010, 210), false, 'River north of wooden bridge must block');
+  assert.equal(isPointWalkable(forest, 1010, 380), false, 'River south of wooden bridge must block');
+  assert.equal(isPointWalkable(forest, 392, 162), true, 'NW chest trail must be walkable');
+
+  // Dynamic west return: defaults to Magix, returns to Alfea if entered from Alfea
+  assert.equal(resolveDynamicWarpDestination('floresta_negra', forestWest).targetMap, 'praca_magix');
+  assert.equal(
+    resolveDynamicWarpDestination('floresta_negra', forestWest, { floresta_negra: 'patio_alfea' }).targetMap,
+    'patio_alfea'
+  );
+
+  // 2) Red Fountain: south metallic gate between red banners, NW fortress door, ship, dummies, free circular arena
+  const fonte = OVERWORLD_MAPS.fonte_rubra;
+  assert.equal(fonte.warps.length, 2, 'Red Fountain should have only south metallic gate and NW fortress door');
+  const fonteSouth = fonte.warps.find((w) => w.id === 'fonte_to_magix')!;
+  const fonteFortress = fonte.warps.find((w) => w.id === 'fonte_to_interior')!;
+  assert.equal(fonteSouth.indicator, 'down');
+  assert.ok(fonteSouth.y > 600, 'Red Fountain return gate must be at south edge');
+  assert.equal(fonteFortress.indicator, 'up');
+  assert.ok(fonteFortress.x < 360 && fonteFortress.y < 320, 'Fortress door must sit northwest');
+  assert.equal(isPointWalkable(fonte, 640, 405), true, 'Circular arena center must be completely open');
+  assert.equal(isPointWalkable(fonte, 640, 570), true, 'South courtyard arrival must be walkable');
+  assert.equal(isPointWalkable(fonte, 1040, 260), false, 'Parked ship on right must block');
+  assert.equal(isPointWalkable(fonte, 200, 615), false, 'Training dummies bottom-left must block');
+  assert.equal(isPointWalkable(fonte, 275, 275), true, 'NW fortress stairs threshold must be walkable');
+  assert.equal(resolveDynamicWarpDestination('fonte_rubra', fonteSouth).targetMap, 'praca_magix');
+  assert.equal(
+    resolveDynamicWarpDestination('fonte_rubra', fonteSouth, { fonte_rubra: 'patio_alfea' }).targetMap,
+    'patio_alfea'
+  );
+
+  // 3) Cloud Tower: west stone bridge, top gargoyle double gate locked until 3 keys, cliffs/gargoyles/braziers blocked
+  const tower = OVERWORLD_MAPS.torre_nebulosa;
+  const towerWest = tower.warps.find((w) => w.id === 'torre_to_floresta')!;
+  const towerGate = tower.warps.find((w) => w.id === 'torre_to_corredor')!;
+  assert.equal(towerWest.indicator, 'left');
+  assert.equal(towerWest.targetMap, 'floresta_negra');
+  assert.equal(towerGate.indicator, 'up');
+  assert.equal(towerGate.requiresCloudTowerUnsealed, true);
+  assert.equal(isPointWalkable(tower, 180, 392), true, 'West stone bridge must be walkable');
+  assert.equal(isPointWalkable(tower, 750, 405), true, 'Central courtyard must be walkable');
+  assert.equal(isPointWalkable(tower, 750, 240, undefined, undefined, { cloudTowerUnsealed: false }), false, 'Sealed gate must block before 3 keys');
+  assert.equal(isPointWalkable(tower, 750, 240, undefined, undefined, { cloudTowerUnsealed: true }), true, 'Unsealed gate must allow entry after 3 keys');
+  assert.equal(isPointWalkable(tower, 640, 235), false, 'Left gargoyle statue must block');
+  assert.equal(isPointWalkable(tower, 855, 235), false, 'Right gargoyle statue must block');
+  assert.equal(isPointWalkable(tower, 595, 282), false, 'Purple brazier left of gate must block');
+  assert.equal(isPointWalkable(tower, 902, 282), false, 'Purple brazier right of gate must block');
+  assert.equal(isPointWalkable(tower, 180, 290), false, 'North cliff beside bridge must block');
+  assert.equal(isPointWalkable(tower, 180, 490), false, 'South cliff beside bridge must block');
+});

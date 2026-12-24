@@ -111,3 +111,65 @@ test('keeps prologue cutscenes and free-roam exploration on flat projection', ()
     'flat'
   );
 });
+
+test('both rooftop 10x6 arenas use perspective strictly inside the concrete floor slab', () => {
+  for (const mapId of ['escola_telhado_battle', 'telhado_noturno_ch4'] as const) {
+    const proj = getTacticalGridProjection(mapId);
+    assert.equal(proj.mode, 'perspective');
+    assert.equal(proj.cols, 10);
+    assert.equal(proj.rows, 6);
+    // Strictly below stairwell door steps (~212) and north parapet (~180)
+    assert.ok(proj.topY >= 220, `${mapId} topY ${proj.topY} must clear north wall and door steps`);
+    // Strictly above bottom metal railing/parapet (~565)
+    assert.ok(proj.bottomY <= 556, `${mapId} bottomY ${proj.bottomY} must clear bottom railing`);
+
+    // Confirm slanted side edges match rooftop walls and widen toward the front
+    const topLeft = getTileQuad(0, 0, proj)[0];
+    const topRight = getTileQuad(proj.cols - 1, 0, proj)[1];
+    const botLeft = getTileQuad(0, proj.rows - 1, proj)[3];
+    const botRight = getTileQuad(proj.cols - 1, proj.rows - 1, proj)[2];
+    assert.ok(botLeft.x < topLeft.x && botLeft.x >= 70, `${mapId} bottom-left corner inside left curb`);
+    assert.ok(botRight.x > topRight.x && botRight.x <= 1210, `${mapId} bottom-right corner inside right curb`);
+
+    // All 60 cell centers round-trip cleanly
+    for (let gy = 0; gy < proj.rows; gy++) {
+      for (let gx = 0; gx < proj.cols; gx++) {
+        const w = gridCenterToWorld({ x: gx, y: gy }, proj);
+        const picked = pickStrictFeetTile(w.x, w.y, proj);
+        assert.deepEqual(picked, { x: gx, y: gy });
+      }
+    }
+  }
+});
+
+test('all calibrated overworld and Hikawa 10x6 arenas use valid 2.5D trapezoid bounds', () => {
+  const arenas = [
+    'templo_hikawa',
+    'ruas_juuban',
+    'parque_portal_tokyo',
+    'praca_magix',
+    'patio_alfea',
+    'fonte_rubra',
+    'floresta_negra',
+    'torre_nebulosa',
+    'coracao_torre_nebulosa',
+    'laboratorio_torre_nebulosa',
+  ] as const;
+
+  for (const mapId of arenas) {
+    const proj = getTacticalGridProjection(mapId);
+    assert.equal(proj.mode, 'perspective', `${mapId} should use perspective`);
+    assert.equal(proj.cols, 10, `${mapId} should have 10 cols`);
+    assert.equal(proj.rows, 6, `${mapId} should have 6 rows`);
+    assert.ok(proj.topY >= 200 && proj.bottomY <= 600, `${mapId} vertical bounds inside walkable floor`);
+    assert.ok(proj.bottomWidth > proj.topWidth, `${mapId} should widen smoothly toward front`);
+
+    for (let gy = 0; gy < proj.rows; gy++) {
+      for (let gx = 0; gx < proj.cols; gx++) {
+        const w = gridCenterToWorld({ x: gx, y: gy }, proj);
+        assert.deepEqual(pickStrictFeetTile(w.x, w.y, proj), { x: gx, y: gy });
+      }
+    }
+  }
+});
+

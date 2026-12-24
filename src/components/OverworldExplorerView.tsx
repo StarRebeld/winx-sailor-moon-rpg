@@ -185,6 +185,18 @@ import {
 } from '../game/achievements';
 import { HIKAWA_GRID_COLS, HIKAWA_GRID_ROWS } from '../game/hikawaTemple';
 import {
+  getGridDepthScale,
+  getTacticalGridProjection,
+  gridToWorld,
+  pickStrictFeetTile,
+} from '../game/gridProjection';
+import {
+  drawSchoolStandardGridFrame,
+  drawSchoolStandardHoverCursor,
+  drawSchoolStandardTileOverlay,
+  drawSchoolStandardUnitFeet,
+} from '../canvas/tacticalGridStyle';
+import {
   ALL_OVERWORLD_LEADERS,
   OVERWORLD_CHEST_STORAGE_KEY,
   OVERWORLD_HEROES,
@@ -201,6 +213,7 @@ import {
   findNearbyInteractable,
   findTriggeredWarp,
   getAvailableOverworldLeaders,
+  resolveDynamicWarpDestination,
   type OverworldInteractable,
   type OverworldLeaderId,
   type OverworldMapId,
@@ -245,6 +258,20 @@ import type {
   Skill,
   Unit,
 } from '../game/types';
+import {
+  applyUndoMove,
+  canUndoSelectedUnitMove,
+  cloneRetryUnits,
+  createUndoMoveSnapshot,
+  findNextReadyAlly,
+  type UnifiedUndoMove,
+} from '../game/tacticalControls';
+import {
+  createCombatJuiceState,
+  shouldAutoEndPlayerTurn,
+  stepCombatJuice,
+  triggerHitJuice,
+} from '../game/combatJuice';
 import { resolveOverworldBgmMode } from '../audio/audioProfiles';
 import { synthAudio } from '../audio/synthAudio';
 import { AchievementToast } from './AchievementToast';
@@ -254,6 +281,7 @@ import { Chapter7CutsceneOverlay } from './Chapter7CutsceneOverlay';
 import { CombatForecastModal } from './CombatForecastModal';
 import { EconomyIcon } from './EconomyIcon';
 import { FullscreenToggleButton } from './FullscreenToggleButton';
+import { PauseModal } from './GameStatusModals';
 import { InventoryModal } from './InventoryModal';
 import { PocketMinimap, type MinimapEntityPos } from './PocketMinimap';
 import { PortraitAvatar } from './PortraitAvatar';
@@ -340,20 +368,20 @@ function manhattan(ax: number, ay: number, bx: number, by: number): number {
   return Math.abs(ax - bx) + Math.abs(ay - by);
 }
 
-function gridToScreen(gx: number, gy: number): { x: number; y: number } {
-  return {
-    x: GRID_OFFSET_X + (gx + 0.5) * TILE_W,
-    y: GRID_OFFSET_Y + (gy + 0.72) * TILE_H,
-  };
+function getOverworldBattleProj(targetMapId: string) {
+  return getTacticalGridProjection(targetMapId);
 }
 
-function screenToGrid(px: number, py: number): { x: number; y: number } | null {
-  const gx = Math.floor((px - GRID_OFFSET_X) / TILE_W);
-  const gy = Math.floor((py - GRID_OFFSET_Y) / TILE_H);
-  if (gx < 0 || gx >= HIKAWA_GRID_COLS || gy < 0 || gy >= HIKAWA_GRID_ROWS) {
-    return null;
-  }
-  return { x: gx, y: gy };
+let activeBattleMapIdForProj: string = 'praca_magix';
+
+function gridToScreen(gx: number, gy: number, targetMapId?: string): { x: number; y: number } {
+  const proj = getOverworldBattleProj(targetMapId ?? activeBattleMapIdForProj);
+  return gridToWorld(gx + 0.5, gy + 0.74, proj);
+}
+
+function screenToGrid(px: number, py: number, targetMapId?: string): { x: number; y: number } | null {
+  const proj = getOverworldBattleProj(targetMapId ?? activeBattleMapIdForProj);
+  return pickStrictFeetTile(px, py, proj);
 }
 
 function getAoeTiles(
@@ -413,6 +441,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const floatsRef = useRef<FloatingText[]>([]);
   const burstsRef = useRef<SpellBurst[]>([]);
   const shakeRef = useRef<number>(0);
+  const combatJuiceRef = useRef(createCombatJuiceState());
   const warpCooldownRef = useRef<number>(0);
   const battleGraceRef = useRef<number>(0);
   const enemyTurnRunningRef = useRef(false);
@@ -578,9 +607,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const [actionMode, setActionMode] = useState<ActionMode>('move');
   const [activeSkill, setActiveSkill] = useState<Skill | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
-  const [undoMove, setUndoMove] = useState<{ unitId: string; x: number; y: number } | null>(null);
+  const [undoMove, setUndoMove] = useState<UnifiedUndoMove | null>(null);
+  const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
+  const [showBattlePauseModal, setShowBattlePauseModal] = useState(false);
   const [enemySpeed, setEnemySpeed] = useState<1 | 2>(1);
   const [showDangerZone, setShowDangerZone] = useState(false);
+  const battleStartUnitsRef = useRef<Unit[]>([]);
 
   // Level-5 standardized progression for ALL 10 heroines + 4 Specialists + Pre-battle Squad Select
   const [owProgress, setOwProgress] = useState<OverworldProgressMap>(() => loadOverworldProgress());
@@ -646,6 +678,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   faragondaKeyRef.current = faragondaKeyCollected;
   const wayfinderWarpIdRef = useRef(wayfinderWarpId);
   wayfinderWarpIdRef.current = wayfinderWarpId;
+  const returnSourceByMapRef = useRef<Partial<Record<OverworldMapId, OverworldMapId>>>({});
   const ch5StageRef = useRef(ch5Stage);
   ch5StageRef.current = ch5Stage;
   const chapter6CompletedRef = useRef(chapter6Completed);
@@ -716,6 +749,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   // Refs for 60fps render loop
   const mapIdRef = useRef(mapId);
   mapIdRef.current = mapId;
+  activeBattleMapIdForProj = mapId;
   const leaderIdRef = useRef(leaderId);
   leaderIdRef.current = leaderId;
   const openedChestsRef = useRef(openedChests);
@@ -1238,7 +1272,14 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setFadeAlpha(1);
       synthAudio.playSfx('move');
 
+      const fromMap = mapIdRef.current;
       window.setTimeout(() => {
+        if (
+          (targetMap === 'floresta_negra' || targetMap === 'fonte_rubra') &&
+          (fromMap === 'praca_magix' || fromMap === 'patio_alfea')
+        ) {
+          returnSourceByMapRef.current[targetMap] = fromMap;
+        }
         playerRef.current = { x: spawnX, y: spawnY, dir: spawnDir, moving: false };
         // Respawn common patrols on map switch while keeping defeated bosses permanently cleared
         setDefeatedMonsterIds([...defeatedBossIdsRef.current]);
@@ -1577,6 +1618,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         buildOverworldHeroUnit(hid, idx % 2 === 0 ? 1 : 2, Math.min(5, idx + (chosenSquad.length <= 4 ? 1 : 0)), prog)
       );
       const freshUnits = createOverworldEncounterUnits(monster.encounterTier, allies);
+      battleStartUnitsRef.current = cloneRetryUnits(freshUnits);
       setUnits(freshUnits);
       setTurnNumber(1);
       setPhase('player');
@@ -1584,6 +1626,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setActionMode('move');
       setActiveSkill(null);
       setUndoMove(null);
+      setInspectedUnitId(null);
+      setShowBattlePauseModal(false);
       setActiveEncounter(monster);
       showToast(`Batalha Iniciada! ${monster.label}`);
     },
@@ -1618,6 +1662,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         buildOverworldHeroUnit(hid, idx % 2 === 0 ? 1 : 2, Math.min(5, idx + 1), prog)
       );
       const freshUnits = createRedFountainArenaUnits(mission, allies);
+      battleStartUnitsRef.current = cloneRetryUnits(freshUnits);
       setUnits(freshUnits);
       setTurnNumber(1);
       setPhase('player');
@@ -1625,6 +1670,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setActionMode('move');
       setActiveSkill(null);
       setUndoMove(null);
+      setInspectedUnitId(null);
+      setShowBattlePauseModal(false);
       setActiveEncounter({
         id: mission.id,
         kind: 'dark_specter',
@@ -1688,6 +1735,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         buildOverworldHeroUnit(hid, 1, Math.min(5, idx + 1), prog)
       );
       const freshUnits = createChapter5BattleUnits(allies);
+      battleStartUnitsRef.current = cloneRetryUnits(freshUnits);
       setUnits(freshUnits);
       setTurnNumber(1);
       setPhase('player');
@@ -1695,6 +1743,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setActionMode('move');
       setActiveSkill(null);
       setUndoMove(null);
+      setInspectedUnitId(null);
+      setShowBattlePauseModal(false);
       setActiveEncounter({
         id: 'ch5_battle_nephrite',
         kind: 'dark_specter',
@@ -1759,6 +1809,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         buildOverworldHeroUnit(hid, 1, Math.min(5, idx + 1), prog)
       );
       const freshUnits = createChapter6BattleUnits(allies);
+      battleStartUnitsRef.current = cloneRetryUnits(freshUnits);
       setUnits(freshUnits);
       setTurnNumber(1);
       setPhase('player');
@@ -1766,6 +1817,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setActionMode('move');
       setActiveSkill(null);
       setUndoMove(null);
+      setInspectedUnitId(null);
+      setShowBattlePauseModal(false);
       setActiveEncounter({
         id: 'ch6_battle_rainbow',
         kind: 'jadeite',
@@ -1831,6 +1884,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         buildOverworldHeroUnit(hid, 1, Math.min(5, idx), prog)
       );
       const freshUnits = createChapter7BattleUnits(allies);
+      battleStartUnitsRef.current = cloneRetryUnits(freshUnits);
       setUnits(freshUnits);
       setTurnNumber(1);
       setPhase('player');
@@ -1838,6 +1892,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       setActionMode('move');
       setActiveSkill(null);
       setUndoMove(null);
+      setInspectedUnitId(null);
+      setShowBattlePauseModal(false);
       setActiveEncounter({
         id: 'ch7_battle_zoisite',
         kind: 'dark_specter',
@@ -2098,6 +2154,11 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
   const selectedUnit = useMemo(
     () => units.find((u) => u.id === selectedUnitId && u.hp > 0) ?? null,
     [units, selectedUnitId]
+  );
+
+  const inspectedUnit = useMemo(
+    () => units.find((u) => u.id === inspectedUnitId && u.hp > 0) ?? null,
+    [units, inspectedUnitId]
   );
 
   const turnOrderEntries = useMemo(
@@ -2740,11 +2801,16 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             }
           }
           const hasBigImpact = isCrit || Boolean(skill?.isSupreme);
-          if (hasBigImpact) {
-            shakeRef.current = Math.max(shakeRef.current, skill?.isSupreme ? 1.15 : 0.85);
-          } else {
-            shakeRef.current = Math.max(shakeRef.current, 0.32);
-          }
+          const reducedMotion = Boolean(loadSavedSettings().reducedMotion);
+          const juiceKind =
+            tgt.hp === 0
+              ? 'ko'
+              : skill?.isSupreme
+              ? 'supreme'
+              : isCrit
+              ? 'crit'
+              : 'light';
+          triggerHitJuice(combatJuiceRef.current, juiceKind, reducedMotion);
           pushFloat(
             tp.x,
             tp.y - 56,
@@ -2863,7 +2929,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                 showToast('A barreira da Torre Nebulosa exige as 3 Chaves de Luz!');
                 return;
               }
-              warpToMap(w.targetMap, w.spawnX, w.spawnY, w.spawnDir);
+              const dest = resolveDynamicWarpDestination(curMap.id, w, returnSourceByMapRef.current);
+              warpToMap(dest.targetMap, dest.spawnX, dest.spawnY, dest.spawnDir);
               return;
             }
           }
@@ -2908,6 +2975,17 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       const cell = screenToGrid(px, py);
       if (!cell) return;
 
+      if (actionMode === 'inspect') {
+        const clickedUnit = units.find((u) => u.hp > 0 && u.x === cell.x && u.y === cell.y);
+        if (clickedUnit) {
+          synthAudio.playSfx('select');
+          setInspectedUnitId(clickedUnit.id);
+        } else {
+          setInspectedUnitId(null);
+        }
+        return;
+      }
+
       const clickedAlly = units.find(
         (u) => u.faction === 'ally' && u.hp > 0 && u.x === cell.x && u.y === cell.y
       );
@@ -2931,6 +3009,7 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       if (clickedAlly && (actionMode === 'move' || !selectedUnit || clickedAlly.id !== selectedUnit.id)) {
         if (actionMode !== 'skill') {
           setPendingAction(null);
+          setInspectedUnitId(null);
           setSelectedUnitId(clickedAlly.id);
           setActionMode(!clickedAlly.hasMoved ? 'move' : 'melee');
           setActiveSkill(null);
@@ -2980,13 +3059,13 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         return;
       }
       if (
-        actionMode === 'move' &&
+        (actionMode === 'move' || actionMode === 'select') &&
         !selectedUnit.hasMoved &&
         dist > 0 &&
         dist <= selectedUnit.mov &&
         !units.some((u) => u.hp > 0 && u.x === cell.x && u.y === cell.y)
       ) {
-        setUndoMove({ unitId: selectedUnit.id, x: selectedUnit.x, y: selectedUnit.y });
+        setUndoMove(createUndoMoveSnapshot(selectedUnit));
         setUnits((prev) =>
           prev.map((u) =>
             u.id === selectedUnit.id
@@ -2994,8 +3073,6 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
                   ...u,
                   x: cell.x,
                   y: cell.y,
-                  renderX: cell.x,
-                  renderY: cell.y,
                   hasMoved: true,
                   animState: 'walk',
                   animTimer: 0.45,
@@ -3018,8 +3095,59 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
     const rect = canvas.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * OVERWORLD_LOGICAL_W;
     const py = ((e.clientY - rect.top) / rect.height) * OVERWORLD_LOGICAL_H;
-    setHoverTile(screenToGrid(px, py));
+    setHoverTile(screenToGrid(px, py, mapIdRef.current));
   }, []);
+
+  const handleCanvasLeave = useCallback(() => {
+    setHoverTile(null);
+  }, []);
+
+  const handleCanvasContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (!encounterRef.current) return;
+      e.preventDefault();
+      if (pendingAction) {
+        setPendingAction(null);
+      } else if (inspectedUnitId) {
+        setInspectedUnitId(null);
+      } else if (actionMode !== 'select') {
+        setActiveSkill(null);
+        setActionMode('select');
+      }
+    },
+    [actionMode, inspectedUnitId, pendingAction]
+  );
+
+  useEffect(() => {
+    if (!activeEncounter) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showBattlePauseModal) {
+          setShowBattlePauseModal(false);
+        } else if (pendingAction) {
+          setPendingAction(null);
+        } else if (inspectedUnitId) {
+          setInspectedUnitId(null);
+        } else if (actionMode !== 'select') {
+          setActiveSkill(null);
+          setActionMode('select');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [actionMode, activeEncounter, inspectedUnitId, pendingAction, showBattlePauseModal]);
+
+  // Auto-advance to enemy turn once every living ally has acted (if enabled in Settings)
+  useEffect(() => {
+    if (!activeEncounter || showBattlePauseModal || pendingAction || enemyTurnRunningRef.current) return;
+    if (!shouldAutoEndPlayerTurn(units, phase, loadSavedSettings().autoEndTurn !== false)) return;
+    const timer = window.setTimeout(() => {
+      if (enemyTurnRunningRef.current) return;
+      void runEnemyTurn();
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [activeEncounter, pendingAction, phase, runEnemyTurn, showBattlePauseModal, units]);
 
   const overworldLoopCallbacksRef = useRef({
     openSquadSelectForEncounter,
@@ -3057,14 +3185,16 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
       const map = OVERWORLD_MAPS[curMapId];
       const bgImg = bgCacheRef.current.get(curMapId);
 
-      shakeRef.current = Math.max(0, shakeRef.current - dt * 2.8);
-      const shakeMag = shakeRef.current * 8;
-      const shakeX = shakeMag > 0.1 ? (Math.random() * 2 - 1) * shakeMag : 0;
-      const shakeY = shakeMag > 0.1 ? (Math.random() * 2 - 1) * shakeMag : 0;
+      const reducedMotion = Boolean(loadSavedSettings().reducedMotion);
+      if (shakeRef.current > 0) {
+        combatJuiceRef.current.trauma = Math.max(combatJuiceRef.current.trauma, shakeRef.current);
+        shakeRef.current = 0;
+      }
+      const { shakeX, shakeY } = stepCombatJuice(combatJuiceRef.current, dt, reducedMotion, 11);
 
       ctx.clearRect(0, 0, OVERWORLD_LOGICAL_W, OVERWORLD_LOGICAL_H);
       ctx.save();
-      if (shakeMag > 0.1) ctx.translate(shakeX, shakeY);
+      if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
       if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(bgImg, 0, 0, OVERWORLD_LOGICAL_W, OVERWORLD_LOGICAL_H);
@@ -3322,7 +3452,12 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           }
           ctx.shadowBlur = 0;
           ctx.font = isWayfinder ? '900 11px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif';
-          const tagLabel = isWayfinder ? `★ ${w.label}` : w.label;
+          const dynamicLabel = resolveDynamicWarpDestination(
+            map.id,
+            w,
+            returnSourceByMapRef.current
+          ).label;
+          const tagLabel = isWayfinder ? `★ ${dynamicLabel}` : dynamicLabel;
           const tw = ctx.measureText(tagLabel).width + 14;
           const ly = cy - (isWayfinder ? 42 : 34);
           ctx.fillStyle = isWayfinder ? 'rgba(42, 28, 6, 0.94)' : 'rgba(11, 15, 38, 0.85)';
@@ -3477,7 +3612,13 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
 
           const warp = findTriggeredWarp(map, p.x, p.y);
           if (warp && (!warp.requiresCloudTowerUnsealed || cloudTowerUnsealedRef.current)) {
-            overworldLoopCallbacksRef.current.warpToMap(warp.targetMap, warp.spawnX, warp.spawnY, warp.spawnDir);
+            const dest = resolveDynamicWarpDestination(map.id, warp, returnSourceByMapRef.current);
+            overworldLoopCallbacksRef.current.warpToMap(
+              dest.targetMap,
+              dest.spawnX,
+              dest.spawnY,
+              dest.spawnDir
+            );
           }
 
           const near = findNearbyInteractable(map, p.x, p.y);
@@ -3885,65 +4026,104 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           for (const at of getAoeTiles(sel.x, sel.y, hov.x, hov.y, sk)) aoeSet.add(`${at.x},${at.y}`);
         }
 
+        const battleProj = getOverworldBattleProj(curMapId);
+        const pulseAlpha = 0.08 * Math.sin(now * 0.005);
+        drawSchoolStandardGridFrame(ctx, battleProj);
+
+        const dangerTiles: Array<{ x: number; y: number }> = [];
+        const moveTiles: Array<{ x: number; y: number }> = [];
+        const meleeTiles: Array<{ x: number; y: number }> = [];
+        const skillTiles: Array<{ x: number; y: number }> = [];
+        const healTiles: Array<{ x: number; y: number }> = [];
+        const aoeList: Array<{ x: number; y: number }> = [];
+
         for (let gy = 0; gy < HIKAWA_GRID_ROWS; gy++) {
           for (let gx = 0; gx < HIKAWA_GRID_COLS; gx++) {
-            const tx = GRID_OFFSET_X + gx * TILE_W;
-            const ty = GRID_OFFSET_Y + gy * TILE_H;
-            ctx.fillStyle = (gx + gy) % 2 === 0 ? 'rgba(226, 232, 240, 0.08)' : 'rgba(15, 23, 42, 0.16)';
-            ctx.fillRect(tx, ty, TILE_W, TILE_H);
-            ctx.strokeStyle = 'rgba(229, 201, 123, 0.34)';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(tx + 0.5, ty + 0.5, TILE_W - 1, TILE_H - 1);
-
             if (
               showDanger &&
               liveUnits.some((u) => u.faction === 'enemy' && u.hp > 0 && manhattan(u.x, u.y, gx, gy) <= u.mov + 1)
             ) {
-              ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-              ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
+              dangerTiles.push({ x: gx, y: gy });
             }
-
             if (sel && phaseRef.current === 'player') {
               const dist = manhattan(sel.x, sel.y, gx, gy);
               const occupied = liveUnits.some((u) => u.hp > 0 && u.x === gx && u.y === gy);
-              if (mode === 'move' && !sel.hasMoved && dist > 0 && dist <= sel.mov && !occupied) {
-                ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
-                ctx.strokeStyle = '#38BDF8';
-                ctx.strokeRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+              if ((mode === 'move' || mode === 'select') && !sel.hasMoved && dist > 0 && dist <= sel.mov && !occupied) {
+                moveTiles.push({ x: gx, y: gy });
               } else if (mode === 'melee' && !sel.hasActed && dist > 0 && dist <= 2) {
-                ctx.fillStyle = 'rgba(251, 113, 133, 0.26)';
-                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+                meleeTiles.push({ x: gx, y: gy });
               } else if (mode === 'skill' && sk && dist >= sk.minRange && dist <= sk.maxRange) {
-                ctx.fillStyle = sk.type === 'heal' ? 'rgba(74, 222, 128, 0.26)' : 'rgba(249, 115, 22, 0.26)';
-                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+                if (sk.type === 'heal') healTiles.push({ x: gx, y: gy });
+                else skillTiles.push({ x: gx, y: gy });
               }
             }
-
             if (aoeSet.has(`${gx},${gy}`)) {
-              ctx.fillStyle = 'rgba(250, 204, 21, 0.36)';
-              ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
+              aoeList.push({ x: gx, y: gy });
             }
-            if (hov && hov.x === gx && hov.y === gy) {
-              ctx.strokeStyle = '#FACC15';
-              ctx.lineWidth = 2.5;
-              ctx.strokeRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-            }
+          }
+        }
+
+        drawSchoolStandardTileOverlay(ctx, battleProj, {
+          tiles: dangerTiles,
+          fill: `rgba(244, 63, 94, ${0.18 + pulseAlpha * 0.4})`,
+          stroke: 'rgba(251, 113, 133, 0.55)',
+        });
+        drawSchoolStandardTileOverlay(ctx, battleProj, {
+          tiles: moveTiles,
+          fill: `rgba(56, 189, 248, ${0.32 + pulseAlpha})`,
+          stroke: 'rgba(125, 211, 252, 0.92)',
+        });
+        drawSchoolStandardTileOverlay(ctx, battleProj, {
+          tiles: meleeTiles,
+          fill: `rgba(239, 68, 68, ${0.38 + pulseAlpha})`,
+          stroke: 'rgba(252, 165, 165, 0.95)',
+        });
+        drawSchoolStandardTileOverlay(ctx, battleProj, {
+          tiles: skillTiles,
+          fill: `rgba(168, 85, 247, ${0.38 + pulseAlpha})`,
+          stroke: 'rgba(253, 224, 71, 0.96)',
+        });
+        drawSchoolStandardTileOverlay(ctx, battleProj, {
+          tiles: healTiles,
+          fill: `rgba(16, 185, 129, ${0.36 + pulseAlpha})`,
+          stroke: 'rgba(110, 231, 183, 0.95)',
+        });
+        drawSchoolStandardTileOverlay(ctx, battleProj, {
+          tiles: aoeList,
+          fill: `rgba(245, 158, 11, ${0.48 + pulseAlpha})`,
+          stroke: 'rgba(254, 240, 138, 0.98)',
+        });
+        drawSchoolStandardHoverCursor(ctx, battleProj, hov);
+
+        // Smooth visual gliding toward logical (x, y)
+        const lerpF = Math.min(1, dt * 11);
+        for (const u of liveUnits) {
+          const dx = u.x - u.renderX;
+          const dy = u.y - u.renderY;
+          if (Math.hypot(dx, dy) < 0.015) {
+            u.renderX = u.x;
+            u.renderY = u.y;
+          } else {
+            u.renderX += dx * lerpF;
+            u.renderY += dy * lerpF;
           }
         }
 
         trackDefeatedUnits(defeatStartedAtRef.current, liveUnits, now);
         const visibleUnits = liveUnits
           .filter((u) => isUnitVisibleDuringBattle(u, defeatStartedAtRef.current, now))
-          .sort((a, b) => a.y - b.y);
+          .sort((a, b) => a.renderY - b.renderY);
         for (const u of visibleUnits) {
-          const pos = gridToScreen(u.x, u.y);
-          if (u.hp > 0 && u.id === selectedIdRef.current) {
-            ctx.strokeStyle = '#FACC15';
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.ellipse(pos.x, pos.y - 1, 30, 10, 0, 0, Math.PI * 2);
-            ctx.stroke();
+          const pos = gridToScreen(u.renderX, u.renderY, curMapId);
+          const depthScale = getGridDepthScale(u.renderY, battleProj);
+          if (u.hp > 0) {
+            drawSchoolStandardUnitFeet(ctx, pos.x, pos.y, {
+              faction: u.faction,
+              isSelected: u.id === selectedIdRef.current,
+              hasActed: u.hasActed,
+              timeSec: t,
+              depthScale,
+            });
           }
           let frame: HTMLCanvasElement | null | undefined = null;
           let flip = false;
@@ -4171,6 +4351,8 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
         height={OVERWORLD_LOGICAL_H}
         onClick={handleCanvasClick}
         onMouseMove={handleCanvasMove}
+        onMouseLeave={handleCanvasLeave}
+        onContextMenu={handleCanvasContextMenu}
         className={`w-full h-full block object-cover touch-manipulation ${activeEncounter ? 'cursor-pointer' : ''}`}
       />
 
@@ -5721,20 +5903,22 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           coins={localCoins}
           hoveredTerrain="floor"
           bgmEnabled={bgmEnabled}
-          canUndoMove={Boolean(undoMove)}
+          canUndoMove={canUndoSelectedUnitMove(undoMove, selectedUnit, phase)}
           onUndoMove={() => {
-            if (!undoMove) return;
-            setUnits((prev) =>
-              prev.map((u) =>
-                u.id === undoMove.unitId
-                  ? { ...u, x: undoMove.x, y: undoMove.y, renderX: undoMove.x, renderY: undoMove.y, hasMoved: false }
-                  : u
-              )
-            );
+            if (!canUndoSelectedUnitMove(undoMove, selectedUnit, phase) || !undoMove) return;
+            synthAudio.playSfx('select');
+            setPendingAction(null);
+            setUnits((prev) => applyUndoMove(prev, undoMove));
             setUndoMove(null);
             setActionMode('move');
           }}
+          inspectedUnit={inspectedUnit}
+          onCloseInspect={() => {
+            synthAudio.playSfx('select');
+            setInspectedUnitId(null);
+          }}
           onSelectMode={(mode, skill) => {
+            if (mode !== 'inspect') setInspectedUnitId(null);
             setActionMode(mode);
             setActiveSkill(skill ?? null);
           }}
@@ -5749,25 +5933,15 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
             );
             setUndoMove(null);
             setActiveSkill(null);
-            const next = units.find((u) => u.faction === 'ally' && u.hp > 0 && u.id !== selectedUnit.id && !u.hasActed);
+            setPendingAction(null);
+            const next = findNextReadyAlly(units, selectedUnit.id);
             if (next) setSelectedUnitId(next.id);
           }}
           onEndTurn={() => void runEnemyTurn()}
           onToggleAudio={onToggleAudio}
           onOpenPause={() => {
-            keysRef.current.clear();
-            battleGraceRef.current = performance.now() + 1800;
-            setPendingAction(null);
-            setActiveSkill(null);
-            setUndoMove(null);
-            setShowInventoryModal(false);
-            setActiveEncounter(null);
-            setActiveArenaMission(null);
-            setActiveCh5Battle(false);
-            setActiveCh6Battle(false);
-            setActiveCh7Battle(false);
-            synthAudio.setBgmMode(resolveOverworldBgmMode(mapIdRef.current, false));
-            showToast('Você recuou para o mapa!');
+            synthAudio.playSfx('select');
+            setShowBattlePauseModal(true);
           }}
           turnOrderEntries={turnOrderEntries}
           enemySpeed={enemySpeed}
@@ -5781,6 +5955,58 @@ export const OverworldExplorerView: React.FC<OverworldExplorerViewProps> = ({
           }}
           showDangerZone={showDangerZone}
           onToggleDangerZone={() => setShowDangerZone((v) => !v)}
+        />
+      )}
+
+      {activeEncounter && showBattlePauseModal && (
+        <PauseModal
+          restartLabel="Reiniciar Batalha"
+          subtitle="Use Reiniciar para voltar ao turno 1 com HP e MP restaurados, ou recue para o mapa."
+          showDangerZone={showDangerZone}
+          onToggleDangerZone={() => setShowDangerZone((v) => !v)}
+          enemySpeed={enemySpeed}
+          onToggleEnemySpeed={() => setEnemySpeed((s) => (s === 1 ? 2 : 1))}
+          onResume={() => {
+            synthAudio.playSfx('select');
+            setShowBattlePauseModal(false);
+          }}
+          onRestart={() => {
+            const fresh = cloneRetryUnits(battleStartUnitsRef.current);
+            if (fresh.length === 0) return;
+            synthAudio.playSfx('flash');
+            setUnits(fresh);
+            setTurnNumber(1);
+            setPhase('player');
+            setSelectedUnitId(fresh[0]?.id ?? null);
+            setActionMode('move');
+            setActiveSkill(null);
+            setUndoMove(null);
+            setInspectedUnitId(null);
+            setPendingAction(null);
+            setShowBattlePauseModal(false);
+            defeatStartedAtRef.current.clear();
+          }}
+          onOpenSettings={() => {
+            synthAudio.playSfx('select');
+            onToggleAudio();
+          }}
+          onReturnTitle={() => {
+            keysRef.current.clear();
+            battleGraceRef.current = performance.now() + 1800;
+            setPendingAction(null);
+            setActiveSkill(null);
+            setUndoMove(null);
+            setInspectedUnitId(null);
+            setShowBattlePauseModal(false);
+            setShowInventoryModal(false);
+            setActiveEncounter(null);
+            setActiveArenaMission(null);
+            setActiveCh5Battle(false);
+            setActiveCh6Battle(false);
+            setActiveCh7Battle(false);
+            synthAudio.setBgmMode(resolveOverworldBgmMode(mapIdRef.current, false));
+            showToast('Você recuou para o mapa!');
+          }}
         />
       )}
 

@@ -7,7 +7,8 @@ export type ChapterPackId =
   | 'ch2_zenith'
   | 'ch3_school'
   | 'ch3_crown'
-  | 'ch4_scene1';
+  | 'ch4_scene1'
+  | 'ch4_hikawa';
 
 export interface ChapterAssetPackSpec {
   id: ChapterPackId;
@@ -25,6 +26,7 @@ export const CHAPTER_PACK_ORDER: readonly ChapterPackId[] = [
   'ch3_school',
   'ch3_crown',
   'ch4_scene1',
+  'ch4_hikawa',
 ] as const;
 
 export const CHAPTER_ASSET_PACKS: Record<ChapterPackId, ChapterAssetPackSpec> = {
@@ -82,6 +84,12 @@ export const CHAPTER_ASSET_PACKS: Record<ChapterPackId, ChapterAssetPackSpec> = 
     ],
     projectilePrefixes: [],
     includeAllRemainingProjectiles: true,
+  },
+  ch4_hikawa: {
+    id: 'ch4_hikawa',
+    label: 'Capítulo 4 · Templo Hikawa',
+    characters: ['rei_civil', 'sailor_mars', 'musa_civil', 'musa_winx', 'jadeite'],
+    projectilePrefixes: ['mars_', 'musa_'],
   },
 };
 
@@ -171,23 +179,82 @@ export function scheduleIdleTask(cb: () => void, timeoutMs = 1200): () => void {
   return () => clearTimeout(timer);
 }
 
-/** Lightweight image decode warm-up helper that never throws or blocks gameplay. */
-export function preloadImageUrls(urls: string[]): Promise<void> {
+const warmedImageUrls = new Set<string>();
+const inFlightImageUrls = new Map<string, Promise<void>>();
+
+export function getPreloadedImageCount(): number {
+  return warmedImageUrls.size;
+}
+
+export function resetPreloadCacheForTest(): void {
+  warmedImageUrls.clear();
+  inFlightImageUrls.clear();
+}
+
+function loadAndDecodeSingleImage(src: string): Promise<void> {
+  if (warmedImageUrls.has(src)) return Promise.resolve();
+  const existing = inFlightImageUrls.get(src);
+  if (existing) return existing;
+
+  const task = new Promise<void>((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      inFlightImageUrls.delete(src);
+      if (ok) warmedImageUrls.add(src);
+      resolve();
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(() => finish(true), () => finish(true));
+      } else {
+        finish(true);
+      }
+    };
+    img.onerror = () => finish(false);
+    img.src = src;
+  });
+
+  inFlightImageUrls.set(src, task);
+  return task;
+}
+
+/**
+ * Deduplicated, GPU-decoded image warm-up with bounded concurrency so mobile
+ * landscape transitions stay smooth without re-downloading cached assets.
+ */
+export async function preloadImageUrls(
+  urls: string[],
+  concurrency = 6
+): Promise<void> {
   if (typeof Image === 'undefined' || urls.length === 0) {
-    return Promise.resolve();
+    return;
   }
-  const unique = Array.from(new Set(urls.filter(Boolean)));
-  return Promise.all(
-    unique.map(
-      (src) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          img.decoding = 'async';
-          const done = () => resolve();
-          img.onload = done;
-          img.onerror = done;
-          img.src = src;
-        })
-    )
-  ).then(() => undefined);
+  const pending = Array.from(
+    new Set(urls.filter((src) => Boolean(src) && !warmedImageUrls.has(src)))
+  );
+  if (pending.length === 0) return;
+
+  const limit = Math.max(1, Math.min(12, Math.floor(concurrency)));
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < pending.length) {
+      const idx = cursor++;
+      await loadAndDecodeSingleImage(pending[idx]);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(limit, pending.length) }, () => worker())
+  );
+}
+
+/** Non-blocking idle warm-up helper for upcoming chapter backgrounds and sprites. */
+export function warmImageUrlsInBackground(urls: string[]): () => void {
+  return scheduleIdleTask(() => {
+    void preloadImageUrls(urls, 4);
+  }, 600);
 }

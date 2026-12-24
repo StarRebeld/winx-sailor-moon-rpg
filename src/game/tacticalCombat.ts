@@ -107,47 +107,14 @@ export function scaleEnemyDelay(ms: number, enemySpeed: 1 | 2 = 1): number {
 }
 
 /**
- * Finds the strongest living ally able to perform a team-up Combo attack.
- * An ally qualifies when standing adjacent (Manhattan distance 1) to either
- * the attacker or the target, making flanking and side-by-side play rewarding.
+ * Regra global sem combo: desativa completamente bônus de adjacência entre aliadas.
  */
 export function findComboAlly(
-  attacker: Unit,
-  target: Unit,
-  units: Unit[]
+  _attacker: Unit,
+  _target: Unit,
+  _units: Unit[]
 ): ComboAllyInfo | null {
-  if (attacker.faction !== 'ally' || target.faction !== 'enemy') return null;
-
-  let best: { unit: Unit; bonusDamage: number; adjacentToTarget: boolean } | null = null;
-
-  for (const ally of units) {
-    if (ally.id === attacker.id || ally.faction !== 'ally' || ally.hp <= 0) continue;
-    if (ally.stunned) continue;
-    const distTarget = manhattanDistance(ally, target);
-    const distAttacker = manhattanDistance(ally, attacker);
-    const qualifies = distTarget === 1 || distAttacker === 1;
-    if (!qualifies) continue;
-
-    const eff = getEffectiveStats(ally);
-    const bonusDamage = Math.max(4, Math.round(Math.max(eff.atk, eff.mag) * 0.35));
-    const adjTarget = distTarget === 1;
-    if (
-      !best ||
-      bonusDamage > best.bonusDamage ||
-      (bonusDamage === best.bonusDamage && adjTarget && !best.adjacentToTarget)
-    ) {
-      best = { unit: ally, bonusDamage, adjacentToTarget: adjTarget };
-    }
-  }
-
-  return best
-    ? {
-        unitId: best.unit.id,
-        templateId: best.unit.templateId,
-        name: best.unit.name,
-        bonusDamage: best.bonusDamage,
-      }
-    : null;
+  return null;
 }
 
 export function computeCritChancePct(

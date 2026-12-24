@@ -31,8 +31,8 @@ export interface TacticalGridProjection {
 export type TileQuad = [WorldPoint, WorldPoint, WorldPoint, WorldPoint];
 
 /**
- * Balanced 2.5D trapezoid perspective specs (Jeanne d'Arc / Final Fantasy Tactics feel)
- * with ~20% taller visual rows for comfortable thumb tapping on mobile landscape.
+ * Per-arena 2.5D trapezoid perspective specs calibrated to each 1280x720 artwork's
+ * actual floor vanishing lines, curbs, tile geometry, and camera elevation.
  */
 const PERSPECTIVE_SPECS: Record<
   string,
@@ -42,63 +42,209 @@ const PERSPECTIVE_SPECS: Record<
     cols: 10,
     rows: 6,
     centerX: 640,
-    // Previously y=364..616 (252px, 42px/row). Now 302px total (~50.3px avg, +20% taller).
-    topY: 334,
-    bottomY: 636,
-    topWidth: 880,
-    bottomWidth: 1080,
-    depthGamma: 1.18,
-    backSpriteScale: 0.91,
-    frontSpriteScale: 1.07,
+    // Nearly orthogonal side-view street paving: subtle taper & foreshortening (300px = 50px avg row).
+    topY: 348,
+    bottomY: 648,
+    topWidth: 1040,
+    bottomWidth: 1160,
+    depthGamma: 1.07,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.05,
   },
   salao_dourado: {
     cols: 19,
     rows: 11,
     centerX: 639,
-    // Full hall framed inside 1280x720 with balanced trapezoid narrowing toward the throne.
-    topY: 36,
+    // Orthographic palace floor tiles: very gentle 2.5D depth cue aligned to the square marble grid.
+    topY: 40,
     bottomY: 716,
-    topWidth: 1060,
-    bottomWidth: 1268,
-    depthGamma: 1.16,
-    backSpriteScale: 0.92,
-    frontSpriteScale: 1.06,
+    topWidth: 1188,
+    bottomWidth: 1228,
+    depthGamma: 1.04,
+    backSpriteScale: 0.96,
+    frontSpriteScale: 1.03,
   },
   praca_comercial_battle: {
     cols: 10,
     rows: 6,
-    centerX: 615,
-    topY: 325,
-    bottomY: 608,
-    topWidth: 680,
-    bottomWidth: 860,
-    depthGamma: 1.18,
-    backSpriteScale: 0.9,
-    frontSpriteScale: 1.06,
+    centerX: 650,
+    // Open plaza pavers clear of vending machine, bench, lower-left curb wall, and lower-right roof eave.
+    topY: 322,
+    bottomY: 572,
+    topWidth: 610,
+    bottomWidth: 676,
+    depthGamma: 1.08,
+    backSpriteScale: 0.93,
+    frontSpriteScale: 1.05,
   },
   plataforma_zenite_battle: {
     cols: 10,
     rows: 6,
-    centerX: 640,
-    topY: 318,
+    centerX: 626,
+    // Wide-angle 1-point perspective tech deck fanning sharply around the central compass ring.
+    topY: 282,
     bottomY: 632,
-    topWidth: 860,
-    bottomWidth: 1120,
-    depthGamma: 1.18,
-    backSpriteScale: 0.9,
-    frontSpriteScale: 1.08,
+    topWidth: 850,
+    bottomWidth: 1180,
+    depthGamma: 1.24,
+    backSpriteScale: 0.88,
+    frontSpriteScale: 1.1,
   },
   escola_telhado_battle: {
     cols: 10,
     rows: 6,
     centerX: 640,
-    topY: 205,
-    bottomY: 558,
-    topWidth: 940,
-    bottomWidth: 1120,
-    depthGamma: 1.16,
-    backSpriteScale: 0.9,
+    // Matches the rooftop concrete curb angle inside the stairwell door steps (y~212) and bottom railing (y~566).
+    topY: 224,
+    bottomY: 540,
+    topWidth: 968,
+    bottomWidth: 1104,
+    depthGamma: 1.12,
+    backSpriteScale: 0.91,
     frontSpriteScale: 1.07,
+  },
+  telhado_noturno_ch4: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Same nocturnal rooftop slab and curb perspective as Juuban School rooftop.
+    topY: 224,
+    bottomY: 540,
+    topWidth: 968,
+    bottomWidth: 1104,
+    depthGamma: 1.12,
+    backSpriteScale: 0.91,
+    frontSpriteScale: 1.07,
+  },
+  templo_hikawa: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Crisp gentle 3/4 stone courtyard between shrine steps (y~288) and torii gate (y~590).
+    topY: 292,
+    bottomY: 582,
+    topWidth: 848,
+    bottomWidth: 912,
+    depthGamma: 1.06,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
+  },
+  ruas_juuban: {
+    cols: 10,
+    rows: 6,
+    centerX: 620,
+    // Horizontal street lanes & crosswalk intersection with very subtle 3/4 taper.
+    topY: 310,
+    bottomY: 514,
+    topWidth: 900,
+    bottomWidth: 940,
+    depthGamma: 1.04,
+    backSpriteScale: 0.95,
+    frontSpriteScale: 1.03,
+  },
+  parque_portal_tokyo: {
+    cols: 10,
+    rows: 6,
+    centerX: 675,
+    // Gentle 3/4 park bridge, winding central paths, and portal stone terrace.
+    topY: 238,
+    bottomY: 562,
+    topWidth: 890,
+    bottomWidth: 942,
+    depthGamma: 1.05,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
+  },
+  praca_magix: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Top-down cobblestone plaza surrounding the crystal fountain, clear of buildings and HUD.
+    topY: 268,
+    bottomY: 562,
+    topWidth: 876,
+    bottomWidth: 948,
+    depthGamma: 1.07,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
+  },
+  patio_alfea: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Gentle 3/4 stone terrace & cross walkways below castle stairs and above lower hedges.
+    topY: 306,
+    bottomY: 576,
+    topWidth: 864,
+    bottomWidth: 924,
+    depthGamma: 1.06,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
+  },
+  fonte_rubra: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Sunken rectangular stone training yard framed by straight cyan trim lines.
+    topY: 250,
+    bottomY: 578,
+    topWidth: 816,
+    bottomWidth: 880,
+    depthGamma: 1.06,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
+  },
+  floresta_negra: {
+    cols: 10,
+    rows: 6,
+    centerX: 620,
+    // Top-down dirt clearing bounded by stone ruins, northern cliff, and southern boardwalk.
+    topY: 234,
+    bottomY: 496,
+    topWidth: 764,
+    bottomWidth: 814,
+    depthGamma: 1.05,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
+  },
+  torre_nebulosa: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Dark stone outer courtyard with magic seal below gargoyle stairs and above parapet.
+    topY: 274,
+    bottomY: 560,
+    topWidth: 780,
+    bottomWidth: 840,
+    depthGamma: 1.06,
+    backSpriteScale: 0.93,
+    frontSpriteScale: 1.05,
+  },
+  coracao_torre_nebulosa: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Near-orthogonal dark tile arena with glowing horizontal stripes below crystal dais.
+    topY: 274,
+    bottomY: 582,
+    topWidth: 936,
+    bottomWidth: 992,
+    depthGamma: 1.05,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
+  },
+  laboratorio_torre_nebulosa: {
+    cols: 10,
+    rows: 6,
+    centerX: 640,
+    // Near-orthogonal stone alchemy floor tiles below cauldron dais and above southern arch.
+    topY: 256,
+    bottomY: 568,
+    topWidth: 888,
+    bottomWidth: 940,
+    depthGamma: 1.05,
+    backSpriteScale: 0.94,
+    frontSpriteScale: 1.04,
   },
 };
 
@@ -106,29 +252,26 @@ export function getTacticalGridProjection(
   mapId: string,
   options?: { isPrologue?: boolean; isExploration?: boolean }
 ): TacticalGridProjection {
-  const slot = MAP_ASSETS[mapId] ?? MAP_ASSETS.salao_dourado;
-  const tileW = slot.tileSize;
-  const tileH = slot.tileHeight ?? slot.tileSize;
+  const slot = MAP_ASSETS[mapId];
+  const fallbackSlot = MAP_ASSETS.salao_dourado;
+  const spec = PERSPECTIVE_SPECS[mapId];
+  const tileW = slot?.tileSize ?? 96;
+  const tileH = slot?.tileHeight ?? (slot?.tileSize ?? 52);
   const isExploration = Boolean(options?.isExploration);
   const isPrologue = Boolean(options?.isPrologue);
 
-  const spec = PERSPECTIVE_SPECS[mapId];
   const enablePerspective =
     Boolean(spec) &&
     !isExploration &&
-    (mapId === 'rua_toquio_battle' ||
-      mapId === 'praca_comercial_battle' ||
-      mapId === 'plataforma_zenite_battle' ||
-      mapId === 'escola_telhado_battle' ||
-      !isPrologue);
+    (mapId !== 'salao_dourado' || !isPrologue);
 
   if (enablePerspective && spec) {
     return {
       mode: 'perspective',
-      cols: slot.gridCols,
-      rows: slot.gridRows,
-      originX: slot.gridOffsetX,
-      originY: slot.gridOffsetY,
+      cols: slot?.gridCols ?? spec.cols,
+      rows: slot?.gridRows ?? spec.rows,
+      originX: slot?.gridOffsetX ?? Math.round(spec.centerX - spec.bottomWidth / 2),
+      originY: slot?.gridOffsetY ?? spec.topY,
       tileW,
       tileH,
       centerX: spec.centerX,
@@ -142,19 +285,20 @@ export function getTacticalGridProjection(
     };
   }
 
+  const resolvedSlot = slot ?? fallbackSlot;
   return {
     mode: 'flat',
-    cols: slot.gridCols,
-    rows: slot.gridRows,
-    originX: slot.gridOffsetX,
-    originY: slot.gridOffsetY,
-    tileW,
-    tileH,
-    centerX: slot.gridOffsetX + (slot.gridCols * tileW) / 2,
-    topY: slot.gridOffsetY,
-    bottomY: slot.gridOffsetY + slot.gridRows * tileH,
-    topWidth: slot.gridCols * tileW,
-    bottomWidth: slot.gridCols * tileW,
+    cols: resolvedSlot.gridCols,
+    rows: resolvedSlot.gridRows,
+    originX: resolvedSlot.gridOffsetX,
+    originY: resolvedSlot.gridOffsetY,
+    tileW: resolvedSlot.tileSize,
+    tileH: resolvedSlot.tileHeight ?? resolvedSlot.tileSize,
+    centerX: resolvedSlot.gridOffsetX + (resolvedSlot.gridCols * resolvedSlot.tileSize) / 2,
+    topY: resolvedSlot.gridOffsetY,
+    bottomY: resolvedSlot.gridOffsetY + resolvedSlot.gridRows * (resolvedSlot.tileHeight ?? resolvedSlot.tileSize),
+    topWidth: resolvedSlot.gridCols * resolvedSlot.tileSize,
+    bottomWidth: resolvedSlot.gridCols * resolvedSlot.tileSize,
     depthGamma: 1,
     backSpriteScale: 1,
     frontSpriteScale: 1,

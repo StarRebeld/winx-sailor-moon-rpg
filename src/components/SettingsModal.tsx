@@ -96,7 +96,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Efeitos Sonoros e Vozes
                 </div>
                 <div className="text-[12.5px] sm:text-[13px] text-slate-300 leading-snug">
-                  Magias, combos, moedas, diálogos e vitória
+                  Magias, moedas, diálogos e vitória
                 </div>
               </div>
               <button
@@ -236,6 +236,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {spd === 'normal' ? 'Normal' : 'Rápida'}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Acessibilidade: Reduzir Movimento & Avanço Automático de Turno */}
+          <div className="space-y-2.5 rounded-xl bg-slate-900/65 border border-sky-300/25 p-2.5 sm:p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100 leading-tight">
+                  Reduzir Movimento / Vibração
+                </div>
+                <div className="text-[12px] sm:text-[12.5px] text-slate-300 leading-snug">
+                  Suaviza tremores de câmera e congelamento de impacto (hit-stop)
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-pressed={Boolean(settings.reducedMotion)}
+                onClick={() =>
+                  onChange({
+                    ...settings,
+                    reducedMotion: !settings.reducedMotion,
+                  })
+                }
+                className={`min-h-[34px] sm:min-h-[38px] px-3.5 rounded-xl border font-semibold text-[12.5px] sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer ${
+                  settings.reducedMotion
+                    ? 'bg-sky-400 text-[#090B1A] border-sky-200'
+                    : 'bg-slate-800 text-slate-200 border-slate-600'
+                }`}
+              >
+                {settings.reducedMotion ? 'Ativo' : 'Padrão'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100 leading-tight">
+                  Avançar Turno Automático
+                </div>
+                <div className="text-[12px] sm:text-[12.5px] text-slate-300 leading-snug">
+                  Inicia a fase inimiga assim que todas as aliadas agirem
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-pressed={settings.autoEndTurn !== false}
+                onClick={() =>
+                  onChange({
+                    ...settings,
+                    autoEndTurn: settings.autoEndTurn === false,
+                  })
+                }
+                className={`min-h-[34px] sm:min-h-[38px] px-3.5 rounded-xl border font-semibold text-[12.5px] sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer ${
+                  settings.autoEndTurn !== false
+                    ? 'bg-emerald-500 text-[#090B1A] border-emerald-200'
+                    : 'bg-slate-800 text-slate-200 border-slate-600'
+                }`}
+              >
+                {settings.autoEndTurn !== false ? 'Ativo' : 'Manual'}
+              </button>
             </div>
           </div>
 

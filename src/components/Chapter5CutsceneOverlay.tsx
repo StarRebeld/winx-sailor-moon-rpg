@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { FastForward } from 'lucide-react';
 import {
   CH4_SCENE1_ASSETS,
   CHAPTER5_ASSETS,
@@ -24,6 +25,7 @@ import {
 import { CROWN_BASEMENT_ASSETS, getExplore4x4FrameIndex } from '../game/crownBasement';
 import { synthAudio } from '../audio/synthAudio';
 import { PortraitAvatar } from './PortraitAvatar';
+import { FullscreenToggleButton } from './FullscreenToggleButton';
 
 export interface Chapter5CutsceneOverlayProps {
   act: 'act1' | 'act2' | 'act4';
@@ -317,6 +319,7 @@ export const Chapter5CutsceneOverlay: React.FC<Chapter5CutsceneOverlayProps> = (
   const bgImgsRef = useRef<Record<string, HTMLImageElement>>({});
   const lineStartedAtRef = useRef<number>(performance.now());
   const [assetTick, setAssetTick] = useState(0);
+  const [fastForward, setFastForward] = useState(false);
 
   const line = script[Math.min(dialogIdx, script.length - 1)];
   const isLast = dialogIdx >= script.length - 1;
@@ -325,6 +328,21 @@ export const Chapter5CutsceneOverlay: React.FC<Chapter5CutsceneOverlayProps> = (
   useEffect(() => {
     lineStartedAtRef.current = performance.now();
   }, [act, dialogIdx]);
+
+  // Auto-advance when 2× fast-forward is enabled
+  useEffect(() => {
+    if (!fastForward) return;
+    const delayMs = isLast ? 900 : 1050;
+    const timer = window.setTimeout(() => {
+      if (isLast) {
+        setFastForward(false);
+        onSkipOrFinish();
+      } else {
+        onNext();
+      }
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [fastForward, isLast, dialogIdx, onNext, onSkipOrFinish]);
 
   // Preload backgrounds & ensure all Chapter 5 sprites are cached
   useEffect(() => {
@@ -787,17 +805,41 @@ export const Chapter5CutsceneOverlay: React.FC<Chapter5CutsceneOverlayProps> = (
           </div>
           <div className="text-xs sm:text-base font-black text-amber-100 truncate">{CHAPTER5_TITLE}</div>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            synthAudio.playSfx('select');
-            onSkipOrFinish();
-          }}
-          aria-label="Avançar ou pular cena"
-          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#0B0F26]/92 hover:bg-amber-400/20 border border-amber-300/60 text-xs font-bold text-amber-100 whitespace-nowrap shrink-0 cursor-pointer touch-manipulation shadow-lg transition-colors"
-        >
-          {act === 'act2' ? 'Avançar >> · Batalha' : 'Avançar >>'}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              synthAudio.playSfx('select');
+              setFastForward((v) => !v);
+            }}
+            aria-pressed={fastForward}
+            aria-label={fastForward ? 'Desativar avanço rápido 2x' : 'Ativar avanço rápido 2x'}
+            className={`min-h-[34px] px-2.5 py-1.5 rounded-lg border font-mono-nums text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer touch-manipulation shadow-lg transition-colors ${
+              fastForward
+                ? 'bg-amber-400/95 border-amber-200 text-[#090B1A]'
+                : 'bg-[#0B0F26]/92 hover:bg-[#171E47] border-slate-400/45 text-slate-100'
+            }`}
+          >
+            <FastForward className="w-3.5 h-3.5 shrink-0" />
+            <span>{fastForward ? '2×' : '1×'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              synthAudio.playSfx('select');
+              setFastForward(false);
+              onSkipOrFinish();
+            }}
+            aria-label="Avançar ou pular cena"
+            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#0B0F26]/92 hover:bg-amber-400/20 border border-amber-300/60 text-xs font-bold text-amber-100 whitespace-nowrap shrink-0 cursor-pointer touch-manipulation shadow-lg transition-colors"
+          >
+            {act === 'act2' ? 'Avançar >> · Batalha' : 'Avançar >>'}
+          </button>
+          <FullscreenToggleButton
+            className="min-h-[34px] w-[34px] rounded-lg bg-[#0B0F26]/92 hover:bg-[#171E47] border border-purple-300/45 text-slate-100 flex items-center justify-center shrink-0 cursor-pointer shadow-lg transition-colors touch-manipulation"
+            iconClassName="w-4 h-4 text-amber-300 shrink-0"
+          />
+        </div>
       </div>
 
       {/* Bottom Dialogue Box */}

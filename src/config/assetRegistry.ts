@@ -299,9 +299,9 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     gridCols: 10,
     gridRows: 6,
     gridOffsetX: 110,
-    gridOffsetY: 205,
+    gridOffsetY: 224,
     tileSize: 106,
-    tileHeight: 58,
+    tileHeight: 54,
   },
   centro_toquio: {
     id: 'centro_toquio',
@@ -352,9 +352,10 @@ export const MAP_ASSETS: Record<string, MapAssetSlot> = {
     backgroundUrl: './assets/aistudio/image__2__0f17c796.jpg',
     gridCols: 10,
     gridRows: 6,
-    gridOffsetX: 64,
-    gridOffsetY: 168,
-    tileSize: 80,
+    gridOffsetX: 110,
+    gridOffsetY: 224,
+    tileSize: 106,
+    tileHeight: 54,
   },
 };
 

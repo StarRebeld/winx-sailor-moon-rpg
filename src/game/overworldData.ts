@@ -632,8 +632,8 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         h: 112,
         targetMap: 'fonte_rubra',
         spawnX: 640,
-        spawnY: 235,
-        spawnDir: 'down',
+        spawnY: 570,
+        spawnDir: 'up',
         indicator: 'right',
       },
       {
@@ -855,9 +855,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         w: 68,
         h: 68,
         targetMap: 'floresta_negra',
-        spawnX: 465,
-        spawnY: 212,
-        spawnDir: 'down',
+        spawnX: 125,
+        spawnY: 375,
+        spawnDir: 'right',
         indicator: 'left',
       },
       {
@@ -869,7 +869,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         h: 52,
         targetMap: 'fonte_rubra',
         spawnX: 640,
-        spawnY: 542,
+        spawnY: 570,
         spawnDir: 'up',
         indicator: 'right',
       },
@@ -1441,46 +1441,44 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     region: 'Dimensão Mágica',
     bgUrl: OVERWORLD_MAP_ASSETS.bg_fonte_rubra,
     ambient: 'red_fountain',
-    defaultSpawn: { x: 640, y: 235, dir: 'down' },
-    walkBounds: { x: 145, y: 155, w: 990, h: 485 },
+    defaultSpawn: { x: 640, y: 570, dir: 'up' },
+    walkBounds: { x: 96, y: 175, w: 1084, h: 525 },
     collisions: [
-      { x: 0, y: 0, w: 390, h: 270 },      // Fortaleza vermelha sup-esq
-      { x: 905, y: 195, w: 230, h: 150 },  // Nave dos Especialistas
+      { x: 0, y: 0, w: 200, h: 280 },        // Torre esquerda da fortaleza noroeste
+      { x: 200, y: 0, w: 165, h: 230 },      // Fachada superior acima da porta da fortaleza
+      { x: 0, y: 280, w: 185, h: 55 },       // Muro/balaustrada inferior da fortaleza
+      { x: 365, y: 0, w: 915, h: 175 },      // Muralha norte externa
+      { x: 0, y: 265, w: 102, h: 455 },      // Muralha externa esquerda
+      { x: 1175, y: 175, w: 105, h: 545 },   // Muralha externa direita
+      { x: 0, y: 655, w: 565, h: 65 },       // Muralha inferior esquerda do portão sul
+      { x: 715, y: 655, w: 565, h: 65 },     // Muralha inferior direita do portão sul
+      { x: 958, y: 195, w: 186, h: 132 },    // Nave dos Especialistas estacionada à direita
+      { x: 92, y: 515, w: 72, h: 72 },       // Alvos de treino (inf-esq)
+      { x: 140, y: 590, w: 135, h: 58 },     // Três bonecos de treino (inf-esq)
+      { x: 48, y: 456, w: 315, h: 36 },      // Mureta divisória interna esquerda
+      { x: 918, y: 456, w: 315, h: 36 },     // Mureta divisória interna direita
     ],
     warps: [
       {
         id: 'fonte_to_magix',
         label: 'Praça de Magix',
         x: 565,
-        y: 152,
+        y: 625,
         w: 150,
-        h: 62,
+        h: 72,
         targetMap: 'praca_magix',
         spawnX: 1152,
         spawnY: 344,
         spawnDir: 'left',
-        indicator: 'up',
-      },
-      {
-        id: 'fonte_to_alfea',
-        label: 'Pátio de Alfea',
-        x: 568,
-        y: 584,
-        w: 144,
-        h: 58,
-        targetMap: 'patio_alfea',
-        spawnX: 1115,
-        spawnY: 262,
-        spawnDir: 'down',
         indicator: 'down',
       },
       {
         id: 'fonte_to_interior',
         label: 'Centro Tático',
-        x: 245,
-        y: 266,
-        w: 112,
-        h: 52,
+        x: 225,
+        y: 242,
+        w: 100,
+        h: 64,
         targetMap: 'interior_fonte_rubra',
         spawnX: 640,
         spawnY: 540,
@@ -1684,13 +1682,19 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     bgUrl: OVERWORLD_MAP_ASSETS.bg_floresta_negra,
     ambient: 'dark_forest',
     defaultSpawn: { x: 125, y: 375, dir: 'right' },
-    walkBounds: { x: 0, y: 118, w: 1280, h: 420 },
+    walkBounds: { x: 0, y: 118, w: 1280, h: 520 },
     collisions: [
-      { x: 0, y: 0, w: 330, h: 270 },      // Mata fechada sup-esq (deixa trilha pro baú!)
-      { x: 505, y: 0, w: 390, h: 245 },    // Árvores centro-norte
-      { x: 900, y: 0, w: 220, h: 232 },    // Rio ao norte da ponte
-      { x: 900, y: 350, w: 220, h: 370 },  // Rio ao sul da ponte
-      { x: 0, y: 525, w: 1280, h: 195 },   // Pântano inferior
+      { x: 0, y: 0, w: 330, h: 270 },      // Mata fechada sup-esq (deixa trilha do baú aberta!)
+      { x: 505, y: 0, w: 395, h: 225 },    // Árvores centro-norte
+      { x: 900, y: 0, w: 220, h: 242 },    // Rio ao norte da ponte de madeira
+      { x: 1120, y: 0, w: 160, h: 225 },   // Árvores ao norte da saída leste
+      { x: 900, y: 338, w: 220, h: 160 },  // Rio entre a ponte leste e a passarela inferior
+      { x: 1120, y: 365, w: 160, h: 355 }, // Mata ao sul da saída leste
+      { x: 0, y: 455, w: 260, h: 265 },    // Pântano abaixo da estrada oeste
+      { x: 260, y: 485, w: 175, h: 235 },  // Margem do pântano inf-esq
+      { x: 435, y: 505, w: 185, h: 215 },  // Pântano à esquerda da passarela de madeira
+      { x: 620, y: 556, w: 255, h: 164 },  // Pântano abaixo da passarela de madeira horizontal
+      { x: 875, y: 598, w: 245, h: 122 },  // Pântano abaixo da rampa diagonal da passarela
     ],
     warps: [
       {
@@ -1707,19 +1711,6 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         indicator: 'left',
       },
       {
-        id: 'floresta_to_alfea',
-        label: 'Pátio de Alfea',
-        x: 435,
-        y: 118,
-        w: 64,
-        h: 40,
-        targetMap: 'patio_alfea',
-        spawnX: 116,
-        spawnY: 390,
-        spawnDir: 'right',
-        indicator: 'up',
-      },
-      {
         id: 'floresta_to_torre',
         label: 'Torre Nebulosa',
         x: 1212,
@@ -1728,7 +1719,7 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         h: 120,
         targetMap: 'torre_nebulosa',
         spawnX: 135,
-        spawnY: 398,
+        spawnY: 392,
         spawnDir: 'right',
         indicator: 'right',
       },
@@ -1804,24 +1795,40 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
     region: 'Dimensão Mágica',
     bgUrl: OVERWORLD_MAP_ASSETS.bg_torre_nebulosa,
     ambient: 'cloud_tower',
-    defaultSpawn: { x: 135, y: 398, dir: 'right' },
-    walkBounds: { x: 0, y: 248, w: 1135, h: 332 },
+    defaultSpawn: { x: 135, y: 392, dir: 'right' },
+    walkBounds: { x: 0, y: 210, w: 1130, h: 375 },
     collisions: [
-      { x: 0, y: 0, w: 360, h: 340 },      // Abismo sup-esq ao lado da ponte
-      { x: 0, y: 460, w: 360, h: 260 },    // Abismo inf-esq ao lado da ponte
-      { x: 665, y: 180, w: 170, h: 98 },   // Portão principal selado pela barreira roxa
+      { x: 0, y: 0, w: 350, h: 338 },        // Penhasco e parapeito norte da ponte oeste
+      { x: 0, y: 448, w: 350, h: 272 },      // Penhasco e parapeito sul da ponte oeste
+      { x: 350, y: 0, w: 280, h: 245 },      // Muralha superior esquerda da fortaleza
+      { x: 870, y: 0, w: 410, h: 245 },      // Muralha superior direita da fortaleza
+      { x: 1125, y: 0, w: 155, h: 720 },     // Penhasco e parapeito leste
+      { x: 350, y: 555, w: 265, h: 165 },    // Muralha/grade inferior esquerda
+      { x: 615, y: 575, w: 275, h: 145 },    // Muralha/grade inferior central
+      { x: 890, y: 555, w: 390, h: 165 },    // Muralha/grade inferior direita
+      { x: 612, y: 205, w: 60, h: 66 },      // Estátua de gárgula esquerda
+      { x: 828, y: 205, w: 60, h: 66 },      // Estátua de gárgula direita
+      { x: 574, y: 262, w: 46, h: 42 },      // Braseiro roxo à esquerda do portão
+      { x: 880, y: 262, w: 46, h: 42 },      // Braseiro roxo à direita do portão
+      { x: 362, y: 280, w: 42, h: 46 },      // Braseiro roxo entrada sup-esq
+      { x: 362, y: 458, w: 42, h: 48 },      // Braseiro roxo entrada inf-esq
+      { x: 1082, y: 280, w: 42, h: 46 },     // Braseiro roxo canto sup-dir
+      { x: 1082, y: 455, w: 42, h: 48 },     // Braseiro roxo canto inf-dir
+      { x: 638, y: 528, w: 44, h: 44 },      // Braseiro roxo inferior esquerdo
+      { x: 818, y: 528, w: 44, h: 44 },      // Braseiro roxo inferior direito
+      { x: 665, y: 180, w: 170, h: 98 },     // Portão duplo selado pela barreira roxa
     ],
     warps: [
       {
         id: 'torre_to_floresta',
         label: 'Floresta Negra',
         x: 0,
-        y: 345,
+        y: 340,
         w: 62,
-        h: 110,
+        h: 108,
         targetMap: 'floresta_negra',
         spawnX: 1140,
-        spawnY: 292,
+        spawnY: 290,
         spawnDir: 'left',
         indicator: 'left',
       },
@@ -1829,9 +1836,9 @@ export const OVERWORLD_MAPS: Record<OverworldMapId, OverworldMapDef> = {
         id: 'torre_to_corredor',
         label: 'Interior da Torre',
         x: 685,
-        y: 238,
+        y: 215,
         w: 130,
-        h: 42,
+        h: 60,
         targetMap: 'corredor_torre_nebulosa',
         spawnX: 640,
         spawnY: 530,
@@ -2258,6 +2265,44 @@ export function findTriggeredWarp(
     }
   }
   return null;
+}
+
+/**
+ * Resolve o destino real de saídas compartilhadas (caminho oeste da Floresta Negra
+ * e portão metálico sul da Fonte Rubra), devolvendo o jogador a Alfea quando entrou
+ * por lá ou à Praça Central de Magix por padrão.
+ */
+export function resolveDynamicWarpDestination(
+  fromMap: OverworldMapId,
+  warp: OverworldWarpZone,
+  returnSourceByMap?: Partial<Record<OverworldMapId, OverworldMapId>>
+): Pick<OverworldWarpZone, 'targetMap' | 'spawnX' | 'spawnY' | 'spawnDir' | 'label'> {
+  const prev = returnSourceByMap?.[fromMap];
+  if (fromMap === 'floresta_negra' && warp.id === 'floresta_to_magix' && prev === 'patio_alfea') {
+    return {
+      targetMap: 'patio_alfea',
+      spawnX: 116,
+      spawnY: 390,
+      spawnDir: 'right',
+      label: 'Pátio de Alfea',
+    };
+  }
+  if (fromMap === 'fonte_rubra' && warp.id === 'fonte_to_magix' && prev === 'patio_alfea') {
+    return {
+      targetMap: 'patio_alfea',
+      spawnX: 1115,
+      spawnY: 262,
+      spawnDir: 'down',
+      label: 'Pátio de Alfea',
+    };
+  }
+  return {
+    targetMap: warp.targetMap,
+    spawnX: warp.spawnX,
+    spawnY: warp.spawnY,
+    spawnDir: warp.spawnDir,
+    label: warp.label,
+  };
 }
 
 export function findNearbyInteractable(

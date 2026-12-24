@@ -51,7 +51,6 @@ import { AnimatedStatBar } from './AnimatedStatBar';
 import { EconomyIcon } from './EconomyIcon';
 import { FullscreenToggleButton } from './FullscreenToggleButton';
 import { PortraitAvatar } from './PortraitAvatar';
-import { TurnOrderStrip } from './TurnOrderStrip';
 import { UnitInspectCard } from './UnitInspectCard';
 
 type FftMenuView = 'main' | 'act' | 'magic' | 'item';
@@ -219,6 +218,82 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
   const isInspecting = actionMode === 'inspect';
   const isTargeting = actionMode === 'melee' || actionMode === 'skill';
 
+  // Unified tactical keyboard shortcuts: Tab (cycle ready ally), E (end turn), 1-4 (move/attack/skills)
+  useEffect(() => {
+    if (!isPlayerTurn) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'tab' && onSelectUnitFromStrip && turnOrderEntries && turnOrderEntries.length > 0) {
+        const readyIds = Array.from(
+          new Set(
+            turnOrderEntries
+              .filter((entry) => entry.faction === 'ally' && !entry.acted && !entry.stunned)
+              .map((entry) => entry.unitId)
+          )
+        );
+        if (readyIds.length > 0) {
+          e.preventDefault();
+          const curIdx = selectedUnit ? readyIds.indexOf(selectedUnit.id) : -1;
+          const nextId = readyIds[(curIdx + 1) % readyIds.length];
+          onSelectUnitFromStrip(nextId);
+        }
+        return;
+      }
+
+      if (key === 'e') {
+        e.preventDefault();
+        setMenuView('main');
+        onEndTurn();
+        return;
+      }
+
+      if (!selectedUnit || selectedUnit.faction !== 'ally') return;
+
+      if (key === '1' && !hideMove && !selectedUnit.hasMoved) {
+        e.preventDefault();
+        setMenuView('main');
+        onSelectMode('move');
+        return;
+      }
+      if (key === '2' && !selectedUnit.hasActed) {
+        e.preventDefault();
+        setMenuView('main');
+        onSelectMode('melee');
+        return;
+      }
+      if ((key === '3' || key === '4') && !selectedUnit.hasActed) {
+        const skillIdx = key === '3' ? 0 : 1;
+        const skill = selectedUnit.skills[skillIdx];
+        if (skill && selectedUnit.mp >= skill.mpCost) {
+          e.preventDefault();
+          setMenuView('main');
+          onSelectMode('skill', skill);
+        } else if (key === '3' && selectedUnit.skills.length > 0) {
+          e.preventDefault();
+          setMenuView('magic');
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    hideMove,
+    isPlayerTurn,
+    onEndTurn,
+    onSelectMode,
+    onSelectUnitFromStrip,
+    selectedUnit,
+    turnOrderEntries,
+  ]);
+
   const targetHint =
     actionMode === 'inspect'
       ? 'Inspecionar — toque em qualquer unidade no tabuleiro'
@@ -272,8 +347,9 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
       )}
 
       {/* Faixa discreta e fina no topo central + Barra de Ordem de Turnos (SPD) */}
+      {/* Aviso breve e discreto de transição de fase no topo central (sem fila de retratos) */}
       {!isTargeting && !isInspecting && (
-        <div className="pointer-events-none flex flex-col items-center gap-1 absolute top-[clamp(44px,13.8cqh,54px)] @[860px]:top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20">
+        <div className="pointer-events-none flex flex-col items-center absolute top-[clamp(44px,13.8cqh,54px)] @[860px]:top-[clamp(6px,1.2cqh,10px)] left-1/2 -translate-x-1/2 z-20">
           <div
             aria-live="polite"
             className={`px-[clamp(9px,1.1cqw,14px)] py-[clamp(2px,0.45cqh,4px)] rounded-full border backdrop-blur-sm shadow-md font-display text-[clamp(9.5px,1.6cqh,12.5px)] font-bold uppercase tracking-[0.12em] @[860px]:tracking-[0.18em] leading-none whitespace-nowrap transition-colors ${
@@ -282,23 +358,8 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                 : 'bg-[rgba(11,15,38,0.78)] border-[#E5C97B]/65 text-amber-100'
             }`}
           >
-            {phase === 'enemy' ? 'TURNO INIMIGO' : 'TURNO DAS ALIADAS'}
+            {phase === 'enemy' ? 'TURNO DOS INIMIGOS' : 'TURNO DAS ALIADAS'}
           </div>
-          {!hideTurnStrip &&
-            turnOrderEntries &&
-            turnOrderEntries.length > 0 &&
-            onSelectUnitFromStrip &&
-            onToggleEnemySpeed && (
-              <div className="hidden @[640px]:flex">
-                <TurnOrderStrip
-                  entries={turnOrderEntries}
-                  selectedUnitId={selectedUnit?.id ?? null}
-                  enemySpeed={enemySpeed}
-                  onSelectUnit={onSelectUnitFromStrip}
-                  onToggleEnemySpeed={onToggleEnemySpeed}
-                />
-              </div>
-            )}
         </div>
       )}
 
@@ -537,7 +598,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
               onClick={onToggleEnemySpeed}
               aria-label={`Velocidade do turno inimigo: ${enemySpeed}x`}
               title={enemySpeed === 2 ? 'Turno inimigo rápido (2×)' : 'Turno inimigo normal (1×)'}
-              className={`hidden @[860px]:flex h-[clamp(30px,5.8cqh,38px)] px-[clamp(6px,0.75cqw,9px)] rounded-lg border font-mono-nums text-[clamp(11px,1.8cqh,13.5px)] font-extrabold items-center gap-0.5 shrink-0 cursor-pointer transition-colors backdrop-blur-sm ${
+              className={`flex h-[clamp(30px,5.8cqh,38px)] px-[clamp(6px,0.75cqw,9px)] rounded-lg border font-mono-nums text-[clamp(11px,1.8cqh,13.5px)] font-extrabold items-center gap-0.5 shrink-0 cursor-pointer transition-colors backdrop-blur-sm ${
                 enemySpeed === 2
                   ? 'bg-amber-400/95 border-amber-200 text-[#090B1A]'
                   : 'bg-[rgba(11,15,38,0.78)] hover:bg-[#1E2A64] border-[#E5C97B]/50 text-amber-100'
@@ -553,6 +614,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
             disabled={!isPlayerTurn}
             onClick={onEndTurn}
             aria-label="Encerrar Turno"
+            title="Encerrar Turno (E)"
             className={`mx-[clamp(2px,0.5cqw,6px)] h-[clamp(30px,5.8cqh,38px)] px-[clamp(8px,1.05cqw,14px)] rounded-lg border text-[clamp(10.5px,1.9cqh,15px)] font-bold flex items-center gap-[clamp(3.5px,0.5cqw,6px)] whitespace-nowrap shrink-0 transition-all ${
               isPlayerTurn
                 ? 'bg-purple-600/95 hover:bg-purple-500 border-amber-300/70 text-white shadow-[0_3px_14px_rgba(147,51,234,0.45)] cursor-pointer'
@@ -642,6 +704,7 @@ export const TacticalHud: React.FC<TacticalHudProps> = ({
                       setMenuView('main');
                       onSelectMode('move');
                     }}
+                    title="Mover (1) · Trocar aliada (Tab)"
                     className={`w-full min-h-[30px] px-2.5 py-1.5 rounded text-left text-[clamp(13.5px,2.2cqh,15.5px)] font-bold flex items-center justify-between transition-colors ${
                       selectedUnit.hasMoved
                         ? 'text-slate-500 cursor-not-allowed'

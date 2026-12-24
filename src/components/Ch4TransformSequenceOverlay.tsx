@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FastForward, Sparkles } from 'lucide-react';
 import {
   getProcessedGreenScreenTransformFrames,
   subscribeProcessedAssets,
@@ -375,61 +374,7 @@ export const Ch4TransformSequenceOverlay: React.FC<Ch4TransformSequenceOverlayPr
         className="w-full h-full block object-cover"
       />
 
-      {/* Top banner */}
-      <div className="absolute top-3 inset-x-4 flex items-start justify-between gap-2 pointer-events-none">
-        <div className="rounded-xl bg-[#0B0F26]/90 border border-[#E5C97B]/65 px-3.5 py-2 shadow-xl">
-          <div className="flex items-center gap-1.5 text-[10.5px] font-black tracking-widest uppercase text-[#FACC15]">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{def.subtitle}</span>
-          </div>
-          <div className="text-sm sm:text-lg font-black text-white leading-tight">
-            {def.title}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (!completedRef.current) {
-              completedRef.current = true;
-              onComplete();
-            }
-          }}
-          aria-label="Avançar ou pular cena"
-          className="pointer-events-auto min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B0F26]/92 hover:bg-amber-400/20 border border-amber-300/60 text-amber-100 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-lg touch-manipulation"
-        >
-          <FastForward className="w-3.5 h-3.5 text-amber-300" />
-          Avançar &gt;&gt;
-        </button>
-      </div>
-
-      {/* Bottom 6-frame progress strip */}
-      <div className="absolute bottom-4 inset-x-0 flex flex-col items-center gap-1.5 pointer-events-none">
-        <div className="flex items-center gap-2 rounded-full bg-[#0B0F26]/85 border border-white/20 px-3.5 py-1.5 shadow-lg">
-          {steps.map((s) => {
-            const active = s.frameIndex === currentStep.frameIndex;
-            const past = s.frameIndex < currentStep.frameIndex;
-            return (
-              <span
-                key={s.frameIndex}
-                className="w-2.5 h-2.5 rounded-full transition-all"
-                style={{
-                  backgroundColor: active
-                    ? def.primaryColor
-                    : past
-                    ? def.secondaryColor
-                    : 'rgba(148,163,184,0.35)',
-                  transform: active ? 'scale(1.35)' : 'scale(1)',
-                  boxShadow: active ? `0 0 10px ${def.primaryColor}` : 'none',
-                }}
-              />
-            );
-          })}
-          <span className="ml-1 text-[11px] font-mono-nums font-bold text-slate-200">
-            Quadro {currentStep.frameIndex + 1}/6
-          </span>
-        </div>
-      </div>
+      {/* Clean, text-free automatic transformation canvas */}
     </div>
   );
 };

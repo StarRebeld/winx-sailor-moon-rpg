@@ -5,7 +5,6 @@ import {
   Shield,
   Sparkles,
   Swords,
-  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -101,30 +100,6 @@ export const CombatForecastModal: React.FC<CombatForecastModalProps> = ({
           <X className="w-4 h-4" />
         </button>
       </div>
-
-      {/* Combo em Dupla (quando há aliada adjacente ao atacante ou ao alvo) */}
-      {forecast.comboAlly && (
-        <div className="mb-2 flex items-center gap-2 rounded-lg bg-[#2A1E08]/94 border border-amber-300/75 px-2.5 py-1.5 shrink-0">
-          <div className="w-7 h-7 rounded-md overflow-hidden border border-amber-300/80 shrink-0 bg-[#1B1638]">
-            <PortraitAvatar
-              templateId={forecast.comboAlly.templateId}
-              name={forecast.comboAlly.name}
-              mood="battle"
-            />
-          </div>
-          <div className="min-w-0 flex-1 flex items-center justify-between gap-2 text-[clamp(13px,2cqh,14.5px)]">
-            <span className="flex items-center gap-1.5 font-bold text-amber-200 truncate">
-              <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span className="truncate">
-                Combo: {forecast.comboAlly.name}
-              </span>
-            </span>
-            <span className="font-mono-nums font-extrabold text-yellow-300 shrink-0">
-              +{forecast.comboAlly.bonusDamage} dano
-            </span>
-          </div>
-        </div>
-      )}
 
       {/* Previsão de Cura */}
       {isHeal && forecast.healPreview && (

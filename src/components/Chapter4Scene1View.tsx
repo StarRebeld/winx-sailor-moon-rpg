@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  FastForward,
   Home,
   Pause,
   RotateCcw,
@@ -8,6 +9,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { applyUndoMove, canUndoSelectedUnitMove } from '../game/tacticalControls';
+import {
+  createCombatJuiceState,
+  shouldAutoEndPlayerTurn,
+  stepCombatJuice,
+  triggerHitJuice,
+} from '../game/combatJuice';
 import { synthAudio } from '../audio/synthAudio';
 import {
   getProcessedCh4GridFrames,
@@ -53,6 +61,23 @@ import {
 } from '../game/enemyAi';
 import type { DetailedTransformHeroId } from '../game/crownBasement';
 import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
+import { drawUnitDepthShadow } from '../canvas/hd25dLighting';
+import {
+  drawSchoolStandardGridFrame,
+  drawSchoolStandardHoverCursor,
+  drawSchoolStandardTileOverlay,
+} from '../canvas/tacticalGridStyle';
+import {
+  getGridDepthScale,
+  getRegionQuad,
+  getTacticalGridProjection,
+  getTileLocalSize,
+  getTileQuad,
+  gridCenterToWorld,
+  gridToWorld,
+  pickStrictFeetTile,
+  traceQuadPath,
+} from '../game/gridProjection';
 import {
   EXPLORATION_CHARACTER_SCALE,
   TACTICAL_BATTLE_CHARACTER_SCALE,
@@ -88,7 +113,6 @@ import { PauseModal } from './GameStatusModals';
 import { InventoryModal } from './InventoryModal';
 import { PortraitAvatar } from './PortraitAvatar';
 import { TacticalHud } from './TacticalHud';
-import { TurnOrderStrip } from './TurnOrderStrip';
 
 type Ch4Stage =
   | 'act1_watch'
@@ -160,13 +184,10 @@ const STARS = Array.from({ length: 68 }, (_, i) => ({
 }));
 
 const MAP = TELHADO_NOTURNO_CH4_MAP;
-const TILE_W = 78;
-const TILE_H = 56;
-const TILE_SIZE = TILE_W;
-const GRID_W = MAP.cols * TILE_W;
-const GRID_H = MAP.rows * TILE_H;
-const GRID_OX = Math.round((LOGICAL_W - GRID_W) / 2);
-const GRID_OY = 258;
+const ROOFTOP_PROJ = getTacticalGridProjection('telhado_noturno_ch4');
+const TILE_SIZE = Math.round(
+  ((ROOFTOP_PROJ.topWidth + ROOFTOP_PROJ.bottomWidth) / 2) / MAP.cols
+);
 
 const CH4_VFX_SHEET_URLS: Record<Ch4VfxSheetKey, string> = {
   sailor_v_vfx: CH4_SCENE1_ASSETS.sailorVVfxUrl,
@@ -186,17 +207,11 @@ const CH4_VFX_PROCESS_OPTS = {
 } as const;
 
 function tileToWorld(gx: number, gy: number): { x: number; y: number } {
-  return {
-    x: GRID_OX + gx * TILE_W + TILE_W / 2,
-    y: GRID_OY + gy * TILE_H + TILE_H / 2,
-  };
+  return gridCenterToWorld({ x: gx, y: gy }, ROOFTOP_PROJ);
 }
 
 function worldToTile(wx: number, wy: number): GridPoint | null {
-  const gx = Math.floor((wx - GRID_OX) / TILE_W);
-  const gy = Math.floor((wy - GRID_OY) / TILE_H);
-  if (gx < 0 || gy < 0 || gx >= MAP.cols || gy >= MAP.rows) return null;
-  return { x: gx, y: gy };
+  return pickStrictFeetTile(wx, wy, ROOFTOP_PROJ);
 }
 
 function popupKindColor(kind: 'damage' | 'heal' | 'mp' | 'crit' | 'system'): string {
@@ -566,6 +581,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   );
   const [defeatOverlay, setDefeatOverlay] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
+  const [dialogueFastForward, setDialogueFastForward] = useState(false);
   const [savedCompleted, setSavedCompleted] = useState(false);
   const [coinsEarnedReward, setCoinsEarnedReward] = useState(0);
 
@@ -578,11 +594,13 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       ? cloneInventory(initialSave.initialInventory)
       : cloneInventory(inventory)
   );
+  const unitVisualPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const popupsRef = useRef<FloatingPopup[]>([]);
   const particlesRef = useRef<BurstParticle[]>([]);
   const vfxRef = useRef<ActiveVfx[]>([]);
   const nextIdRef = useRef(1);
   const shakeRef = useRef(0);
+  const combatJuiceRef = useRef(createCombatJuiceState());
   const enemyTurnRunningRef = useRef(false);
   const unitPoseOverrideRef = useRef<Map<string, { pose: number; until: number }>>(new Map());
   const defeatStartedAtRef = useRef<Map<string, number>>(new Map());
@@ -1031,6 +1049,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     if (stage === 'act3_possession') {
       setDialogueQueue([]);
       setDialogueIndex(0);
+      setDialogueFastForward(false);
       startBattleFresh(false);
       setTransformQueue(venusAwakened ? ['sailor_venus', 'bloom_winx', 'flora_winx'] : ['bloom_winx', 'flora_winx']);
       return;
@@ -1038,6 +1057,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     if (stage === 'act5_rescue') {
       setDialogueQueue([]);
       setDialogueIndex(0);
+      setDialogueFastForward(false);
       clearCh4BattleSnapshot();
       setStage('complete');
       if (!completionReportedRef.current) {
@@ -1053,18 +1073,43 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     }
   }, [applyPoseEvent, dialogueIndex, dialogueQueue, onAwardCoins, onComplete, stage, startBattleFresh]);
 
-  // Enter / Space advance dialogue
+  useEffect(() => {
+    if (!dialogueFastForward || !currentDialogue) return;
+    const timer = window.setTimeout(() => {
+      advanceDialogue();
+    }, 850);
+    return () => window.clearTimeout(timer);
+  }, [advanceDialogue, currentDialogue, dialogueFastForward, dialogueIndex]);
+
+  // Enter / Space advance dialogue; Escape cancels targeting/forecast/inspect during battle
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (currentDialogue && (k === 'enter' || k === ' ')) {
         e.preventDefault();
         advanceDialogue();
+        return;
+      }
+      if (stage === 'battle' && k === 'escape') {
+        if (pendingAction) {
+          e.preventDefault();
+          synthAudio.playSfx('select');
+          setPendingAction(null);
+        } else if (inspectedUnitId) {
+          e.preventDefault();
+          synthAudio.playSfx('select');
+          setInspectedUnitId(null);
+        } else if (actionMode !== 'select') {
+          e.preventDefault();
+          synthAudio.playSfx('select');
+          setActionMode('select');
+          setSelectedSkillId(null);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentDialogue, advanceDialogue]);
+  }, [currentDialogue, advanceDialogue, stage, pendingAction, inspectedUnitId, actionMode]);
 
   const selectedUnit = useMemo(
     () => units.find((u) => u.id === selectedUnitId && u.hp > 0) ?? null,
@@ -1091,13 +1136,15 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       stage !== 'battle' ||
       activeFaction !== 'ally' ||
       !selectedUnit ||
-      selectedUnit.faction !== 'ally'
+      selectedUnit.faction !== 'ally' ||
+      pendingAction
     ) {
       return [];
     }
-    if (selectedUnit.hasMoved || actionMode !== 'move' || busyAction) return [];
+    if (selectedUnit.hasMoved || busyAction) return [];
+    if (actionMode !== 'move' && actionMode !== 'select') return [];
     return computeReachableTiles(selectedUnit, units, MAP);
-  }, [stage, activeFaction, selectedUnit, actionMode, busyAction, units]);
+  }, [stage, activeFaction, selectedUnit, actionMode, busyAction, pendingAction, units]);
 
   const rangeTiles = useMemo(() => {
     if (
@@ -1181,7 +1228,12 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     ) => {
       setUnits(nextUnits);
       unitsRef.current = nextUnits;
-      if (shake > 0) shakeRef.current = Math.max(shakeRef.current, shake);
+      if (shake > 0) {
+        const reducedMotion = Boolean(loadSavedSettings().reducedMotion);
+        const hasCrit = popups.some((p) => p.kind === 'crit');
+        const kind = shake >= 1.0 ? 'supreme' : hasCrit ? 'crit' : 'light';
+        triggerHitJuice(combatJuiceRef.current, kind, reducedMotion);
+      }
       for (const p of popups) {
         const w = tileToWorld(p.x, p.y);
         pushPopup(w.x, w.y - 54, p.text, popupKindColor(p.kind), p.kind === 'crit' ? 26 : 22);
@@ -1431,6 +1483,17 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     void runEnemyTurn();
   }, [stage, activeFaction, busyAction, defeatOverlay, runEnemyTurn]);
 
+  useEffect(() => {
+    if (stage !== 'battle' || busyAction || defeatOverlay || pendingAction || showPauseModal) return;
+    if (!shouldAutoEndPlayerTurn(units, activeFaction === 'ally' ? 'player' : 'enemy', loadSavedSettings().autoEndTurn !== false)) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runEnemyTurn();
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [activeFaction, busyAction, defeatOverlay, pendingAction, runEnemyTurn, showPauseModal, stage, units]);
+
   const handleSelectMode = useCallback(
     (mode: ActionMode, skill?: Skill) => {
       synthAudio.playSfx('select');
@@ -1453,19 +1516,12 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
   );
 
   const handleUndoMove = useCallback(() => {
-    if (!undoMoveSnapshot || busyAction || activeFaction !== 'ally') return;
+    if (busyAction || !canUndoSelectedUnitMove(undoMoveSnapshot, selectedUnit, activeFaction === 'ally' ? 'player' : 'enemy')) {
+      return;
+    }
+    if (!undoMoveSnapshot) return;
     synthAudio.playSfx('select');
-    const restored = unitsRef.current.map((u) =>
-      u.id === undoMoveSnapshot.unitId
-        ? {
-            ...u,
-            x: undoMoveSnapshot.fromX,
-            y: undoMoveSnapshot.fromY,
-            direction: undoMoveSnapshot.fromDirection,
-            hasMoved: false,
-          }
-        : u
-    );
+    const restored = applyUndoMove(unitsRef.current, undoMoveSnapshot);
     setUnits(restored);
     unitsRef.current = restored;
     setUndoMoveSnapshot(null);
@@ -1473,7 +1529,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     setActionMode('select');
     setSelectedSkillId(null);
     persistBattleSnapshot({ units: restored });
-  }, [activeFaction, busyAction, persistBattleSnapshot, undoMoveSnapshot]);
+  }, [activeFaction, busyAction, persistBattleSnapshot, selectedUnit, undoMoveSnapshot]);
 
   const handleWaitUnit = useCallback(() => {
     if (!selectedUnit || selectedUnit.faction !== 'ally' || activeFaction !== 'ally' || busyAction) {
@@ -1723,6 +1779,26 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     setHoveredTile(worldToTile(p.x, p.y));
   };
 
+  const handleCanvasLeave = () => {
+    setHoveredTile(null);
+  };
+
+  const handleCanvasContextMenu = (ev: React.MouseEvent<HTMLCanvasElement>) => {
+    if (stage !== 'battle') return;
+    ev.preventDefault();
+    if (pendingAction) {
+      synthAudio.playSfx('select');
+      setPendingAction(null);
+    } else if (inspectedUnitId) {
+      synthAudio.playSfx('select');
+      setInspectedUnitId(null);
+    } else if (actionMode !== 'select') {
+      synthAudio.playSfx('select');
+      setActionMode('select');
+      setSelectedSkillId(null);
+    }
+  };
+
   const handleCanvasClick = (ev: React.MouseEvent<HTMLCanvasElement>) => {
     if (currentDialogue) {
       advanceDialogue();
@@ -1733,10 +1809,13 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       busyAction ||
       defeatOverlay ||
       showInventoryModal ||
-      showPauseModal ||
-      pendingAction
+      showPauseModal
     ) {
       return;
+    }
+    // Clicking elsewhere closes Combat Forecast cleanly (same as Juuban rooftop)
+    if (pendingAction) {
+      setPendingAction(null);
     }
     const p = getLogicalPointer(ev);
     const tile = worldToTile(p.x, p.y);
@@ -1744,16 +1823,19 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
 
     const clickedUnit = unitsRef.current.find((u) => u.hp > 0 && u.x === tile.x && u.y === tile.y);
 
+    // 0. Inspect mode -> open compact card and auto-return to 'select' (same as Juuban rooftop)
     if (actionMode === 'inspect') {
       if (clickedUnit) {
         synthAudio.playSfx('select');
         setInspectedUnitId(clickedUnit.id);
+        setActionMode('select');
       }
       return;
     }
 
     if (activeFaction !== 'ally') return;
 
+    // 1. Explicit Melee / Skill targeting mode -> open Combat Forecast
     if ((actionMode === 'melee' || actionMode === 'skill') && selectedUnit) {
       const inRange = rangeTiles.some((t) => t.x === tile.x && t.y === tile.y);
       if (inRange) {
@@ -1762,11 +1844,45 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       }
     }
 
+    // 2. Clicking a unit directly (select ally, attack adjacent enemy, or inspect enemy)
+    if (clickedUnit) {
+      if (clickedUnit.faction === 'ally') {
+        synthAudio.playSfx('select');
+        if (undoMoveSnapshot && undoMoveSnapshot.unitId !== clickedUnit.id) {
+          setUndoMoveSnapshot(null);
+        }
+        setSelectedUnitId(clickedUnit.id);
+        setInspectedUnitId(null);
+        setActionMode('select');
+        setSelectedSkillId(null);
+        return;
+      }
+      // Adjacent enemy with ready ally selected -> open melee Combat Forecast immediately
+      if (
+        selectedUnit &&
+        selectedUnit.faction === 'ally' &&
+        !selectedUnit.hasActed &&
+        Math.abs(selectedUnit.x - clickedUnit.x) +
+          Math.abs(selectedUnit.y - clickedUnit.y) ===
+          1
+      ) {
+        queuePlayerActionPreview(selectedUnit, tile);
+        return;
+      }
+      // Non-adjacent enemy -> inspect enemy stats/skills (same as Juuban rooftop)
+      synthAudio.playSfx('select');
+      setInspectedUnitId(clickedUnit.id);
+      setActionMode('select');
+      setSelectedSkillId(null);
+      return;
+    }
+
+    // 3. Direct move to any blue reachable tile (works in both 'select' and 'move' modes, before OR after acting!)
     if (
-      actionMode === 'move' &&
       selectedUnit &&
       selectedUnit.faction === 'ally' &&
       !selectedUnit.hasMoved &&
+      (actionMode === 'move' || actionMode === 'select') &&
       reachableTiles.some((t) => t.x === tile.x && t.y === tile.y)
     ) {
       synthAudio.playSfx('move');
@@ -1793,15 +1909,6 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       unitPoseOverrideRef.current.set(selectedUnit.id, { pose: 1, until: performance.now() + 260 });
       setActionMode('select');
       persistBattleSnapshot({ units: moved });
-      return;
-    }
-
-    if (clickedUnit && clickedUnit.faction === 'ally') {
-      synthAudio.playSfx('select');
-      setSelectedUnitId(clickedUnit.id);
-      setInspectedUnitId(null);
-      setActionMode('select');
-      setSelectedSkillId(null);
     }
   };
 
@@ -1865,10 +1972,15 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
         }
       }
 
-      // Flash & shake decay
+      // Flash & quadratic trauma shake decay (honors reducedMotion setting)
       if (purpleFlash > 0) setPurpleFlash((prev) => Math.max(0, prev - dt * 1.9));
       if (goldFlash > 0) setGoldFlash((prev) => Math.max(0, prev - dt * 1.7));
-      shakeRef.current = Math.max(0, shakeRef.current - dt * 2.8);
+      const reducedMotion = Boolean(loadSavedSettings().reducedMotion);
+      if (shakeRef.current > 0) {
+        combatJuiceRef.current.trauma = Math.max(combatJuiceRef.current.trauma, shakeRef.current);
+        shakeRef.current = 0;
+      }
+      const { shakeX, shakeY } = stepCombatJuice(combatJuiceRef.current, dt, reducedMotion, 11);
 
       // Update particles, VFX & popups
       particlesRef.current = particlesRef.current.filter((p) => {
@@ -1897,9 +2009,8 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
         ctx.save();
-        const shake = shakeRef.current * 9;
-        if (shake > 0.2) {
-          ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+        if (shakeX !== 0 || shakeY !== 0) {
+          ctx.translate(shakeX, shakeY);
         }
 
         // 1. Nocturnal Tokyo Rooftop Backdrop
@@ -1949,29 +2060,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           ctx.fill();
         }
 
-        // Tokyo Tower silhouette
-        ctx.save();
-        ctx.translate(1062, 166);
-        ctx.fillStyle = '#1E1B4B';
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, -138);
-        ctx.lineTo(14, -46);
-        ctx.lineTo(42, 32);
-        ctx.lineTo(-42, 32);
-        ctx.lineTo(-14, -46);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(253, 186, 116, 0.78)';
-        ctx.fillRect(-16, -42, 32, 8);
-        ctx.fillRect(-26, -8, 52, 6);
-        ctx.fillStyle = '#FB7185';
-        ctx.beginPath();
-        ctx.arc(0, -140, 3.5 + Math.sin(tSec * 5) * 1.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        // (Removed triangular Tokyo Tower silhouette to keep nocturnal rooftop sky clean during battle)
 
         // Read pre-cached processed sprite sheets (zero lookup/allocation overhead inside rAF)
         const {
@@ -2151,52 +2240,68 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           }
         }
 
-        // ====== ACT 4: TACTICAL BATTLE (10×6) ======
+        // ====== ACT 4: TACTICAL BATTLE (10×6 · IDENTICAL TO JUUBAN SCHOOL ROOFTOP) ======
         if (stage === 'battle') {
-          const dangerSet = new Set(dangerZoneTiles.map((t) => `${t.x},${t.y}`));
-          const reachSet = new Set(reachableTiles.map((t) => `${t.x},${t.y}`));
-          const rangeSet = new Set(rangeTiles.map((t) => `${t.x},${t.y}`));
-          const aoeSet = new Set(aoePreviewTiles.map((t) => `${t.x},${t.y}`));
+          const pulseAlpha = 0.08 * Math.sin(ts * 0.005);
 
-          for (let gy = 0; gy < MAP.rows; gy++) {
-            for (let gx = 0; gx < MAP.cols; gx++) {
-              const key = `${gx},${gy}`;
-              const tx = GRID_OX + gx * TILE_W;
-              const ty = GRID_OY + gy * TILE_H;
-              ctx.fillStyle =
-                (gx + gy) % 2 === 0 ? 'rgba(15, 23, 52, 0.36)' : 'rgba(22, 30, 66, 0.40)';
-              ctx.fillRect(tx, ty, TILE_W, TILE_H);
+          // 1. Shared Juuban School rooftop 10x6 2.5D grid lines + golden frame
+          drawSchoolStandardGridFrame(ctx, ROOFTOP_PROJ);
 
-              if (dangerSet.has(key)) {
-                ctx.fillStyle = 'rgba(244, 63, 94, 0.24)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-                ctx.strokeStyle = 'rgba(251, 113, 133, 0.55)';
-                ctx.lineWidth = 1.5;
-                ctx.strokeRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-              }
-              if (reachSet.has(key)) {
-                ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-              }
-              if (rangeSet.has(key)) {
-                ctx.fillStyle =
-                  selectedSkill?.type === 'heal'
-                    ? 'rgba(74, 222, 128, 0.28)'
-                    : 'rgba(250, 204, 21, 0.26)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-              }
-              if (aoeSet.has(key)) {
-                ctx.fillStyle = 'rgba(249, 115, 22, 0.42)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-              }
-              if (hoveredTile && hoveredTile.x === gx && hoveredTile.y === gy) {
-                ctx.strokeStyle = '#FDE047';
-                ctx.lineWidth = 2.5;
-                ctx.strokeRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
+          // 2. Shared 2.5D pulsing tile overlays
+          drawSchoolStandardTileOverlay(ctx, ROOFTOP_PROJ, {
+            tiles: dangerZoneTiles,
+            fill: `rgba(244, 63, 94, ${0.18 + pulseAlpha * 0.4})`,
+            stroke: 'rgba(251, 113, 133, 0.55)',
+          });
+          drawSchoolStandardTileOverlay(ctx, ROOFTOP_PROJ, {
+            tiles: reachableTiles,
+            fill: `rgba(56, 189, 248, ${0.32 + pulseAlpha})`,
+            stroke: 'rgba(125, 211, 252, 0.92)',
+          });
+          if (selectedSkill?.type === 'heal') {
+            drawSchoolStandardTileOverlay(ctx, ROOFTOP_PROJ, {
+              tiles: rangeTiles,
+              fill: `rgba(16, 185, 129, ${0.36 + pulseAlpha})`,
+              stroke: 'rgba(110, 231, 183, 0.95)',
+            });
+          } else {
+            drawSchoolStandardTileOverlay(ctx, ROOFTOP_PROJ, {
+              tiles: rangeTiles,
+              fill:
+                actionMode === 'skill'
+                  ? `rgba(168, 85, 247, ${0.38 + pulseAlpha})`
+                  : `rgba(239, 68, 68, ${0.38 + pulseAlpha})`,
+              stroke:
+                actionMode === 'skill'
+                  ? 'rgba(253, 224, 71, 0.96)'
+                  : 'rgba(252, 165, 165, 0.95)',
+            });
+          }
+          drawSchoolStandardTileOverlay(ctx, ROOFTOP_PROJ, {
+            tiles: aoePreviewTiles,
+            fill: `rgba(245, 158, 11, ${0.48 + pulseAlpha})`,
+            stroke: 'rgba(254, 240, 138, 0.98)',
+          });
+
+          // 3. Shared golden hover cursor
+          drawSchoolStandardHoverCursor(ctx, ROOFTOP_PROJ, hoveredTile);
+
+          // 4. Smooth visual interpolation toward logical tile (x, y) + depth-sorted unit drawing
+          const visualMap = unitVisualPosRef.current;
+          const lerpFactor = Math.min(1, dt * 11);
+          for (const u of unitsRef.current) {
+            const cur = visualMap.get(u.id);
+            if (!cur) {
+              visualMap.set(u.id, { x: u.x, y: u.y });
+            } else {
+              const dx = u.x - cur.x;
+              const dy = u.y - cur.y;
+              if (Math.hypot(dx, dy) < 0.015) {
+                cur.x = u.x;
+                cur.y = u.y;
               } else {
-                ctx.strokeStyle = 'rgba(229, 201, 123, 0.22)';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(tx, ty, TILE_W, TILE_H);
+                cur.x += dx * lerpFactor;
+                cur.y += dy * lerpFactor;
               }
             }
           }
@@ -2204,10 +2309,22 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           trackDefeatedUnits(defeatStartedAtRef.current, unitsRef.current, ts);
           const visibleUnits = unitsRef.current
             .filter((u) => isUnitVisibleDuringBattle(u, defeatStartedAtRef.current, ts))
-            .sort((a, b) => a.renderY - b.renderY);
+            .sort((a, b) => {
+              const ay = visualMap.get(a.id)?.y ?? a.y;
+              const by = visualMap.get(b.id)?.y ?? b.y;
+              return ay - by;
+            });
           for (const u of visibleUnits) {
-            const world = tileToWorld(u.renderX, u.renderY);
-            const feetY = world.y + Math.round(TILE_H * 0.42);
+            const vp = visualMap.get(u.id) ?? { x: u.x, y: u.y };
+            const world = tileToWorld(vp.x, vp.y);
+            const localCell = getTileLocalSize(vp.y, ROOFTOP_PROJ);
+            const depthScale = getGridDepthScale(vp.y, ROOFTOP_PROJ);
+            const feetY = gridToWorld(vp.x + 0.5, vp.y + 0.8, ROOFTOP_PROJ).y;
+            const ringY = gridToWorld(vp.x + 0.5, vp.y + 0.74, ROOFTOP_PROJ).y;
+            const ringRx = Math.max(15, Math.min(localCell.width * 0.36, 36));
+            const ringRy = Math.max(6.5, Math.min(localCell.height * 0.22, 13.5));
+            const ringPulse = 0.5 + 0.5 * Math.sin(ts * 0.006);
+
             const sheet =
               u.templateId === 'sailor_v'
                 ? sailorVBattle
@@ -2230,16 +2347,56 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
             }
             const frame = sheet?.[Math.min(frameIdx, sheet.length - 1)] ?? null;
             const baseH = u.templateId === 'knut' ? 80 : u.templateId === 'dark_specter' ? 62 : 74;
-            const drawH = baseH * TACTICAL_BATTLE_CHARACTER_SCALE;
+            const drawH = baseH * TACTICAL_BATTLE_CHARACTER_SCALE * depthScale;
             const isSelected = u.id === selectedUnitId && u.hp > 0;
 
-            if (isSelected) {
+            // 2.5D layered depth shadow identical to TacticalBattleCanvas
+            const shadowRx = Math.min(localCell.width * 0.34, 22 * depthScale);
+            const shadowRy = Math.min(localCell.height * 0.19, 8 * depthScale);
+            drawUnitDepthShadow(ctx, 'escola_telhado_battle', world.x, feetY, shadowRx, shadowRy, false);
+
+            // Diegetic faction/selection ring marking the exact clickable cell (identical to Juuban rooftop)
+            if (u.hp > 0) {
               ctx.save();
-              ctx.strokeStyle = '#FACC15';
-              ctx.lineWidth = 3;
-              ctx.beginPath();
-              ctx.ellipse(world.x, feetY + 2, 30, 10, 0, 0, Math.PI * 2);
-              ctx.stroke();
+              if (isSelected) {
+                ctx.fillStyle = `rgba(250, 204, 21, ${(0.1 + ringPulse * 0.08).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.ellipse(world.x, ringY, ringRx * 1.06, ringRy * 1.08, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = `rgba(250, 204, 21, ${(0.45 + ringPulse * 0.22).toFixed(3)})`;
+                ctx.lineWidth = 4.2;
+                ctx.stroke();
+                ctx.strokeStyle = '#FEF08A';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(world.x, ringY, ringRx, ringRy, 0, 0, Math.PI * 2);
+                ctx.stroke();
+              } else if (u.faction === 'ally') {
+                const isReady = !u.hasActed || !u.hasMoved;
+                if (isReady) {
+                  ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+                  ctx.beginPath();
+                  ctx.ellipse(world.x, ringY, ringRx * 0.94, ringRy * 0.94, 0, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.strokeStyle = `rgba(56, 189, 248, ${(0.42 + ringPulse * 0.16).toFixed(3)})`;
+                  ctx.lineWidth = 1.75;
+                  ctx.stroke();
+                } else {
+                  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+                  ctx.lineWidth = 1.2;
+                  ctx.beginPath();
+                  ctx.ellipse(world.x, ringY, ringRx * 0.88, ringRy * 0.88, 0, 0, Math.PI * 2);
+                  ctx.stroke();
+                }
+              } else {
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.07)';
+                ctx.beginPath();
+                ctx.ellipse(world.x, ringY, ringRx * 0.94, ringRy * 0.94, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(251, 113, 133, 0.38)';
+                ctx.lineWidth = 1.45;
+                ctx.stroke();
+              }
               ctx.restore();
             }
 
@@ -2256,10 +2413,10 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
             });
 
             if (u.hp > 0) {
-              const bw = 62;
+              const bw = Math.round(62 * depthScale);
               const bh = 6;
               const bx = world.x - bw / 2;
-              const by = Math.max(GRID_OY - 18, feetY - drawH - 14);
+              const by = Math.max(ROOFTOP_PROJ.topY - 26, feetY - drawH - 14);
               ctx.fillStyle = 'rgba(7, 11, 30, 0.88)';
               ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
               const pct = Math.max(0, Math.min(1, u.hp / u.maxHp));
@@ -2600,6 +2757,7 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
     hoveredTile,
     selectedUnitId,
     selectedSkill,
+    actionMode,
     spawnBurst,
   ]);
 
@@ -2611,6 +2769,8 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           width={LOGICAL_W}
           height={LOGICAL_H}
           onMouseMove={handleCanvasMove}
+          onMouseLeave={handleCanvasLeave}
+          onContextMenu={handleCanvasContextMenu}
           onClick={handleCanvasClick}
           className="w-full h-full block cursor-pointer"
         />
@@ -2663,10 +2823,14 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
             activeSkillId={selectedSkillId}
             inventory={inventory}
             coins={coins}
-            hoveredTerrain={null}
+            hoveredTerrain={
+              hoveredTile ? MAP.terrain[hoveredTile.y]?.[hoveredTile.x] ?? null : null
+            }
             bgmEnabled={bgmEnabled}
-            canUndoMove={Boolean(
-              undoMoveSnapshot && selectedUnit && undoMoveSnapshot.unitId === selectedUnit.id
+            canUndoMove={canUndoSelectedUnitMove(
+              undoMoveSnapshot,
+              selectedUnit,
+              activeFaction === 'ally' ? 'player' : 'enemy'
             )}
             onUndoMove={handleUndoMove}
             enemySpeed={enemySpeed}
@@ -2694,6 +2858,29 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
               setInspectedUnitId(null);
             }}
             onSelectMode={handleSelectMode}
+            turnOrderEntries={units
+              .filter((u) => u.hp > 0)
+              .map((u) => ({
+                unitId: u.id,
+                templateId: u.templateId,
+                name: u.name,
+                faction: u.faction,
+                hp: u.hp,
+                maxHp: u.maxHp,
+                spd: u.spd,
+                acted: u.hasActed,
+                stunned: Boolean(u.stunned),
+              }))}
+            onSelectUnitFromStrip={(id) => {
+              const target = units.find((u) => u.id === id && u.hp > 0 && u.faction === 'ally');
+              if (!target) return;
+              synthAudio.playSfx('select');
+              setPendingAction(null);
+              setInspectedUnitId(null);
+              setSelectedUnitId(target.id);
+              setSelectedSkillId(null);
+              setActionMode(!target.hasMoved ? 'move' : 'melee');
+            }}
             onOpenInventory={() => {
               synthAudio.playSfx('select');
               setPendingAction(null);
@@ -2709,43 +2896,6 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
             }}
           />
         )}
-
-        {/* Turn Order Timeline (desktop/tablet, hidden during forecast/targeting/inspect) */}
-        {stage === 'battle' &&
-          !defeatOverlay &&
-          !combatForecast &&
-          actionMode === 'select' &&
-          !inspectedUnit &&
-          turnOrderEntries.length > 0 && (
-            <div className="hidden @[860px]:flex pointer-events-none absolute top-[clamp(34px,6cqh,48px)] left-1/2 -translate-x-1/2 z-20 justify-center">
-              <TurnOrderStrip
-                entries={turnOrderEntries}
-                selectedUnitId={selectedUnitId}
-                enemySpeed={enemySpeed}
-                onSelectUnit={(unitId) => {
-                  const target = unitsRef.current.find((u) => u.id === unitId && u.hp > 0);
-                  if (!target) return;
-                  synthAudio.playSfx('select');
-                  if (target.faction === 'ally' && activeFaction === 'ally') {
-                    setSelectedUnitId(target.id);
-                    setInspectedUnitId(null);
-                    setActionMode('select');
-                    setSelectedSkillId(null);
-                  } else {
-                    setInspectedUnitId(target.id);
-                  }
-                }}
-                onToggleEnemySpeed={() => {
-                  synthAudio.playSfx('select');
-                  setEnemySpeed((s) => {
-                    const next = s === 1 ? 2 : 1;
-                    persistBattleSnapshot({ enemySpeed: next });
-                    return next;
-                  });
-                }}
-              />
-            </div>
-          )}
 
         {/* Combat Forecast Modal (confirm/cancel preview before player attacks/heals) */}
         {stage === 'battle' && combatForecast && activeFaction === 'ally' && !defeatOverlay && (
@@ -2837,37 +2987,82 @@ export const Chapter4Scene1View: React.FC<Chapter4Scene1ViewProps> = ({
           />
         )}
 
-        {/* Dialogue Box Overlay */}
+        {/* Dialogue Box Overlay with 1x/2x fast-forward and skip */}
         {currentDialogue && (
-          <button
-            type="button"
-            onClick={advanceDialogue}
-            className="absolute bottom-4 left-4 right-4 text-left flex items-center gap-4 bg-[#0B0F26]/96 hover:bg-[#0E1433]/96 border-2 border-[#E5C97B]/75 rounded-2xl p-3.5 shadow-2xl cursor-pointer transition"
-          >
-            <div className="w-20 h-20 rounded-xl overflow-hidden border-2 border-[#FACC15]/70 shrink-0 bg-[#070B1E]">
-              <PortraitAvatar
-                templateId={currentDialogue.speakerId}
-                name={currentDialogue.speakerName}
-                mood={currentDialogue.portraitMood}
-              />
+          <div className="absolute bottom-4 left-4 right-4 flex flex-col gap-1.5">
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  synthAudio.playSfx('select');
+                  setDialogueFastForward((v) => !v);
+                }}
+                aria-pressed={dialogueFastForward}
+                aria-label={dialogueFastForward ? 'Desativar avanço rápido 2x' : 'Ativar avanço rápido 2x'}
+                className={`min-h-[30px] px-2.5 py-1 rounded-lg border font-mono-nums text-xs font-bold flex items-center gap-1 cursor-pointer shadow-lg transition-colors ${
+                  dialogueFastForward
+                    ? 'bg-amber-400/95 border-amber-200 text-[#090B1A]'
+                    : 'bg-[#0B0F26]/92 hover:bg-[#171E47] border-slate-400/45 text-slate-100'
+                }`}
+              >
+                <FastForward className="w-3.5 h-3.5 shrink-0" />
+                <span>{dialogueFastForward ? '2×' : '1×'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  synthAudio.playSfx('select');
+                  setDialogueFastForward(false);
+                  if (stage === 'act1_watch' || stage === 'act2_portal' || stage === 'act3_possession') {
+                    setDialogueQueue([]);
+                    setDialogueIndex(0);
+                    startBattleFresh(false);
+                    setTransformQueue(
+                      venusAwakened
+                        ? ['sailor_venus', 'bloom_winx', 'flora_winx']
+                        : ['bloom_winx', 'flora_winx']
+                    );
+                  } else {
+                    advanceDialogue();
+                  }
+                }}
+                className="min-h-[30px] px-3 py-1 rounded-lg bg-[#0B0F26]/92 hover:bg-amber-400/20 border border-amber-300/60 text-xs font-bold text-amber-100 cursor-pointer shadow-lg transition-colors"
+              >
+                {stage === 'act5_rescue' ? 'Avançar >>' : 'Pular para Batalha >>'}
+              </button>
             </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-base font-black text-[#FACC15]">
-                  {currentDialogue.speakerName}
-                </span>
-                <span className="text-[11px] font-bold text-sky-300 uppercase tracking-wide">
-                  {currentDialogue.speakerTitle}
-                </span>
+            <button
+              type="button"
+              onClick={advanceDialogue}
+              className="w-full text-left flex items-center gap-4 bg-[#0B0F26]/96 hover:bg-[#0E1433]/96 border-2 border-[#E5C97B]/75 rounded-2xl p-3.5 shadow-2xl cursor-pointer transition"
+            >
+              <div className="w-20 h-20 rounded-xl overflow-hidden border-2 border-[#FACC15]/70 shrink-0 bg-[#070B1E]">
+                <PortraitAvatar
+                  templateId={currentDialogue.speakerId}
+                  name={currentDialogue.speakerName}
+                  mood={currentDialogue.portraitMood}
+                />
               </div>
-              <p className="text-sm md:text-[15px] text-slate-100 leading-relaxed font-medium">
-                {currentDialogue.text}
-              </p>
-              <div className="text-right text-[11px] font-bold text-amber-300/85 mt-1">
-                Clique ou Enter para continuar ({dialogueIndex + 1}/{dialogueQueue.length}) ▸
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-base font-black text-[#FACC15]">
+                    {currentDialogue.speakerName}
+                  </span>
+                  <span className="text-[11px] font-bold text-sky-300 uppercase tracking-wide">
+                    {currentDialogue.speakerTitle}
+                  </span>
+                </div>
+                <p className="text-sm md:text-[15px] text-slate-100 leading-relaxed font-medium">
+                  {currentDialogue.text}
+                </p>
+                <div className="text-right text-[11px] font-bold text-amber-300/85 mt-1">
+                  Clique ou Enter para continuar ({dialogueIndex + 1}/{dialogueQueue.length}) ▸
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+          </div>
         )}
 
         {/* Defeat Retry Modal */}

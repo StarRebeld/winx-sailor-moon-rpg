@@ -542,6 +542,8 @@ export interface GameSettings {
   dialogueSpeed: 'normal' | 'fast';
   enemySpeed?: 1 | 2;
   difficulty?: 'story' | 'normal' | 'veteran';
+  reducedMotion?: boolean;
+  autoEndTurn?: boolean;
 }
 
 export interface UndoMoveSnapshot {

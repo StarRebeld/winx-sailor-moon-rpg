@@ -80,12 +80,39 @@ import type {
   Skill,
   Unit,
 } from '../game/types';
+import {
+  applyUndoMove,
+  canUndoSelectedUnitMove,
+  cloneRetryUnits,
+  createUndoMoveSnapshot,
+  findNextReadyAlly,
+  type UnifiedUndoMove,
+} from '../game/tacticalControls';
+import {
+  createCombatJuiceState,
+  shouldAutoEndPlayerTurn,
+  stepCombatJuice,
+  triggerHitJuice,
+} from '../game/combatJuice';
 import { synthAudio } from '../audio/synthAudio';
 import { CombatForecastModal } from './CombatForecastModal';
 import { DialogueBox } from './DialogueBox';
 import { FullscreenToggleButton } from './FullscreenToggleButton';
+import { PauseModal } from './GameStatusModals';
 import { TacticalHud } from './TacticalHud';
 import { Ch4TransformSequenceOverlay } from './Ch4TransformSequenceOverlay';
+import {
+  getGridDepthScale,
+  getTacticalGridProjection,
+  gridToWorld,
+  pickStrictFeetTile,
+} from '../game/gridProjection';
+import {
+  drawSchoolStandardGridFrame,
+  drawSchoolStandardHoverCursor,
+  drawSchoolStandardTileOverlay,
+  drawSchoolStandardUnitFeet,
+} from '../canvas/tacticalGridStyle';
 
 const HIKAWA_BATTLE_MAP_CONFIG: MapConfig = {
   id: 'hikawa_10x6',
@@ -151,20 +178,14 @@ interface HikawaTempleSceneViewProps {
   onOpenOverworldHook?: () => void;
 }
 
+const HIKAWA_PROJ = getTacticalGridProjection('templo_hikawa');
+
 function gridToScreen(gx: number, gy: number): { x: number; y: number } {
-  return {
-    x: GRID_OFFSET_X + (gx + 0.5) * TILE_W,
-    y: GRID_OFFSET_Y + (gy + 0.72) * TILE_H,
-  };
+  return gridToWorld(gx + 0.5, gy + 0.74, HIKAWA_PROJ);
 }
 
 function screenToGrid(px: number, py: number): { x: number; y: number } | null {
-  const gx = Math.floor((px - GRID_OFFSET_X) / TILE_W);
-  const gy = Math.floor((py - GRID_OFFSET_Y) / TILE_H);
-  if (gx < 0 || gx >= HIKAWA_GRID_COLS || gy < 0 || gy >= HIKAWA_GRID_ROWS) {
-    return null;
-  }
-  return { x: gx, y: gy };
+  return pickStrictFeetTile(px, py, HIKAWA_PROJ);
 }
 
 function manhattan(ax: number, ay: number, bx: number, by: number): number {
@@ -601,6 +622,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
   const floatsRef = useRef<FloatingText[]>([]);
   const burstsRef = useRef<SpellBurst[]>([]);
   const shakeRef = useRef<number>(0);
+  const combatJuiceRef = useRef(createCombatJuiceState());
   const stageStartRef = useRef<number>(performance.now());
   const beatStartRef = useRef<number>(performance.now());
   const completionSavedRef = useRef(alreadyCompleted);
@@ -644,10 +666,13 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
   const [actionMode, setActionMode] = useState<ActionMode>('move');
   const [activeSkill, setActiveSkill] = useState<Skill | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(null);
-  const [undoMove, setUndoMove] = useState<{ unitId: string; x: number; y: number } | null>(null);
+  const [undoMove, setUndoMove] = useState<UnifiedUndoMove | null>(null);
+  const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
+  const [showPauseModal, setShowPauseModal] = useState(false);
   const [enemySpeed, setEnemySpeed] = useState<1 | 2>(1);
   const [showDangerZone, setShowDangerZone] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingCombatAction | null>(null);
+  const battleStartUnitsRef = useRef<Unit[]>(createHikawaBattleUnits());
   const [transformPreviewQueue, setTransformPreviewQueue] = useState<DetailedTransformHeroId[] | null>(
     null
   );
@@ -688,6 +713,11 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
   const selectedUnit = useMemo(
     () => units.find((u) => u.id === selectedUnitId && u.hp > 0) ?? null,
     [units, selectedUnitId]
+  );
+
+  const inspectedUnit = useMemo(
+    () => units.find((u) => u.id === inspectedUnitId && u.hp > 0) ?? null,
+    [units, inspectedUnitId]
   );
 
   const turnOrderEntries = useMemo(
@@ -855,6 +885,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
 
   const startBattleStage = useCallback(() => {
     const fresh = createHikawaBattleUnits();
+    battleStartUnitsRef.current = cloneRetryUnits(fresh);
     setUnits(fresh);
     setTurnNumber(1);
     setPhase('player');
@@ -862,10 +893,32 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     setActionMode('move');
     setActiveSkill(null);
     setUndoMove(null);
+    setInspectedUnitId(null);
+    setPendingAction(null);
+    setShowPauseModal(false);
     floatsRef.current = [];
     burstsRef.current = [];
     stageStartRef.current = performance.now();
     setStage('battle');
+    synthAudio.playSfx('flash');
+  }, []);
+
+  const handleRetryBattle = useCallback(() => {
+    const fresh = cloneRetryUnits(battleStartUnitsRef.current);
+    setUnits(fresh);
+    setTurnNumber(1);
+    setPhase('player');
+    setSelectedUnitId(fresh[0]?.id ?? 'hikawa_sailor_mars');
+    setActionMode('move');
+    setActiveSkill(null);
+    setUndoMove(null);
+    setInspectedUnitId(null);
+    setPendingAction(null);
+    setShowPauseModal(false);
+    floatsRef.current = [];
+    burstsRef.current = [];
+    defeatStartedAtRef.current.clear();
+    stageStartRef.current = performance.now();
     synthAudio.playSfx('flash');
   }, []);
 
@@ -1028,11 +1081,16 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           if (isCrit) dmg = Math.round(dmg * 1.35);
           tgt.hp = Math.max(0, tgt.hp - dmg);
           tgt.hitFlashTimer = 0.28;
-          if (isCrit || skill?.isSupreme) {
-            shakeRef.current = Math.max(shakeRef.current, skill?.isSupreme ? 1.15 : 0.85);
-          } else {
-            shakeRef.current = Math.max(shakeRef.current, 0.3);
-          }
+          const reducedMotion = Boolean(loadSavedSettings().reducedMotion);
+          const juiceKind =
+            tgt.hp === 0
+              ? 'ko'
+              : skill?.isSupreme
+              ? 'supreme'
+              : isCrit
+              ? 'crit'
+              : 'light';
+          triggerHitJuice(combatJuiceRef.current, juiceKind, reducedMotion);
           if (!skill?.id || !getHeroVfx4x4Meta(skill.id)) {
             spawnBurst(actor, tgt, color, '#FEF08A', Boolean(skill?.aoeShape), skill?.id);
           }
@@ -1205,6 +1263,16 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
 
       const clickedUnit = units.find((u) => u.hp > 0 && u.x === tile.x && u.y === tile.y);
 
+      if (actionMode === 'inspect') {
+        if (clickedUnit) {
+          synthAudio.playSfx('select');
+          setInspectedUnitId(clickedUnit.id);
+        } else {
+          setInspectedUnitId(null);
+        }
+        return;
+      }
+
       // Casting an active skill (heal or attack/aoe) — open Combat Forecast preview first
       if (selectedUnit && actionMode === 'skill' && activeSkill) {
         const dist = manhattan(selectedUnit.x, selectedUnit.y, tile.x, tile.y);
@@ -1265,6 +1333,7 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
       if (clickedUnit && clickedUnit.faction === 'ally') {
         synthAudio.playSfx('select');
         setPendingAction(null);
+        setInspectedUnitId(null);
         setSelectedUnitId(clickedUnit.id);
         setActiveSkill(null);
         setActionMode(!clickedUnit.hasMoved ? 'move' : 'melee');
@@ -1293,15 +1362,15 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         return;
       }
 
-      // Moving the selected ally
+      // Moving the selected ally (works in both 'move' and 'select' modes like Juuban School rooftop)
       if (
         selectedUnit &&
-        actionMode === 'move' &&
+        (actionMode === 'move' || actionMode === 'select') &&
         !selectedUnit.hasMoved &&
         !clickedUnit &&
         manhattan(selectedUnit.x, selectedUnit.y, tile.x, tile.y) <= selectedUnit.mov
       ) {
-        setUndoMove({ unitId: selectedUnit.id, x: selectedUnit.x, y: selectedUnit.y });
+        setUndoMove(createUndoMoveSnapshot(selectedUnit));
         setUnits((prev) =>
           prev.map((u) =>
             u.id === selectedUnit.id
@@ -1309,10 +1378,8 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
                   ...u,
                   x: tile.x,
                   y: tile.y,
-                  renderX: tile.x,
-                  renderY: tile.y,
                   hasMoved: true,
-                  direction: tile.x < u.x ? 'left' : 'right',
+                  direction: tile.x < u.x ? 'left' : tile.x > u.x ? 'right' : u.direction,
                 }
               : u
           )
@@ -1332,6 +1399,57 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
     const py = ((e.clientY - rect.top) / rect.height) * LOGICAL_H;
     setHoverTile(screenToGrid(px, py));
   }, []);
+
+  const handleCanvasLeave = useCallback(() => {
+    setHoverTile(null);
+  }, []);
+
+  const handleCanvasContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (stage !== 'battle') return;
+      e.preventDefault();
+      if (pendingAction) {
+        setPendingAction(null);
+      } else if (inspectedUnitId) {
+        setInspectedUnitId(null);
+      } else if (actionMode !== 'select') {
+        setActiveSkill(null);
+        setActionMode('select');
+      }
+    },
+    [actionMode, inspectedUnitId, pendingAction, stage]
+  );
+
+  useEffect(() => {
+    if (stage !== 'battle') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showPauseModal) {
+          setShowPauseModal(false);
+        } else if (pendingAction) {
+          setPendingAction(null);
+        } else if (inspectedUnitId) {
+          setInspectedUnitId(null);
+        } else if (actionMode !== 'select') {
+          setActiveSkill(null);
+          setActionMode('select');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [actionMode, inspectedUnitId, pendingAction, showPauseModal, stage]);
+
+  // Auto-advance to enemy turn once every living ally has acted (if enabled in Settings)
+  useEffect(() => {
+    if (stage !== 'battle' || showPauseModal || pendingAction || enemyTurnRunningRef.current) return;
+    if (!shouldAutoEndPlayerTurn(units, phase, loadSavedSettings().autoEndTurn !== false)) return;
+    const timer = window.setTimeout(() => {
+      if (enemyTurnRunningRef.current) return;
+      void runEnemyTurn();
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [pendingAction, phase, runEnemyTurn, showPauseModal, stage, units]);
 
   // Main 60fps canvas animation loop covering Atos 1, 2, 3 e 4
   useEffect(() => {
@@ -1382,14 +1500,16 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           ? 0.35
           : 0;
 
-      shakeRef.current = Math.max(0, shakeRef.current - dt * 2.8);
-      const shakeMag = shakeRef.current * 8;
-      const shakeX = shakeMag > 0.1 ? (Math.random() * 2 - 1) * shakeMag : 0;
-      const shakeY = shakeMag > 0.1 ? (Math.random() * 2 - 1) * shakeMag : 0;
+      const reducedMotion = Boolean(loadSavedSettings().reducedMotion);
+      if (shakeRef.current > 0) {
+        combatJuiceRef.current.trauma = Math.max(combatJuiceRef.current.trauma, shakeRef.current);
+        shakeRef.current = 0;
+      }
+      const { shakeX, shakeY } = stepCombatJuice(combatJuiceRef.current, dt, reducedMotion, 11);
 
       ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       ctx.save();
-      if (shakeMag > 0.1) ctx.translate(shakeX, shakeY);
+      if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
       const bgImg = bgImgRef.current;
       if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
         // Render official orthogonal 16:9 bg_templo_hikawa courtyard art
@@ -1680,58 +1800,86 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           }
         }
 
-        // Draw tactical grid cells
+        // Draw tactical 2.5D grid (exact Juuban School rooftop standard)
+        const pulseAlpha = 0.08 * Math.sin(now * 0.005);
+        drawSchoolStandardGridFrame(ctx, HIKAWA_PROJ);
+
+        const dangerTiles: Array<{ x: number; y: number }> = [];
+        const moveTiles: Array<{ x: number; y: number }> = [];
+        const meleeTiles: Array<{ x: number; y: number }> = [];
+        const skillTiles: Array<{ x: number; y: number }> = [];
+        const healTiles: Array<{ x: number; y: number }> = [];
+        const aoeList: Array<{ x: number; y: number }> = [];
+
         for (let gy = 0; gy < HIKAWA_GRID_ROWS; gy++) {
           for (let gx = 0; gx < HIKAWA_GRID_COLS; gx++) {
-            const tx = GRID_OFFSET_X + gx * TILE_W;
-            const ty = GRID_OFFSET_Y + gy * TILE_H;
-            ctx.fillStyle =
-              (gx + gy) % 2 === 0 ? 'rgba(226, 232, 240, 0.08)' : 'rgba(15, 23, 42, 0.14)';
-            ctx.fillRect(tx, ty, TILE_W, TILE_H);
-            ctx.strokeStyle = 'rgba(229, 201, 123, 0.34)';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(tx + 0.5, ty + 0.5, TILE_W - 1, TILE_H - 1);
-
-            if (showDanger) {
-              const threatened = liveUnits.some(
-                (u) => u.faction === 'enemy' && u.hp > 0 && manhattan(u.x, u.y, gx, gy) <= u.mov + 1
-              );
-              if (threatened) {
-                ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-                ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-              }
+            if (
+              showDanger &&
+              liveUnits.some((u) => u.faction === 'enemy' && u.hp > 0 && manhattan(u.x, u.y, gx, gy) <= u.mov + 1)
+            ) {
+              dangerTiles.push({ x: gx, y: gy });
             }
-
             if (sel && phaseRef.current === 'player') {
               const dist = manhattan(sel.x, sel.y, gx, gy);
               const occupied = liveUnits.some((u) => u.hp > 0 && u.x === gx && u.y === gy);
-              if (mode === 'move' && !sel.hasMoved && dist > 0 && dist <= sel.mov && !occupied) {
-                ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
-                ctx.strokeStyle = '#38BDF8';
-                ctx.strokeRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+              if ((mode === 'move' || mode === 'select') && !sel.hasMoved && dist > 0 && dist <= sel.mov && !occupied) {
+                moveTiles.push({ x: gx, y: gy });
               } else if (mode === 'melee' && !sel.hasActed && dist > 0 && dist <= 2) {
-                ctx.fillStyle = 'rgba(251, 113, 133, 0.26)';
-                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+                meleeTiles.push({ x: gx, y: gy });
               } else if (mode === 'skill' && sk && dist >= sk.minRange && dist <= sk.maxRange) {
-                ctx.fillStyle =
-                  sk.type === 'heal'
-                    ? 'rgba(74, 222, 128, 0.26)'
-                    : 'rgba(249, 115, 22, 0.26)';
-                ctx.fillRect(tx + 3, ty + 3, TILE_W - 6, TILE_H - 6);
+                if (sk.type === 'heal') healTiles.push({ x: gx, y: gy });
+                else skillTiles.push({ x: gx, y: gy });
               }
             }
-
             if (aoeSet.has(`${gx},${gy}`)) {
-              ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
-              ctx.fillRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
+              aoeList.push({ x: gx, y: gy });
             }
+          }
+        }
 
-            if (hov && hov.x === gx && hov.y === gy) {
-              ctx.strokeStyle = '#FACC15';
-              ctx.lineWidth = 2.5;
-              ctx.strokeRect(tx + 2, ty + 2, TILE_W - 4, TILE_H - 4);
-            }
+        drawSchoolStandardTileOverlay(ctx, HIKAWA_PROJ, {
+          tiles: dangerTiles,
+          fill: `rgba(244, 63, 94, ${0.18 + pulseAlpha * 0.4})`,
+          stroke: 'rgba(251, 113, 133, 0.55)',
+        });
+        drawSchoolStandardTileOverlay(ctx, HIKAWA_PROJ, {
+          tiles: moveTiles,
+          fill: `rgba(56, 189, 248, ${0.32 + pulseAlpha})`,
+          stroke: 'rgba(125, 211, 252, 0.92)',
+        });
+        drawSchoolStandardTileOverlay(ctx, HIKAWA_PROJ, {
+          tiles: meleeTiles,
+          fill: `rgba(239, 68, 68, ${0.38 + pulseAlpha})`,
+          stroke: 'rgba(252, 165, 165, 0.95)',
+        });
+        drawSchoolStandardTileOverlay(ctx, HIKAWA_PROJ, {
+          tiles: skillTiles,
+          fill: `rgba(168, 85, 247, ${0.38 + pulseAlpha})`,
+          stroke: 'rgba(253, 224, 71, 0.96)',
+        });
+        drawSchoolStandardTileOverlay(ctx, HIKAWA_PROJ, {
+          tiles: healTiles,
+          fill: `rgba(16, 185, 129, ${0.36 + pulseAlpha})`,
+          stroke: 'rgba(110, 231, 183, 0.95)',
+        });
+        drawSchoolStandardTileOverlay(ctx, HIKAWA_PROJ, {
+          tiles: aoeList,
+          fill: `rgba(245, 158, 11, ${0.48 + pulseAlpha})`,
+          stroke: 'rgba(254, 240, 138, 0.98)',
+        });
+        drawSchoolStandardHoverCursor(ctx, HIKAWA_PROJ, hov);
+
+        // Smooth visual gliding toward logical (x, y)
+        const lerpF = Math.min(1, dt * 11);
+        for (const u of liveUnits) {
+          const dx = u.x - u.renderX;
+          const dy = u.y - u.renderY;
+          if (Math.hypot(dx, dy) < 0.015) {
+            u.renderX = u.x;
+            u.renderY = u.y;
+          } else {
+            u.renderX += dx * lerpF;
+            u.renderY += dy * lerpF;
           }
         }
 
@@ -1739,18 +1887,21 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         trackDefeatedUnits(defeatStartedAtRef.current, liveUnits, now);
         const visibleUnits = liveUnits
           .filter((u) => isUnitVisibleDuringBattle(u, defeatStartedAtRef.current, now))
-          .sort((a, b) => a.y - b.y);
+          .sort((a, b) => a.renderY - b.renderY);
         for (const u of visibleUnits) {
-          const pos = gridToScreen(u.x, u.y);
+          const pos = gridToScreen(u.renderX, u.renderY);
           const isSel = u.hp > 0 && u.id === selectedIdRef.current;
+          const depthScale = getGridDepthScale(u.renderY, HIKAWA_PROJ);
           const bob = u.hp > 0 ? Math.sin(t * 3 + u.x) * 1.5 : 0;
 
-          if (isSel) {
-            ctx.strokeStyle = '#FACC15';
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.ellipse(pos.x, pos.y - 1, 28, 10, 0, 0, Math.PI * 2);
-            ctx.stroke();
+          if (u.hp > 0) {
+            drawSchoolStandardUnitFeet(ctx, pos.x, pos.y, {
+              faction: u.faction,
+              isSelected: isSel,
+              hasActed: u.hasActed,
+              timeSec: t,
+              depthScale,
+            });
           }
 
           let frame: HTMLCanvasElement | null | undefined = null;
@@ -1945,6 +2096,8 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
         height={LOGICAL_H}
         onClick={handleCanvasClick}
         onMouseMove={handleCanvasMove}
+        onMouseLeave={handleCanvasLeave}
+        onContextMenu={handleCanvasContextMenu}
         className={`w-full h-full block object-cover ${stage === 'battle' ? 'cursor-pointer' : ''}`}
       />
 
@@ -2053,20 +2206,22 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           coins={coins}
           hoveredTerrain="floor"
           bgmEnabled={bgmEnabled}
-          canUndoMove={Boolean(undoMove)}
+          canUndoMove={canUndoSelectedUnitMove(undoMove, selectedUnit, phase)}
           onUndoMove={() => {
-            if (!undoMove) return;
-            setUnits((prev) =>
-              prev.map((u) =>
-                u.id === undoMove.unitId
-                  ? { ...u, x: undoMove.x, y: undoMove.y, renderX: undoMove.x, renderY: undoMove.y, hasMoved: false }
-                  : u
-              )
-            );
+            if (!canUndoSelectedUnitMove(undoMove, selectedUnit, phase) || !undoMove) return;
+            synthAudio.playSfx('select');
+            setPendingAction(null);
+            setUnits((prev) => applyUndoMove(prev, undoMove));
             setUndoMove(null);
             setActionMode('move');
           }}
+          inspectedUnit={inspectedUnit}
+          onCloseInspect={() => {
+            synthAudio.playSfx('select');
+            setInspectedUnitId(null);
+          }}
           onSelectMode={(mode, skill) => {
+            if (mode !== 'inspect') setInspectedUnitId(null);
             setActionMode(mode);
             setActiveSkill(skill ?? null);
           }}
@@ -2080,14 +2235,16 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
             );
             setUndoMove(null);
             setActiveSkill(null);
-            const next = units.find(
-              (u) => u.faction === 'ally' && u.hp > 0 && u.id !== selectedUnit.id && !u.hasActed
-            );
+            setPendingAction(null);
+            const next = findNextReadyAlly(units, selectedUnit.id);
             if (next) setSelectedUnitId(next.id);
           }}
           onEndTurn={() => void runEnemyTurn()}
           onToggleAudio={onToggleAudio}
-          onOpenPause={onExitToTitle}
+          onOpenPause={() => {
+            synthAudio.playSfx('select');
+            setShowPauseModal(true);
+          }}
           turnOrderEntries={turnOrderEntries}
           enemySpeed={enemySpeed}
           onToggleEnemySpeed={() => setEnemySpeed((s) => (s === 1 ? 2 : 1))}
@@ -2100,6 +2257,31 @@ export const HikawaTempleSceneView: React.FC<HikawaTempleSceneViewProps> = ({
           }}
           showDangerZone={showDangerZone}
           onToggleDangerZone={() => setShowDangerZone((v) => !v)}
+        />
+      )}
+
+      {stage === 'battle' && showPauseModal && (
+        <PauseModal
+          restartLabel="Reiniciar Batalha"
+          subtitle="Templo Hikawa — reinicie para restaurar HP, MP e reiniciar o turno 1."
+          showDangerZone={showDangerZone}
+          onToggleDangerZone={() => setShowDangerZone((v) => !v)}
+          enemySpeed={enemySpeed}
+          onToggleEnemySpeed={() => setEnemySpeed((s) => (s === 1 ? 2 : 1))}
+          onResume={() => {
+            synthAudio.playSfx('select');
+            setShowPauseModal(false);
+          }}
+          onRestart={handleRetryBattle}
+          onOpenSettings={() => {
+            synthAudio.playSfx('select');
+            onToggleAudio();
+          }}
+          onReturnTitle={() => {
+            synthAudio.playSfx('select');
+            setShowPauseModal(false);
+            onExitToTitle();
+          }}
         />
       )}
 

@@ -146,7 +146,7 @@ test('Barreira de Água heals exact +20 HP and Firewall Hexagonal shields Tecna 
   assert.equal(dmgShielded, Math.max(3, Math.round(dmgNormal * 0.7)));
 });
 
-test('Tempestade de Dados ignores 50% RES and Combo em Dupla links adjacent Mercury & Tecna', () => {
+test('Tempestade de Dados ignores 50% RES and no-combo rule disables adjacent Mercury & Tecna bonus', () => {
   const tecna = createTecnaWinxUnit(2, 2);
   const mercury = createSailorMercuryUnit(2, 3);
   const highResDrone = { ...createZenithDroneUnit(1, 4, 2), res: 24 };
@@ -157,8 +157,7 @@ test('Tempestade de Dados ignores 50% RES and Combo em Dupla links adjacent Merc
   const dmgNormal = calculateSkillDamage(tecna, highResDrone, normalSkill, ZENITH_BATTLE_MAP, { useRng: false }).amount;
   assert.ok(dmgIgnore > dmgNormal);
 
-  const comboPartner = findComboAlly(tecna, highResDrone, [tecna, mercury, highResDrone]);
-  assert.equal(comboPartner?.unitId, mercury.id);
+  assert.equal(findComboAlly(tecna, highResDrone, [tecna, mercury, highResDrone]), null);
 
   const strike = resolveSingleTargetStrike(
     [tecna, mercury, highResDrone],
@@ -169,7 +168,7 @@ test('Tempestade de Dados ignores 50% RES and Combo em Dupla links adjacent Merc
     tecna.skills.find((s) => s.id === 'tecna_raio_tecnologico'),
     () => 0.5
   );
-  assert.equal(strike.comboAllyUsed?.unitId, mercury.id);
+  assert.equal(strike.comboAllyUsed, null);
 });
 
 test('Mercury and Tecna skills map to distinct procedural SFX', () => {

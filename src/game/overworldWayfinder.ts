@@ -145,7 +145,7 @@ export function resolveCurrentOverworldObjective(
 }
 
 /**
- * BFS no grafo de saídas/portais entre os 14 mapas para apontar exatamente
+ * BFS no grafo de saídas/portais entre os 17 mapas para apontar exatamente
  * qual saída (`warp.id`) do mapa atual leva mais rápido ao mapa objetivo.
  */
 export function findWayfinderWarpId(

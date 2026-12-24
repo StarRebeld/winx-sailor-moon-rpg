@@ -14,6 +14,7 @@ import {
   OVERWORLD_MAP_LIST,
   findTriggeredWarp,
   isPointWalkable,
+  resolveDynamicWarpDestination,
 } from './overworldData';
 import {
   OVERWORLD_START_LEVEL,
@@ -59,7 +60,12 @@ test('all 17 overworld maps have bidirectional warps, walkable spawns, and reach
         `${map.id}.${warp.id} must not spawn inside a warp in ${target.id}`
       );
       assert.ok(
-        target.warps.some((bw) => bw.targetMap === map.id),
+        target.warps.some(
+          (bw) =>
+            bw.targetMap === map.id ||
+            resolveDynamicWarpDestination(target.id, bw, { [target.id]: map.id }).targetMap ===
+              map.id
+        ),
         `${map.id}.${warp.id} -> ${target.id} must have a return warp`
       );
     }

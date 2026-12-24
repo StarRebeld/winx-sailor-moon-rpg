@@ -96,6 +96,7 @@ import {
   pickStrictFeetTile,
   traceQuadPath,
 } from '../game/gridProjection';
+import { drawSchoolStandardGridFrame } from './tacticalGridStyle';
 
 export interface CameraTarget {
   x: number;
@@ -1538,42 +1539,11 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
         const showTokyoGrid =
           state.map.id === 'rua_toquio_battle' ||
           state.map.id === 'praca_comercial_battle' ||
+          state.map.id === 'escola_telhado_battle' ||
           showZenithGrid;
         const showGoldenGrid = state.map.id === 'salao_dourado' && !state.isPrologue;
         if (showTokyoGrid) {
-          ctx.save();
-          // Fundo translúcido em perspectiva 2.5D demarcando a arena 10x6
-          const arenaQuad = getRegionQuad(0, 0, cols, rows, gridProj);
-          traceQuadPath(ctx, arenaQuad);
-          ctx.fillStyle = showZenithGrid
-            ? 'rgba(14, 116, 144, 0.09)'
-            : 'rgba(30, 27, 46, 0.11)';
-          ctx.fill();
-          ctx.strokeStyle = showZenithGrid
-            ? 'rgba(103, 232, 249, 0.45)'
-            : 'rgba(254, 249, 195, 0.48)';
-          ctx.lineWidth = showZenithGrid ? 1.35 : 1.25;
-          for (let gy = 0; gy <= rows; gy++) {
-            const p0 = gridToWorld(0, gy, gridProj);
-            const p1 = gridToWorld(cols, gy, gridProj);
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.stroke();
-          }
-          for (let gx = 0; gx <= cols; gx++) {
-            const p0 = gridToWorld(gx, 0, gridProj);
-            const p1 = gridToWorld(gx, rows, gridProj);
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.stroke();
-          }
-          traceQuadPath(ctx, arenaQuad);
-          ctx.strokeStyle = 'rgba(254, 240, 138, 0.68)';
-          ctx.lineWidth = 2.2;
-          ctx.stroke();
-          ctx.restore();
+          drawSchoolStandardGridFrame(ctx, gridProj, { isZenith: showZenithGrid });
         } else if (showGoldenGrid) {
           // Grade tática dourada em perspectiva 2.5D cobrindo todo o salão caminhável
           ctx.save();
@@ -2600,87 +2570,7 @@ export const TacticalBattleCanvas: React.FC<TacticalBattleCanvasProps> = ({
       }
       let nextTokyoDrawIdx = 0;
 
-      // Link luminoso de Combo em Dupla entre aliadas adjacentes (ex: Sailor Mercury & Tecna)
-      if (!isExploration && !state.isPrologue) {
-        const livingAllies = state.units.filter(
-          (u) => u.faction === 'ally' && u.hp > 0
-        );
-        const activeLink =
-          state.comboLinkSignal && performance.now() < state.comboLinkSignal.until
-            ? state.comboLinkSignal
-            : null;
-        for (let i = 0; i < livingAllies.length; i++) {
-          for (let j = i + 1; j < livingAllies.length; j++) {
-            const a = livingAllies[i];
-            const b = livingAllies[j];
-            const dist = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-            if (dist !== 1) continue;
-
-            const isMercuryTecna =
-              (a.templateId === 'sailor_mercury' && b.templateId === 'tecna_winx') ||
-              (a.templateId === 'tecna_winx' && b.templateId === 'sailor_mercury');
-            const isSelectedPair =
-              state.selectedUnitId === a.id || state.selectedUnitId === b.id;
-            const isSignalPair =
-              Boolean(activeLink) &&
-              ((activeLink!.fromX === a.x &&
-                activeLink!.fromY === a.y &&
-                activeLink!.toX === b.x &&
-                activeLink!.toY === b.y) ||
-                (activeLink!.fromX === b.x &&
-                  activeLink!.fromY === b.y &&
-                  activeLink!.toX === a.x &&
-                  activeLink!.toY === a.y));
-
-            const pa = getUnitFeetPos(a.renderX, a.renderY);
-            const pb = getUnitFeetPos(b.renderX, b.renderY);
-            const ay = pa.y - 24;
-            const by = pb.y - 24;
-            const mx = (pa.x + pb.x) * 0.5;
-            const my = (ay + by) * 0.5 - 6;
-            const pulse = 0.55 + 0.45 * Math.sin(now * (isSignalPair ? 0.02 : 0.006));
-            const intensity = isSignalPair ? 1 : isSelectedPair ? 0.82 : isMercuryTecna ? 0.55 : 0.34;
-
-            ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
-            const linkGrad = ctx.createLinearGradient(pa.x, ay, pb.x, by);
-            if (isMercuryTecna) {
-              linkGrad.addColorStop(0, `rgba(56,189,248,${(0.75 * intensity * pulse).toFixed(3)})`);
-              linkGrad.addColorStop(0.5, `rgba(254,240,138,${(0.95 * intensity).toFixed(3)})`);
-              linkGrad.addColorStop(1, `rgba(74,222,128,${(0.75 * intensity * pulse).toFixed(3)})`);
-            } else {
-              linkGrad.addColorStop(0, `rgba(251,191,36,${(0.65 * intensity * pulse).toFixed(3)})`);
-              linkGrad.addColorStop(0.5, `rgba(254,249,195,${(0.88 * intensity).toFixed(3)})`);
-              linkGrad.addColorStop(1, `rgba(244,114,182,${(0.65 * intensity * pulse).toFixed(3)})`);
-            }
-            ctx.strokeStyle = linkGrad;
-            ctx.lineCap = 'round';
-            ctx.lineWidth = (isSignalPair ? 11 : isSelectedPair ? 6.5 : 4.2) * (0.8 + 0.3 * pulse);
-            ctx.beginPath();
-            ctx.moveTo(pa.x, ay);
-            ctx.quadraticCurveTo(mx, my, pb.x, by);
-            ctx.stroke();
-
-            ctx.strokeStyle = `rgba(255,255,255,${(0.9 * intensity).toFixed(3)})`;
-            ctx.lineWidth = isSignalPair ? 3.2 : 1.6;
-            ctx.stroke();
-
-            // Losango central brilhante do elo de dupla
-            const diamondR = isSignalPair ? 9 + pulse * 5 : isSelectedPair ? 6 : 4;
-            ctx.fillStyle = isSignalPair
-              ? `rgba(254,249,195,${(0.95 * pulse).toFixed(3)})`
-              : `rgba(253,224,71,${(0.78 * intensity).toFixed(3)})`;
-            ctx.beginPath();
-            ctx.moveTo(mx, my - diamondR);
-            ctx.lineTo(mx + diamondR, my);
-            ctx.lineTo(mx, my + diamondR);
-            ctx.lineTo(mx - diamondR, my);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-      }
+      // Ligamentos visuais entre aliadas adjacentes totalmente removidos (regra sem combo)
 
       for (const unit of sortedUnits) {
         const unitFeetPos = getUnitFeetPos(unit.renderX, unit.renderY);

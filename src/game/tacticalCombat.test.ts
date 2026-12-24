@@ -20,33 +20,14 @@ import {
   scaleEnemyDelay,
 } from './tacticalCombat';
 
-test('findComboAlly detects adjacent allies next to attacker or target and skips stunned/dead units', () => {
+test('findComboAlly stays disabled globally under the no-combo rule', () => {
   const sailor = createSailorMoonUnit(3, 3);
-  const stellaFar = createFairyStellaUnit(0, 0);
+  const stellaNextToSailor = createFairyStellaUnit(2, 3);
+  const stellaFlanking = createFairyStellaUnit(5, 3);
   const fiend = createShadowFiendUnit(1, 4, 3);
 
-  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaFar, fiend]), null);
-
-  // Adjacent to attacker
-  const stellaNextToSailor = createFairyStellaUnit(2, 3);
-  const combo1 = findComboAlly(sailor, fiend, [sailor, stellaNextToSailor, fiend]);
-  assert.ok(combo1);
-  assert.equal(combo1.unitId, stellaNextToSailor.id);
-  assert.ok(combo1.bonusDamage >= 4);
-
-  // Adjacent to target (flanking)
-  const stellaFlanking = createFairyStellaUnit(5, 3);
-  const combo2 = findComboAlly(sailor, fiend, [sailor, stellaFlanking, fiend]);
-  assert.ok(combo2);
-  assert.equal(combo2.unitId, stellaFlanking.id);
-
-  // Stunned ally cannot assist
-  const stellaStunned = { ...stellaFlanking, stunned: true };
-  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaStunned, fiend]), null);
-
-  // Dead ally cannot assist
-  const stellaDown = { ...stellaFlanking, hp: 0 };
-  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaDown, fiend]), null);
+  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaNextToSailor, fiend]), null);
+  assert.equal(findComboAlly(sailor, fiend, [sailor, stellaFlanking, fiend]), null);
 });
 
 test('buildCombatForecast previews melee combo damage, AoE targets, and heal barrier amounts', () => {
@@ -64,8 +45,7 @@ test('buildCombatForecast previews melee combo damage, AoE targets, and heal bar
   assert.ok(meleeForecast);
   assert.equal(meleeForecast.actionKind, 'melee');
   assert.equal(meleeForecast.targets.length, 1);
-  assert.ok(meleeForecast.comboAlly);
-  assert.equal(meleeForecast.comboAlly.unitId, stella.id);
+  assert.equal(meleeForecast.comboAlly, null);
   assert.ok(meleeForecast.targets[0].maxDamage >= meleeForecast.targets[0].minDamage);
   assert.ok(meleeForecast.targets[0].critChancePct > 0);
 
@@ -138,10 +118,10 @@ test('scaleEnemyDelay accelerates enemy turn pauses when speed is 2x', () => {
   assert.ok(scaleEnemyDelay(100, 2) >= 80);
 });
 
-test('resolveSingleTargetStrike applies combo bonus, barrier absorption, and coin reward cleanly', () => {
+test('resolveSingleTargetStrike disables combo bonus, handles barrier absorption, and awards coins cleanly', () => {
   const sailor = createSailorMoonUnit(3, 3);
-  const stella = createFairyStellaUnit(2, 3); // adjacent to Sailor Moon
-  const fiend = { ...createShadowFiendUnit(1, 4, 3), hp: 10, barrierHp: 5 };
+  const stella = createFairyStellaUnit(2, 3); // adjacent to Sailor Moon (must NOT trigger combo)
+  const fiend = { ...createShadowFiendUnit(1, 4, 3), hp: 5, barrierHp: 4 };
   const units = [sailor, stella, fiend];
 
   const result = resolveSingleTargetStrike(
@@ -153,10 +133,10 @@ test('resolveSingleTargetStrike applies combo bonus, barrier absorption, and coi
     undefined,
     () => 0.99
   );
-  assert.ok(result.comboAllyUsed);
+  assert.equal(result.comboAllyUsed, null);
   assert.equal(result.defeatedCount, 1);
   assert.equal(result.coinsGained, 15);
-  assert.ok(result.popups.some((p) => p.text.startsWith('COMBO +')));
+  assert.ok(!result.popups.some((p) => p.text.startsWith('COMBO +')));
   assert.equal(result.nextUnits.find((u) => u.id === sailor.id)?.hasActed, true);
   assert.equal(result.nextUnits.find((u) => u.id === fiend.id)?.hp, 0);
 });

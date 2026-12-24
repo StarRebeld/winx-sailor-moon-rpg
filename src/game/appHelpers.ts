@@ -31,6 +31,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   dialogueSpeed: 'normal',
   enemySpeed: 1,
   difficulty: DEFAULT_DIFFICULTY,
+  reducedMotion: false,
+  autoEndTurn: true,
 };
 
 export const DEFAULT_PROLOGUE_VISUALS: PrologueVisualState = {
@@ -205,6 +207,8 @@ export function loadSavedSettings(): GameSettings {
       return {
         ...merged,
         difficulty: normalizeDifficulty(merged.difficulty),
+        reducedMotion: Boolean(merged.reducedMotion),
+        autoEndTurn: merged.autoEndTurn !== false,
       };
     }
   } catch {

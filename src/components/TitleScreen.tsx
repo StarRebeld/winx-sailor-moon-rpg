@@ -11,6 +11,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { FullscreenToggleButton } from './FullscreenToggleButton';
 import {
   getProcessedMascotsSheet,
   getProcessedTitleLogo,
@@ -330,6 +331,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
           )}
         </button>
+
+        <FullscreenToggleButton
+          className="h-[clamp(30px,5.5cqh,38px)] w-[clamp(30px,5.5cqh,38px)] rounded-lg bg-[#0B102B]/88 hover:bg-[#192356] border border-[#E5C97B]/50 text-amber-100 flex items-center justify-center cursor-pointer shadow backdrop-blur-sm transition-colors"
+          iconClassName="w-4 h-4 text-amber-300 shrink-0"
+        />
       </div>
 
       {/* 4. Emblema Combinado no Topo Central (y ~ 5% a 39%) + Mini Pixies Lockette & Amore */}

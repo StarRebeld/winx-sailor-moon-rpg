@@ -10,6 +10,7 @@ interface DialogueBoxProps {
   stepIndex: number;
   totalSteps: number;
   speed: 'normal' | 'fast';
+  onToggleSpeed?: () => void;
   autoPlay?: boolean;
   isAutoPaused?: boolean;
   onToggleAutoPlay?: () => void;
@@ -25,6 +26,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   stepIndex,
   totalSteps,
   speed,
+  onToggleSpeed,
   autoPlay = false,
   isAutoPaused = false,
   onToggleAutoPlay,
@@ -35,6 +37,12 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   sceneLabel: customSceneLabel,
 }) => {
   const [visibleChars, setVisibleChars] = useState(0);
+  const [localFast, setLocalFast] = useState(false);
+  const effectiveSpeed: 'normal' | 'fast' = onToggleSpeed
+    ? speed
+    : localFast
+    ? 'fast'
+    : speed;
   const fullText = beat.text;
   const hasText = fullText.length > 0;
   const isFinished = !hasText || visibleChars >= fullText.length;
@@ -45,10 +53,11 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
 
   useEffect(() => {
     if (!hasText || isFinished) return;
-    const intervalMs = speed === 'fast' ? 12 : 24;
+    const intervalMs = effectiveSpeed === 'fast' ? 8 : 24;
+    const stepChars = effectiveSpeed === 'fast' ? 4 : 2;
     const timer = window.setInterval(() => {
       setVisibleChars((prev) => {
-        const next = Math.min(fullText.length, prev + 2);
+        const next = Math.min(fullText.length, prev + stepChars);
         if (shouldPlayDialogueBlip(fullText, prev, next)) {
           synthAudio.playVoiceBlip(beat.speakerId);
         }
@@ -56,18 +65,41 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
       });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [beat.id, beat.speakerId, fullText, hasText, isFinished, speed]);
+  }, [beat.id, beat.speakerId, fullText, hasText, isFinished, effectiveSpeed]);
 
   // Auto-play: avança após tempo proporcional ao tamanho da fala quando visível e sem pausa
   useEffect(() => {
-    if (!autoPlay || isAutoPaused || !hasText || !isFinished) return;
+    const shouldAutoAdvance =
+      (!isAutoPaused && hasText && isFinished) && (autoPlay || (localFast && !onToggleSpeed));
+    if (!shouldAutoAdvance) return;
     const rawDelay = Math.min(4800, Math.max(1500, 850 + fullText.length * 40));
-    const delayMs = speed === 'fast' ? Math.round(rawDelay * 0.65) : rawDelay;
+    const delayMs = effectiveSpeed === 'fast' ? Math.max(260, Math.round(rawDelay * 0.35)) : rawDelay;
     const timer = window.setTimeout(() => {
       onAdvance();
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [autoPlay, isAutoPaused, hasText, isFinished, fullText.length, speed, onAdvance, beat.id]);
+  }, [
+    autoPlay,
+    localFast,
+    onToggleSpeed,
+    isAutoPaused,
+    hasText,
+    isFinished,
+    fullText.length,
+    effectiveSpeed,
+    onAdvance,
+    beat.id,
+  ]);
+
+  const handleToggleSpeedClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    synthAudio.playSfx('select');
+    if (onToggleSpeed) {
+      onToggleSpeed();
+    } else {
+      setLocalFast((prev) => !prev);
+    }
+  };
 
   const handleBoxClick = () => {
     if (!hasText) return;
@@ -92,7 +124,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
 
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 w-full max-w-full max-h-[34cqh] box-border px-[clamp(8px,1.4cqw,16px)] pb-[clamp(4px,0.8cqh,8px)] pointer-events-none flex flex-col justify-end gap-[clamp(2px,0.5cqh,5px)] animate-dialogue-in">
-      {/* Barra superior discreta da caixa de cena: indicador + Auto + Log + Pular */}
+      {/* Barra superior discreta da caixa de cena: indicador + Velocidade + Auto + Log + Pular */}
       <div className="w-full max-w-[min(97cqw,1080px)] mx-auto box-border flex items-center justify-between gap-2 pointer-events-auto shrink-0">
         <span className="min-w-0 truncate px-[clamp(8px,1.1cqw,12px)] py-[clamp(3px,0.5cqh,5px)] rounded-md bg-[#0D1026]/90 border border-purple-400/40 text-[clamp(13px,2.1cqh,15px)] font-semibold text-amber-100/95 shadow leading-tight">
           {sceneLabel}
@@ -112,6 +144,21 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
               <span>Log</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleToggleSpeedClick}
+            aria-pressed={effectiveSpeed === 'fast'}
+            aria-label={effectiveSpeed === 'fast' ? 'Desativar avanço rápido 2x' : 'Ativar avanço rápido 2x'}
+            title="Velocidade da cutscene (1× / 2×)"
+            className={`min-h-[clamp(28px,5cqh,34px)] px-[clamp(8px,1.1cqw,11px)] rounded-lg border text-[clamp(12px,1.95cqh,14px)] font-mono-nums font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-lg transition-colors touch-manipulation ${
+              effectiveSpeed === 'fast'
+                ? 'bg-amber-400/90 hover:bg-amber-300 border-amber-200 text-[#090B1A]'
+                : 'bg-[#0D1026]/92 hover:bg-[#191F45] border-slate-400/45 text-slate-100'
+            }`}
+          >
+            <FastForward className="w-[clamp(12px,1.95cqh,15px)] h-[clamp(12px,1.95cqh,15px)] shrink-0" />
+            <span>{effectiveSpeed === 'fast' ? '2×' : '1×'}</span>
+          </button>
           {onToggleAutoPlay && (
             <button
               type="button"

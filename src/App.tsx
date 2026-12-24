@@ -37,6 +37,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
 import { TacticalHud } from './components/TacticalHud';
 import { TitleScreen } from './components/TitleScreen';
+import { FullscreenToggleButton } from './components/FullscreenToggleButton';
 import { Chapter4Scene1View } from './components/Chapter4Scene1View';
 import { Chapter4Scene2View } from './components/Chapter4Scene2View';
 import { CrownBasementSceneView } from './components/CrownBasementSceneView';
@@ -12720,30 +12721,6 @@ export default function App() {
       unitsRef.current = castingUnits;
       renderStateRef.current.units = castingUnits;
 
-      // Acorde mágico harmonizado antes do golpe combinado em dupla
-      const eligibleComboPartner =
-        kind === 'melee' || (kind === 'skill' && skill && skill.type !== 'heal' && skill.type !== 'aoe')
-          ? target
-            ? findComboAlly(attacker, target, unitsRef.current)
-            : null
-          : null;
-      if (eligibleComboPartner) {
-        const partnerUnit = unitsRef.current.find((u) => u.id === eligibleComboPartner.unitId);
-        if (partnerUnit) {
-          renderStateRef.current.comboLinkSignal = {
-            id: Date.now(),
-            fromX: attacker.x,
-            fromY: attacker.y,
-            toX: partnerUnit.x,
-            toY: partnerUnit.y,
-            until: performance.now() + 1400,
-          };
-        }
-        synthAudio.playSfx('combo_chord');
-        await sleep(scaleEnemyDelay(150, speedMode));
-        if (activeRunIdRef.current !== runId) return;
-      }
-
       if (kind === 'melee') {
         synthAudio.playSfx('melee');
         await sleep(scaleEnemyDelay(360, speedMode));
@@ -12991,34 +12968,11 @@ export default function App() {
 
       if (!result) return;
 
-      // Efeito visual extra + elo luminoso quando uma aliada entra em Combo em Dupla!
-      if (result.comboAllyUsed || result.popups.some((p) => p.kind === 'crit')) {
+      if (result.popups.some((p) => p.kind === 'crit')) {
         synthAudio.playSfx('critical_hit');
       }
-      if (result.comboAllyUsed) {
-        const partner = unitsRef.current.find((u) => u.id === result!.comboAllyUsed!.unitId);
-        if (partner) {
-          renderStateRef.current.comboLinkSignal = {
-            id: Date.now(),
-            fromX: latestAttacker.x,
-            fromY: latestAttacker.y,
-            toX: partner.x,
-            toY: partner.y,
-            until: performance.now() + 950,
-          };
-          emitBurst(latestAttacker.x, latestAttacker.y, '#7DD3FC', 12);
-          emitBurst(partner.x, partner.y, '#FDE047', 16);
-          addPopup(
-            partner.x,
-            partner.y,
-            `COMBO +${result.comboAllyUsed.bonusDamage}!`,
-            'crit'
-          );
-        }
-      }
 
-      const hasCrit =
-        Boolean(result.comboAllyUsed) || result.popups.some((p) => p.kind === 'crit');
+      const hasCrit = result.popups.some((p) => p.kind === 'crit');
       const isHealImpact = kind === 'skill' && skill?.type === 'heal';
       const isDefeatImpact = result.defeatedCount > 0;
       const impactIntensity = isHealImpact
@@ -15078,6 +15032,19 @@ export default function App() {
                 }
               />
             )}
+
+            {/* Botão discreto de Tela Cheia durante cutscenes/encerramentos sem HUD superior */}
+            {screenState === 'playing' &&
+              (battlePhase === 'prologue' ||
+                battlePhase === 'prologue_end' ||
+                battlePhase === 'chapter1_end') && (
+                <div className="pointer-events-auto absolute top-[clamp(6px,1.4cqh,12px)] right-[clamp(8px,1.4cqw,14px)] z-[45]">
+                  <FullscreenToggleButton
+                    className="h-[clamp(30px,5.5cqh,38px)] w-[clamp(30px,5.5cqh,38px)] rounded-lg bg-[#0B102B]/88 hover:bg-[#192356] border border-[#E5C97B]/50 text-amber-100 flex items-center justify-center cursor-pointer shadow-lg backdrop-blur-sm transition-colors touch-manipulation"
+                    iconClassName="w-4 h-4 text-amber-300 shrink-0"
+                  />
+                </div>
+              )}
 
             {/* Encerramento do Prólogo */}
             {battlePhase === 'prologue_end' && screenState === 'playing' && (
